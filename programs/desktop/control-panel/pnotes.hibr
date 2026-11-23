@@ -77,8 +77,7 @@ fn dt_pnoteshow(int n) {
 	done
 	[ -n "$key" ] || [ "${i["actions"]:-0}" = 0 ] || key=${i[0]["key"]}
 	[ -n "${PN_NOTE["$n"]+x}" ] && dt_note_drop "${PN_NOTE["$n"]}"
-	DT_NOTEFROM=${i["app"]:-A Program}
-	id := dt_noteq "$prio" "$text" dt_pnoteact "$n" "$key"
+	id := dt_noteqfrom "${i["app"]:-A Program}" "$prio" "$text" dt_pnoteact "$n" "$key"
 	PN_NOTE["$n"]=$id
 	dt_want 10
 }

@@ -95,6 +95,17 @@ dt_notefrom() {
 		ret "$DT_NOTEFROM"
 		return 0
 	fi
+	# Asked by an installable's own process (ADR 0050): from the app it
+	# is, or the app its file registers, known by the connection it asked
+	# on -- nothing it sets beside the call.
+	if [ -n "${DT_RTFROM-}" ]; then
+		ap=$DT_CALLER
+		[[ $ap != */* ]] || ap := dt_rvsrcapp "$ap" || ap=
+		if [ -n "$ap" ] && [ -n "${DT_APPS[$ap]["title"]-}" ]; then
+			ret "${DT_APPS[$ap]["title"]}"
+			return 0
+		fi
+	fi
 	if dt_iswin "$w"; then
 		ap=${DT[$w]["app"]}
 		if [ -n "$ap" ] && [ -n "${DT_APPS[$ap]["title"]}" ]; then
@@ -248,6 +259,20 @@ fn dt_notep(prio, text, ...rest) {
 fn dt_notify(text, ...rest) {
 	case $DT_LANG in ?*) text := dt_tr "$text" ;; esac
 	dt_noteq normal "$text" "${rest[@]}"
+}
+
+# A note whose sender is not the app making it, named in the one call: a
+# program's notification relayed (Program Notifications), a terminal's
+# program by its title. Requests, so an installable in a process of its own
+# names it where the note is made.
+fn dt_notifyfrom(from, text, ...rest) {
+	case $DT_LANG in ?*) text := dt_tr "$text" ;; esac
+	DT_NOTEFROM=$from
+	dt_noteq normal "$text" "${rest[@]}"
+}
+fn dt_noteqfrom(from, prio, text, ...rest) {
+	DT_NOTEFROM=$from
+	dt_noteq "$prio" "$text" "${rest[@]}" && ret -k
 }
 
 # The clickable form at a priority: dt_notifyp prio text action...

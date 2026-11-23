@@ -13,7 +13,7 @@
 
 strict
 
-app term "A shell in a window" 1.8.9
+app term "A shell in a window" 1.8.10
 # part: control-panel/terminal.hibr
 # modules: pty term
 
@@ -397,8 +397,7 @@ fn term_draw(int id, int h, int w, int row, int col) {
 		ttl=${note%%$'\t'*}
 		note=${note#*$'\t'}
 		[ -n "$ttl" ] || ttl=${DT[$id]["title"]#${GL[bullet]} }
-		DT_NOTEFROM=$ttl
-		dt_notify "$note" dt_raise "$id"
+		dt_notifyfrom "$ttl" "$note" dt_raise "$id"
 		console notify "$ttl: $note"
 	done
 	[ "$DT_FOCUS" = "$id" ] && cur=1
