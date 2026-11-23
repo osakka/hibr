@@ -43,6 +43,59 @@ os.environ["DT_MOUNTS"] = scratch("mounts.txt")
 open(os.environ["DT_MOUNTS"], "w").write("/dev/sda1 / ext4 rw 0 0\n")
 
 
+FIXN = [0]
+
+
+def fixture(text):
+    """An app a session defines for a check, made what every app is (ADR
+    0050): a file of its own, registered by being read (dt_regload) and run
+    in a process of its own -- never sourced into the desktop, which refuses
+    the registration. The text's `dt_app` lines, the functions named for
+    the apps they register (`NAME_...`, one line or many), and what those
+    declare at the top level go into the file; the rest stays in the
+    session, with the dt_regload where the first dt_app was. Answered: the
+    session's text."""
+    lines = text.split("\n")
+    pfx = [re.match(r"\s*dt_app\s+\"?([A-Za-z0-9]+)", l).group(1)
+           for l in lines if re.match(r"\s*dt_app\s+\"?[A-Za-z0-9]+", l)]
+    if not pfx:
+        return text
+    fnre = re.compile(r"^\s*(?:fn\s+)?(%s)_[A-Za-z0-9_]*\s*\(" % "|".join(map(re.escape, pfx)))
+    fix, keep, i, at = [], [], 0, None
+    while i < len(lines):
+        l = lines[i]
+        if re.match(r"\s*dt_app\s", l):
+            if at is None:
+                at = len(keep)
+            fix.append(l)
+            i += 1
+            continue
+        if fnre.match(l):
+            depth, j = 0, i
+            while j < len(lines):
+                t = re.sub(r"'[^']*'", "", lines[j])
+                depth += t.count("{") - t.count("}")
+                fix.append(lines[j])
+                j += 1
+                if depth <= 0 and "{" in "".join(lines[i:j]):
+                    break
+            i = j
+            continue
+        keep.append(l)
+        i += 1
+    body = "\n".join(fix)
+    for l in list(keep):
+        m = re.match(r"\s*declare\s+-g?A\s+([A-Za-z_][A-Za-z0-9_ ]*)$", l)
+        if m and any(n in body for n in m.group(1).split()):
+            keep.remove(l)
+            fix.insert(0, l)
+    FIXN[0] += 1
+    path = scratch("fixture%d.hibr" % FIXN[0])
+    open(path, "w").write("\n".join(fix) + "\n")
+    keep.insert(at if at is not None else 0, "dt_regload %s" % path)
+    return "\n".join(keep)
+
+
 def run(session, feed=(), wait=1.2, env=None, pre="", cell=(0, 0), caps=None):
     """Run a session on top of the window manager and return the last screen.
 
@@ -53,7 +106,7 @@ def run(session, feed=(), wait=1.2, env=None, pre="", cell=(0, 0), caps=None):
     """
     path = "/tmp/hibr-desktop-%d.hibr" % os.getpid()
     open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, pre, session))
+                          % (load(MOD), WM, fixture(pre), fixture(session)))
     t = Term(path, env=dict({"DT_TICK": "60"}, **(env or {})), rows=ROWS,
              cols=COLS, settle=0.5, cellw=cell[0], cellh=cell[1], caps=caps)
     # A session loading every app under a full run's load is not up in the

@@ -101,9 +101,21 @@ def run(app, win, feed=(), pre="", wait=1.0, also=(), end=b"qy", extra=(),
     passed every run alone.
     """
     p = os.path.join(S, "session.hibr")
-    src = "".join(". %s/%s.hibr\n" % (appdir(a), a)
+    # Each app is registered by being read and runs in a process of its own
+    # (ADR 0050): a file sourced into the desktop is refused. So what a
+    # session says to an app goes the way a person's would: a Files
+    # window's folder is the window's own (its open argument), never FB_DIR,
+    # Files' own global, which its process never sees -- and a window on
+    # the desktop's working folder is a window on real files.
+    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a)
                   for a in dict.fromkeys([app] + [x[2] for x in also if x[2]]
                                          + list(extra)))
+    arg = ""
+    if app == "files":
+        m = re.search(r"^FB_DIR=(\S+)$", pre, re.M)
+        if m:
+            arg = ' "%s"' % m.group(1)
+            pre = pre[:m.start()] + pre[m.end():]
     more = "".join(("%s\n" % x[3] if len(x) > 3 else "")
                    + 'dt_new "%s" %s %s\n' % tuple(x[:3]) for x in also)
     # term.hibr's own `need pty`/`need terminal` autoload from the
@@ -121,9 +133,9 @@ def run(app, win, feed=(), pre="", wait=1.0, also=(), end=b"qy", extra=(),
         mods += ["pty", "term"]
     open(p, "w").write(
         "%s. %s\n%s%s\ndt_open\n"
-        "if [ \"$DT_RESTORED\" != 1 ]; then\ndt_new \"%s\" %s %s\n%s:\nfi\n"
+        "if [ \"$DT_RESTORED\" != 1 ]; then\ndt_new \"%s\" %s %s%s\n%s:\nfi\n"
         "dt_run\ndt_close\n"
-        % (load(*mods), WM, src, pre, app.title(), win, app,
+        % (load(*mods), WM, src, pre, app.title(), win, app, arg,
            more + ("dt_raise 1\n" if also else "")))
     t = Term(p, env=dict({"DT_TICK": "60"}, **(env or {})), settle=0.6,
              rows=rows or sx.ROWS, cellw=cell[0], cellh=cell[1], caps=caps)
