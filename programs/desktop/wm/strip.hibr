@@ -140,6 +140,35 @@ fn cs_moduleswitch(name, var, fn = "") {
 	CS_MODS[$name]["sfn"]=$fn
 }
 
+# Show or hide a module: which modules the strip shows, the desktop's own
+# layout, asked by whichever pane lists them (Control Panel > Control
+# Strip), never acting as the module -- so no owner's check. A module whose
+# file named a switch of its own (cs_moduleswitch) has that switch flipped
+# and its function told in its own process, as dt_baritoggle does for a bar
+# item; CS_HIDE otherwise.
+fn cs_modtoggle(name) {
+	local v=${CS_MODS[$name]["svar"]-} f=${CS_MODS[$name]["sfn"]-} o= x
+	local -a hid
+
+	if [ -n "$v" ]; then
+		dt_swflip "$v"
+		[ -n "$f" ] && dt_has "$f" && dt_appfn "${CS_MODS[$name]["src"]-}" "$f"
+		cs_relist
+		DT_FORCEONCE=1
+		return 0
+	fi
+	case " ${CS_HIDE-} " in
+	*" $name "*)
+		read -ra hid <<< "${CS_HIDE-}"
+		for x in "${hid[@]}"; do
+			[ "$x" = "$name" ] || o+="${o:+ }$x"
+		done
+		;;
+	*) o="${CS_HIDE:+$CS_HIDE }$name" ;;
+	esac
+	dt_set CS_HIDE "$o"
+}
+
 # Load every module in the folders. Flat, not recursive, the same as
 # Control Panel's own panes -- a module is not an app.
 cs_modules() {

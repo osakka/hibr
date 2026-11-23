@@ -10,7 +10,7 @@
 strict
 
 
-app control_strip "The Control Panel pane for the strip itself" 1.4.3
+app control_strip "The Control Panel pane for the strip itself" 1.4.4
 command -v cp_pane > /dev/null && cp_pane control_strip "Control Strip" "▤"
 
 CP_CS_SIDES=(left right)
@@ -77,38 +77,14 @@ fn control_strip_order(int w, group, ...names) {
 	dt_set CS_ORDER "${names[*]}"
 }
 
-# Take a module off the strip, or put it back: through its own switch where
-# it has one, CS_HIDE where it has not.
-fn cp_csmodule(m) {
-	local o= x v=${CS_MODS[$m]["svar"]-} f=${CS_MODS[$m]["sfn"]-}
-	local -a hid
-
-	if [ -n "$v" ]; then
-		dt_swflip "$v"
-		[ -n "$f" ] && dt_has "$f" && "$f"
-		dt_has cs_relist && cs_relist
-		DT_FORCEONCE=1
-		cp_save
-		return 0
-	fi
-	case " ${CS_HIDE-} " in
-	*" $m "*)
-		read -ra hid <<< "${CS_HIDE-}"
-		for x in "${hid[@]}"; do
-			[ "$x" = "$m" ] || o+="${o:+ }$x"
-		done
-		;;
-	*) o="${CS_HIDE:+$CS_HIDE }$m" ;;
-	esac
-	dt_set CS_HIDE "$o"
-}
-
 fn control_strip_do(int? w = "", k = "", int? dir = "") {
 	local v=1
 
 	case $k in
 	shadow) cp_csshadow ;;
-	csm:*) cp_csmodule "${k#csm:}" ;;
+	# Which modules the strip shows is the desktop's own layout
+	# (cs_modtoggle), asked of it.
+	csm:*) cs_modtoggle "${k#csm:}"; cp_save ;;
 	show)
 		[ "${CS_SHOW:-0}" = 1 ] && v=0
 		dt_set CS_SHOW "$v"

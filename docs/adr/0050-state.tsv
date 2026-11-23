@@ -179,7 +179,6 @@ DT_EDGERESIZE	2	0	wm/settings.hibr	shared
 DT_FIELD	1	1	widgets/text.hibr	local
 DT_FILMDETAIL	2	0	wm/wallpaper.hibr	shared
 DT_FOCUSHOVER	2	0	wm/settings.hibr	shared
-DT_FORCEONCE	0	2	wm/draw.hibr	gone
 DT_FULLEND	2	0	wm/settings.hibr	shared
 DT_FULLENDS	2	0	wm/settings.hibr	shared
 DT_FULLON	2	0	wm/settings.hibr	shared
@@ -321,6 +320,7 @@ DTW_H	1	0	wm/winfacts.hibr	local
 DTW_R	1	0	wm/winfacts.hibr	local
 DTW_W	1	0	wm/winfacts.hibr	local
 DT_FITLINES	1	0	widgets/textfit.hibr	local
+DT_FORCEONCE	0	1	wm/draw.hibr	gone
 DT_IMEAT	1	0	wm/ime.hibr	local
 DT_KEYBASE	1	0	wm/keyphase.hibr	call
 DT_KEYCODE	1	0	wm/keyphase.hibr	call

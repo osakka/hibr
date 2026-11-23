@@ -157,6 +157,30 @@ dt_barreading() {
 	done
 }
 
+# Whether a setting that switches something on or off is on, whichever of
+# the two spellings it keeps -- 1 and 0, or on and off (the prayer's) --
+# unset counting as on. One reading for every switch, so a list showing a
+# switch that a pane owns shows exactly what the pane does (0.99.361); read
+# in the process that draws the list, where the switches a bar item or a
+# strip module names are shared (tools/appstate.py).
+fn dt_swon(var) {
+	case ${!var:-1} in 1 | on) return 0 ;; esac
+	return 1
+}
+
+# Whether a bar item is switched on: its own switch where it names one
+# (dt_bariswitch), DT_BARHIDE otherwise.
+fn dt_barishown(name) {
+	local v=${DT_BARI["$name"]["svar"]-}
+
+	if [ -n "$v" ]; then
+		dt_swon "$v"
+		return $?
+	fi
+	case " ${DT_BARHIDE-} " in *" $name "*) return 1 ;; esac
+	return 0
+}
+
 # Whether the list has button k switched off.
 fn dt_btnhidden(k) {
 	case " title $DT_BTNON " in *" $k "*) return 1 ;; esac

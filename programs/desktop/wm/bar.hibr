@@ -284,15 +284,9 @@ dt_barswitched() {
 	return 0
 }
 
-# Whether a setting that switches something on or off is on, whichever of
-# the two spellings it keeps -- 1 and 0, or on and off (the prayer's) --
-# unset counting as on; and the setting turned the other way, in its own
-# spelling. One reading for every switch, so a list showing a switch that
-# a pane owns shows exactly what the pane does (0.99.361).
-fn dt_swon(var) {
-	case ${!var:-1} in 1 | on) return 0 ;; esac
-	return 1
-}
+# A setting that switches something on or off turned the other way, in
+# its own spelling -- 1 and 0, or on and off (the prayer's) -- unset
+# counting as on, as dt_swon (wm/orders.hibr) reads it.
 fn dt_swflip(var) {
 	case ${!var:-1} in
 	on) printf -v "$var" off ;;
@@ -302,21 +296,14 @@ fn dt_swflip(var) {
 	esac
 }
 
-# Whether an item is switched on.
-fn dt_barishown(name) {
-	local v=${DT_BARI["$name"]["svar"]-}
 
-	if [ -n "$v" ]; then
-		dt_swon "$v"
-		return $?
-	fi
-	case " ${DT_BARHIDE-} " in *" $name "*) return 1 ;; esac
-	return 0
-}
-
-# Switch an item on or off.
+# Switch an item on or off: which items the bar shows, the desktop's own
+# layout, asked by whichever pane lists them (Control Panel > Menu Bar),
+# never acting as the item -- so no owner's check, and the caller never
+# becomes the item's process. An item whose owner named a switch of its own
+# (dt_bariswitch) has that switch flipped and its function told in its own
+# process, which is what the owner asked for in naming it.
 fn dt_baritoggle(name) {
-	[ -z "${DT_RTFROM-}" ] || dt_rvbmine "$name" dt_baritoggle || return 1
 	local v=${DT_BARI["$name"]["svar"]-} f=${DT_BARI["$name"]["sfn"]-} o= x
 	local -a hid
 
@@ -877,34 +864,6 @@ dt_bar() {
 	dt_barilay "$gap"
 	[ "${DT_BARTRANS:-0}" != 0 ] && console translucent off
 	return 0
-}
-
-# The glyph a notification icon name stands for -- its Nerd Font icon in
-# the nerd and blit sets, which have one for each (Gitea #330), where the
-# emoji bell is two cells in most fonts and the rest are text symbols.
-fn dt_bellglyph(style) {
-	case $DT_GLYPHSET in
-	nerd | blit)
-		case $style in
-		bell) ret $'\uf0f3' ;;
-		note) ret $'\uf001' ;;
-		mail) ret $'\uf0e0' ;;
-		dot) ret $'\uf111' ;;
-		diamond) ret $'\uf219' ;;
-		star) ret $'\uf005' ;;
-		*) ret $'\uf024' ;;
-		esac
-		;;
-	esac
-	case $style in
-	bell) ret "🔔" ;;
-	note) ret "♪" ;;
-	mail) ret "✉" ;;
-	dot) ret "●" ;;
-	diamond) ret "◆" ;;
-	star) ret "✱" ;;
-	*) ret "⚑" ;;
-	esac
 }
 
 # A time in a strftime format, as the bar draws it: epoch seconds, or -1

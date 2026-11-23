@@ -125,6 +125,9 @@ for _n in """dt_baritem dt_barilabel dt_bariright dt_bariswitch dt_barikbd dt_ba
         dt_baripress dt_bariwheel dt_baridraw dt_baritoggle dt_barmenu dt_baripop
         dt_popclose dt_baripin dt_bariwide""".split():
     OVERRIDE[_n] = "request"
+# Which modules the strip shows is the desktop's layout, asked of it by the
+# pane that lists them, as dt_baritoggle is for the bar's items.
+OVERRIDE["cs_modtoggle"] = "request"
 OVERRIDE["dt_barput"] = "local"
 # A shortcut row's key capture is the desktop's: the panel's rows ask for
 # it, in whichever process draws them (ADR 0050, the view kinds).

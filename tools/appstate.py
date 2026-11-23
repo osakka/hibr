@@ -327,6 +327,31 @@ OWNERS = None
 REACH = None
 
 
+SWITCHDECL = re.compile(r"\b(?:dt_bariswitch|cs_moduleswitch)\s+\S+\s+([A-Z][A-Z0-9_]*)")
+SWITCHREAD = re.compile(r"\b(?:dt_swon|dt_barishown)\b")
+
+
+SWITCHES = {}
+
+
+def switches(files):
+    """The settings bar items and strip modules name as their own switches
+    (dt_bariswitch, cs_moduleswitch), and the files that read switches by
+    name through dt_swon or dt_barishown -- the lists of what is on the bar
+    and the strip, which read the switch a declaration names."""
+    key = tuple(files)
+    if key in SWITCHES:
+        return SWITCHES[key]
+    sw, rd = set(), set()
+    for f in files:
+        t = open(f, errors="replace").read()
+        sw |= set(SWITCHDECL.findall(t))
+        if SWITCHREAD.search(t):
+            rd.add(kindrel(f))
+    SWITCHES[key] = (sw, rd)
+    return sw, rd
+
+
 def keptaud(files):
     """Each setting an installable keeps itself (its own dt_keep, not the
     desktop's) and who is sent it: the files of the bundle that keeps it and
@@ -341,9 +366,14 @@ def keptaud(files):
     if not names:
         return {}
     reads, _ = inventory(files, names)
+    sw, swreaders = switches(files)
     out = {}
     for n in names:
         who = set(kindrel(f) for f in reads[n]) | set(kindrel(f) for f in files if n in group[f])
+        # A switch a bar item or a strip module names for itself is read,
+        # through dt_swon, by every list that shows whether it is on.
+        if n in sw:
+            who |= swreaders
         for r in list(who):
             who |= OWNERS.get(r, set())
         out[n] = " ".join(sorted(who))
@@ -494,6 +524,11 @@ def aud(n, reads):
     if OWNERS is None:
         OWNERS = owners()
     who = set(kindrel(f) for f in reads[n]) | byname.get(n, set())
+    # A switch a bar item or a strip module names for itself is read,
+    # through dt_swon, by every list that shows whether it is on.
+    sw, swreaders = switches(installables())
+    if n in sw:
+        who |= swreaders
     for r in list(who):
         who |= OWNERS.get(r, set())
     return " ".join(sorted(who))

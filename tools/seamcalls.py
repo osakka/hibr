@@ -105,6 +105,9 @@ KINDS = {
     "strip_draw": ("push", "its last cells"),
     "strip_shown": ("push", "shown"),
     "strip_click": ("tell", "-"),
+    # A strip module's own switch function, run once the desktop has turned
+    # the switch the module named (cs_modtoggle), as a bar item's is.
+    "strip:sfn": ("tell", "-"),
     "location_can": ("ask", "refused: the location did not answer"),
     "location_ok": ("ask", "refused, with the reason the location gave (its DT_WHY comes back with the answer)"),
     "saver_start": ("push", "its last cells"),
@@ -350,6 +353,9 @@ def kind(rel, owner, seam, cb, lines, i):
     m = re.search(r'DT_BARI\[[^]]*\]\["(\w+)"\]', src)
     if m:
         return "bar:" + m.group(1)
+    m = re.search(r'CS_MODS\[[^]]*\]\["(\w+)"\]', src)
+    if m:
+        return "strip:" + m.group(1)
     if "DT_POP" in src:
         return "bar:" + src.split("_")[-1].strip('"')
     m = re.search(r'CP\[[^]]*\]\[[^]]*\]\["(\w+)"\]', src)
