@@ -2235,6 +2235,47 @@ Desktop or a restart, not the moment it lands.
   "held the desktop" (`DT_HOLDWHAT`, set by the runtime as it starts). Its
   stall holds its own windows, not the desktop.
 
+### After the flip: what the Control Panel and the apps' suites found (2026-11-23)
+
+No new verb and no new line: each is a `call` of another callback or a
+`tell` of a request protocol 7 already has.
+
+- **The panel's search asks a pane that has not told its rows.** A pane
+  drawn by its own process told what its rows hold only once drawn, so a
+  search found no pane nobody had opened. `panel_filter` asks such a pane
+  once a session (`dt_rvrowsask`, a told `_rowtext` call), starting its
+  process if it has none; the process builds its rows with the panel's own
+  `cp_rowsbuild` (`dt_rtrowtext`) and tells them, and the search finds it
+  then. Nothing reads a pane's code for it. Cost, measured: the first search
+  of a session starts every pane's process not already running -- 30 in a
+  test desktop, 1.6 s of processor time between them, each read in about
+  half a second -- and later searches cost nothing more. A process started
+  only to answer ends `DT_RTENDSECS` after it has (`dt_rvnoview`), and one
+  given a view again before its time comes -- a pane searched for and then
+  opened -- is no longer ended under it (`dt_rvhasview`).
+- **What the desktop sent a process while it started runs before its first
+  wait.** The calls kept for a process (`dt_rvlazy`) went after its `ok`
+  and waited in the runtime's queue until something woke its loop; a
+  process with no window has nothing to wake it, so Stickies launched with
+  no note open ran its launch only when its connection ended.
+- **Which items the bar and the strip show is the desktop's layout.**
+  `dt_baritoggle` and `cs_modtoggle` are requests any pane may make, with no
+  owner's check, and never make their caller the item's process: showing an
+  item is not acting as it. An item or module whose file named a switch of
+  its own (`dt_bariswitch`, `cs_moduleswitch`) has it flipped by the desktop
+  and its function told in its own process. The owner-only checks stay on
+  everything that acts as the item. Whether one is on is read where the list
+  is drawn (`dt_swon`, `dt_barishown`, shared now), and a switch a
+  declaration names is sent to every file that reads switches.
+- **A setting reaches the installable that reads it, not a call from the
+  one that changed it.** The Terminal pane and the Control Strip's cursor
+  module called the Terminal's `term_cursorapply` from their own processes;
+  the Terminal now puts a changed `DT_CURSOR` on its window where it draws
+  it.
+- **A constant both sides compare against lives in shared code**
+  (`DT_DBLMS`, with `dt_isdbl` in `wm/loop.hibr`), and a window of an app
+  with no `_draw` is sent its blank face by its process.
+
 ## Pictures, by hold (2026-11-22, protocol 8)
 
 An app in a process of its own draws pictures as it always has -- `img draw
