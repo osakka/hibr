@@ -727,11 +727,9 @@ fn dt_rvowe(n) {
 dt_rvsettled() {
 	local now=$((${EPOCHREALTIME/./} / 1000)) n id end t0 kind soon= s
 
-	# Taken since the last frame for something owed: the next frame shows it.
-	if [ -n "$DT_RVUNSHOWN" ]; then
-		dt_want 0
-		return 1
-	fi
+	# Taken since the last frame for something owed: the next frame shows
+	# it, which the take has already asked for (dt_rvtake).
+	[ -z "$DT_RVUNSHOWN" ] || return 1
 	for n in "${!DT_RVOWE[@]}"; do
 		if [[ $n == w+([0-9]) ]]; then
 			id=${n#w}

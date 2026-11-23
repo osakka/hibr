@@ -695,7 +695,10 @@ EXPECTED = []
 # another's opener or verb ("refused:"). A refusal is a status a caller like
 # cp_toggle does not test, so a pane whose toggle silently did nothing would
 # otherwise pass; a test provoking one on purpose says expect().
-SLOWLINE = re.compile(rb" desktop: ((?:held|late|refused): [^\r\n]*"
+# And the idle marker given past what an app's own process owed the screen
+# ("test idle:", wm/rtview.hibr's dt_rvsettled): a window that never drew,
+# an input never answered -- a slow app is seen, never waited out quietly.
+SLOWLINE = re.compile(rb" desktop: ((?:held|late|refused|test idle): [^\r\n]*"
                       rb"|dt_set: [^\r\n]*"
                       rb"|app runtime: [^\r\n]* set [A-Z][A-Z0-9_]*, which its own file never names)\r?\n")
 os.environ.setdefault("DT_HOLDMS", str(300 * (8 if os.environ.get("ASAN_OPTIONS") else 1)))
