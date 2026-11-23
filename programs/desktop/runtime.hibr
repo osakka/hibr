@@ -1587,6 +1587,17 @@ dt_rtrun() {
 	# would otherwise sleep with its item empty until something did.
 	[ -n "$DT_RTFROZEN" ] || dt_tickers
 	while :; do
+		# What waits to run -- what the desktop sent after the hello's ok,
+		# calls made of this app while it started; tells an ask kept for
+		# after it -- runs first, in order, before the pass draws and
+		# waits: left for after the wait, a call that came with the hello
+		# ran only when something else woke this process, and a dialog
+		# asked for at a desktop's start never opened.
+		while [ "${#DT_RTQ[@]}" -gt 0 ]; do
+			l=${DT_RTQ[0]}
+			DT_RTQ=("${DT_RTQ[@]:1}")
+			dt_rtcalled "$l"
+		done
 		# Its bar hooks, each pass, as the desktop runs them each frame:
 		# after what the desktop said, so a setting it pushed is read, and
 		# before the drawing, so what they change goes out with it.
@@ -1634,15 +1645,21 @@ dt_rtrun() {
 				DT_RTPTYFD=
 			fi
 		fi
-		[ -n "$DT_RTFROZEN" ] || dt_tickers
-		# Tells an ask kept for after it run first, in order.
+		# Tells an ask in an idle callback kept for after it, in order.
 		while [ "${#DT_RTQ[@]}" -gt 0 ]; do
 			l=${DT_RTQ[0]}
 			DT_RTQ=("${DT_RTQ[@]:1}")
 			dt_rtcalled "$l"
 		done
+		# The tickers once a pass, after what the desktop said this pass is
+		# applied: a ticker reading what the desktop shares (Program
+		# Notifications' note gone from DT_NOTEQ) saw the batch that woke it
+		# only on the next wake, which might never come.
 		w := console woke "$DT_RTFD"
-		[ -n "$w" ] || [ -n "${DT_RTMORE["$DT_RTFD"]+x}" ] || continue
+		if [ -z "$w" ] && [ -z "${DT_RTMORE["$DT_RTFD"]+x}" ]; then
+			[ -n "$DT_RTFROZEN" ] || dt_tickers
+			continue
+		fi
 		dt_rtlines "$DT_RTFD"
 		st=$?
 		# The batch waits in DT_RTQ and is taken one line at a time, so an
@@ -1659,6 +1676,7 @@ dt_rtrun() {
 			dt_rtcalled "$l"
 		done
 		dt_rtderived
+		[ -n "$DT_RTFROZEN" ] || dt_tickers
 		[ -n "${DT_RTMORE["$DT_RTFD"]+x}" ] && dt_want 0
 		if [ "$st" = 1 ]; then
 			console unwatch "$DT_RTFD"
