@@ -15,7 +15,7 @@ strict
 # CPU and memory, worked out the same way in every window that shows them.
 [ -n "${SY_LIBDONE-}" ] || . "$DT_HERE/lib/sysstat.hibr"
 
-app about "About this computer: the machine, and the desktop running on it" 1.5.2
+app about "About this computer: the machine, and the desktop running on it" 1.5.3
 # part: control-panel/abouthibr.hibr
 
 # 20 by 52, the same as about_size, which is what dt_launch actually asks
@@ -300,11 +300,12 @@ about_colour() {
 # anything can know: a terminal never says whether it obeyed. The screen
 # saver and standby do not reach this process -- each owns the console of a
 # process of its own (Gitea #197) -- so what this reads is the window
-# manager's own mode, put back by dt_mousecheck when anything disturbs it.
+# manager's own mode, put back by dt_mousecheck when anything disturbs it --
+# the desktop's answer (DT_MOUSEWANT, shared), never this process's own
+# console, which is headless (ADR 0050).
 about_pointer() {
-	local m t
+	local m=${DT_MOUSEWANT:-off} t
 
-	m := console mouse 2> /dev/null || m=off
 	case $m in
 	off) t := dt_tr "not reported" ;;
 	click) t := dt_tr "clicks" ;;

@@ -10,10 +10,14 @@
 strict
 
 
-app mailset "The Control Panel pane for Mail" 1.4.1
+app mailset "The Control Panel pane for Mail" 1.4.2
 # modules: email
 command -v cp_pane > /dev/null && cp_pane mailset "Mail" "✉" app
 command -v dt_app > /dev/null && dt_app mlad "Mail Account" 20 66 "" "" fixed hidden
+# The Test's window (ms_testshow) is an app of this file's, so it is drawn
+# and worked where the pane's code runs (ADR 0050): a window of an app
+# nothing registered was drawn by the desktop, which has none of mst_*.
+command -v dt_app > /dev/null && dt_app mst "Mail Test" 18 70 many "" "" hidden
 
 # The app's settings, declared here as well, so the pane can change them
 # when the app has not been loaded.

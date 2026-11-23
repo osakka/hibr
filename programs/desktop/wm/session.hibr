@@ -591,6 +591,9 @@ DT_TESTIDLE=${HIBR_TESTIDLE-}
 # test was suddenly true for ever.
 DT_MOUSEWANT=off
 DT_MOUSEHELD=0
+# Shared, so what the desktop asked for is what an app's own process reads
+# (About): its console is headless and was never asked for anything.
+dt_share DT_MOUSEWANT
 # Whether one of a held session's displays can hide its pointer, from
 # `hold pointers`, asked beside it (Gitea #373).
 DT_PTRNAT=0
