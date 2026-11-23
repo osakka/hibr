@@ -352,6 +352,10 @@ fn dt_regread(file) {
 				fi
 			done
 		fi
+		# A registration of a part this desktop has not loaded -- a pane
+		# read with no Control Panel -- is not made, as the file's own
+		# `command -v NAME && NAME` makes none in-process.
+		command -v "$n" > /dev/null || continue
 		DT_LOADING=$file "$n" "${w[@]}" ||
 			dt_log "registrations: $file:${DT_REGREC["regs"][$i][2]-?}: $n refused its words"
 	done
