@@ -63,8 +63,15 @@ fn dt_sysdir(kind) {
 # of a name winning as everywhere -- and a name hibr ships is always
 # hibr's, which is the drift "one home" was there to prevent: a stray copy
 # of a shipped library in someone's own folder is not read at all.
-dt_libs() {
-	local f l lib d b sysl
+#
+# dt_liblist answers every library's file, a line each, in that order, and
+# each one's guard (DT_LIBGUARD); dt_libs FILE... loads only those named --
+# an app's own process loads the libraries its files call into, and no
+# other (runtime.hibr's dt_rtlibs): lib/pim's sync timer runs in Calendar's
+# and Contacts' processes, never in every app's.
+declare -gA DT_LIBGUARD
+dt_liblist() {
+	local f l lib d b sysl out=
 	local -A seen=()
 
 	sysl := dt_sysdir lib
@@ -79,12 +86,34 @@ dt_libs() {
 			while IFS= read -r l; do
 				case $l in [A-Z]*_LIBDONE=1) lib=${l%%=*}; break ;; esac
 			done < "$f"
-			# One the window manager already loaded (wm/machine.hibr
-			# takes lib/logind.hibr), or a rescan loaded before, is
-			# not loaded twice: a strict file refuses a function
-			# defined again from the same file.
-			[ -n "$lib" ] && [ -z "${!lib-}" ] && . "$f"
+			[ -n "$lib" ] || continue
+			DT_LIBGUARD["$f"]=$lib
+			out+=$f$'\n'
 		done
+	done
+	ret "${out%$'\n'}"
+}
+dt_libs() {
+	local f g x l
+	local -a fs
+
+	l := dt_liblist
+	mapfile -t fs <<< "$l"
+	for f in "${fs[@]}"; do
+		[ -n "$f" ] || continue
+		if [ "$#" -gt 0 ]; then
+			g=
+			for x in "$@"; do
+				[ "$x" = "$f" ] && g=1
+			done
+			[ -n "$g" ] || continue
+		fi
+		g=${DT_LIBGUARD["$f"]}
+		# One the window manager already loaded (wm/machine.hibr
+		# takes lib/logind.hibr), or a rescan loaded before, is
+		# not loaded twice: a strict file refuses a function
+		# defined again from the same file.
+		[ -z "${!g-}" ] && . "$f"
 	done
 	return 0
 }

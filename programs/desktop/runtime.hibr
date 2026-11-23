@@ -1598,6 +1598,56 @@ fn dt_rtzygote(int zfd) {
 	return 1
 }
 
+# The libraries this process's files call into, and theirs in turn, read by
+# the parser (never by a word match) and loaded in the desktop's order: a
+# library runs in the process of what calls it, and only there (ADR 0050).
+# Which library defines each function is read once, in the zygote, before
+# any fork, so every app process has it for nothing.
+declare -gA DT_RTLIBFN
+dt_rtlibfns() {
+	local f i l
+	local -a fs
+	local -A r
+
+	need inspect 2> /dev/null || return 0
+	l := dt_liblist
+	mapfile -t fs <<< "$l"
+	for f in "${fs[@]}"; do
+		[ -n "$f" ] && r := inspect functions "$f" 2> /dev/null || continue
+		for i in "${!r["functions"][@]}"; do
+			[ -n "${r["functions"][$i]["owner"]-}" ] || DT_RTLIBFN["${r["functions"][$i]["name"]}"]=$f
+		done
+	done
+	return 0
+}
+fn dt_rtlibs(file) {
+	local f i n l p
+	local -a todo=("$file")
+	local -A seen got r
+
+	need inspect 2> /dev/null || return 0
+	[ "${#DT_RTLIBFN[@]}" -gt 0 ] || dt_rtlibfns
+	if p := dt_rtpartfiles "$file"; then
+		mapfile -t -O 1 todo <<< "$p"
+	fi
+	while [ "${#todo[@]}" -gt 0 ]; do
+		f=${todo[0]}
+		todo=("${todo[@]:1}")
+		[ -n "$f" ] && [ -z "${seen["$f"]+x}" ] || continue
+		seen["$f"]=1
+		r := inspect calls "$f" 2> /dev/null || continue
+		for i in "${!r["calls"][@]}"; do
+			n=${r["calls"][$i]["name"]-}
+			l=${DT_RTLIBFN["$n"]-}
+			[ -n "$l" ] && [ -z "${got["$l"]+x}" ] || continue
+			got["$l"]=1
+			todo+=("$l")
+		done
+	done
+	[ "${#got[@]}" = 0 ] || dt_libs "${!got[@]}"
+	return 0
+}
+
 # Run as the zygote, by the desktop (dt_rtzstart), on the channel given;
 # what returns from it is a fresh app process, which is that app's whole
 # process: the hello, so the desktop's state is here before the app's file
@@ -1606,6 +1656,7 @@ fn dt_rtzygote(int zfd) {
 # bundle declares (`# part:`), since a bundle is one process; its cells
 # channel; its loop.
 if [ "${BASH_SOURCE[0]}" = "$0" ] && [ "${1-}" = --zygote ] && [ "$#" = 2 ]; then
+	dt_rtlibfns
 	dt_rtzygote "$2" || exit 0
 	DT_HOLDWHAT=${DT_RTZAPP##*/}
 	DT_HOLDWHAT="${DT_HOLDWHAT%.hibr}'s own process"
@@ -1617,7 +1668,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ] && [ "${1-}" = --zygote ] && [ "$#" = 2 ]; the
 	# The libraries, read here as the desktop reads them: code an app
 	# shares with others runs in the process of the app that calls it.
 	set --
-	DT_LOADING=lib dt_libs
+	DT_LOADING=lib dt_rtlibs "$DT_RTZFILE"
 	DT_LOADING=$DT_RTZFILE
 	. "$DT_LOADING"
 	if DT_RTPARTS := dt_rtpartfiles "$DT_LOADING"; then
