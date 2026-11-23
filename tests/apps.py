@@ -541,6 +541,19 @@ cp_must() { command -v "$1_rows" > /dev/null || command -v "$1_draw" > /dev/null
 CPLOAD = CPREAD + CPCODE
 
 
+def cpextra(extra):
+    """The code that loads apps a pane is a part of into a helper that asks
+    the pane's code, as the pane's own process has them: a bundle is one
+    process (ADR 0050), so Files' pane reads Files' own globals there. Read
+    by the desktop first, then sourced as their process sources them."""
+    out = ""
+    for a in extra:
+        f = "%s/%s.hibr" % (appdir(a), a)
+        out += ('dt_regload %s\nunset DT_RTHOST["%s"] DT_RTREAD["%s"]\n'
+                'DT_LOADING=%s\n. %s\nDT_LOADING=\n' % (f, f, f, f, f))
+    return out
+
+
 def cpsub(argv, **kw):
     """subprocess.run for a helper that asks a pane's code: one whose pane
     has no _rows here fails loudly, never reads as a pane with no rows."""
@@ -628,7 +641,7 @@ def downs(name):
 def panerows(pane, extra=()):
     """What a pane lists, as (kind, text), asked of its own _rows with the
     same apps loaded that cprun's extra would load."""
-    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a) for a in extra)
+    src = cpextra(extra)
     out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
@@ -794,7 +807,7 @@ def panefull(pane, extra=()):
     with a config folder of its own, as every session the suite drives
     has, so a server or a setting of whoever runs it cannot add a row here
     that the session it is compared with does not have."""
-    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a) for a in extra)
+    src = cpextra(extra)
     out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
@@ -811,7 +824,7 @@ def dropdecl(pane, extra=()):
     key, value as it reads, and whether it is a list of things to do (menu)
     rather than a value -- every set row that is not a checkbox or a
     slider and has a list (Gitea #558)."""
-    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a) for a in extra)
+    src = cpextra(extra)
     out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
@@ -874,7 +887,7 @@ done
 
 def dropcheck(pane, extra=()):
     """Each dropdown row of a pane, through the panel's own path."""
-    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a) for a in extra)
+    src = cpextra(extra)
     conf = tempfile.mkdtemp(prefix="hibr-dropconf-")
     out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src + 'PW[1]["pane"]=%d; DR_P=%s; cp_must "$DR_P"\n' % (ORDER.index(pane), pane) + DROPRUN],
@@ -1056,7 +1069,7 @@ def panerow(pane, key, extra=()):
     """One row of a pane's own _rows, by key: the fields panefull does not
     read -- which widget it is and what range it has -- and where it sits,
     since a row's index is what a click has to be aimed at."""
-    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a) for a in extra)
+    src = cpextra(extra)
     out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
@@ -1398,26 +1411,39 @@ check("one click on a checkbox switches it, and the setting is kept",
 shutil.rmtree(ckc, True)
 # A pane's icon cannot turn its row round: an Arabic letter as an icon
 # made the row right-to-left, pushed right with the icon last (Gitea #548).
-sc = cprun(pre='cp_pane aardvark "Aardvark" "\u0639"\nfn aardvark_rows(int w) { ret 0; }\n')
+# A pane is registered by its file being read (ADR 0050), so the pane is a
+# file of its own, loaded as the scans load one.
+AARD = sx.scratch("aardvark.hibr")
+open(AARD, "w").write('cp_pane aardvark "Aardvark" "\u0639"\n'
+                      'fn aardvark_rows(int w) { ret 0; }\n')
+sc = cprun(pre="dt_regload %s\n" % AARD)
+os.unlink(AARD)
 arow = next((sc.row(r) for r in range(sc.rows) if "Aardvark" in sc.row(r)), "")
 check("a pane whose icon is an Arabic letter is listed icon first, left-aligned",
       0 <= arow.find("\ufec9") < arow.find("Aardvark") < 14, arow)
 
 # The Theme row's own buttons: Save once the look is no longer the theme's,
 # Rename and Delete for a theme of the person's own -- d deletes, asked.
+# The person's own theme is a file in their themes folder, there before the
+# pane's process reads the folder, and chosen from the Theme row's list as a
+# person chooses it: the list opens on the theme in force, classic.
 MINE = ('mkdir -p "$XDG_CONFIG_HOME/hibr/themes"\n'
-        'printf \'{"colours":"paper"}\\n\' > "$XDG_CONFIG_HOME/hibr/themes/mine.json"\n'
-        'cp_themes\ncp_theme mine\n')
+        'printf \'{"colours":"paper"}\\n\' > "$XDG_CONFIG_HOME/hibr/themes/mine.json"\n')
+_th = sorted([f[:-5] for f in os.listdir(tree("programs/desktop/themes"))
+              if f.endswith(".json")] + ["mine"])
+CHOOSEMINE = ([b"\x1b[C", b"\r", 0.3] +
+              [b"\x1b[B"] * (_th.index("mine") - _th.index("classic")) +
+              [b"\r", 0.3])
 sc = cprun(DOWN_APP)
 check("the Theme row has no Save while the look is the theme's", "Save" not in brow(sc, "Theme"), sc)
 sc = cprun(DOWN_APP, post="DT_FRAME=double")
 check("and Save, after the name, once a setting has moved it away",
       " Save " in brow(sc, "Theme") and "Rename" not in brow(sc, "Theme"), sc)
-sc = cprun(DOWN_APP, post=MINE)
+sc = cprun(DOWN_APP + CHOOSEMINE, post=MINE)
 check("a theme of the person's own can be renamed and deleted there",
       " Rename " in brow(sc, "Theme") and " Delete " in brow(sc, "Theme")
       and "mine" in brow(sc, "Theme"), sc)
-sc = cprun(DOWN_APP + [b"\x1b[C", b"d", b"y"], post=MINE)
+sc = cprun(DOWN_APP + CHOOSEMINE + [b"d", b"y"], post=MINE)
 check("d deletes it, after asking", b"Deleted the theme mine" in sc.out
       and "(your own)" in brow(sc, "Theme"), sc)
 TD = tempfile.mkdtemp(prefix="hibr-looks-")
@@ -2181,7 +2207,7 @@ check("and what is typed there is saved, the line kept",
       "Pat Doe" in brow(sc, "Name") and "Gone fishing" in
       brow(sc, "Line Under It") and sc.find("┤ About Me ├") is None, sc)
 sc = cprun([b"\x1b[B"] * downs("aboutme"),
-           post=ABME + '\nab_picked "" /tmp/pics/me.png Pictures')
+           post=ABME + '\ndt_instfn ab_picked "" /tmp/pics/me.png Pictures')
 check("a picture chosen is kept by its path, and can be taken away again",
       "me.png" in brow(sc, "Picture\u2026") and browi(sc, "No Picture")
       is not None, sc)
@@ -2205,9 +2231,17 @@ sc = cprun(reach("terminal", "Cursor Blink", ("term",)) + [b"\r"],
            extra=("term",), post="DT_CHECKS=block")
 check("and set to block, a block between brackets that moves when toggled",
       "[  \u2588]" in brow(sc, "Scrollbar") and "[  \u2588]" in brow(sc, "Cursor Blink"), sc)
-sc = cprun(DOWN_TERM, extra=("term",), post="cp_colours neon")
+# Neon chosen from Appearance's Colours list, as a person chooses it: the
+# list opens on the colours in force, midnight, and the pane's own on/off
+# rows are drawn in the style neon suggests.
+_co = sorted(f[:-5] for f in os.listdir(tree("programs/desktop/colours"))
+             if f.endswith(".json"))
+sc = cprun(DOWN_APP + [b"\x1b[C", b"\x1b[B", b"\r", 0.3] +
+           [b"\x1b[B"] * (_co.index("neon") - _co.index("midnight")) +
+           [b"\r", 0.5])
 check("a theme can suggest the style: neon's is the knob",
-      "(  \u25cf)" in brow(sc, "Scrollbar"), sc)
+      "neon" in brow(sc, "Colours") and
+      "(  \u25cf)" in brow(sc, "Windows"), sc)
 sc = cprun(reach("appearance", "Checkboxes") + [b"\x1b[C"])
 check("Appearance's Checkboxes follow the theme until told otherwise",
       "box" in brow(sc, "Checkboxes"), sc)
@@ -3118,7 +3152,7 @@ def run_img(path, moddir, pre="", feed=()):
     7th argument, which run() has no way to pass through."""
     p = os.path.join(S, "session.hibr")
     open(p, "w").write(
-        "%s\n. %s\n. %s\n%s\ndt_open\n"
+        "%s\n. %s\ndt_regload %s\n%s\ndt_open\n"
         'dt_new "Image Viewer" %s imgview "%s"\n'
         "dt_run\ndt_close\n" % (load("console"), WM, appdir("imgview") +
                                 "/imgview.hibr", pre, IVW, path)
@@ -3290,7 +3324,7 @@ check("and its program is sent what it commits",
 PSJOB = os.path.join(S, "jobnames")
 pspath = os.path.join(S, "session.hibr")
 open(pspath, "w").write(
-    "%s. %s\n. %s\ndt_open\n"
+    "%s. %s\ndt_regload %s\ndt_open\n"
     "DT_OPENCMD=(%s)\ndt_new \"Terminal\" 12 40 2 2 term\n"
     "DT_OPENCMD=(%s)\ndt_new \"Terminal\" 12 40 2 44 term\n"
     "(\n"
@@ -3478,17 +3512,16 @@ check("DT_CURSOR sets a new terminal's cursor, drawn only where focused",
 # was told its cursor style when it opened and when a restart adopted it,
 # nowhere else, so Control Panel > Terminal > Cursor changed only the
 # windows opened after it -- Restart Desktop was the only way to see it on
-# the rest (Gitea #261). The setter itself is driven, the pane's own
-# cp_set_cursor, by a ticker that fires once two seconds in, after the
-# terminal is up and drawing its block cursor.
-CURSET = (SH + "\n. %s\n. %s\n"
+# the rest (Gitea #261). The setting is changed as the pane's setter and
+# the Control Strip's change it, dt_set in the desktop, by a ticker that
+# fires once two seconds in, after the terminal is up and drawing its block
+# cursor; the terminal's own process puts it on the window.
+CURSET = (SH + "\n"
           "CZ_AT=$((EPOCHSECONDS + 2))\n"
           "cz_tick() { [ -n \"$CZ_AT\" ] || return 0\n"
           "  if [ \"$EPOCHSECONDS\" -lt \"$CZ_AT\" ]; then dt_want 200; return 0; fi\n"
-          "  CZ_AT=; cp_set_cursor \"\" bar; }\n"
-          "dt_ticker cz_tick\n"
-          % (tree("programs/desktop/system/panel.hibr"),
-             tree("programs/desktop/control-panel/terminal.hibr")))
+          "  CZ_AT=; dt_set DT_CURSOR bar; }\n"
+          "dt_ticker cz_tick\n")
 sc = run(*TERM, pre=CURSET, wait=1.6, feed=[3.5], end=None)
 check("changing Cursor reaches a terminal that is already open",
       sum(sc.row(r).count("▏") for r in range(24)) == 1, sc)
@@ -5201,9 +5234,11 @@ check("right on the About pane's Refresh steps it",
 # the desktop (dtp_run, a dt_termrun request from the pane's own process),
 # whose dt_termrun here only records what it was asked, and a sudo, pkexec
 # and timedatectl first on PATH do the same, in case the stub were ever not
-# the one in effect. The pane is told this machine's clock is its own
-# (DTP_HOST empty in its environment), or a container's pane would offer no
-# Set.
+# the one in effect. Set… is offered only where this machine owns its clock
+# -- a container shares its host's -- so whether it is there follows the
+# machine, as tests/desktop.py's check does, and the Set Date & Time dialog
+# is opened through the pane's own process (dt_instfn), where its button is
+# not offered.
 FAKESU = tempfile.mkdtemp(prefix="hibr-fakesudo-")
 REC = os.path.join(FAKESU, "asked")
 for fakeprog in ("sudo", "pkexec", "timedatectl"):
@@ -5212,9 +5247,16 @@ for fakeprog in ("sudo", "pkexec", "timedatectl"):
     os.chmod(os.path.join(FAKESU, fakeprog), 0o755)
 DTSTUB = ('fn dt_termrun(how = "", arg = "", ...cmd) { printf "stub: %%s\\n" "${cmd[*]}" >> %s; }\n'
           % REC)
-DTENV = {"PATH": FAKESU + ":" + os.environ["PATH"], "DTP_HOST": ""}
+DTENV = {"PATH": FAKESU + ":" + os.environ["PATH"]}
 sc0 = cprun(DOWN_DT, tz="Europe/London", post=DTSTUB, env=DTENV)
 chg, st = sc0.find("Change…"), sc0.find("Set…")
+OWNCLOCK = not (os.path.exists("/run/systemd/container") or
+                os.path.exists("/.dockerenv") or
+                os.path.exists("/run/.containerenv"))
+check("Set… is offered where this machine owns its clock, and the host is "
+      "named where it does not",
+      (st is not None) == OWNCLOCK and
+      (sc0.find("set by the host") is not None) == (not OWNCLOCK), sc0)
 sc = cprun(DOWN_DT + [press(chg[0], chg[1] + 1), b"P", b"a", b"r", b"i",
                       b"s"], tz="Europe/London", post=DTSTUB, env=DTENV,
            end=None)
@@ -5228,12 +5270,11 @@ check("choosing a zone in the Time Zone dialog asks to set that zone",
       in asked, asked)
 check("and only ever through the stub: nothing reached a sudo, pkexec or timedatectl",
       "real-sudo-path" not in asked, asked)
-sc = cprun(DOWN_DT + [press(st[0], st[1] + 1)], tz="Europe/London",
-           post=DTSTUB, env=DTENV, end=None)
+DTSET = DTSTUB + "dt_instfn dts_dialog\n"
+sc = cprun([0.5], tz="Europe/London", post=DTSET, env=DTENV, end=None)
 dp = sc.find("Date:")
-sc = cprun(DOWN_DT + [press(st[0], st[1] + 1)] +
-           ([press(dp[0], dp[1] + 8)] if dp else []) + [b"\x1b"],
-           tz="Europe/London", post=DTSTUB, env=DTENV)
+sc = cprun([0.5] + ([press(dp[0], dp[1] + 8)] if dp else []) + [b"\x1b"],
+           tz="Europe/London", post=DTSET, env=DTENV)
 check("Set Date & Time opens, takes a click on its date, and escape closes "
       "it without setting anything",
       dp is not None and sc.find("┤ Set Date") is None and
@@ -5592,12 +5633,16 @@ SHD = tempfile.mkdtemp(prefix="hibr-sheet-")
 
 
 def shrun(feed, pre="", arg="", wait=0.6, env=None, until=None):
+    # Sheet is registered by being read and runs in a process of its own
+    # (ADR 0050): where it keeps its sheets is its own process's, taken
+    # from the environment as Stickies takes its folder, and a setting it
+    # keeps is the desktop's, set in the session.
     p = os.path.join(S, "session.hibr")
-    open(p, "w").write("%s\n. %s\n. %s\nSS_DIR=%s\n%s\ndt_open\n"
+    open(p, "w").write("%s\n. %s\ndt_regload %s\n%s\ndt_open\n"
                        'dt_new "Sheet" 22 76 1 2 sheet %s\ndt_run\ndt_close\n'
                        % (load("console"), WM, appdir("sheet") + "/sheet.hibr",
-                          SHD, pre, arg))
-    tt = Term(p, env=env or {}, settle=1.0)
+                          pre, arg))
+    tt = Term(p, env=dict({"SS_DIR": SHD}, **(env or {})), settle=1.0)
     tt.keys(list(feed) + [wait], settle=0.4)
     sc = tt.until(until) if until is not None else tt.screen()
     tt.quit(None, 0.5)
@@ -5911,10 +5956,10 @@ def wrrun(feed, name="doc.md", text=WRDOC, extra=(), env=None, until=None):
     f = os.path.join(d, name)
     open(f, "w").write(text)
     p = os.path.join(S, "session.hibr")
-    open(p, "w").write("%s\n. %s\n. %s\n%s\ndt_open\n"
+    open(p, "w").write("%s\n. %s\ndt_regload %s\n%s\ndt_open\n"
                        'dt_new "Write" 22 70 1 2 write "%s"\ndt_run\ndt_close\n'
                        % (load("console"), WM, appdir("write") + "/write.hibr",
-                          "".join(". %s/%s.hibr\n" % (appdir(x), x) for x in extra),
+                          "".join("dt_regload %s/%s.hibr\n" % (appdir(x), x) for x in extra),
                           f))
     tt = Term(p, env=env or {}, settle=1.0)
     tt.keys(list(feed), settle=0.3)
@@ -6424,7 +6469,7 @@ open(os.path.join(ASBIN, "catalogue"), "w").write(
 if os.path.exists(ASLOG):
     os.unlink(ASLOG)
 rsp = os.path.join(S, "session.hibr")
-open(rsp, "w").write("%s. %s\n. %s\ndt_open\ndt_new \"Catalogue\" 21 76 2 2 catalogue\n"
+open(rsp, "w").write("%s. %s\ndt_regload %s\ndt_open\ndt_new \"Catalogue\" 21 76 2 2 catalogue\n"
                    "dt_run\ndt_close\n" % (load("console"), WM, appdir("catalogue")
                                          + "/catalogue.hibr"))
 rst = Term(rsp, env=dict({"DT_TICK": "60"}, **ASENV), settle=0.6)
@@ -6781,4 +6826,4 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(838)
+report(839)
