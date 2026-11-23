@@ -110,6 +110,7 @@ fn dt_rvnew(int id, ap = "") {
 	DT_RVC[$id]=
 	DT_RVGEN[$id]=0
 	DT_RVDIRTY[$id]=1
+	dt_rvowe "w$id"
 	return 0
 }
 
@@ -185,6 +186,7 @@ fn dt_rvbind(int id) {
 	DT_RVDIRTY[$id]=1
 	DT_RVUNC[$id]=1
 	[ -z "$new" ] || dt_hooks "$id" "$ap"
+	[ -z "$new" ] || dt_rvowe "w$id"
 	# Its menus are built in its process once it can be asked: a window
 	# focused before that is built again now (dt_rvmenus).
 	[ -z "$new" ] || [ "$DT_FOCUS" != "$id" ] || DT_MENUIN=
@@ -528,6 +530,15 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
 	fi
 	# The person's input to a hosted pane, module, item or pop-up, answered;
 	# a pane's key the desktop's action waited on lets it go.
+	# A test session's idle marker waits a moment for what the answer
+	# drew, if anything (dt_rvsettled): a pane draws every pass, and sends
+	# a frame only when something changed.
+	case $kind in
+	kcall | pkey | pmouse | bpress)
+		[ -z "$DT_TESTIDLE" ] || [ -z "${DT_RTCELLS["$c"]-}" ] ||
+			DT_RVOWEC["${DT_RTCELLS["$c"]}"]=$((${EPOCHREALTIME/./} / 1000 + DT_TESTGRACEMS))
+		;;
+	esac
 	if [ "$kind" = kcall ] || [ "$kind" = pkey ]; then
 		[ "$DT_RVHOLD" != "$seq" ] || dt_rvunhold "$seq" "$st"
 		return 0
@@ -544,6 +555,7 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
 	fi
 	[ "${DT_RVC[$id]-}" = "$c" ] || return 0
 	if [ "$kind" != close ]; then
+		dt_rvowe "w$id"
 		[ "$DT_RVHOLD" != "$seq" ] || dt_rvunhold "$seq" "$st"
 		[ "${DT_RVLATE[$id]-}" != "$seq" ] || dt_rvrelate "$id"
 		return 0
@@ -622,6 +634,7 @@ fn dt_rvtake(int fd) {
 
 	t0=${EPOCHREALTIME/./}
 	r := console cells take "$fd" || st=$?
+	[ -z "${DT_RVOWEC["$fd"]+x}" ] || [ "${r%% *}" = 0 ] || unset DT_RVOWEC["$fd"]
 	dt_spent "cells" "$((${EPOCHREALTIME/./} - t0))" "${DT_RTC["$c"]-}"
 	if [ "$st" != 0 ]; then
 		l=broke
@@ -638,6 +651,7 @@ fn dt_rvtake(int fd) {
 		case ${w[0]-} in
 		changed)
 			for n in "${w[@]:1}"; do
+				[ -z "${DT_RVOWE["$n"]+x}" ] || { unset DT_RVOWE["$n"]; DT_RVUNSHOWN=1; }
 				if [ -n "${DT_RVX["$n"]+x}" ]; then
 					DT_RVXDIRTY["$n"]=1
 					[[ $n == b* ]] && DT_BARWAS=
@@ -649,6 +663,7 @@ fn dt_rvtake(int fd) {
 			;;
 		uncovered)
 			for n in "${w[@]:1}"; do
+				[ -z "${DT_RVOWE["$n"]+x}" ] || { unset DT_RVOWE["$n"]; DT_RVUNSHOWN=1; }
 				if [ -n "${DT_RVX["$n"]+x}" ]; then
 					DT_RVXDIRTY["$n"]=1
 					[[ $n == b* ]] && DT_BARWAS=
@@ -682,6 +697,100 @@ dt_rvtakes() {
 		[ -z "${DT_RTCELLC["$fd"]+x}" ] || dt_rvtake "$fd"
 	done
 	return 0
+}
+
+# What a test session's idle marker waits for (HIBR_TESTIDLE, wm/session.hibr).
+# The marker says a frame is on screen with everything the input before it
+# caused, and an app's own process draws after the desktop has gone on: a
+# window made waits for its first frame, a view bound for its first, the
+# person's input to a window for the frame after its answer, to a pane, a
+# module or an item for DT_TESTGRACEMS after its answer (a pane sends a
+# frame only when something changed), and calls queued for a process being
+# started, and a launch that is not a resident's, for the process. Each
+# for DT_TESTSETTLEMS at most: past it the marker is given anyway and what
+# it waited for is logged, so a slow app is seen and never hangs a suite.
+# A real session never sets any of it.
+DT_TESTSETTLEMS="${DT_TESTSETTLEMS-3000}"
+DT_TESTGRACEMS="${DT_TESTGRACEMS-250}"
+declare -gA DT_RVOWE DT_RVOWEC DT_RVLQT
+DT_RVUNSHOWN=
+
+# A frame owed by an app's process for view n, in a test session only.
+fn dt_rvowe(n) {
+	[ -n "$DT_TESTIDLE" ] || return 0
+	DT_RVOWE["$n"]=$((${EPOCHREALTIME/./} / 1000 + DT_TESTSETTLEMS))
+}
+
+# Whether nothing an app's process owes the screen is outstanding: status 1
+# while something is, with the wait asked to end at the soonest of their
+# times. One past its time is let go and logged once.
+dt_rvsettled() {
+	local now=$((${EPOCHREALTIME/./} / 1000)) n id end t0 kind soon= s
+
+	# Taken since the last frame for something owed: the next frame shows it.
+	if [ -n "$DT_RVUNSHOWN" ]; then
+		dt_want 0
+		return 1
+	fi
+	for n in "${!DT_RVOWE[@]}"; do
+		if [[ $n == w+([0-9]) ]]; then
+			id=${n#w}
+			[ -n "${DT_RVC[$id]+x}" ] && [ "${DT_RVC[$id]}" != - ] && dt_iswin "$id" ||
+				{ unset DT_RVOWE["$n"]; continue; }
+		elif [ -z "${DT_RVX["$n"]-}" ]; then
+			unset DT_RVOWE["$n"]
+			continue
+		fi
+		end=${DT_RVOWE["$n"]}
+		if [ "$now" -ge "$end" ]; then
+			dt_log "test idle: no frame of $n from its app's process in $DT_TESTSETTLEMS ms; the marker given all the same"
+			unset DT_RVOWE["$n"]
+			continue
+		fi
+		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
+	done
+	for n in "${!DT_RVOWEC[@]}"; do
+		end=${DT_RVOWEC["$n"]}
+		if [ "$now" -ge "$end" ] || [ -z "${DT_RTCELLC["$n"]+x}" ]; then
+			unset DT_RVOWEC["$n"]
+			continue
+		fi
+		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
+	done
+	for s in "${!DT_RVASK[@]}"; do
+		read -r kind id end t0 _ <<< "${DT_RVASK["$s"]}"
+		if [[ $t0 == +([0-9]) ]]; then
+			end=$((t0 / 1000 + DT_TESTSETTLEMS))
+		else
+			end=$((end - DT_HOLDMS + DT_TESTSETTLEMS))
+		fi
+		if [ "$now" -ge "$end" ]; then
+			dt_rvonce "settle:ask:$s" "test idle: $kind $id asked of an app's process has no answer in $DT_TESTSETTLEMS ms; the marker given all the same"
+			continue
+		fi
+		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
+	done
+	for n in "${!DT_RVLQ[@]}"; do
+		end=$((${DT_RVLQT["$n"]:-0} + DT_TESTSETTLEMS))
+		if [ "$now" -ge "$end" ]; then
+			dt_rvonce "settle:lazy:$n:${DT_RVLQT["$n"]-}" "test idle: calls into $n wait for its process past $DT_TESTSETTLEMS ms; the marker given all the same"
+			continue
+		fi
+		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
+	done
+	for s in "${!DT_RTLAUNCH[@]}"; do
+		n=${DT_RTLFILE["$s"]:-${DT_RTLAUNCH["$s"]}}
+		[ -z "${DT_RTRESIDENT["$n"]+x}" ] || continue
+		end=$((${DT_RTLTIME["$s"]:-0} * 1000 + DT_TESTSETTLEMS))
+		if [ "$now" -ge "$end" ]; then
+			dt_rvonce "settle:launch:$s" "test idle: ${DT_RTLAUNCH["$s"]} has not said hello in $DT_TESTSETTLEMS ms; the marker given all the same"
+			continue
+		fi
+		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
+	done
+	[ -n "$soon" ] || return 0
+	dt_want $((soon - now))
+	return 1
 }
 
 # Every pass while listening: asks and closes past their time, and app
@@ -885,6 +994,7 @@ fn dt_rvlazy(own, f = "", ...args) {
 	if [ -n "$f" ] && [[ $f != *_@(draw|dirty|rows|shown|frame|start|idle) ]]; then
 		x := dt_rtline call 0 - "$f" "${args[@]}"
 		DT_RVLQ["$own"]+=$x$'\n'
+		[ -n "${DT_RVLQT["$own"]+x}" ] || DT_RVLQT["$own"]=$((${EPOCHREALTIME/./} / 1000))
 	fi
 	if [ "$((now - ${DT_RVLT["$own"]:-0}))" -lt "$DT_RTENDSECS" ]; then
 		return 1
@@ -909,7 +1019,7 @@ fn dt_rvlazyflush(int c, who = "") {
 		while IFS= read -r l; do
 			[ -z "$l" ] || dt_rtsay "$c" "$l"
 		done <<< "${DT_RVLQ["$o"]}"
-		unset DT_RVLQ["$o"]
+		unset DT_RVLQ["$o"] DT_RVLQT["$o"]
 	done
 	return 0
 }

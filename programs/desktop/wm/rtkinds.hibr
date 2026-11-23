@@ -594,6 +594,7 @@ fn dt_rvxbind(name, p, c, pane, int r, int col, int h, int w, ...args) {
 	if [ -n "$new" ]; then
 		x := dt_rtline again "$name"
 		dt_rtsay "$c" "$x"
+		dt_rvowe "$name"
 	fi
 	return 0
 }

@@ -757,6 +757,7 @@ dt_run() {
 					[ "${#DT_RTCELLC[@]}" = 0 ] || dt_rvtakes
 					t0=${EPOCHREALTIME/./}
 					dt_draw
+					DT_RVUNSHOWN=
 					t0=$((${EPOCHREALTIME/./} - t0))
 					[ -z "$DT_STATON" ] && [ "$t0" -lt 1000 ] || dt_spent draw "$t0"
 					DT_STAT["frames"]=$((${DT_STAT["frames"]:-0} + 1))
@@ -792,7 +793,10 @@ dt_run() {
 			dt_saverwait
 		fi
 		dt_passcheck
-		if [ -n "$DT_TESTIDLE" ]; then
+		# Not while an app's own process owes the screen a frame (a
+		# window's first, the answer to a key): what the marker says is
+		# on screen would not be (wm/rtview.hibr, dt_rvsettled).
+		if [ -n "$DT_TESTIDLE" ] && { [ -z "$DT_RTLFD" ] || dt_rvsettled; }; then
 			k := console consumed
 			k=$((k + DT_INBASE))
 			printf '\e]7777;idle;%s;%s\a' "$k" "$frames"
