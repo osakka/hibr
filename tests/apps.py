@@ -506,9 +506,48 @@ check("with no panes loaded, it says so rather than pretending",
       rc == 0 and out == "no panes registered", out)
 
 CP = tree("programs/desktop/control-panel")
-CPLOAD = ('. %s\n. %s/panel.hibr\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\nCP_PANEDIRS+=("%s")\ncp_panes\n'
+# The panes as the desktop finds them: read, never run (ADR 0050). Which
+# panes there are, their titles and their groups come from this.
+CPREAD = ('. %s\n. %s/panel.hibr\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\nCP_PANEDIRS+=("%s")\ncp_panes\n'
           % (WM, SYS, CP))
-out = subprocess.run([sx.HIBR, "-c", CPLOAD + 'for p in "${CP_PANE_LIST[@]}"; '
+# And their code, for a helper that asks a pane what it has -- its _rows, a
+# setter, Appearance's cp_theme -- which in a desktop runs in the pane's own
+# process: each pane's file sourced here, as hostkinds' in-process session
+# does, with the libraries and the menu bar's items a pane reaches (the
+# Bluetooth pane starts the item's watcher), and taken off the list of what
+# is hosted so its calls run here. The list the read made stays the list.
+CPCODE = r'''dt_libs
+CPKEEP=("${CP_PANE_LIST[@]}")
+for d in "${DT_BARDIRS[@]}"; do
+	for f in "$d"/*.hibr; do
+		[ "${DT_BARSRC["${f##*/}"]-}" = "$f" ] && [ -n "${DT_RTREAD["$f"]+x}" ] || continue
+		unset DT_RTHOST["$f"] DT_RTREAD["$f"]
+		DT_LOADING=$f
+		. "$f"
+	done
+done
+for d in "${CP_PANEDIRS[@]}"; do
+	for f in "$d"/*.hibr; do
+		[ "${CPSRC["${f##*/}"]-}" = "$f" ] || continue
+		unset DT_RTHOST["$f"] DT_RTREAD["$f"]
+		DT_LOADING=$f
+		. "$f"
+	done
+done
+DT_LOADING=
+CP_PANE_LIST=("${CPKEEP[@]}")
+cp_must() { command -v "$1_rows" > /dev/null || command -v "$1_draw" > /dev/null && return 0; echo "apps.py: no $1_rows or $1_draw in the helper's process" >&2; exit 97; }
+'''
+CPLOAD = CPREAD + CPCODE
+
+
+def cpsub(argv, **kw):
+    """subprocess.run for a helper that asks a pane's code: one whose pane
+    has no _rows here fails loudly, never reads as a pane with no rows."""
+    r = subprocess.run(argv, **kw)
+    assert r.returncode != 97, r.stderr
+    return r
+out = subprocess.run([sx.HIBR, "-c", CPREAD + 'for p in "${CP_PANE_LIST[@]}"; '
                       'do echo "$p ${CP_PANES[$p]["group"]}"; done'],
                      capture_output=True, text=True).stdout.split("\n")
 ORDER = [l.split()[0] for l in out if l.strip()]
@@ -590,9 +629,9 @@ def panerows(pane, extra=()):
     """What a pane lists, as (kind, text), asked of its own _rows with the
     same apps loaded that cprun's extra would load."""
     src = "".join(". %s/%s.hibr\n" % (appdir(a), a) for a in extra)
-    out = subprocess.run(
+    out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
-         'n := %s_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
+         'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
          'echo "${CP[1][$i]["kind"]}|${CP[1][$i]["text"]}"; i=$((i + 1)); done'
          % pane], capture_output=True, text=True).stdout
     return [tuple(l.split("|", 1)) for l in out.splitlines() if "|" in l]
@@ -756,9 +795,9 @@ def panefull(pane, extra=()):
     has, so a server or a setting of whoever runs it cannot add a row here
     that the session it is compared with does not have."""
     src = "".join(". %s/%s.hibr\n" % (appdir(a), a) for a in extra)
-    out = subprocess.run(
+    out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
-         'n := %s_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
+         'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
          'echo "${CP[1][$i]["kind"]}|${CP[1][$i]["text"]}|'
          '${CP[1][$i]["key"]}|${CP[1][$i]["val"]}"; i=$((i + 1)); done'
          % pane], capture_output=True, text=True,
@@ -773,9 +812,9 @@ def dropdecl(pane, extra=()):
     rather than a value -- every set row that is not a checkbox or a
     slider and has a list (Gitea #558)."""
     src = "".join(". %s/%s.hibr\n" % (appdir(a), a) for a in extra)
-    out = subprocess.run(
+    out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
-         'n := %s_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
+         'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
          'if cp_isdrop 1 "$i" %s; then v := cp_rowval 1 "$i"; '
          'echo "$i|${CP[1][$i]["text"]}|${CP[1][$i]["key"]}|$v|${CP[1][$i]["menu"]-}"; fi; '
          'i=$((i + 1)); done' % (pane, pane)], capture_output=True, text=True,
@@ -837,8 +876,8 @@ def dropcheck(pane, extra=()):
     """Each dropdown row of a pane, through the panel's own path."""
     src = "".join(". %s/%s.hibr\n" % (appdir(a), a) for a in extra)
     conf = tempfile.mkdtemp(prefix="hibr-dropconf-")
-    out = subprocess.run(
-        [sx.HIBR, "-c", CPLOAD + src + 'PW[1]["pane"]=%d; DR_P=%s\n' % (ORDER.index(pane), pane) + DROPRUN],
+    out = cpsub(
+        [sx.HIBR, "-c", CPLOAD + src + 'PW[1]["pane"]=%d; DR_P=%s; cp_must "$DR_P"\n' % (ORDER.index(pane), pane) + DROPRUN],
         capture_output=True, text=True,
         env=dict(os.environ, XDG_CONFIG_HOME=conf, XDG_STATE_HOME=conf, HOME=conf,
                  HIBR_DAV_CONF=os.path.join(conf, "dav"), DBUS_SESSION_BUS_ADDRESS="",
@@ -867,6 +906,7 @@ def dropbad():
     bad = []
     for pane in ORDER:
         for r in dropcheck(pane, PANE_APPS.get(pane, ())):
+            DROPSEEN.append((pane, r[1]))
             if r[0] == "nolist":
                 bad.append((pane, r[1], "declares no list"))
                 continue
@@ -886,9 +926,12 @@ def dropbad():
 
 
 DROPS = []
+# Every row the loop read, so a run that read none -- no pane's code in the
+# helper's process -- fails rather than finding nothing wrong.
+DROPSEEN = []
 DROPBAD = dropbad()
 check("every Control Panel dropdown is one list: a click opens exactly it, the arrows walk exactly it",
-      DROPBAD == [], DROPBAD)
+      DROPBAD == [] and len(DROPSEEN) > 20, (DROPBAD, len(DROPSEEN)))
 # And nothing in this tree keeps a second one: a pane's own list for the
 # click (<pane>_drop) or for the arrows (cp_next) is how Tray Icons had one
 # and not the other.
@@ -975,7 +1018,7 @@ kept = open(wbf).read() if os.path.exists(wbf) else ""
 check("and shift and an arrow moves Title down the list, which is kept too",
       '"DT_BTNORDER": "shade title max min close full sticky"' in kept, kept[:300])
 shutil.rmtree(wbc, True)
-out = subprocess.run(
+out = cpsub(
     [sx.HIBR, "-c", CPLOAD + 'cp_save() { :; }; dt_notep() { :; }\ncp_theme chalk\n'
      'l := cp_layout\necho "$DT_BTNORDER|$DT_BTNON|$l"\ncp_lookis chalk && echo same'],
     capture_output=True, text=True).stdout.split()
@@ -1014,9 +1057,9 @@ def panerow(pane, key, extra=()):
     read -- which widget it is and what range it has -- and where it sits,
     since a row's index is what a click has to be aimed at."""
     src = "".join(". %s/%s.hibr\n" % (appdir(a), a) for a in extra)
-    out = subprocess.run(
+    out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
-         'n := %s_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
+         'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
          'echo "${CP[1][$i]["key"]}|${CP[1][$i]["wtype"]}|${CP[1][$i]["min"]}|'
          '${CP[1][$i]["max"]}|${CP[1][$i]["after"]}|$i"; i=$((i + 1)); done'
          % pane], capture_output=True, text=True,
@@ -1380,7 +1423,7 @@ check("d deletes it, after asking", b"Deleted the theme mine" in sc.out
 TD = tempfile.mkdtemp(prefix="hibr-looks-")
 os.makedirs(os.path.join(TD, "hibr", "themes"))
 open(os.path.join(TD, "hibr", "themes", "mine.json"), "w").write('{"colours":"paper"}')
-out = subprocess.run(
+out = cpsub(
     [sx.HIBR, "-c", CPLOAD + 'cp_save() { :; }; dt_notep() { :; }\ncp_theme mine\n'
      'cp_themerenamed "" "%s/hibr/themes/ours"\necho "$CP_THEME ${CP_THEMES[*]}"' % TD],
     env=dict(os.environ, XDG_CONFIG_HOME=TD), capture_output=True, text=True).stdout.strip()
@@ -1444,7 +1487,7 @@ check("and its wallpaper is saved and read back by that name",
 # Two terminals on one machine attach as laptop and laptop#2, since hold
 # needs the names to differ, and share laptop's wallpaper -- the owner's
 # choice -- which the pane offers once, as laptop.
-wsout = subprocess.run(
+wsout = cpsub(
     [sx.HIBR, "-c", CPLOAD +
      "DT_DISPNAMES=(laptop 'laptop#2'); dt_walldisp laptop /x.png zoom half\n"
      "dt_walluse 'laptop#2' '' stretch follow; echo \"[$DT_WALLIMG $DT_WALLMODE]\"\n"
@@ -1961,7 +2004,7 @@ open(os.path.join(TH, "badcolour.json"), "w").write(
     GOOD.replace("#666666", "red"))
 open(os.path.join(TH, "badshadow.json"), "w").write(
     GOOD.replace('"shadow":70', '"shadow":500'))
-out = subprocess.run(
+out = cpsub(
     [sx.HIBR, "-c", CPLOAD + 'echo "${CP_COLOURLIST[*]}"; cp_colours paper; '
      'echo "$DT_WALL $DT_SHADOW_PCT"; cp_colours midnight; echo "$DT_WALL"; '
      'cp_colours broken || echo refused'],
@@ -1987,7 +2030,7 @@ open(os.path.join(TD, "hibr", "themes", "rosy.json"), "w").write(
     GOOD.replace('"shadow":70', '"bad":"#aa0000","good":"#00aa00","shadow":70'))
 open(os.path.join(TD, "hibr", "themes", "badrole.json"), "w").write(
     GOOD.replace('"shadow":70', '"bad":"crimson","shadow":70'))
-out = subprocess.run(
+out = cpsub(
     [sx.HIBR, "-c", CPLOAD + 'cp_colours rosy; echo "$DT_BAD $DT_GOOD $DT_WARN"; '
      'cp_colours paper; echo "$DT_BAD $DT_SELINK"; echo "${CP_COLOURLIST[*]}"'],
     env=dict(os.environ, XDG_CONFIG_HOME=TD),
@@ -2011,7 +2054,7 @@ open(os.path.join(TH, "dusk.json"), "w").write(
 open(os.path.join(TH, "badframe.json"), "w").write('{"colours":"paper","frame":"triple"}')
 open(os.path.join(TH, "badshadow.json"), "w").write('{"colours":"paper","menushadow":"maybe"}')
 open(os.path.join(TH, "nocolours.json"), "w").write('{"frame":"double"}')
-out = subprocess.run(
+out = cpsub(
     [sx.HIBR, "-c", CPLOAD + 'echo "${CP_THEMES[*]}"\n'
      'cp_theme construction; echo "$CP_THEME $CP_COLOURS $DT_FRAME $DT_TITLEBAR $DT_BTNSTYLE $DT_CHECKS $DT_FACE ${DT_WALLIMG##*/}"\n'
      'cp_theme dusk; echo "$CP_COLOURS $DT_FRAME $DT_TITLEBAR $DT_TITLEALIGN $DT_SHADOW $DT_WALLIMG"\n'
@@ -2061,7 +2104,7 @@ open(os.path.join(DD, "hibr", "themes", "mine.json"), "w").write(
     '{"colours":"paper","frame":"double"}')
 open(os.path.join(CD, "hibr", "themes", "mine.json"), "w").write(
     '{"colours":"dracula","frame":"rounded"}')
-out = subprocess.run(
+out = cpsub(
     [sx.HIBR, "-c", CPLOAD + 'echo "${CP_THEMES[*]}"\n'
      'echo "${CP_COLOURLIST[*]}"\n'
      'cp_theme mine; echo "$CP_COLOURS $DT_FRAME"'],
@@ -2866,9 +2909,9 @@ def vprows(held=""):
     whoever started the suite, so a machine inside a held session and one
     outside it would read differently -- the trap this file already carries
     about panefull and the owner's own config."""
-    out = subprocess.run(
+    out = cpsub(
         [sx.HIBR, "-c", CPLOAD +
-         'n := versions_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
+         'cp_must versions; n := versions_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
          'echo "${CP[1][$i]["kind"]}|${CP[1][$i]["text"]}|${CP[1][$i]["val"]}"; '
          'i=$((i + 1)); done'],
         capture_output=True, text=True,
@@ -2900,7 +2943,7 @@ VPMAPS = sx.scratch("versions-maps.txt")
 open(VPMAPS, "w").write(
     "7f0000000000-7f0000001000 r-xp 00000000 fc:47 11   /x/mods/term.so (deleted)\n"
     "7f0000002000-7f0000003000 r-xp 00000000 fc:47 12   /x/mods/pty.so\n")
-vpg = subprocess.run(
+vpg = cpsub(
     [sx.HIBR, "-c", CPLOAD + 'g := vp_scan %s; printf "[%%s]\\n" "$g"' % VPMAPS],
     capture_output=True, text=True).stdout.strip()
 check("and a mapping the file no longer backs is what marks it replaced",
@@ -5396,9 +5439,9 @@ shutil.rmtree(CVD, True)
 # Control Panel > File Types asks about a kind of folder as a folder: asked
 # as a file, x.game found the editor, which takes any file, and never the
 # app that claims the folder -- .boxer read "hvi" on the owner's desktop.
-out = subprocess.run(
+out = cpsub(
     [sx.HIBR, "-c", CPLOAD + BAPP + BREG +
-     'n := filetypes_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
+     'cp_must filetypes; n := filetypes_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
      'echo "row=${CP[1][$i]["text"]}"; i=$((i + 1)); done; '
      'owt_ask game; echo "ow=${DT_OWLIST[*]}"'],
     capture_output=True, text=True,
