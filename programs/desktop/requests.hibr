@@ -300,6 +300,11 @@ dt_ids() {
 	dt_rtsend ask dt_ids "$@" && ret -k
 }
 
+# Told to the desktop, wm/apps.hibr.
+fn dt_instcall(fn, ...args) {
+	dt_rtsend tell dt_instcall "$fn" "${args[@]}"
+}
+
 # Told to the desktop, wm/kbd.hibr.
 fn dt_kbset(int n) {
 	dt_rtsend tell dt_kbset "$n"
@@ -425,6 +430,11 @@ dt_noteq() {
 	dt_rtsend ask dt_noteq "$@" && ret -k
 }
 
+# Asked of the desktop, wm/notify.hibr.
+fn dt_noteqfrom(from, prio, text, ...rest) {
+	dt_rtsend ask dt_noteqfrom "$from" "$prio" "$text" "${rest[@]}" && ret -k
+}
+
 # Told to the desktop, wm/notify.hibr.
 dt_noteseen() {
 	dt_rtsend tell dt_noteseen "$@"
@@ -436,8 +446,18 @@ fn dt_notify(text, ...rest) {
 }
 
 # Told to the desktop, wm/notify.hibr.
+fn dt_notifyfrom(from, text, ...rest) {
+	dt_rtsend tell dt_notifyfrom "$from" "$text" "${rest[@]}"
+}
+
+# Told to the desktop, wm/notify.hibr.
 fn dt_notifyp(prio, text, ...rest) {
 	dt_rtsend tell dt_notifyp "$prio" "$text" "${rest[@]}"
+}
+
+# Asked of the desktop, wm/apps.hibr.
+fn dt_offers(fn) {
+	dt_rtsend ask dt_offers "$fn"
 }
 
 # Told to the desktop, wm/apps.hibr.

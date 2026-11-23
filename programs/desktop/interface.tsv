@@ -20,7 +20,7 @@ declare	dt_bellglyph	wm/bar.hibr	2	2	asked	-	dt_bellglyph(style)	-	-
 declare	dt_barishown	wm/bar.hibr	2	2	waited	-	dt_barishown(name)	-	-
 local	dt_item	wm/menubuild.hibr	694	80	told	-	dt_item()	-	-
 local	dt_tr	lib/tr.hibr	541	82	asked	-	dt_tr(key, ...rest)	-	-
-local	dt_has	wm/names.hibr	404	104	waited	-	dt_has(name)	-	-
+local	dt_has	wm/names.hibr	399	103	waited	-	dt_has(name)	-	-
 local	dt_tput	wm/lang.hibr	321	52	told	-	dt_tput(int id, int r, int c, text, ...rest)	-	-
 local	cp_choice	widgets/rows.hibr	300	73	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
 local	dt_want	wm/loop.hibr	259	75	waited	-	dt_want(int ms)	-	-
@@ -273,7 +273,7 @@ request	dt_panelpane	wm/context.hibr	24	17	told	-	dt_panelpane(pane)	-	-
 request	dt_opener	wm/handlers.hibr	20	11	told	-	dt_opener(name, title, types, how, app = "", kind = "")	-	-
 request	dt_barmenu	wm/bar.hibr	19	15	told	-	dt_barmenu(name, who, id = "")	-	-
 request	dt_bus	wm/bus.hibr	19	2	told	-	dt_bus(verb, ...args)	0.99.560	-
-request	dt_notify	wm/notify.hibr	18	9	told	-	dt_notify(text, ...rest)	-	-
+request	dt_notify	wm/notify.hibr	17	8	told	-	dt_notify(text, ...rest)	-	-
 request	dt_barilabel	wm/bar.hibr	17	17	told	-	dt_barilabel(name, label)	-	-
 request	dt_popclose	wm/bar.hibr	16	6	told	-	dt_popclose()	-	-
 request	dt_context_open	wm/context.hibr	15	11	told	-	dt_context_open(who, id, int r, int c)	-	-
@@ -347,6 +347,8 @@ request	dt_shot	wm/shot.hibr	4	2	told	-	dt_shot()	-	-
 request	dt_vwget	wm/vault.hibr	3	1	asked	-	dt_vwget(field, id)	-	-
 request	dt_vwfill	wm/vault.hibr	3	1	told	-	dt_vwfill(win = "")	-	-
 request	cs_modwidth	wm/strip.hibr	3	3	told	-	cs_modwidth(name, int w)	0.99.555	-
+request	dt_offers	wm/apps.hibr	3	2	waited	-	dt_offers(fn)	0.99.560	-
+request	dt_instcall	wm/apps.hibr	3	2	told	-	dt_instcall(fn, ...args)	0.99.560	-
 request	fp_go	wm/filepick.hibr	3	1	waited	-	fp_go(int id, d)	-	-
 request	dt_place	wm/place.hibr	2	2	asked	-	dt_place(int h, int w)	-	-
 request	dt_wincolours	wm/windows.hibr	2	2	told	-	dt_wincolours(int id, bg, fg)	0.99.555	-
@@ -375,7 +377,6 @@ request	dt_baritoggle	wm/bar.hibr	2	2	told	-	dt_baritoggle(name)	-	-
 request	dt_progload	wm/programs.hibr	2	2	told	-	dt_progload()	-	-
 request	dt_proghide	wm/programs.hibr	2	2	told	-	dt_proghide(key, on = "")	0.99.555	-
 request	dt_progput	wm/programs.hibr	2	2	told	-	dt_progput(key, name, cmd, dir, term, hidden)	0.99.555	-
-request	dt_noteq	wm/notify.hibr	2	2	asked	-	dt_noteq()	-	-
 request	dt_pwdo	wm/machine.hibr	2	2	told	-	dt_pwdo(what)	-	-
 request	dt_walldisp	wm/wallpaper.hibr	2	2	told	-	dt_walldisp(name, img = "", mode = "", pic = "")	-	-
 request	dt_wallforget	wm/wallpaper.hibr	2	2	told	-	dt_wallforget(name)	0.99.555	-
@@ -387,6 +388,9 @@ request	dt_clipkeep	wm/clip.hibr	2	2	told	-	dt_clipkeep(text, kind = text)	-	-
 request	dt_noteseen	wm/notify.hibr	2	2	told	-	dt_noteseen()	0.99.555	-
 request	dt_notehist_run	wm/notify.hibr	2	2	waited	-	dt_notehist_run(int hid)	-	-
 request	dt_appunvia	wm/apps.hibr	1	1	told	-	dt_appunvia(via)	-	-
+request	dt_noteq	wm/notify.hibr	1	1	asked	-	dt_noteq()	-	-
+request	dt_notifyfrom	wm/notify.hibr	1	1	told	-	dt_notifyfrom(from, text, ...rest)	0.99.560	-
+request	dt_noteqfrom	wm/notify.hibr	1	1	asked	-	dt_noteqfrom(from, prio, text, ...rest)	0.99.560	-
 request	fp_drop	wm/filepick.hibr	1	1	told	-	fp_drop(int id)	0.99.555	-
 request	fp_set	wm/filepick.hibr	1	1	told	-	fp_set(int id, ...pairs)	0.99.555	-
 request	fp_path	wm/filepick.hibr	1	1	asked	-	fp_path(int id, int i)	-	-

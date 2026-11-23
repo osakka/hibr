@@ -78,7 +78,6 @@ DT_KBN	4	0	wm/kbd.hibr	shared
 DT_LOG	4	0	wm/settings.hibr	shared
 DT_NETBAR	4	0	wm/settings.hibr	shared
 DT_NETKIND	4	0	wm/settings.hibr	shared
-DT_NOTEFROM	0	4	wm/notify.hibr	arg
 DT_NOTEHIST	4	0	wm/notify.hibr	shared
 DT_NOTEHIST_ORDER	4	0	wm/notify.hibr	shared
 DT_OWLIST	4	0	wm/openfacts.hibr	answer
@@ -230,6 +229,7 @@ DT_NOTECOLOUR	2	0	wm/notify.hibr	shared
 DT_NOTECOLOURS	2	0	wm/frame.hibr	shared
 DT_NOTECOUNT	2	0	wm/notify.hibr	shared
 DT_NOTEFRAME	2	0	wm/notify.hibr	shared
+DT_NOTEFROM	0	2	wm/notify.hibr	arg
 DT_NOTEHMAX	2	0	wm/notify.hibr	shared
 DT_NOTEHMIN	2	0	wm/notify.hibr	shared
 DT_NOTELEVELS	2	0	wm/notify.hibr	shared
