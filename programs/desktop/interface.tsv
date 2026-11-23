@@ -6,7 +6,6 @@ declare	dt_editmenu	wm/menus.hibr	65	60	told	-	dt_editmenu()	-	-
 declare	cs_module	wm/strip.hibr	32	16	told	-	cs_module(name, title, w = "")	-	-
 declare	dt_clocktext	wm/bar.hibr	16	6	asked	-	dt_clocktext(fmt, int when)	-	-
 declare	dt_appaction	wm/keys.hibr	12	3	told	-	dt_appaction(app, act, name, key = "")	-	-
-declare	cs_dropopen	wm/strip.hibr	12	6	told	-	cs_dropopen(int r, int c, cb, ...rest)	-	-
 declare	dt_trashask	wm/menus.hibr	8	2	told	-	dt_trashask()	-	-
 declare	cs_relist	wm/strip.hibr	8	4	told	-	cs_relist()	-	-
 declare	dt_atstart	wm/apps.hibr	4	2	told	-	dt_atstart(f)	-	-
@@ -94,6 +93,7 @@ local	dt_tip	widgets/hit.hibr	13	1	told	-	dt_tip(id, tag, text)	-	-
 local	tb_scroll	widgets/textarea.hibr	12	6	told	-	tb_scroll(int id, int d)	-	-
 local	tb_seltext	widgets/textarea.hibr	12	8	asked	-	tb_seltext(int id)	-	-
 local	dt_akeyis	wm/keymatch.hibr	12	3	waited	-	dt_akeyis(app, act, key)	-	-
+local	cs_dropopen	widgets/dropdown.hibr	12	6	told	cs_dropopen > dt_dropat > dt_context_open	cs_dropopen(int r, int c, cb, ...rest)	-	-
 local	dt_jobrunning	wm/jobs.hibr	11	5	asked	-	dt_jobrunning(kind, tag = "")	-	-
 local	dt_searchfree	widgets/search.hibr	10	8	told	-	dt_searchfree(int id)	-	-
 local	dt_hidden	wm/winfacts.hibr	10	7	waited	-	dt_hidden(int id)	-	-

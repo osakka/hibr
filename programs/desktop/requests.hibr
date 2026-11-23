@@ -11,11 +11,6 @@
 strict
 
 # Declared to the desktop, wm/strip.hibr.
-fn cs_dropopen(int r, int c, cb, ...rest) {
-	dt_rtsend declare cs_dropopen "$r" "$c" "$cb" "${rest[@]}"
-}
-
-# Declared to the desktop, wm/strip.hibr.
 fn cs_module(name, title, w = "") {
 	dt_rtsend declare cs_module "$name" "$title" "$w"
 }

@@ -110,6 +110,27 @@ fn dt_dropat(int r, int c, id, cb, ...rest) {
 	dt_context_open widget "$id" "$r" "$c"
 }
 
+# Open a dropdown of choices for a strip module, below its own row if that
+# fits on the screen, above it otherwise -- the strip has no window, so it
+# opens at the screen's own row and column through dt_dropat, the one
+# opener, with no window id: dt_row drops the empty word rather than
+# handing it to the callback. A module says what is chosen now with
+# DT_POPCURNEXT first, as any caller does. The module's own process
+# opens it, as an app's opens its own lists (ADR 0050).
+fn cs_dropopen(int r, int c, cb, ...rest) {
+	local n
+
+	shift 3
+	n=$#
+	if [ $((r + n + 1)) -gt "$DT_ROWS" ]; then
+		r=$((r - n))
+		[ "$r" -lt 1 ] && r=1
+	else
+		r=$((r + 1))
+	fi
+	dt_dropat "$r" "$c" "" "$cb" "$@"
+}
+
 # Build the popup opened by dt_droplist, one item per value offered, the
 # value chosen now ticked as a menu ticks its choice; the first build starts
 # on it (DT_POPSELONCE, which dt_ctxbuild takes). In an app's own process
