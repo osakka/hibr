@@ -515,6 +515,10 @@ dt_traystop() {
 	return 0
 }
 
+# Its place on the bar is taken while the file is read, as every item's is:
+# an item is registered by its file being read (ADR 0050), so one first
+# made by dt_traybar in the tray's process was refused as no one's.
+dt_baritem tray ""
 dt_baridraw tray dt_traydraw
 dt_baripress tray dt_traypress
 dt_bariwheel tray dt_traywheel
