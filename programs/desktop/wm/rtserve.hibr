@@ -128,6 +128,15 @@ dt_rtlisten() {
 		esac
 		[[ $sg == "$f"\(id* || $sg == "$f(int id"* ]] && DT_RTWIN["$f"]=1
 	done < "$DT_HERE/interface.tsv"
+	# The requests the app runtime itself makes, which no installable
+	# writes and so no row of interface.tsv names: whether a window keeps
+	# the screen awake, pushed after its draw (runtime.hibr's
+	# dt_rtawaketell), and the Control Panel's panel_goto, which the
+	# runtime defines as the panel's own contract with its panes, as it
+	# does cp_pane (DT_RTPLAT, allowed to every process).
+	DT_RTALLOW[dt_winawake]=1
+	DT_RTWIN[dt_winawake]=1
+	DT_RTALLOW[panel_goto]=1
 	# Every shared name watched from now on (wm/rtwire.hibr, dt_share);
 	# what was true before the first app connected is what its hello sends.
 	if ! need varwatch 2> /dev/null; then
@@ -967,6 +976,7 @@ fn dt_rtmay(name) {
 	for f in "${DT_KEEP[@]}"; do
 		[ -z "${has["$f"]+x}" ] || DT_RTMAY["$name set:$f"]=1
 	done
+	DT_RTMAY["$name dt_winawake"]=1
 	DT_RTMAYOF["$name"]=$src
 	return 0
 }

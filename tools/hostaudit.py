@@ -82,6 +82,13 @@ TRACK = {"view": "views", "pane": "views", "strip": "views", "bar": "views", "sa
          "handed": "menus", "list": "menus"}
 
 
+# A hook whose answer its caller reads (a location's _can and _ok, its
+# listing): the seam's route sends it and does not wait, so it is not
+# carried by the route alone (ADR 0050: a location's functions run where
+# they are loaded).
+ASKHOOKS = ("hook:dt_location",)
+
+
 def track(need):
     """The track a need waits on, from its kind's first word."""
     if need in ("hook:cs_module", "hook:cp_pane", "hook:dt_barhook"):
@@ -189,6 +196,27 @@ def carriage(desk=DESK):
     # Work that goes on with no window -- an app's ticker, a job -- is
     # carried once the runtime keeps its process for it (dt_rtworking).
     out["background"] = "yes" if re.search(r"^dt_rtworking\(\)", rt, re.M) else "no"
+    # A callback an app handed the desktop -- a dialog's answer, a menu
+    # command, a note's action -- goes back to its owner's process once the
+    # seam sends a hosted owner's call across (dt_appfn by owner), and so
+    # does every hook an installable registered (a bar hook, a bus handler,
+    # a mode hook, a start-up or unload hook): its owner is recorded.
+    out["handed"] = "yes" if byowner else "no"
+    out["hook"] = "yes" if byowner else "no"
+    # Pictures: an app's own console places them through the cells
+    # channel (cw_image, mods/console/cells.c), and hold carries their
+    # frames to every display (protocol 8, HD_APPOPEN).
+    root = os.path.dirname(os.path.dirname(desk))
+    try:
+        cells = open(os.path.join(root, "mods", "console", "cells.c"), errors="replace").read()
+        hd = open(os.path.join(root, "mods", "hold", "hd.h"), errors="replace").read()
+    except OSError:
+        cells = hd = ""
+    out["pictures"] = "yes" if re.search(r"^int cw_image\(", cells, re.M) and "HD_APPOPEN" in hd else "no"
+    # What an app's own process defines of the Control Panel's and the
+    # saver framework's own (cp_pane, sv_saver), recorded before its file is
+    # read: a pane or a saver calling it is met in its own process.
+    out["rtdefs"] = set(re.findall(r"^(?:fn\s+)?([a-z][a-z0-9_]*)\s*\(", rt, re.M))
     return out, views
 
 
@@ -474,7 +502,7 @@ class Audit:
                     args = c.get("arguments") or []
                     if args and args[0].get("text"):
                         prefixes.add(args[0]["text"])
-                if n in PICTURES and n not in own:
+                if n in PICTURES and n not in own and self.carried.get("pictures") != "yes":
                     verb = ((c.get("arguments") or [{}])[0].get("text") or "")
                     if not PICTURES[n] or verb in PICTURES[n]:
                         need["pictures:%s %s" % (n, verb)].append("%s:%s" % (os.path.basename(f), c.get("line", "?")))
@@ -484,8 +512,10 @@ class Audit:
                     if row is None and not self.where[n].startswith(("wm/", "widgets/", "lib/")):
                         # The Control Panel's or the saver framework's own
                         # functions a pane or a saver calls: the contract its
-                        # view kind brings, not the app interface's.
-                        need["view:api:%s" % n].append(os.path.basename(f))
+                        # view kind brings, not the app interface's -- met
+                        # where the runtime defines it (cp_pane, sv_saver).
+                        if n not in self.carried.get("rtdefs", ()):
+                            need["view:api:%s" % n].append(os.path.basename(f))
                     elif row is None:
                         if not self.where[n].startswith("lib/"):
                             need["change:not in interface.tsv:" + n].append(os.path.basename(f))
@@ -494,16 +524,20 @@ class Audit:
                     elif row[0] == "declare" and self.where[n] == "wm/menus.hibr":
                         pass
                     elif row[0] == "declare" and self.where[n] in ("wm/bar.hibr", "wm/strip.hibr"):
-                        need["view:" + ("bar" if "bar" in self.where[n] else "strip")].append(n)
+                        vk = "bar" if "bar" in self.where[n] else "strip"
+                        if vk not in self.views:
+                            need["view:" + vk].append(n)
                     if n in self.reg and n not in ("dt_app",) and self.where[n] != "wm/menus.hibr":
                         r = self.reg[n]
                         words = [x.get("text") or "" for x in (c.get("arguments") or [])]
-                        if r == "handed" and n.startswith(("dt_note", "dt_notify")):
+                        if r == "handed" and self.carried.get("handed") == "yes":
+                            pass
+                        elif r == "handed" and n.startswith(("dt_note", "dt_notify")):
                             if any(w in self.defined for w in words[1:]):
                                 need["handed"].append(n)
                         elif r == "handed":
                             need["handed"].append(n)
-                        elif r != "hook:dt_ticker":
+                        elif r != "hook:dt_ticker" and (self.carried.get("hook") != "yes" or r in ASKHOOKS):
                             need[r].append(n)
                 elif (n not in self.defined and (c.get("owner") or "", n) not in guarded
                       and "_" in n and n.split("_", 1)[0] + "_" in self.prefixes
@@ -669,7 +703,7 @@ def hdr(a, rows):
         " ".join(sorted(k for k, v in a.carried.items() if v == "yes" and k.startswith("_"))))
     s += "\npartly (some of the desktop's calling sites route a hosted window, some do not): %s" % (
         " ".join(sorted(k for k, v in a.carried.items() if v == "partly")))
-    s += "\nnot carried yet: %s" % " ".join(sorted(k for k, v in a.carried.items() if v == "no"))
+    s += "\nnot carried yet: %s" % " ".join(sorted(k for k, v in a.carried.items() if v == "no" and isinstance(v, str)))
     if a.regread:
         s += ("\nglobal, for every entry: registrations are read, not run (Decision 3: dt_regread, every "
               "top-level declaration, cp_pane and opener read by inspect with its words and a kept "

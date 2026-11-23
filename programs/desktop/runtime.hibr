@@ -68,6 +68,14 @@ fn cp_pane(pane, title, icon, group = "system") {
 fn sv_saver(name, title, int ms) {
 	DT_RTKP["$name"]="saver $ms"
 }
+# The Control Panel's own request an installable makes of it -- show this
+# pane in that panel window (a bar item's Settings, a pane's link to
+# another) -- sent to the desktop, which owns the panel (wm/rtserve.hibr's
+# DT_RTPLAT). Defined here, so `dt_has panel_goto`, the way installables
+# ask whether a Control Panel is there, is true in their own process too.
+fn panel_goto(int w, pane) {
+	dt_rtsend tell panel_goto "$w" "$pane"
+}
 
 # Every function the app interface defines, recorded before the app's own
 # file is read: the desktop telling this process to run one of them is
@@ -662,7 +670,7 @@ fn dt_rtawaketell(int id, ap = "") {
 	"${ap}_awake" "$id" 2> /dev/null && a=1
 	[ "${DT_RTAWAKE[$id]-}" != "$a" ] || return 0
 	DT_RTAWAKE[$id]=$a
-	dt_rtsend told dt_winawake "$id" "$a"
+	dt_rtsend tell dt_winawake "$id" "$a"
 }
 
 fn dt_rtfieldtell(int id) {
