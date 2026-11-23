@@ -683,6 +683,18 @@ fn dt_rvxsaver(p, int rows, int cols) {
 	dt_rvxshow v -a
 }
 
+# Whether the running saver is drawn by its own process and has something
+# for the screen: begun by now (its process said what it has, and its cells
+# channel is open) but not yet bound, or bound with cells not yet shown.
+dt_rvsaverdue() {
+	local p=${SV_NAME-} c
+
+	[ -n "$p" ] && [ -n "${DT_RVP["$p"]+x}" ] || return 1
+	c=${DT_RVPC["$p"]-}
+	[ -n "$c" ] && [ -n "${DT_RTCELLS["$c"]-}" ] || return 1
+	[ -z "${DT_RVX[v]+x}" ] || [ -n "${DT_RVXDIRTY[v]+x}" ]
+}
+
 # A view goes: the panel showing another pane or closing, the saver
 # stopping. Its process is told, and one left with no view ends by itself,
 # or DT_RTENDSECS later.

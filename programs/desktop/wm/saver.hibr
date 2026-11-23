@@ -110,7 +110,7 @@ dt_saverdraw() {
 # them ended every wait until a key, and a desktop nobody was looking at
 # went round at 82% of a core behind its saver (Gitea #323).
 fn dt_saverkey(int ms) {
-	local now due k id
+	local now due k id due0
 
 	now := dt_ms
 	due=$((now + ms))
@@ -122,7 +122,16 @@ fn dt_saverkey(int ms) {
 		for id in "${DT_WINS[@]}"; do
 			[ -n "${DT[$id]["idle"]}" ] && dt_idlecall "$id"
 		done
+		# A saver drawn by its own process steps itself: what it sent is
+		# shown when it arrives, and it is begun the moment its process
+		# says what it has -- waiting out this period showed nothing for a
+		# whole second of the clock's (ADR 0050). Only when the tickers
+		# just made it so: one already so, a bind that failed, waits the
+		# period as before rather than going round at once.
+		due0=
+		dt_rvsaverdue && due0=1
 		dt_tickers
+		[ -z "$due0" ] && dt_rvsaverdue && break
 		now := dt_ms
 		[ "$now" -lt "$due" ] || break
 	done

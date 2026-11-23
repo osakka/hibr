@@ -166,8 +166,10 @@ check("the program's window opens", sc, scr())
 # Nobody asking: the saver comes on its own, which is what makes every held
 # check below mean something.
 st = wait(saving, 3 * IDLE)
+# The clock saver is drawn by its own process (ADR 0050), started as the
+# saver begins: its digits are waited for, never read the moment it began.
 check("with nothing asking, the saver starts once the idle time is up",
-      st and "█" in scr().text(), (states(), scr()))
+      st and wait(lambda: "█" in scr().text(), 3), (states(), scr()))
 endsaver()
 
 # The window asks: held for well past the idle time, and the log says why.
