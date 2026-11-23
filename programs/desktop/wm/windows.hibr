@@ -18,6 +18,14 @@ strict
 fn dt_new(title, int h, int w, int row, int col, ap = "", arg = "") {
 	local id=$DT_NEXT
 
+	# A window is of an app something registered -- read, or the desktop's
+	# own -- or of none: one of an app nobody registered would be drawn by
+	# callbacks a session defined in the desktop, the in-process way ADR
+	# 0050 closes. Refused, with the line the suites fail on.
+	if [ -n "$ap" ] && [ -z "${DT_APPS["$ap"]["title"]+x}" ]; then
+		dt_log "refused: a window of $ap, which nothing registered: read, not sourced -- put it where the scan looks, or dt_regload FILE"
+		return 1
+	fi
 	DT[$id]["title"]="$title"
 	DT[$id]["h"]="$h"
 	DT[$id]["w"]="$w"
