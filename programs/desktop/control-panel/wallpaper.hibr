@@ -24,6 +24,10 @@
 # each have their own File menu.
 strict
 
+# The picker's window is an app of this file's, read as every installable
+# is (ADR 0050): a window of an app nothing registered is refused.
+command -v dt_app > /dev/null && dt_app wallpick "Wallpaper" 20 70 "" "" fixed hidden
+
 declare -gA WPK
 
 # What the img module decodes: PNG and JPEG, as the extensions fp_go

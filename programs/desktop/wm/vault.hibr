@@ -440,6 +440,10 @@ fn dt_vwpick(host, callback) {
 	return 0
 }
 
+# The login chooser's window is the desktop's own, registered as wm/ loads
+# (dt_regowned): a window of an app nothing registered is refused.
+command -v dt_app > /dev/null && dt_app vwp "Choose a Login" 12 56 "" "" fixed hidden
+
 fn vwp_draw(int id, int h, int w, int row, int col) {
 	local n=${VWP[$id]["n"]} s=${VWP[$id]["sel"]} top=${VWP[$id]["top"]} vis=$((h - 4))
 	local i r=3 nm x us uw nw line e
