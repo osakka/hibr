@@ -1524,6 +1524,7 @@ dt_mdo() {
 	DT_NOTEWIN=${MB[$m]["own"]}
 	[ "$argc" -gt 0 ] && dt_appfn "${MI[$m][$i]["owner"]-}" "${argv[@]}"
 	DT_NOTEWIN=
+	dt_rvowerow "${MI[$m][$i]["owner"]-}"
 }
 
 # Which row of menu m, of n rows, is at r, c, as a number from 0; a miss, or a

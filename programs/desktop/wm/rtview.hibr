@@ -725,6 +725,25 @@ fn dt_rvowe(n) {
 	DT_RVOWE["$n"]=$((${EPOCHREALTIME/./} / 1000 + DT_TESTSETTLEMS))
 }
 
+# A row chosen from a menu or a list an app's process built (dt_mdo), in a
+# test session: what it changes is drawn by that process, so the marker
+# waits as for an answer to the person's input (DT_TESTGRACEMS), for the
+# cells that process sends next.
+fn dt_rvowerow(own = "") {
+	local c=
+
+	[ -n "$DT_TESTIDLE" ] && [ -n "$own" ] && [ -n "${DT_RTHOST["$own"]+x}" ] || return 0
+	c=${DT_RTHOST["$own"]}
+	if [ -z "$c" ]; then
+		for c in "${!DT_RTC[@]}"; do
+			[ "${DT_RTC["$c"]}" = "$own" ] && break
+			c=
+		done
+	fi
+	[ -n "$c" ] && [ -n "${DT_RTCELLS["$c"]-}" ] || return 0
+	DT_RVOWEC["${DT_RTCELLS["$c"]}"]=$((${EPOCHREALTIME/./} / 1000 + DT_TESTGRACEMS))
+}
+
 # Whether nothing an app's process owes the screen is outstanding: status 1
 # while something is, with the wait asked to end at the soonest of their
 # times. One past its time is let go and logged once.
