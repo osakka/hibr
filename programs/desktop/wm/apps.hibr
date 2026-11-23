@@ -934,7 +934,7 @@ fn dt_openlink(u) {
 }
 
 fn dt_launch(n, arg = "") {
-	local h w sz id pl r c
+	local h w sz id pl r c fit=
 
 	dt_has dt_launched && dt_launched
 	# An app that is not here. Since 0.99.194 the package ships none,
@@ -989,14 +989,38 @@ fn dt_launch(n, arg = "") {
 	fi
 	h=${DT_APPS[$n]["h"]}
 	w=${DT_APPS[$n]["w"]}
-	if dt_has "${n}_size" && sz := dt_appfn "$n" "${n}_size"; then
-		h=${sz% *}
-		w=${sz#* }
+	# The size an app works out for itself (_size: a terminal's rows and
+	# columns). An app in a process of its own pushes it when its window
+	# opens (dt_winsize), since the desktop never waits on an app: the
+	# window is placed at the registered size until then.
+	if dt_has "${n}_size"; then
+		if sz := dt_appfn "$n" "${n}_size"; then
+			h=${sz% *}
+			w=${sz#* }
+		else
+			fit=1
+		fi
 	fi
 	pl := dt_place "$h" "$w"
 	read -r r c h w <<< "$pl"
 	dt_new "${DT_APPS[$n]["title"]}" "$h" "$w" "$r" "$c" "$n" "$arg" || return
-	ret -k
+	id=$RET
+	[ -z "$fit" ] || DT[$id]["fit"]="${DT[$id]["h"]} ${DT[$id]["w"]}"
+	ret "$id"
+}
+
+# The size an app's own process says its window wants (its _size, a push:
+# ADR 0050), taken for a window dt_launch opened at the registered size,
+# once and only while it is still that size -- as dt_launch took it
+# in-process before the window was made. Any other window is the size it
+# was made, and one the person has resized or zoomed meanwhile keeps theirs.
+fn dt_winsize(int id, int h, int w) {
+	local was=${DT[$id]["fit"]-}
+
+	[ -n "$was" ] || return 0
+	DT[$id]["fit"]=
+	[ "$was" = "${DT[$id]["h"]} ${DT[$id]["w"]}" ] || return 0
+	dt_resize "$id" "$h" "$w"
 }
 
 # The about app shows the machine's own numbers, live; without it (a session

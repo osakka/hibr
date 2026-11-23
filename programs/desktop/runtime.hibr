@@ -778,6 +778,19 @@ fn dt_rtawaketell(int id, ap = "") {
 	dt_rtsend tell dt_winawake "$id" "$a"
 }
 
+# The size a window first drawn here wants, when its app works one out (_size:
+# a terminal's rows and columns), told to the desktop, which takes it for
+# a window it launched at the registered size (dt_winsize): it never asks
+# an app across (ADR 0050: _size is a push).
+fn dt_rtsizetell(int id) {
+	local ap=${DT[$id]["app"]-} sz
+
+	dt_has "${ap}_size" || return 0
+	sz := "${ap}_size" 2> /dev/null || return 0
+	[[ $sz == +([0-9])\ +([0-9]) ]] || return 0
+	dt_rtsend tell dt_winsize "$id" "${sz% *}" "${sz#* }"
+}
+
 fn dt_rtfieldtell(int id) {
 	local b
 
@@ -1006,6 +1019,9 @@ fn dt_rtview(name, gen, h, w, kind = "", ...args) {
 		dt_log "app runtime: cannot draw $name: no cells channel"
 		return 0
 	fi
+	# A window this process draws for the first time says the size its
+	# app wants for it, which the desktop takes for one it launched.
+	[ "$kind" != win ] || [ -n "${DT_RTV["$name"]+x}" ] || dt_rtsizetell "${args[0]}"
 	DT_RTV["$name"]="$kind ${args[*]}"
 	DT_RTVH["$name"]=$h
 	DT_RTVW["$name"]=$w
