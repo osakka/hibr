@@ -343,15 +343,6 @@ fn dt_chromeavail(...vals) {
 	ret "${out[*]}"
 }
 
-# What a list calls one of Blit's two styles: what is stored is its name, and
-# the row says the shape, since neither is a colour or a theme there.
-fn dt_chromename(v) {
-	case $v in
-	chalk) ret flat ;;
-	slate) ret embossed ;;
-	esac
-	ret "$v"
-}
 
 # The face of a box drawn as a window, see-through as the windows' are, for
 # what is not a window and so has no pane the window manager fills.

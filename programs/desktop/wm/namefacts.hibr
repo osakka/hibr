@@ -51,3 +51,15 @@ dt_appnames() {
 	done
 	ret "${out# }"
 }
+
+# Shared since a row naming it (a list's vname) is worked in a pane's own
+# process, by the panel's rows (widgets/rows.hibr, ADR 0050).
+# What a list calls one of Blit's two styles: what is stored is its name, and
+# the row says the shape, since neither is a colour or a theme there.
+fn dt_chromename(v) {
+	case $v in
+	chalk) ret flat ;;
+	slate) ret embossed ;;
+	esac
+	ret "$v"
+}

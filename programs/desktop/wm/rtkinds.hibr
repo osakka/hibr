@@ -379,6 +379,13 @@ dt_rvpfn() {
 	strip:draw) dt_rvxstrip "$p" "$@" ;;
 	saver:start) dt_rvxsaver "$p" "$@" ;;
 	saver:frame)
+		# A saver whose process said what it has after the saver began --
+		# started by the beginning itself, as every installable's is the
+		# first time it is called (dt_rvlazy) -- begins at its first frame.
+		if [ -z "${DT_RVX[v]+x}" ]; then
+			dt_rvxsaver "$p" "$SV_ROWS" "$SV_COLS"
+			return 0
+		fi
 		[ -z "${DT_RVXDIRTY[v]+x}" ] || dt_rvxshow v
 		return 0
 		;;
