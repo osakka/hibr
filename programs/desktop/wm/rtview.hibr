@@ -619,13 +619,6 @@ fn dt_rvcells_in(int x, tok = "") {
 	console watch "$x"
 	DT_RTCELLS["$rc"]=$x
 	DT_RTCELLC["$x"]=$rc
-	# Its file is read by now: what was called of it while it started goes
-	# to it. A file whose process says what an app, pane, module or saver
-	# has is sent them then as well (dt_rvhas_in), but a file of bar items
-	# or hooks alone says no such thing, and its calls -- the Prayer Times
-	# item's bar hook, the first frame's -- waited for ever, and a test
-	# session's marker with them, 3 s a session.
-	dt_rvlazyflush "$rc" "${DT_RTC["$rc"]}"
 	# A bar item that draws itself waited for this to be bound, and the
 	# bar is drawn again only when something says so (wm/rtkinds.hibr).
 	if [ "${#DT_RVB[@]}" != 0 ]; then
@@ -1013,15 +1006,20 @@ fn dt_rvlazy(own, f = "", ...args) {
 			DT_CALLER=$a dt_rvappfn "$f" "${args[@]}"
 			return
 		fi
-		for c in "${!DT_RTC[@]}"; do
-			[ "${DT_RTC["$c"]}" = "$own" ] && [ -n "${DT_RTCELLS["$c"]-}" ] || continue
-			x := dt_rtline call 0 - "$f" "${args[@]}"
-			dt_rtsay "$c" "$x"
-			return 0
-		done
 	else
 		a=$own
 	fi
+	# Its process has said hello (what was kept for it went then:
+	# rtserve.hibr's hello): the call goes now, run once its file is read,
+	# whether or not it has said what an app of it has -- one that never
+	# draws a window (Screenshot), or a file of bar items alone, never says.
+	for c in "${!DT_RTC[@]}"; do
+		[ "${DT_RTC["$c"]}" = "$own" ] || continue
+		[ -n "$f" ] || return 1
+		x := dt_rtline call 0 - "$f" "${args[@]}"
+		dt_rtsay "$c" "$x"
+		return 0
+	done
 	# What is drawn or asked again every frame -- a view's cells, its
 	# rows, whether it is shown -- comes with the view, never kept.
 	if [ -n "$f" ] && [[ $f != *_@(draw|dirty|rows|shown|frame|start|idle) ]]; then

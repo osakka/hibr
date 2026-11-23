@@ -1096,6 +1096,9 @@ fn dt_rtmsg(int c, line) {
 		t := dt_rttoken
 		DT_RTCELLTOK["$t"]=$c
 		dt_rtsay "$c" "ok $DT_RTPROTO $t" || return 1
+		# What was called of it while it started: it runs them once its
+		# file is read, in order, before anything sent later.
+		dt_rvlazyflush "$c" "$who"
 		return 0
 	fi
 	case ${a[0]-} in

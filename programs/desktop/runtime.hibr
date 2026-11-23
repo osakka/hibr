@@ -188,18 +188,23 @@ fn dt_rtopen(app) {
 	# As long as the desktop accepts this launch's hello (DT_RTLAUNCHSECS):
 	# a desktop busy past a fixed two seconds ended an app the person had
 	# just opened. A connection that closes still fails at once (st).
-	local end=$((${EPOCHREALTIME/./} / 1000 + ${DT_RTLAUNCHSECS:-15} * 1000)) now st
+	local end=$((${EPOCHREALTIME/./} / 1000 + ${DT_RTLAUNCHSECS:-15} * 1000)) now st i
 	local -a got
 	while :; do
 		dt_rtlines "$DT_RTFD"
 		st=$?
 		got=("${DT_RTGOT[@]}")
-		for l in "${got[@]}"; do
+		for ((i = 0; i < ${#got[@]}; i++)); do
+			l=${got[$i]}
 			read -ra w <<< "$l"
 			case ${w[0]-} in
 			ok)
 				console unwatch "$DT_RTFD"
 				DT_RTCTOK=${w[2]-}
+				# What the desktop sent after its ok -- calls made of this
+				# app while it started -- runs once its file is read, in
+				# the loop (dt_rtrun), never here before it.
+				DT_RTQ+=("${got[@]:$((i + 1))}")
 				dt_rtderived
 				# The language put into effect here once, as the
 				# desktop's is at its start; after this dt_derive
