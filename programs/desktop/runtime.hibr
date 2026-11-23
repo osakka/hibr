@@ -522,8 +522,9 @@ fn dt_rtcall(seq, target, name, ...args) {
 	if [ "$target" = - ]; then
 		fn=$name
 		# A rows pane's input, worked by the panel's own rows here
-		# (widgets/rows.hibr), for the callbacks the pane does not define.
-		if ! dt_has "$fn" && [[ $fn == *_* ]] && dt_rtrows "${fn%_*}"; then
+		# (widgets/rows.hibr), as the panel works it in the desktop: a key
+		# they have no use for goes on to the pane's own _key from there.
+		if [[ $fn == *_* ]] && dt_rtrows "${fn%_*}"; then
 			case ${name##*_} in
 			key | click | mouse | wheel)
 				if [ "${CP_ROWPANE[${args[0]:-x}]-}" != "${name%_*}" ]; then
