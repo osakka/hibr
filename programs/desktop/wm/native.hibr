@@ -95,6 +95,8 @@ declare -gA NPL
 DT_NATFOCUS="${DT_NATFOCUS-expected}"
 DT_NATFOCUSES=(expected always never)
 command -v dt_keep > /dev/null && dt_keep DT_NATFOCUS
+# The choices are a list the Windows pane offers, in its own process.
+dt_share DT_NATFOCUSES
 DT_NATLAUNCHS=5
 # When you last started something, in seconds: dt_launched sets it.
 DT_LAUNCHAT=0

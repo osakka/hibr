@@ -217,7 +217,7 @@ DT_MONTHS	2	0	wm/lang.hibr	local
 DT_MOVEMODE	2	0	wm/settings.hibr	shared
 DT_MSHADOW	2	0	wm/settings.hibr	shared
 DT_NATFOCUS	2	0	wm/native.hibr	shared
-DT_NATFOCUSES	2	0	wm/native.hibr	call
+DT_NATFOCUSES	2	0	wm/native.hibr	shared
 DT_NATIVE	2	0	wm/native.hibr	shared
 DT_NATREMEMBER	2	0	wm/native.hibr	shared
 DT_NATX11	2	0	wm/native.hibr	shared
