@@ -5439,30 +5439,37 @@ BAPP = ("fn bnd_open(int id, arg = \"\") { printf '%s %s\\n' \"${DT[$id][\"title
         "fn bndinfo_draw(int id, int h, int w, int row, int col) { :; }\n")
 BREG = ('dt_opener bnd "Bundle App" "game" app bnd dir\n'
         'dt_openerverb game "Get Info..." bndinfo\n')
-BPRE = "FB_DIR=%s\n%s" % (BND, BAPP)
+# The bundle's app is an installable of its own, registered by its file
+# being read (ADR 0050), its opener with it.
+BNDAPPS = tempfile.mkdtemp(prefix="hibr-bundleapp-")
+BAPPF = os.path.join(BNDAPPS, "bnd.hibr")
+open(BAPPF, "w").write(BAPP + BREG)
+BAPPNF = os.path.join(BNDAPPS, "bndnoreg.hibr")
+open(BAPPNF, "w").write(BAPP)
+BPRE = "FB_DIR=%s\ndt_regload %s\n" % (BND, BAPPNF)
 def bopened():
     try:
         return open(BMARK).read()
     except OSError:
         return ""
-sc = run("files", "16 50 2 2", [b"\r", 1.0], pre=BPRE + BREG, end=None)
+sc = run("files", "16 50 2 2", [b"\r", 1.0], pre="FB_DIR=%s\ndt_regload %s\n" % (BND, BAPPF), end=None)
 check("enter on a bundle hands its path to the app that registered it",
       sc.find("┤ Bundle App ├") is not None and
       os.path.join(BND, "Prince.game") in bopened(), (bopened(), sc))
 sc = run("files", "16 50 2 2", [press(3, 6, 2), 0.3, b"\x1b[B",
                                 b"\x1b[B", b"\x1b[B", b"\x1b[C", 0.3],
-         pre=BPRE + BREG, end=None)
+         pre="FB_DIR=%s\ndt_regload %s\n" % (BND, BAPPF), end=None)
 check("its right-click menu has Show Contents, the app's own verbs, and Open "
       "With naming the app as the default",
       sc.find("Show Contents") is not None and sc.find("Get Info...") is not None
       and sc.find("Bundle App (default)") is not None, sc)
 sc = run("files", "16 50 2 2", [press(3, 6, 2), 0.3, b"\x1b[B",
-                                b"\r", 0.5], pre=BPRE + BREG, end=None)
+                                b"\r", 0.5], pre="FB_DIR=%s\ndt_regload %s\n" % (BND, BAPPF), end=None)
 check("and Show Contents goes into it, since it is still a folder",
       sc.find("inside.txt") is not None, sc)
 open(BMARK, "w").close()
 sc = run("files", "16 50 2 2", [press(3, 6, 2), 0.3, b"\x1b[B",
-                                b"\x1b[B", b"\r", 1.0], pre=BPRE + BREG, end=None)
+                                b"\x1b[B", b"\r", 1.0], pre="FB_DIR=%s\ndt_regload %s\n" % (BND, BAPPF), end=None)
 check("a verb opens its own app with the bundle's path",
       ("info " + os.path.join(BND, "Prince.game")) in bopened(), (bopened(), sc))
 sc = run("files", "16 50 2 2", [b"\r", 0.5], pre=BPRE, end=None)
@@ -5488,7 +5495,7 @@ tinypng(os.path.join(CVD, "Aa.game", "cover.png"), (200, 40, 40))
 tinypng(os.path.join(CVD, "Bb", ".cover.png"), (40, 200, 40))
 tinypng(os.path.join(CVD, "Ee", "cover.png"), (40, 40, 200))
 open(os.path.join(CVD, "Dd.game", "cover.png"), "w").write("not a picture\n")
-CPRE = "FB_DIR=%s\nFB_DEFAULTVIEW=icons\n%s%s" % (CVD, BAPP, BREG)
+CPRE = "FB_DIR=%s\nFB_DEFAULTVIEW=icons\ndt_regload %s\n" % (CVD, BAPPF)
 PIX = dict(cell=(8, 16), env={"HIBR_GFX": "kitty"})
 sc = run("files", "20 70 2 2", [0.5], pre=CPRE, end=None, **PIX)
 pl = [a for a in sc.apc if "a=T" in a]
@@ -5514,7 +5521,7 @@ shutil.rmtree(CVD, True)
 # as a file, x.game found the editor, which takes any file, and never the
 # app that claims the folder -- .boxer read "hvi" on the owner's desktop.
 out = cpsub(
-    [sx.HIBR, "-c", CPLOAD + BAPP + BREG +
+    [sx.HIBR, "-c", CPLOAD + "dt_regload %s\n" % BAPPF +
      'cp_must filetypes; n := filetypes_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
      'echo "row=${CP[1][$i]["text"]}"; i=$((i + 1)); done; '
      'owt_ask game; echo "ow=${DT_OWLIST[*]}"'],
@@ -5525,6 +5532,7 @@ check("File Types lists a kind of folder as a folder, with the app that opens it
 check("and its Open With offers that app, not the editor that takes any file",
       "ow=bnd" in out, out)
 shutil.rmtree(BND, True)
+shutil.rmtree(BNDAPPS, True)
 
 # Open With, Open Terminal Here: a right-click on a file offers every app
 # that can open it, the default first, and Other…; nothing chosen there
