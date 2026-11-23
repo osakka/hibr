@@ -252,5 +252,54 @@ check("an icon written @ID:TEXT is its text under the unicode set, for an app an
       icon[:3] == ["T|T", G + "|" + G, "T|T"], (icon, p.stderr[-400:]))
 check("and a desktop whose settings say blit draws the glyph, though its files registered before they loaded",
       icon[3:] == ["T|T", G + "|" + G], (icon, p.stderr[-400:]))
+# A bundle's members are one process (ADR 0050): the desktop's own rule
+# (dt_rtpartfiles over the files its scans read) makes of this tree's
+# installables exactly the processes tools/hostaudit.py's does, as GROUPS
+# holds them -- and every member of one is started as the same process
+# (dt_rvpartof), whichever of them is asked for first.
+import hostaudit
+JOINPROBE = r'''
+. %(desk)s/desktop.hibr
+DT_APPDIRS+=("$DT_HERE/apps"); dt_apps
+DT_SYSDIRS+=("$DT_HERE/system"); dt_sysapps
+DT_BARDIRS+=("$DT_HERE/menubar"); dt_menubar
+CP_PANEDIRS+=("$DT_HERE/control-panel"); cp_panes
+CS_MODDIRS+=("$DT_HERE/control-strip"); cs_modules
+for f in "${!DT_RTREAD[@]}"; do
+	e := dt_rtentof "$f" || continue
+	m := dt_rtpartfiles "$f" || m=
+	o := dt_rvpartof "$f" || o := dt_rvsrcapp "$f" || o=$f
+	ms=
+	while IFS= read -r g; do
+		[ -n "$g" ] && [ -n "${DT_RTREAD["$g"]+x}" ] || continue
+		g := dt_rtentof "$g" && ms+=" $g"
+	done <<< "$m"
+	printf '%%s|%%s|%%s\n' "$e" "$o" "$ms"
+	while IFS= read -r g; do
+		[ -z "$g" ] || { g := dt_rtentof "$g" && printf 'part|%%s\n' "$g"; }
+	done <<< "${DT_RTPARTC["$f"]#-}"
+done
+'''
+d = tempfile.mkdtemp(prefix="regread-join-")
+p = subprocess.run([HIBR, "-c", JOINPROBE % {"desk": DESK}, "x"], capture_output=True, text=True, cwd=d, timeout=120,
+                   env=dict(os.environ, HIBR_MODPATH=MODS, HOME=d, XDG_CONFIG_HOME=d + "/config",
+                            XDG_STATE_HOME=d + "/state", XDG_CACHE_HOME=d + "/cache", XDG_DATA_HOME=d + "/data"))
+shutil.rmtree(d, ignore_errors=True)
+proc, mem, parts = {}, {}, set()
+for l in p.stdout.splitlines():
+    e, o, ms = (l.split("|", 2) + ["", ""])[:3]
+    if e == "part":
+        parts.add(o)
+        continue
+    proc[e] = o
+    mem[e] = set(ms.split())
+# A part is its declaring file's, folded into it as hostaudit folds it:
+# what is left is who `# needs:` joins.
+joined = sorted(set(tuple(sorted(({e} | m) - parts)) for e, m in mem.items() if e not in parts and m - parts))
+bad = [g for g in joined if len(set(proc.get(e) for e in g)) != 1]
+check("the desktop joins this tree's installables by `# needs:` into exactly the processes hostaudit does "
+      "and GROUPS holds, every member of one started as the same process",
+      proc and joined == hostaudit.groups(hostaudit.tree_entries()) == sorted(hostaudit.GROUPS["tree"]) and not bad,
+      (joined, bad, p.stderr[-600:]))
 shutil.rmtree(os.path.dirname(FIXTURE), ignore_errors=True)
-report(9)
+report(10)

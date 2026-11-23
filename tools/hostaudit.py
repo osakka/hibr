@@ -311,7 +311,7 @@ def tree_entries(base=DESK, prefix="tree"):
         for l in open(f, errors="replace"):
             m = re.match(r"^#\s*needs:\s*(.+)$", l)
             if m:
-                needs += m.group(1).split()
+                needs += [n for n in re.split(r"[,\s]+", m.group(1)) if n]
         out.append({"entry": name, "where": prefix, "version": verof(f), "kind": k, "files": files, "needs": needs})
     return out
 
@@ -338,6 +338,61 @@ def catalogue_entries():
                     "needs": re.split(r"[,\s]+", e.get("needs", "") or "") if isinstance(e.get("needs", ""), str)
                     else list(e.get("needs", []))})
     return out
+
+
+def iscode(n):
+    """A desktop installable's entry, as against a library or a command."""
+    return n.split("/", 1)[0] not in ("lib", "cli")
+
+
+def components(entries):
+    """The union of entries `# needs:` joins, both ways and in turn, and a
+    bundle names together: (find, entries), find giving each (where,
+    entry) its set's root -- the one rule both joined() and groups() ask."""
+    par = {}
+
+    def find(x):
+        while par.setdefault(x, x) != x:
+            par[x] = par[par[x]]
+            x = par[x]
+        return x
+    for x in entries:
+        k = (x["where"], x["entry"])
+        find(k)
+        for n in list(x.get("needs", ())) + list(x.get("members", ())):
+            if n and iscode(n) and (iscode(x["entry"]) or x["kind"] == "bundles"):
+                par[find(k)] = find((x["where"], n))
+    return find, entries
+
+
+def groups(entries):
+    """The processes of more than one installable the rule makes: each a
+    sorted tuple of the code entries in it, a bundle's own entry left out,
+    sorted -- what the desktop's dt_rtpartfiles must make of the same files
+    (tests/regread.py) and what GROUPS holds them to."""
+    find, _ = components(entries)
+    out = collections.defaultdict(set)
+    for x in entries:
+        if iscode(x["entry"]) and x["kind"] != "bundles" and not x.get("data"):
+            out[find((x["where"], x["entry"]))].add(x["entry"])
+    return sorted(tuple(sorted(v)) for v in out.values() if len(v) > 1)
+
+
+# Every process of more than one installable, as the rule made them when
+# last reviewed (ADR 0050, a bundle's members are one process): a join
+# that appears or goes fails --check until it is looked at and written
+# here. In this tree, and over the live catalogue where it is checked out
+# -- seven there, since control-panel/blitglyphs needs control-panel/blit.
+GROUPS = {
+    "tree": [("control-panel/bluetooth", "menubar/bluetooth"), ("control-panel/networks", "menubar/network"),
+             ("control-panel/power", "menubar/power"), ("control-panel/sound", "menubar/sound")],
+    "catalogue": [("apps/wiretap", "control-panel/wiretap", "control-strip/wiretap", "menubar/wiretap"),
+                  ("control-panel/blit", "control-panel/blitglyphs"),
+                  ("control-panel/bluetooth", "menubar/bluetooth"),
+                  ("control-panel/longwire", "control-strip/longwire", "menubar/longwire"),
+                  ("control-panel/networks", "menubar/network"), ("control-panel/power", "menubar/power"),
+                  ("control-panel/sound", "menubar/sound")],
+}
 
 
 class Audit:
@@ -379,28 +434,12 @@ class Audit:
         members, joined by `# needs:` or named together by a bundle (ADR
         0050, Review 6a) -- the whole connected set, never a library or a
         command-line entry."""
-        iscode = lambda n: n.split("/", 1)[0] not in ("lib", "cli")
         if not hasattr(self, "comp"):
-            par = {}
-
-            def find(x):
-                while par.setdefault(x, x) != x:
-                    par[x] = par[par[x]]
-                    x = par[x]
-                return x
-            for x in self.entries:
-                k = (x["where"], x["entry"])
-                find(k)
-                for n in list(x.get("needs", ())) + list(x.get("members", ())):
-                    if n and iscode(n) and iscode(x["entry"]):
-                        par[find(k)] = find((x["where"], n))
-                    elif n and iscode(n) and x["kind"] == "bundles":
-                        par[find(k)] = find((x["where"], n))
+            self.find, keys = components(self.entries)
             self.comp = collections.defaultdict(set)
             for x in self.entries:
                 if x["files"] and iscode(x["entry"]):
-                    self.comp[find((x["where"], x["entry"]))] |= set(x["files"])
-            self.find = find
+                    self.comp[self.find((x["where"], x["entry"]))] |= set(x["files"])
         if not iscode(e["entry"]):
             return set()
         return self.comp.get(self.find((e["where"], e["entry"])), set())
@@ -728,6 +767,16 @@ CROSS = 23
 def check(a, rows):
     fails = 0
     cross = 0
+    sets = [("tree", tree_entries())]
+    if os.path.isdir(APPS):
+        sets.append(("catalogue", catalogue_entries()))
+    for where, es in sets:
+        got = groups(es)
+        if got != sorted(GROUPS[where]):
+            print("FAIL the processes `# needs:` joins in the %s are not the ones reviewed (GROUPS): "
+                  "new %s, gone %s" % (where, sorted(set(got) - set(GROUPS[where])),
+                                       sorted(set(GROUPS[where]) - set(got))))
+            fails += 1
     for e, (v, ch, wt, need) in rows:
         for n in sorted(need):
             if n.startswith("change:calls a platform function no file defines:"):

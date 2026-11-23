@@ -125,34 +125,109 @@ fn dt_rtline(...w) {
 	ret "$line"
 }
 
-# The files of every part a file declares (`# part: KIND/NAME`), one a
-# line: found under the folder that holds the file's own kind folder, and
-# only those that are there. The one place a part is resolved; shared, since
-# an app's own process reads its parts as the desktop does (ADR 0050).
-# Kept by file once read (a whole file read each time cost 7 ms, and the
-# desktop asks it of every app to find whose a file is); a scan reading a
-# file again forgets it (dt_regload).
-declare -gA DT_RTPARTC
-fn dt_rtpartfiles(src) {
-	local l k root= p out=
+# What one file's header says of the process it runs in (ADR 0050, a
+# bundle's members are one process): the files of every part it declares
+# (`# part: KIND/NAME`), one a line, found under the folder that holds the
+# file's own kind folder, and only those that are there (DT_RTPARTC); and
+# the entries it needs (`# needs: KIND/NAME, ...`, DT_RTNEEDS). Kept by
+# file once read (a whole file read each time cost 7 ms, and the desktop
+# asks it of every app to find whose a file is); a scan reading a file
+# again forgets it (dt_regload). Status 1 for a file in no kind folder.
+declare -gA DT_RTPARTC DT_RTNEEDS
+fn dt_rthead(src) {
+	local l k root= p out= nd=
 
 	if [ -n "${DT_RTPARTC["$src"]+x}" ]; then
-		[ -n "${DT_RTPARTC["$src"]}" ] || return 1
-		ret "${DT_RTPARTC["$src"]#-}"
-		return 0
+		[ -n "${DT_RTPARTC["$src"]}" ]
+		return
 	fi
 	for k in apps system control-panel control-strip menubar savers; do
 		[[ $src == */$k/* ]] && { root=${src%%/$k/*}; break; }
 	done
-	[ -n "$root" ] || return 1
+	if [ -z "$root" ] || ! [ -r "$src" ]; then
+		DT_RTPARTC["$src"]=
+		return 1
+	fi
 	local -a ls
 	mapfile -t ls < "$src"
 	for l in "${ls[@]}"; do
-		[[ $l == "# part:"* ]] || continue
-		p=${l#"# part:"}
-		p=${p# }
-		[ -r "$root/$p" ] && out+="$root/$p"$'\n'
+		case $l in
+		"# part:"*)
+			p=${l#"# part:"}
+			p=${p# }
+			[ -r "$root/$p" ] && out+="$root/$p"$'\n'
+			;;
+		"# needs:"*)
+			p=${l#"# needs:"}
+			nd+=" ${p//,/ }"
+			;;
+		esac
 	done
 	DT_RTPARTC["$src"]=-${out%$'\n'}
+	DT_RTNEEDS["$src"]="$nd "
+	return 0
+}
+
+# The entry a file is, as `# needs:` names one: its kind folder and its
+# name, `menubar/sound` -- an app in a folder of the Applications menu is
+# still `apps/NAME`. Answered with ret; status 1 for a file in no kind
+# folder.
+fn dt_rtentof(src) {
+	local k rel n=${src##*/}
+
+	for k in apps system control-panel control-strip menubar savers; do
+		[[ $src == */$k/* ]] || continue
+		rel=${src#"${src%%/$k/*}"/}
+		ret "${rel%%/*}/${n%.hibr}"
+		return 0
+	done
+	return 1
+}
+
+# The other files of src's process, one a line: its parts, and the
+# desktop installables `# needs:` joins it with, both ways and in turn --
+# never a library or a command-line entry, which are not desktop
+# installables -- each with its own parts (ADR 0050: "the members of a
+# process are the desktop installables joined by needs"). The one rule:
+# the desktop works it out over the files its scans read (DT_RTREAD) and
+# gives an app's process the answer for its own file in the hello's ok,
+# which is all the process asks, so the two can never disagree. Kept
+# (DT_RTMEMC), forgotten whole whenever a scan reads a file.
+declare -gA DT_RTMEMC
+fn dt_rtpartfiles(src) {
+	local f g e ge out= p
+	local -a todo=("$src")
+	local -A seen=(["$src"]=1)
+
+	if [ -n "${DT_RTMEMC["$src"]+x}" ]; then
+		[ -n "${DT_RTMEMC["$src"]}" ] || return 1
+		ret "${DT_RTMEMC["$src"]#-}"
+		return 0
+	fi
+	if ! dt_rthead "$src"; then
+		DT_RTMEMC["$src"]=
+		return 1
+	fi
+	while [ "${#todo[@]}" -gt 0 ]; do
+		f=${todo[0]}
+		todo=("${todo[@]:1}")
+		dt_rthead "$f" || continue
+		if [ "$f" != "$src" ]; then
+			out+="$f"$'\n'
+		fi
+		p=${DT_RTPARTC["$f"]#-}
+		[ -z "$p" ] || out+="$p"$'\n'
+		e := dt_rtentof "$f" || continue
+		for g in "${!DT_RTREAD[@]}"; do
+			[ -z "${seen["$g"]+x}" ] || continue
+			dt_rthead "$g" || continue
+			ge := dt_rtentof "$g" || continue
+			if [[ ${DT_RTNEEDS["$f"]} == *" $ge "* ]] || [[ ${DT_RTNEEDS["$g"]} == *" $e "* ]]; then
+				seen["$g"]=1
+				todo+=("$g")
+			fi
+		done
+	done
+	DT_RTMEMC["$src"]=-${out%$'\n'}
 	ret "${out%$'\n'}"
 }

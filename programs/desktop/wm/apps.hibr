@@ -454,14 +454,17 @@ fn dt_regload(file) {
 	fi
 	DT_RTREAD["$file"]=1
 	DT_RTHOST["$file"]=${DT_RTHOST["$file"]-}
-	unset DT_RTPARTC["$file"]
+	# What it says of its process read again; and every process's
+	# members worked out again, since one file may join two (dt_rtpartfiles).
+	unset DT_RTPARTC["$file"] DT_RTNEEDS["$file"]
+	DT_RTMEMC=()
 	dt_regread "$file"
 	for a in "${!DT_APPS[@]}"; do
 		[ "${DT_APPS[$a]["src"]-}" = "$file" ] && DT_RTHOST["$a"]=${DT_RTHOST["$a"]-}
 	done
-	# Its parts, read now while the file is new, so asking whose a file is
-	# (dt_rvpartof, every app's parts) is never a read of every app's file.
-	dt_rtpartfiles "$file" || :
+	# Its header, read now while the file is new, so asking whose a file is
+	# (dt_rvpartof) is never a read of every installable's file.
+	dt_rthead "$file" || :
 	return 0
 }
 

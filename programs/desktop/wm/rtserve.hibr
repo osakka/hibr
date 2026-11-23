@@ -1115,7 +1115,16 @@ fn dt_rtmsg(int c, line) {
 		# environment (wm/rtview.hibr).
 		t := dt_rttoken
 		DT_RTCELLTOK["$t"]=$c
-		dt_rtsay "$c" "ok $DT_RTPROTO $t" || return 1
+		# And the other files of its process -- its parts and the members
+		# `# needs:` joins it with -- as this desktop works them out
+		# (dt_rtpartfiles), which the process reads instead of its own.
+		local -a mem=()
+		x := dt_rvsrc "$who"
+		if [ -n "$x" ] && x := dt_rtpartfiles "$x" && [ -n "$x" ]; then
+			mapfile -t mem <<< "$x"
+		fi
+		x := dt_rtline ok "$DT_RTPROTO" "$t" "${mem[@]}"
+		dt_rtsay "$c" "$x" || return 1
 		# What was called of it while it started: it runs them once its
 		# file is read, in order, before anything sent later.
 		dt_rvlazyflush "$c" "$who"

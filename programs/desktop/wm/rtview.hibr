@@ -1002,6 +1002,12 @@ fn dt_rvlazy(own, f = "", ...args) {
 
 	if [[ $own == */* ]]; then
 		a := dt_rvsrcapp "$own" || a := dt_rvpartof "$own" || a=
+		# A file whose process is another file's (a part, or a member
+		# `# needs:` joins): that file's process, as its own.
+		if [[ $a == */* ]]; then
+			own=$a
+			a := dt_rvsrcapp "$own" || a=
+		fi
 		if [ -n "$a" ] && [ -n "${DT_RTHOST["$a"]-}" ]; then
 			DT_CALLER=$a dt_rvappfn "$f" "${args[@]}"
 			return

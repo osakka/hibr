@@ -205,6 +205,17 @@ fn dt_rtopen(app) {
 			ok)
 				console unwatch "$DT_RTFD"
 				DT_RTCTOK=${w[2]-}
+				# The other files of this process, as the desktop
+				# works them out: read here in place of this file's own
+				# (dt_rtpartfiles), so the two never disagree.
+				if [ -n "${DT_RTZFILE-}" ]; then
+					local m mem=
+					for m in "${w[@]:3}"; do
+						m := dt_rtdec "$m"
+						mem+=${mem:+$'\n'}$m
+					done
+					DT_RTMEMC["$DT_RTZFILE"]=-$mem
+				fi
 				# What the desktop sent after its ok -- calls made of this
 				# app while it started -- runs once its file is read, in
 				# the loop (dt_rtrun), never here before it.

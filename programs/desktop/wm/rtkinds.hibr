@@ -127,27 +127,44 @@ fn dt_rthostk(kind, name) {
 	dt_rthostf "$f" && ret -k
 }
 
-# Start the process of file f, or of the app whose bundle has f as a part
-# (a bundle is one process): every pane, module, saver and bar item of it
-# hosted from now on. Answered with the launch.
+# Start the process of file f, or of the app or file whose process has f
+# (a bundle is one process, dt_rvpartof): every pane, module, saver and bar
+# item of it hosted from now on. Answered with the launch.
 fn dt_rthostf(f) {
-	local a t
+	local a t p
 
 	if a := dt_rvpartof "$f"; then
-		t := dt_rthost "$a" || return 1
-		ret "$t"
-		return 0
+		if [[ $a != */* ]]; then
+			t := dt_rthost "$a" || return 1
+			ret "$t"
+			return 0
+		fi
+		f=$a
 	fi
 	dt_rtlisten || return 1
 	dt_rvpendfile "$f"
+	if p := dt_rtpartfiles "$f"; then
+		while IFS= read -r a; do
+			[ -z "$a" ] || dt_rvpendfile "$a"
+		done <<< "$p"
+	fi
 	t := dt_rtspawn "$f" "$f"
 	ret "$t"
 }
 
-# The app whose bundle declares file f a part, answered with ret; status 1
-# when none does.
+# Whose process file f runs in when it is not f's own (ADR 0050, a
+# bundle's members are one process; dt_rtpartfiles is who is in one): an
+# app, when f is its file's part or a member joined to it; else the file
+# that declares f a part, or the process of that one; else, of the files
+# `# needs:` joins f with, the one that needs none of the others -- the
+# bar item a pane needs -- the first by name where that is not one. The
+# one answer the resident start and a pane's opening both ask, so the two
+# land in the same process. Answered with ret; status 1 when f is its own
+# process's file.
 fn dt_rvpartof(f) {
-	local a s p
+	local a s p g n best= other
+	local -a fs ms=() nd
+	local -A es
 
 	for a in "${!DT_APPS[@]}"; do
 		s=${DT_APPS[$a]["src"]-}
@@ -155,7 +172,46 @@ fn dt_rvpartof(f) {
 		p := dt_rtpartfiles "$s" || continue
 		[[ $'\n'$p$'\n' == *$'\n'"$f"$'\n'* ]] && { ret "$a"; return 0; }
 	done
-	return 1
+	for s in "${!DT_RTREAD[@]}"; do
+		[ "$s" != "$f" ] && dt_rthead "$s" || continue
+		[[ $'\n'${DT_RTPARTC["$s"]#-}$'\n' == *$'\n'"$f"$'\n'* ]] || continue
+		dt_rvpartof "$s" && { ret -k; return 0; }
+		ret "$s"
+		return 0
+	done
+	p := dt_rtpartfiles "$f" || return 1
+	fs=("$f")
+	[ -z "$p" ] || mapfile -t -O 1 fs <<< "$p"
+	# The members alone, never a part one of them declares.
+	for g in "${fs[@]}"; do
+		[ -n "$g" ] && dt_rthead "$g" || continue
+		while IFS= read -r n; do
+			[ -z "$n" ] || es["part:$n"]=1
+		done <<< "${DT_RTPARTC["$g"]#-}"
+	done
+	for g in "${fs[@]}"; do
+		[ -n "$g" ] && [ -n "${DT_RTREAD["$g"]+x}" ] || [ "$g" = "$f" ] || continue
+		[ -z "${es["part:$g"]+x}" ] || continue
+		ms+=("$g")
+		n := dt_rtentof "$g" && es["$n"]=1
+	done
+	[ "${#ms[@]}" -gt 1 ] || return 1
+	for g in "${ms[@]}"; do
+		other=
+		read -ra nd <<< "${DT_RTNEEDS["$g"]-}"
+		for n in "${nd[@]}"; do
+			[ -z "${es["$n"]+x}" ] || other=1
+		done
+		[ -z "$other" ] || continue
+		[ -z "$best" ] || [[ $g < $best ]] && best=$g
+	done
+	if [ -z "$best" ]; then
+		for g in "${ms[@]}"; do
+			[ -z "$best" ] || [[ $g < $best ]] && best=$g
+		done
+	fi
+	[ "$best" != "$f" ] || return 1
+	ret "$best"
 }
 
 # Every pane, strip module, saver and bar item file f registers, hosted by
