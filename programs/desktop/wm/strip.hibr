@@ -150,9 +150,7 @@ cs_modules() {
 			b=${f##*/}
 			[ -n "${CS_SRC["$b"]}" ] && continue
 			CS_SRC["$b"]=$f
-			DT_LOADING=$f
-			. "$f"
-			DT_LOADING=
+			dt_regload "$f"
 		done
 	done
 }

@@ -272,6 +272,9 @@ fn dt_rtsend(verb, name, ...args) {
 		DT_RTKEEP["${args[0]-}"]="${args[*]:1}"
 		return 0
 	fi
+	# Any other declaration made as the file is read the desktop has read
+	# from the file already (dt_regread): here it does nothing.
+	[ "$verb" != declare ] || [ -z "${DT_LOADING-}" ] || return 0
 	[ -n "$DT_RTFD" ] || { dt_log "app runtime: $name with no desktop connected"; return 1; }
 	case $verb in
 	tell)
@@ -1611,8 +1614,11 @@ if [ "${BASH_SOURCE[0]}" = "$0" ] && [ "${1-}" = --zygote ] && [ "$#" = 2 ]; the
 		DT_RTBASETICK["$f"]=1
 	done
 	unset f
-	DT_LOADING=$DT_RTZFILE
+	# The libraries, read here as the desktop reads them: code an app
+	# shares with others runs in the process of the app that calls it.
 	set --
+	DT_LOADING=lib dt_libs
+	DT_LOADING=$DT_RTZFILE
 	. "$DT_LOADING"
 	if DT_RTPARTS := dt_rtpartfiles "$DT_LOADING"; then
 		mapfile -t DT_RTPARTL <<< "$DT_RTPARTS"

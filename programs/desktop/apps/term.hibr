@@ -498,7 +498,7 @@ fn term_key(int id, key) {
 			return 0
 		fi
 	fi
-	if [ "$DT_TERMKEEP" = 1 ] && [ "${TW[$id]["passall"]}" != 1 ] &&
+	if [ "$DT_TERMKEEP" = 1 ] && [ "${DT[$id]["passall"]-}" != 1 ] &&
 	   dt_has dt_keyassigned && dt_keyassigned "$key"; then
 		return 1
 	fi
@@ -613,23 +613,6 @@ fn term_selcopy(int id) {
 	TW[$id]["held"]=1
 }
 
-# The Window menu's tick for one terminal window: pass it every key, the
-# desktop's own chords included, whatever DT_TERMKEEP says.
-# Whether a terminal window passes every key to its program (Pass Every
-# Key): the window manager asks before taking Copy, Paste and the rest.
-fn term_passing(int id) {
-	[ "${TW[$id]["passall"]-}" = 1 ]
-}
-
-fn term_passall(int id) {
-	if [ "${TW[$id]["passall"]}" = 1 ]; then
-		TW[$id]["passall"]=
-		dt_notep low "This window: desktop shortcuts work again"
-	else
-		TW[$id]["passall"]=1
-		dt_notep low "This window: every key goes to the program"
-	fi
-}
 
 # Right-click in the terminal's body, when the program has not grabbed the
 # mouse for itself. Copy and Paste are dt_edit's, the same as the Edit

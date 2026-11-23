@@ -29,6 +29,7 @@ fn dt_atstart(f) {
 dt_runatstart() {
 	local f
 
+	dt_has dt_rvresidents && dt_rvresidents
 	for f in "${DT_ATSTART[@]}"; do
 		dt_has "$f" && dt_hookfn "$f"
 	done
@@ -174,67 +175,6 @@ declare -gA DT_SRC
 # says `Applications`, one in `Office/` says `Applications/Office` -- which
 # is why the menu needed no new mechanism for the split, only a different
 # answer to this one question.
-# The libraries several apps share, loaded by the desktop rather than by
-# the apps, and only ever from the shipped desktop's own lib/.
-#
-# An app used to find its own: `. "${BASH_SOURCE%/*}/../lib/pim.hibr"`,
-# right in the shipped tree, where apps/ and lib/ are siblings, and wrong
-# in all three other scopes (ADR 0045). A catalogue install puts the app
-# in `$XDG_DATA_HOME/hibr/apps/` with no lib/ beside it, and the user scope
-# is read *before* the shipped copy -- so installing Calendar replaced a
-# working app with one that could not load, and the desktop came up on
-# `source: .../apps/../lib/pim.hibr: No such file or directory`
-# (Gitea #262).
-#
-# A library is not a kind and has one home. Searching the scopes for it
-# would let a stray copy in a person's own folder shadow the package's,
-# which is the drift this exists to prevent. Loading it here also repairs
-# every install already out there without touching a file: each app's own
-# source is guarded on the library's *_LIBDONE, so once it is set here
-# that line -- the wrong path in an old copy -- is never reached.
-#
-# Which files are libraries is read from the files, not from a list kept
-# here: a library sets its own *_LIBDONE=1 on a line of its own. lib/
-# also holds programs the apps run as jobs -- mailsync, pimsync, mailtest,
-# ctl -- which act the moment they are read and must never be sourced, and
-# carry no such line.
-#
-# Read in the shell rather than with grep, which would be a fork per file
-# on every start; and the source happens after the read loop, never inside
-# it, or the library would run with its own file as standard input.
-#
-# Since 0.99.526 a library is also a catalogue kind, `lib`: code several
-# apps share and none of them owns -- the video apps' core -- installed to
-# <scope>/lib/. Those are read after the shipped ones, from the person's
-# own folder, then the machine's, then their data folder, the first copy
-# of a name winning as everywhere -- and a name hibr ships is always
-# hibr's, which is the drift "one home" was there to prevent: a stray copy
-# of a shipped library in someone's own folder is not read at all.
-dt_libs() {
-	local f l lib d b sysl
-	local -A seen=()
-
-	sysl := dt_sysdir lib
-	for d in "$DT_HERE/lib" "${XDG_CONFIG_HOME:-$HOME/.config}/hibr/lib" \
-		 ${sysl:+"$sysl"} "${XDG_DATA_HOME:-$HOME/.local/share}/hibr/lib"; do
-		for f in "$d"/*.hibr; do
-			[ -r "$f" ] || continue
-			b=${f##*/}
-			[ -z "${seen["$b"]+x}" ] || continue
-			seen["$b"]=1
-			lib=
-			while IFS= read -r l; do
-				case $l in [A-Z]*_LIBDONE=1) lib=${l%%=*}; break ;; esac
-			done < "$f"
-			# One the window manager already loaded (wm/machine.hibr
-			# takes lib/logind.hibr), or a rescan loaded before, is
-			# not loaded twice: a strict file refuses a function
-			# defined again from the same file.
-			[ -n "$lib" ] && [ -z "${!lib-}" ] && . "$f"
-		done
-	done
-	return 0
-}
 
 dt_apps() {
 	dt_libs
@@ -346,7 +286,7 @@ DT_REGNAMES=
 # an opener -- which the desktop must know before any such process runs.
 # The one list; tools/hostaudit.py and tests/regread.py ask it here.
 dt_regnames() {
-	local i j x='"cp_pane","dt_opener","dt_openerverb","dt_openerneeds"'
+	local i j x='"cp_pane","sv_saver","dt_opener","dt_openerverb","dt_openerneeds"'
 
 	[ -z "$DT_REGNAMES" ] || return 0
 	while IFS=$'\t' read -r i j _; do
@@ -357,17 +297,84 @@ dt_regnames() {
 	DT_REGNAMES="[$x]"
 }
 fn dt_regread(file) {
-	local i j n st=0 x k ln
-	local -a w lines
-	local -A r v def
+	local i j n st=0 k c
+	local -a w
 
 	[ -r "$file" ] || { dt_log "registrations: cannot read $file"; return 1; }
-	need inspect 2> /dev/null || { dt_log "registrations: no inspect module, so $file cannot be read"; return 1; }
 	dt_regnames
+	DT_REGREC=()
+	c=${XDG_CACHE_HOME:-$HOME/.cache}/hibr/regread/${file//\//%}.json
+	if ! { [ -r "$c" ] && [ "$c" -nt "$file" ] && json parse DT_REGREC < "$c" 2> /dev/null &&
+		[ "${DT_REGREC["v"]-}" = "$HIBR_VERSION $DT_REGNAMES" ]; }; then
+		dt_regparse "$file" || return 1
+		mkdir -p "${c%/*}" 2> /dev/null && json emit DT_REGREC > "$c.$$" 2> /dev/null &&
+			mv -f "$c.$$" "$c" 2> /dev/null
+	fi
+	for i in "${!DT_REGREC["fns"][@]}"; do
+		DT_REGFN["${DT_REGREC["fns"][$i]}"]=$file
+	done
+	[ "${DT_REGREC["res"]-}" != 1 ] || DT_RTRESIDENT["$file"]=1
+	for i in "${!DT_REGREC["regs"][@]}"; do
+		n=${DT_REGREC["regs"][$i][1]}
+		if [ "${DT_REGREC["regs"][$i][0]}" = - ]; then
+			dt_log "registrations: $file:${DT_REGREC["regs"][$i][2]-?}: $n is not written out, so it cannot be read; not made"
+			st=1
+			continue
+		fi
+		w=()
+		for ((j = 3; j < ${#DT_REGREC["regs"][$i][@]}; j++)); do
+			w+=("${DT_REGREC["regs"][$i][$j]}")
+		done
+		if [ "$n" = dt_keep ]; then
+			for k in "${w[@]}"; do
+				[ -z "${!k+x}" ] || continue
+				if [ -n "${DT_REGREC["defs"]["$k"]+x}" ]; then
+					declare -g "$k=${DT_REGREC["defs"]["$k"]}"
+				else
+					dt_log "registrations: $file keeps $k with no default written out; kept with none"
+				fi
+			done
+		fi
+		DT_LOADING=$file "$n" "${w[@]}" ||
+			dt_log "registrations: $file:${DT_REGREC["regs"][$i][2]-?}: $n refused its words"
+	done
+	return "$st"
+}
+
+# What reading a file finds, into DT_REGREC: every registration at its top
+# level in order ("regs": ok-or-dash, name, line, words...), the defaults
+# of the settings it keeps ("defs"), the functions it defines ("fns"), and
+# whether it has work with no window ("res": a ticker it registers). The
+# file is read by the parser, never run. Kept between starts beside its
+# file's path (dt_regread), so a desktop starting again reads only what
+# changed: reading all of the shipped tree is 1.4 s, its cache 0.1.
+declare -gA DT_REGREC
+fn dt_regparse(file) {
+	local i j n x k ln m=0
+	local -a lines
+	local -A r v
+
+	need inspect 2> /dev/null || { dt_log "registrations: no inspect module, so $file cannot be read"; return 1; }
 	r := inspect calls "$file" --arguments "$DT_REGNAMES" 2> /dev/null ||
 		{ dt_log "registrations: $file could not be read"; return 1; }
-	# Each top-level default, by name: the line as written, matched whole.
-	v := inspect vars "$file" 2> /dev/null || v=()
+	DT_REGREC=()
+	DT_REGREC["v"]="$HIBR_VERSION $DT_REGNAMES"
+	DT_REGREC["res"]=
+	v := inspect functions "$file" 2> /dev/null || v=()
+	for i in "${!v["functions"][@]}"; do
+		[ -n "${v["functions"][$i]["owner"]-}" ] || DT_REGREC["fns"][$m]=${v["functions"][$i]["name"]}
+		m=$((m + 1))
+	done
+	# Each top-level default, by name: the line as written, matched whole --
+	# asked only of a file that keeps a setting at its top level, since
+	# reading a file's variables is most of what reading it costs (116 ms
+	# of Files' 180).
+	v=()
+	for i in "${!r["calls"][@]}"; do
+		[ "${r["calls"][$i]["name"]}" = dt_keep ] && [ -z "${r["calls"][$i]["owner"]-}" ] || continue
+		v := inspect vars "$file" 2> /dev/null || v=()
+		break
+	done
 	mapfile -t lines < "$file"
 	for i in "${!v["vars"][@]}"; do
 		[ -z "${v["vars"][$i]["owner"]-}" ] && [ "${v["vars"][$i]["access"]-}" = write ] || continue
@@ -378,43 +385,67 @@ fn dt_regread(file) {
 		ln=${ln%"${ln##*[![:space:]]}"}
 		if [[ $ln =~ ^$k=\"?\$\{$k:?-([^\}\$\`\\\"]*)\}\"?$ ]] ||
 			[[ $ln =~ ^:\ \"?\$\{$k:?=([^\}\$\`\\\"]*)\}\"?$ ]]; then
-			def["$k"]=${BASH_REMATCH[1]}
+			DT_REGREC["defs"]["$k"]=${BASH_REMATCH[1]}
 		elif [[ $ln =~ ^$k=\"([^\$\`\\\"]*)\"$ ]] || [[ $ln =~ ^$k=([^\$\`\\\"\'\ \;\&\|\(\)\<\>]*)$ ]]; then
-			def["$k"]=${BASH_REMATCH[1]}
+			DT_REGREC["defs"]["$k"]=${BASH_REMATCH[1]}
 		fi
 	done
+	m=0
 	for i in "${!r["calls"][@]}"; do
-		[ "${#r["calls"][$i]["arguments"][@]}" -gt 0 ] || continue
 		[ -z "${r["calls"][$i]["owner"]-}" ] || continue
 		n=${r["calls"][$i]["name"]}
-		w=()
-		x=
+		# Work of its own with no window: its process runs for the session.
+		[ "$n" != dt_ticker ] || DT_REGREC["res"]=1
+		[ "${#r["calls"][$i]["arguments"][@]}" -gt 0 ] || continue
+		x=ok
 		for j in "${!r["calls"][$i]["arguments"][@]}"; do
-			if [ "${r["calls"][$i]["arguments"][$j]["quote"]-}" = dynamic ]; then
-				x=1
-				break
-			fi
-			w+=("${r["calls"][$i]["arguments"][$j]["text"]}")
+			[ "${r["calls"][$i]["arguments"][$j]["quote"]-}" != dynamic ] || { x=-; break; }
 		done
-		if [ -n "$x" ]; then
-			dt_log "registrations: $file:${r["calls"][$i]["line"]-?}: $n is not written out, so it cannot be read; not made"
-			st=1
-			continue
-		fi
-		if [ "$n" = dt_keep ]; then
-			for k in "${w[@]}"; do
-				[ -z "${!k+x}" ] || continue
-				if [ -n "${def["$k"]+x}" ]; then
-					declare -g "$k=${def["$k"]}"
-				else
-					dt_log "registrations: $file keeps $k with no default written out; kept with none"
-				fi
+		DT_REGREC["regs"][$m][0]=$x
+		DT_REGREC["regs"][$m][1]=$n
+		DT_REGREC["regs"][$m][2]=${r["calls"][$i]["line"]-?}
+		if [ "$x" = ok ]; then
+			for j in "${!r["calls"][$i]["arguments"][@]}"; do
+				DT_REGREC["regs"][$m][$((j + 3))]=${r["calls"][$i]["arguments"][$j]["text"]}
 			done
 		fi
-		DT_LOADING=$file "$n" "${w[@]}" ||
-			dt_log "registrations: $file:${r["calls"][$i]["line"]-?}: $n refused its words"
+		m=$((m + 1))
 	done
-	return "$st"
+	return 0
+}
+
+# What every scan does with a file it finds (ADR 0050, Decision 3): a file
+# of the window manager's own -- its header says `# platform:` -- is
+# sourced, since that is the desktop; every other is an installable, whose
+# registrations are read (dt_regread) and whose code runs only in a process
+# of its own. Its functions are noted by name (DT_REGFN, which dt_has
+# reads), and it and every app it registers are owners the seam sends to
+# that process, started the first time anything is called of it
+# (DT_RTHOST, empty until it says what it has: wm/rtview.hibr's dt_rvlazy).
+declare -gA DT_RTREAD
+fn dt_regload(file) {
+	local l pl= a
+
+	while IFS= read -r l; do
+		case $l in "# platform:"*) pl=1; break ;; "#"*) ;; *) break ;; esac
+	done < "$file"
+	if [ -n "$pl" ]; then
+		DT_LOADING=$file
+		. "$file"
+		DT_LOADING=
+		return 0
+	fi
+	DT_RTREAD["$file"]=1
+	DT_RTHOST["$file"]=${DT_RTHOST["$file"]-}
+	unset DT_RTPARTC["$file"]
+	dt_regread "$file"
+	for a in "${!DT_APPS[@]}"; do
+		[ "${DT_APPS[$a]["src"]-}" = "$file" ] && DT_RTHOST["$a"]=${DT_RTHOST["$a"]-}
+	done
+	# Its parts, read now while the file is new, so asking whose a file is
+	# (dt_rvpartof, every app's parts) is never a read of every app's file.
+	dt_rtpartfiles "$file" || :
+	return 0
 }
 
 # The scan itself, which a rescan runs again without the libraries: a
@@ -438,9 +469,7 @@ dt_appscan() {
 			*/*) DT_APPDIR_CUR="Applications/${rel%/*}" ;;
 			*) DT_APPDIR_CUR="Applications" ;;
 			esac
-			DT_LOADING=$f
-			. "$f"
-			DT_LOADING=
+			dt_regload "$f"
 		done
 	done
 	DT_APPDIR_CUR=
@@ -480,9 +509,7 @@ dt_sysapps() {
 			[ -n "${DT_SRC["$b"]}" ] && continue
 			DT_SRC["$b"]=$f
 			DT_APPDIR_CUR=
-			DT_LOADING=$f
-			. "$f"
-			DT_LOADING=
+			dt_regload "$f"
 		done
 	done
 	DT_APPDIR_CUR=

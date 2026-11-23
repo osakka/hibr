@@ -552,7 +552,7 @@ DT_TITLEKEY="${DT_TITLEKEY-alt}"
 # alt-tab cycling windows rather than reaching the program inside. On by
 # default: only a chord or a function key someone has bound is taken, never
 # a plain key, never ctrl with one letter (dt_keyassigned), and one window can still
-# be told to pass everything (term_passall), for a desktop running inside.
+# be told to pass everything (Pass Every Key, dt_passall_focused), for a desktop running inside.
 DT_TERMKEEP="${DT_TERMKEEP-1}"
 
 # Whether ctrl with a single letter always reaches the program in a

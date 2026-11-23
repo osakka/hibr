@@ -3357,7 +3357,7 @@ sc = run("term", "10 36 2 2", feed=[b"\x1b\t", 0.5], wait=1.6, end=None,
 check("without it, the same chord reaches the program",
       "033" in sc.text() and sc.find("┤ Clock ├") is None, sc)
 sc = run("term", "10 36 2 2", feed=[b"\x1b\t", 0.5], wait=1.6, end=None,
-         pre=OD + "\nDT_TERMKEEP=1" + CYC + '\nTW[1]["passall"]=1',
+         pre=OD + "\nDT_TERMKEEP=1" + CYC + '\nDT[1]["passall"]=1',
          also=CLOCKW)
 check("and a window told to pass every key passes it too",
       "033" in sc.text(), sc)
@@ -3365,7 +3365,7 @@ check("and a window told to pass every key passes it too",
 # Copy, Cut, Paste, Undo, Redo, Select All (Gitea #523): alt-c, Copy by
 # default, reaches the program, where without it the desktop copies.
 sc = run("term", "10 36 2 2", feed=[b"\x1bc", 0.5], wait=1.6, end=None,
-         pre=OD + "\nDT_TERMKEEP=1" + '\nTW[1]["passall"]=1')
+         pre=OD + "\nDT_TERMKEEP=1" + '\nDT[1]["passall"]=1')
 check("a window told to pass every key passes Copy's key to its program",
       "033" in sc.text(), sc)
 sc = run("term", "10 36 2 2", feed=[b"\x1bc", 0.5], wait=1.6, end=None,

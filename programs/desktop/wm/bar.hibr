@@ -64,9 +64,7 @@ dt_menubar() {
 			b=${f##*/}
 			[ -n "${DT_BARSRC["$b"]}" ] && continue
 			DT_BARSRC["$b"]=$f
-			DT_LOADING=$f
-			. "$f"
-			DT_LOADING=
+			dt_regload "$f"
 		done
 	done
 }

@@ -85,9 +85,7 @@ cp_panes() {
 			b=${f##*/}
 			[ -n "${CPSRC["$b"]}" ] && continue
 			CPSRC["$b"]=$f
-			DT_LOADING=$f
-			. "$f"
-			DT_LOADING=
+			dt_regload "$f"
 		done
 	done
 	for b in "${CP_PANE_LIST[@]}"; do

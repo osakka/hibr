@@ -238,7 +238,15 @@ fn dt_rvdrop(int c, who = "", pid = "", why = "") {
 		[ "${DT_RVC[$id]}" = "$c" ] && ids+=("$id")
 	done
 	for p in "${!DT_RTHOST[@]}"; do
-		[ "${DT_RTHOST["$p"]}" = "$c" ] && unset DT_RTHOST["$p"] DT_RTHAS["$p"]
+		[ "${DT_RTHOST["$p"]}" = "$c" ] || continue
+		unset DT_RTHAS["$p"]
+		# An installable the scans read stays one whose calls go to its
+		# process, started again when next called (dt_rvlazy).
+		if [ -n "${DT_RTREAD["${DT_APPS["$p"]["src"]-}"]+x}" ]; then
+			DT_RTHOST["$p"]=
+		else
+			unset DT_RTHOST["$p"]
+		fi
 	done
 	for p in "${!DT_RTCELLTOK[@]}"; do
 		[ "${DT_RTCELLTOK["$p"]}" = "$c" ] && unset DT_RTCELLTOK["$p"]

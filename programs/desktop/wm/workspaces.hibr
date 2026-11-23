@@ -59,6 +59,22 @@ dt_sticky_focused() {
 	fi
 }
 
+# The Window menu's Pass Every Key for a terminal window: every key to its
+# program, the desktop's own chords included, whatever DT_TERMKEEP says.
+# The window's own record holds it (DT[ID]["passall"]), so the window
+# manager, which asks before taking Copy, Paste and the rest, and the
+# terminal in its own process read the one answer.
+dt_passall_focused() {
+	[ -n "$DT_FOCUS" ] || return 0
+	if [ "${DT[$DT_FOCUS]["passall"]-}" = 1 ]; then
+		DT[$DT_FOCUS]["passall"]=
+		dt_notep low "This window: desktop shortcuts work again"
+	else
+		DT[$DT_FOCUS]["passall"]=1
+		dt_notep low "This window: every key goes to the program"
+	fi
+}
+
 # Switch to workspace n.
 fn dt_wsgo(int n) {
 	local l p id ord

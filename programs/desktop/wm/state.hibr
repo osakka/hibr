@@ -25,6 +25,70 @@ fn dt_sysdir(kind) {
 	ret "$HIBR_SYSDIR/$kind"
 }
 
+# The libraries several apps share, loaded by the desktop and by every app
+# process (ADR 0050: a library runs in the process of whatever calls it)
+# rather than by
+# the apps, and only ever from the shipped desktop's own lib/.
+#
+# An app used to find its own: `. "${BASH_SOURCE%/*}/../lib/pim.hibr"`,
+# right in the shipped tree, where apps/ and lib/ are siblings, and wrong
+# in all three other scopes (ADR 0045). A catalogue install puts the app
+# in `$XDG_DATA_HOME/hibr/apps/` with no lib/ beside it, and the user scope
+# is read *before* the shipped copy -- so installing Calendar replaced a
+# working app with one that could not load, and the desktop came up on
+# `source: .../apps/../lib/pim.hibr: No such file or directory`
+# (Gitea #262).
+#
+# A library is not a kind and has one home. Searching the scopes for it
+# would let a stray copy in a person's own folder shadow the package's,
+# which is the drift this exists to prevent. Loading it here also repairs
+# every install already out there without touching a file: each app's own
+# source is guarded on the library's *_LIBDONE, so once it is set here
+# that line -- the wrong path in an old copy -- is never reached.
+#
+# Which files are libraries is read from the files, not from a list kept
+# here: a library sets its own *_LIBDONE=1 on a line of its own. lib/
+# also holds programs the apps run as jobs -- mailsync, pimsync, mailtest,
+# ctl -- which act the moment they are read and must never be sourced, and
+# carry no such line.
+#
+# Read in the shell rather than with grep, which would be a fork per file
+# on every start; and the source happens after the read loop, never inside
+# it, or the library would run with its own file as standard input.
+#
+# Since 0.99.526 a library is also a catalogue kind, `lib`: code several
+# apps share and none of them owns -- the video apps' core -- installed to
+# <scope>/lib/. Those are read after the shipped ones, from the person's
+# own folder, then the machine's, then their data folder, the first copy
+# of a name winning as everywhere -- and a name hibr ships is always
+# hibr's, which is the drift "one home" was there to prevent: a stray copy
+# of a shipped library in someone's own folder is not read at all.
+dt_libs() {
+	local f l lib d b sysl
+	local -A seen=()
+
+	sysl := dt_sysdir lib
+	for d in "$DT_HERE/lib" "${XDG_CONFIG_HOME:-$HOME/.config}/hibr/lib" \
+		 ${sysl:+"$sysl"} "${XDG_DATA_HOME:-$HOME/.local/share}/hibr/lib"; do
+		for f in "$d"/*.hibr; do
+			[ -r "$f" ] || continue
+			b=${f##*/}
+			[ -z "${seen["$b"]+x}" ] || continue
+			seen["$b"]=1
+			lib=
+			while IFS= read -r l; do
+				case $l in [A-Z]*_LIBDONE=1) lib=${l%%=*}; break ;; esac
+			done < "$f"
+			# One the window manager already loaded (wm/machine.hibr
+			# takes lib/logind.hibr), or a rescan loaded before, is
+			# not loaded twice: a strict file refuses a function
+			# defined again from the same file.
+			[ -n "$lib" ] && [ -z "${!lib-}" ] && . "$f"
+		done
+	done
+	return 0
+}
+
 # The session's own arguments, captured here at the top level where $@ is
 # still theirs: a function sees its own, and dt_autohold needs to hand these
 # back to a fresh copy of itself.  $0 needs no such capture -- it is one

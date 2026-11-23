@@ -110,7 +110,14 @@ fn sv_read(f) {
 	[ -n "${SV_READ["$f"]-}" ] && return 0
 	SV_READ["$f"]=1
 	SV_LAST=
-	. "$f"
+	# In the desktop a saver is an installable, read and run in a process
+	# of its own (dt_regload); run on its own, with no desktop, it is
+	# this program's to run.
+	if [ -n "$SV_SEAM" ] && command -v dt_regload > /dev/null; then
+		dt_regload "$f"
+	else
+		. "$f"
+	fi
 	[ -n "$SV_LAST" ] && SV[$SV_LAST]["src"]=$f
 	return 0
 }

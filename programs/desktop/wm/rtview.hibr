@@ -101,6 +101,11 @@ fn dt_rvhosted(ap = "") {
 
 # A new window: hosted or not, decided once, as it is made.
 fn dt_rvnew(int id, ap = "") {
+	# An installable's window starts its process (ADR 0050, Decision 8):
+	# every app the scans read rather than ran.
+	if [ -n "$ap" ] && [ -n "${DT_RTREAD["${DT_APPS["$ap"]["src"]-}"]+x}" ] && ! dt_rvhosted "$ap"; then
+		dt_rthost "$ap" > /dev/null
+	fi
 	[ -n "$DT_RTLFD" ] && dt_rvhosted "$ap" || return 1
 	DT_RVC[$id]=
 	DT_RVGEN[$id]=0
@@ -559,6 +564,7 @@ fn dt_rvhas_in(int c, ap = "", ...kinds) {
 	fi
 	DT_RTHAS["$ap"]=" ${kinds[*]} "
 	DT_RTHOST["$ap"]=$c
+	dt_rvlazyflush "$c" "$who"
 	for id in "${!DT_RVC[@]}"; do
 		[ -z "${DT_RVC[$id]}" ] && [ "${DT[$id]["app"]-}" = "$ap" ] && dt_rvbind "$id"
 	done
@@ -798,7 +804,7 @@ fn dt_rvappfn(f = "", ...args) {
 	local own=$DT_CALLER c seq x
 
 	c=${DT_RTHOST["$own"]}
-	if [ -z "$f" ] || dt_has "$f"; then
+	if [ -z "$f" ] || command -v "$f" > /dev/null; then
 		# What the app's own file may ask, read once per file: one file may
 		# register several apps (Mail's compose window), each its own owner.
 		if { [ -n "${DT_RTALLOW["$f"]+x}" ] || [ -n "${DT_RTASK["$f"]+x}" ]; } &&
@@ -811,6 +817,10 @@ fn dt_rvappfn(f = "", ...args) {
 		local DT_RTFROM=
 		[ -z "${DT_RTALLOW["$f"]+x}${DT_RTASK["$f"]+x}" ] || DT_RTFROM=$c
 		"$f" "${args[@]}" && ret -k
+		return
+	fi
+	if [ -z "$c" ]; then
+		dt_rvlazy "$own" "$f" "${args[@]}"
 		return
 	fi
 	seq=0
@@ -826,6 +836,117 @@ fn dt_rvappfn(f = "", ...args) {
 	dt_rtpass force
 	x := dt_rtline call "$seq" - "$f" "${args[@]}"
 	dt_rtsay "$c" "$x"
+}
+
+# A call of an installable whose process has not said what it has (ADR
+# 0050, Decision 8): an app, or a file the scans read. A file whose own
+# process is up, or whose app's is (a bundle is one process), is sent it
+# there; otherwise its process is started -- not again within
+# DT_RTENDSECS of the last start, so one that cannot start is not started
+# every frame -- and the call is kept and sent, in order, once that
+# process says what it has (dt_rvlazyflush): told, never waited for.
+# Status 1, since nothing answered now.
+declare -gA DT_RVLQ DT_RVLT
+fn dt_rvlazy(own, f = "", ...args) {
+	local a= c x now=$EPOCHSECONDS
+
+	if [[ $own == */* ]]; then
+		a := dt_rvsrcapp "$own" || a := dt_rvpartof "$own" || a=
+		if [ -n "$a" ] && [ -n "${DT_RTHOST["$a"]-}" ]; then
+			DT_CALLER=$a dt_rvappfn "$f" "${args[@]}"
+			return
+		fi
+		for c in "${!DT_RTC[@]}"; do
+			[ "${DT_RTC["$c"]}" = "$own" ] && [ -n "${DT_RTCELLS["$c"]-}" ] || continue
+			x := dt_rtline call 0 - "$f" "${args[@]}"
+			dt_rtsay "$c" "$x"
+			return 0
+		done
+	else
+		a=$own
+	fi
+	# What is drawn or asked again every frame -- a view's cells, its
+	# rows, whether it is shown -- comes with the view, never kept.
+	if [ -n "$f" ] && [[ $f != *_@(draw|dirty|rows|shown|frame|start|idle) ]]; then
+		x := dt_rtline call 0 - "$f" "${args[@]}"
+		DT_RVLQ["$own"]+=$x$'\n'
+	fi
+	if [ "$((now - ${DT_RVLT["$own"]:-0}))" -lt "$DT_RTENDSECS" ]; then
+		return 1
+	elif [ -n "$a" ]; then
+		dt_rvhosted "$a" || { DT_RVLT["$own"]=$now; dt_rthost "$a" > /dev/null; }
+	elif ! dt_rvfilehosted "$own"; then
+		DT_RVLT["$own"]=$now
+		dt_rthostf "$own" > /dev/null
+	fi
+	return 1
+}
+
+# What was called of an installable before its process said what it has,
+# sent now on connection c, whose process is who's (an app's or a file's):
+# its own calls, and those of every file that is its.
+fn dt_rvlazyflush(int c, who = "") {
+	local o l
+
+	[ "${#DT_RVLQ[@]}" = 0 ] && return 0
+	for o in "${!DT_RVLQ[@]}"; do
+		[ "$o" = "$who" ] || dt_rvmine "$who" "$o" || continue
+		while IFS= read -r l; do
+			[ -z "$l" ] || dt_rtsay "$c" "$l"
+		done <<< "${DT_RVLQ["$o"]}"
+		unset DT_RVLQ["$o"]
+	done
+	return 0
+}
+
+# The app whose file f is, answered with ret; status 1 when none.
+fn dt_rvsrcapp(f) {
+	local a
+
+	for a in "${!DT_APPS[@]}"; do
+		[ "${DT_APPS[$a]["src"]-}" = "$f" ] && { ret "$a"; return 0; }
+	done
+	return 1
+}
+
+# Every installable the scans read that has work of its own with no window
+# -- a ticker its file registers at its top level (DT_RTRESIDENT, noted by
+# dt_regread): a bar item's, a strip module's, Calendar's reminders --
+# started once the desktop is up, and kept for the session as such a
+# process keeps itself (ADR 0050, background work is declared). One at a
+# time, each once the last has said hello: a dozen hellos in one pass held
+# the desktop's first frames 2.6 s.
+declare -gA DT_RTRESIDENT
+declare -ga DT_RVRESQ=()
+dt_rvresidents() {
+	local f
+
+	for f in "${!DT_RTRESIDENT[@]}"; do
+		[ -n "${DT_RTREAD["$f"]+x}" ] && DT_RVRESQ+=("$f")
+	done
+	[ "${#DT_RVRESQ[@]}" = 0 ] || dt_ticker dt_rvrestick
+	return 0
+}
+dt_rvrestick() {
+	[ "${#DT_RVRESQ[@]}" = 0 ] && return 0
+	[ "${#DT_RTLAUNCH[@]}" = 0 ] || { dt_want 50; return 0; }
+	dt_rvlazy "${DT_RVRESQ[0]}"
+	DT_RVRESQ=("${DT_RVRESQ[@]:1}")
+	dt_want 50
+	return 0
+}
+
+# Whether file f's own process is up or being started.
+fn dt_rvfilehosted(f) {
+	local c t
+
+	for c in "${!DT_RTC[@]}"; do
+		[ "${DT_RTC["$c"]}" = "$f" ] && return 0
+	done
+	for t in "${!DT_RTLAUNCH[@]}"; do
+		[ "${DT_RTLAUNCH["$t"]}" = "$f" ] && return 0
+	done
+	return 1
 }
 
 # `menus APP JSON` or `context APP JSON` from connection c: what an app of

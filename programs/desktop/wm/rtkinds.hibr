@@ -71,6 +71,9 @@ fn dt_rvappof(who, app = "") {
 fn dt_rvinst(f) {
 	local p
 
+	# Every file the scans read rather than ran is an installable, whether
+	# or not anything it registers names it (a file of hooks alone).
+	[ -z "${DT_RTREAD["$f"]+x}" ] || return 0
 	dt_has cp_pane && for p in "${!CP_PANES[@]}"; do
 		[ "${CP_PANES[$p]["src"]-}" = "$f" ] && return 0
 	done
@@ -340,6 +343,7 @@ fn dt_rvkinds_in(int c, who, p, ...kinds) {
 	DT_RVPC["$p"]=$c
 	DT_RVPF["$p"]=$src
 	DT_RVPK["$p"]=$h
+	dt_rvlazyflush "$c" "$who"
 	dt_want 0
 	return 0
 }

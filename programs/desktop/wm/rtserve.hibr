@@ -437,10 +437,16 @@ dt_rttick() {
 # a hello spends it. Answered with ret.
 # A one-time token: sixteen random bytes as hex, for a launch or a cells
 # channel. Answered with ret.
+# Read 32 at a time and kept: a fork each was 7 ms, twice a launch.
+declare -ga DT_RTTOKS=()
 fn dt_rttoken() {
 	local t
 
-	read -r t < <(od -An -tx1 -N16 /dev/urandom) # fork: once an app process starts or connects, never a frame
+	if [ "${#DT_RTTOKS[@]}" = 0 ]; then
+		mapfile -t DT_RTTOKS < <(od -An -v -w16 -tx1 -N512 /dev/urandom) # fork: once each 32 tokens, never a frame
+	fi
+	t=${DT_RTTOKS[0]}
+	DT_RTTOKS=("${DT_RTTOKS[@]:1}")
 	ret "${t// /}"
 }
 
@@ -920,6 +926,8 @@ fn dt_rtparts(src) {
 
 fn dt_rtmay(name) {
 	local src t f
+	local -a ws
+	local -A has
 
 	[ -n "$name" ] || return 1
 	if [[ $name == */* ]]; then
@@ -935,11 +943,18 @@ fn dt_rtmay(name) {
 	# `# part:` line of its file, found from the folder above the file's kind,
 	# as the catalogue places them.
 	dt_rtparts "$src" && t+=$'\n'$RET
+	# Every word the text names, once: a request, a function that reaches
+	# one and a kept setting are each a word, looked up in it rather than
+	# searched for in the whole text one by one (158 ms a file that way).
+	read -ra ws <<< "${t//[^A-Za-z0-9_]/ }"
+	for f in "${ws[@]}"; do
+		has["$f"]=1
+	done
 	for f in "${!DT_RTALLOW[@]}" "${!DT_RTASK[@]}"; do
-		[[ $t == *"$f"* ]] && DT_RTMAY["$name $f"]=1
+		[ -z "${has["$f"]+x}" ] || DT_RTMAY["$name $f"]=1
 	done
 	for f in "${!DT_RTREACH[@]}"; do
-		[[ $t == *"$f"* ]] && DT_RTMAY["$name ${DT_RTREACH["$f"]}"]=1
+		[ -z "${has["$f"]+x}" ] || DT_RTMAY["$name ${DT_RTREACH["$f"]}"]=1
 	done
 	# A pane of rows asks what the panel's rows ask for it (wm/rtkinds.hibr).
 	if [[ $t == *_rows\(* ]]; then
@@ -950,7 +965,7 @@ fn dt_rtmay(name) {
 	# The settings it may change through dt_set: a kept one its own file
 	# names as a word (ADR 0050: accepted only for a setting it declares).
 	for f in "${DT_KEEP[@]}"; do
-		[[ $t =~ (^|[^A-Za-z0-9_])$f([^A-Za-z0-9_]|$) ]] && DT_RTMAY["$name set:$f"]=1
+		[ -z "${has["$f"]+x}" ] || DT_RTMAY["$name set:$f"]=1
 	done
 	DT_RTMAYOF["$name"]=$src
 	return 0

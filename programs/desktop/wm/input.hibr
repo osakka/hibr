@@ -1462,7 +1462,7 @@ fn dt_event(k) {
 		return 0
 	fi
 	pa=
-	[ -n "$DT_FOCUS" ] && dt_has term_passing && term_passing "$DT_FOCUS" && pa=1
+	[ -n "$DT_FOCUS" ] && [ "${DT[$DT_FOCUS]["passall"]-}" = 1 ] && pa=1
 	if [ -z "$pa" ] && [ -n "$DT_FOCUS" ] && [ -n "${DT[$DT_FOCUS]["savefile"]}" ] &&
 	   dt_keyis save "$k"; then
 		DT_NOTEWIN=$DT_FOCUS
