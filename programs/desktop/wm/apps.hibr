@@ -1080,3 +1080,8 @@ fn dt_moveddone(int n, int st) {
 	return 0
 }
 command -v dt_ticker > /dev/null && dt_ticker dt_movednote
+
+# The About card (wm/menus.hibr's dtabout), the desktop's own window:
+# registered here because menus.hibr loads before dt_app is defined, and a
+# registration guarded on it there was never made -- the card was refused.
+dt_app dtabout "About" 12 50 "" "" fixed hidden

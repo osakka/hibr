@@ -496,8 +496,8 @@ fn dt_aboutapp(ap) {
 # it came from, and the shell it runs on.
 declare -gA DTAB
 # An app's About card is the desktop's own window, registered as wm/ loads
-# (dt_regowned): a window of an app nothing registered is refused.
-command -v dt_app > /dev/null && dt_app dtabout "About" 12 50 "" "" fixed hidden
+# (dt_regowned): a window of an app nothing registered is refused. This file
+# loads before dt_app exists, so wm/apps.hibr registers it once it does.
 
 fn dtabout_draw(int id, int h, int w, int row, int col) {
 	local ap=${DTAB[$id]["app"]} t d f line r=4 head ver hw
