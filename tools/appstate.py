@@ -287,11 +287,14 @@ def readbacks():
     return backs(files, reads)
 
 
-def mirrors(reads):
+def mirrors(reads, kept=None):
     """programs/desktop/mirrors.hibr: who reads each shared name, which is
     all the desktop needs besides the names themselves (dt_share): every
     other fact -- what changed, its shape, whose a window is, what is
-    secret -- the variable table and the dt_share lines carry."""
+    secret -- the variable table and the dt_share lines carry. kept is the
+    settings installables keep themselves (keptaud), which dt_keep shares
+    once their files are read and the bare desktop asked here never has."""
+    kept = kept or {}
     out = ["# mirrors -- who reads what the desktop shares with app processes (ADR",
            "# 0050): DT_RTAUD names, for each shared name, the files that read it as",
            "# the kind folder sees them (\"*\": the app interface or a library reads",
@@ -300,7 +303,8 @@ def mirrors(reads):
            "# tools/appstate.py --write; never edited by hand.",
            "# interface: shared",
            "",
-           "declare -gA DT_RTAUD=(" + " ".join('[%s]="%s"' % (n, aud(n, reads)) for n in sorted(SHARED)) + ")",
+           "declare -gA DT_RTAUD=(" + " ".join('[%s]="%s"' % (n, kept[n] if n in kept else aud(n, reads))
+                                               for n in sorted(SHARED | set(kept))) + ")",
            "declare -gA DT_RTKNOWN=(" + " ".join("[%s]=1" % k for k in sorted(set(kindrel(f) for f in installables()))) + ")",
            ""]
     return "\n".join(out)
@@ -321,6 +325,29 @@ def owners():
 
 OWNERS = None
 REACH = None
+
+
+def keptaud(files):
+    """Each setting an installable keeps itself (its own dt_keep, not the
+    desktop's) and who is sent it: the files of the bundle that keeps it and
+    every installable that reads it. Without it a pane's own setting -- the
+    Appearance pane's CP_THEME -- reached no process once it ran in its own,
+    and the pane showed the theme it started with after one was chosen."""
+    global OWNERS
+    if OWNERS is None:
+        OWNERS = owners()
+    group = keepgroups(files)
+    names = set().union(*group.values()) - SHARED if group else set()
+    if not names:
+        return {}
+    reads, _ = inventory(files, names)
+    out = {}
+    for n in names:
+        who = set(kindrel(f) for f in reads[n]) | set(kindrel(f) for f in files if n in group[f])
+        for r in list(who):
+            who |= OWNERS.get(r, set())
+        out[n] = " ".join(sorted(who))
+    return out
 
 
 def inspect(req, files):
@@ -602,7 +629,7 @@ def main():
             for row in rows:
                 o.write("%s\t%d\t%d\t%s\t%s\n" % row)
         print("wrote", os.path.relpath(OUT, ROOT))
-    mtext = mirrors(reads)
+    mtext = mirrors(reads, keptaud(files))
     if "--write" in sys.argv:
         open(MIRRORS, "w").write(mtext)
         print("wrote", os.path.relpath(MIRRORS, ROOT))
