@@ -87,14 +87,26 @@ fn dt_rthost(app) {
 }
 
 # Whether an app's windows are its own process's to draw: it said what it
-# has, it is connected, or a launch of it is under way.
+# has, it is connected, or a launch of it is under way -- of it, or of any
+# app or file of its file's process (ADR 0050, a bundle's members are one
+# process: dt_rvmine): a file that registers a pane and its dialog, or a bar
+# item and its window, is one process, whichever of them started it, so the
+# state one writes is the state the other draws.
 fn dt_rvhosted(ap = "") {
-	local t
+	local t c src
 
 	[ -n "$ap" ] || return 1
 	[ -n "${DT_RTHOST["$ap"]-}" ] || [ -n "${DT_RTAPPS["$ap"]-}" ] && return 0
 	for t in "${!DT_RTLAUNCH[@]}"; do
 		[ "${DT_RTLAUNCH["$t"]}" = "$ap" ] && return 0
+	done
+	src=${DT_APPS["$ap"]["src"]-}
+	[ -n "$src" ] || return 1
+	for c in "${!DT_RTC[@]}"; do
+		dt_rvmine "${DT_RTC["$c"]}" "$src" && return 0
+	done
+	for t in "${!DT_RTLAUNCH[@]}"; do
+		dt_rvmine "${DT_RTLAUNCH["$t"]}" "$src" && return 0
 	done
 	return 1
 }
@@ -949,8 +961,15 @@ dt_rvtick() {
 fn dt_rvappfn(f = "", ...args) {
 	local own=$DT_CALLER c seq x
 
+	# A call that names no function is a caller's slip -- a callback looked
+	# up empty -- and never a program to run by the name "": refused, with
+	# what the desktop was doing when it was made.
+	if [ -z "$f" ]; then
+		dt_log "app runtime: a call of $own's named no function (during ${DT_WHO:-nothing timed}, words: ${args[*]:-none}); refused"
+		return 1
+	fi
 	c=${DT_RTHOST["$own"]}
-	if [ -z "$f" ] || command -v "$f" > /dev/null; then
+	if command -v "$f" > /dev/null; then
 		# What the app's own file may ask, read once per file: one file may
 		# register several apps (Mail's compose window), each its own owner.
 		if { [ -n "${DT_RTALLOW["$f"]+x}" ] || [ -n "${DT_RTASK["$f"]+x}" ]; } &&
@@ -1009,6 +1028,9 @@ fn dt_rvlazy(own, f = "", ...args) {
 			a := dt_rvsrcapp "$own" || a=
 		fi
 		if [ -n "$a" ] && [ -n "${DT_RTHOST["$a"]-}" ]; then
+			# Nothing to call -- the resident start asking only that the
+			# process be up (dt_rvrestick) -- and it is.
+			[ -n "$f" ] || return 0
 			DT_CALLER=$a dt_rvappfn "$f" "${args[@]}"
 			return
 		fi
