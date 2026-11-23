@@ -274,6 +274,8 @@ fn dt_rvrowsfound(pane, text = "") {
 		dt_log "refused: dt_rvrowsfound: ${DT_CALLER:-an app} told the rows of pane $pane, which is not its own"
 		return 1
 	fi
+	# A process that was started only to tell them has nothing more to do.
+	[ -z "${DT_RTFROM-}" ] || dt_rvnoview "$DT_RTFROM"
 	[ "${DT_RVROWTEXT["$pane"]-}" != "$text" ] || [ -z "${DT_RVROWTEXT["$pane"]+x}" ] || return 0
 	DT_RVROWTEXT["$pane"]=$text
 	local id
@@ -281,6 +283,20 @@ fn dt_rvrowsfound(pane, text = "") {
 	for id in "${!PW[@]}"; do
 		unset PW[$id]["mq"]
 	done
+	return 0
+}
+
+# A pane of rows that has not told what its rows hold -- its process has
+# not drawn it this session -- asked to, once a session, when a search
+# reaches it: its process is started if it has none, builds its rows there
+# and tells them (runtime.hibr's dt_rtrowtext), and the search finds it
+# then. Never waited for; a pane that draws itself has no rows to tell.
+declare -gA DT_RVROWASK
+fn dt_rvrowsask(pane) {
+	[ -z "${DT_RVROWASK["$pane"]+x}" ] || return 0
+	DT_RVROWASK["$pane"]=1
+	dt_has "${pane}_rows" && ! dt_has "${pane}_draw" || return 0
+	dt_appfn "${DT_HOOKOWNER["${pane}_"]-}" "${pane}_rowtext"
 	return 0
 }
 
@@ -787,11 +803,30 @@ fn dt_rvxforget(name) {
 		x := dt_rtline forget "$name"
 		dt_rtsay "$c" "$x"
 	fi
+	dt_rvnoview "$c"
+}
+
+# Whether connection c's process has a view on screen: a window, a pane, a
+# module, a saver or a bar item it draws.
+fn dt_rvhasview(int c) {
+	local i
+
 	for i in "${!DT_RVC[@]}" "${!DT_RVX[@]}" "${!DT_RVB[@]}"; do
 		[ "${DT_RVC[$i]-}" = "$c" ] || [ "${DT_RVX["$i"]-}" = "$c" ] || [ "${DT_RVB["$i"]-}" = "$c" ] && return 0
 	done
+	return 1
+}
+
+# A process left with no view -- no window, pane, module, saver or bar item
+# of its own on screen -- ends by itself, or DT_RTENDSECS later: one whose
+# last view went, or one started only to be asked something (a pane's rows,
+# for the panel's search).
+fn dt_rvnoview(int c) {
+	local p
+
+	dt_rvhasview "$c" && return 0
 	p=${DT_RTCPID["$c"]-}
-	[ -z "$p" ] || DT_RTENDPID["$p"]=$((${EPOCHREALTIME/./} / 1000 + DT_RTENDSECS * 1000))
+	[ -z "$p" ] || [ -n "${DT_RTENDPID["$p"]+x}" ] || DT_RTENDPID["$p"]=$((${EPOCHREALTIME/./} / 1000 + DT_RTENDSECS * 1000))
 	return 0
 }
 

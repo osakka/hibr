@@ -255,11 +255,12 @@ fn panel_pane(int w) {
 
 # The panes a search finds, as their indices: a pane whose title has the
 # text in it, or one with a row that does -- "wallpaper" finds Appearance.
-# Worked out again only when the text changes, since asking every pane
-# for its rows is not free; each pane's rows are built under a window id
-# no window has, and thrown away.
+# Worked out again only when the text changes, and again when a pane's
+# process tells what its rows hold (dt_rvrowsfound): a pane of rows runs in
+# a process of its own (ADR 0050), so one that has not told yet is asked,
+# once, and found when it answers (dt_rvrowsask).
 fn panel_filter(int id) {
-	local q i=0 n k t hit out= scratch=999999
+	local q i=0 n t hit out=
 
 	q := dt_searchq "$id"
 
@@ -279,15 +280,8 @@ fn panel_filter(int id) {
 			# said they hold, the last time they were built there.
 			if [ "$hit" = 0 ] && [ -n "${DT_RVROWTEXT["$n"]+x}" ]; then
 				[[ ${DT_RVROWTEXT["$n"]} == *"$q"* ]] && hit=1
-			elif [ "$hit" = 0 ] && ! dt_has "${n}_draw" && dt_has "${n}_rows"; then
-				unset "CP[$scratch]"
-				k := dt_prefixfn "$n" rows "$scratch"
-				CP_ROWOWNER[$scratch]=${DT_HOOKOWNER["${n}_"]-}
-				while [ "$k" -gt 0 ]; do
-					k=$((k - 1))
-					cp_rowhas "$scratch" "$k" "$q" && { hit=1; break; }
-				done
-				unset "CP[$scratch]"
+			elif [ "$hit" = 0 ]; then
+				dt_rvrowsask "$n"
 			fi
 		fi
 		[ "$hit" = 1 ] && out="$out $i"
@@ -624,6 +618,11 @@ fn panel_mouse(int id, act, button, int r, int c, mods) {
 		   dt_has "${pane}_mouse" &&
 		   dt_prefixfn "$pane" mouse "$id" press "$button" "$r" "$c"; then
 			CP_MDRAG[$id]=$pane
+			# A press the pane took is in the pane: its keys are the
+			# pane's from now, as a click there gives them (panel_click)
+			# -- a row of a pane drawn by its own process pressed to move
+			# it with shift and an arrow.
+			PW[$id]["side"]=pane
 			return 0
 		fi
 		panel_click "$id" "$r" "$c"

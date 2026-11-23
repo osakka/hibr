@@ -861,7 +861,7 @@ dt_rvsettled() {
 # Every pass while listening: asks and closes past their time, and app
 # processes left with no window and not gone by themselves.
 dt_rvtick() {
-	local s kind id end now p fl
+	local s kind id end now p fl c
 
 	now=$((${EPOCHREALTIME/./} / 1000))
 	for s in "${!DT_RVASK[@]}"; do
@@ -922,6 +922,14 @@ dt_rvtick() {
 			unset DT_RVRESON["$p"] DT_RVRESAT["$p"] DT_RVRESHELD["$p"] DT_RVRESWAIT["$p"]
 			unset DT_RTEXIT["$p"]
 		elif [ "$now" -ge "${DT_RTENDPID["$p"]}" ]; then
+			# Given a view again since its time was set -- a pane shown
+			# again, or one asked for its rows and then opened -- it is
+			# drawing, and not ended.
+			for c in "${!DT_RTCPID[@]}"; do
+				[ "${DT_RTCPID["$c"]}" = "$p" ] && [ -z "${DT_RTENDOWE["$p"]-}" ] && dt_rvhasview "$c" || continue
+				unset DT_RTENDPID["$p"] DT_RTENDBUSY["$p"]
+				continue 2
+			done
 			# Still running a program of its own with no window: left.
 			dt_rvbusy "$p" "$now" && continue
 			# At work the last time and not now: its work has just

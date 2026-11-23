@@ -94,6 +94,9 @@ KINDS = {
     "row:set": ("ask", "the setting unchanged, and the pane marked not responding"),
     "pane_click": ("tell", "-"), "pane_wheel": ("tell", "-"), "pane_drop": ("tell", "-"),
     "pane_order": ("tell", "-"), "pane_slide": ("tell", "-"),
+    # A pane of rows asked what they hold, for the panel's search, before
+    # it is drawn: its process tells them as a draw does (dt_rvrowsfound).
+    "_rowtext": ("tell", "-"),
     "_scroll": ("tell", "-"),
     # The words a list of choices shows for each value, named by the code
     # that opened it: sent with the list when it opens.
