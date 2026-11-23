@@ -586,6 +586,7 @@ fn dt_rtcall(seq, target, name, ...args) {
 			key | click) fn=cp_rows${name##*_}; args=("${args[0]-}" "${name%_*}" "${args[@]:1}"); rows=1 ;;
 			mouse | wheel) fn=cp_rows${name##*_}; rows=1 ;;
 			search | hover) fn=dt_rtrows${name##*_}; rows=1 ;;
+			rowtext) fn=dt_rtrowtext; args=("${name%_*}"); rows=1 ;;
 			pick) fn=cp_pick; rows=1 ;;
 			esac
 		fi
@@ -1295,6 +1296,20 @@ fn dt_rtrowstold(int id, pane) {
 	[ "${DT_RTROWTXT["$pane"]-}" != "$l" ] || return 0
 	DT_RTROWTXT["$pane"]=$l
 	dt_rvrowsfound "$pane" "$l"
+}
+
+# What a pane of rows holds, asked by the desktop for its search before
+# the pane is drawn here (wm/rtkinds.hibr's dt_rvrowsask): built under a
+# window id no window has, told as a draw tells them, and thrown away.
+fn dt_rtrowtext(pane) {
+	local s=999999 n
+
+	unset "PW[$s]"
+	n := cp_rowsbuild "$s" "$pane"
+	PW[$s]["n"]=${n:-0}
+	dt_rtrowstold "$s" "$pane"
+	unset "CP[$s]" "PW[$s]" "CP_ROWPANE[$s]" "CP_ROWOWNER[$s]"
+	return 0
 }
 
 # A pop-up's prefix: what it has of popdraw, popmouse and popkey, said to
