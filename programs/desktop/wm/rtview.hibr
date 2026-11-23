@@ -429,7 +429,9 @@ fn dt_rvcall(int id, cb, ...args) {
 		dt_rvsend "$id" "$seq" canclose
 		return 1
 		;;
-	click | mouse | wheel | paste | drop)
+	# A title menu is the person's press too: numbered, so the list it
+	# opens is waited for as the press's answer.
+	click | mouse | wheel | paste | drop | titlemenu)
 		if [ "$kind" != mouse ]; then
 			seq := dt_rvinput "$id" "$kind"
 		else

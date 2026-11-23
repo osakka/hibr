@@ -267,7 +267,7 @@ dt_mouse() {
 		if [ "$1" = left ] && [ -z "$b" ] && dt_winhas "$id" titlemenu; then
 			case "-$mods-" in
 			*"-$DT_TITLEKEY-"*)
-				dt_appfn "${DT[$id]["app"]}" "${DT[$id]["app"]}_titlemenu" "$id" 0 $((mc - wc))
+				dt_wincall "$id" "${DT[$id]["app"]}_titlemenu" 0 $((mc - wc))
 				return 0
 				;;
 			esac
