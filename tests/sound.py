@@ -298,8 +298,10 @@ try:
     sc1 = t1.screen()
     pid = t1.pid
 
-    # The watcher is the one program, a child of the desktop's own, and
-    # nothing is run to help it (Gitea #339): no sh, grep, sleep or cut.
+    # The watcher is the one program, a child of the sound item's own
+    # process (ADR 0050: the item runs in a process of its own, under the
+    # desktop), and nothing is run to help it (Gitea #339): no sh, grep,
+    # sleep or cut.
     def tree_of(p):
         out = []
         try:
@@ -315,9 +317,10 @@ try:
         return out
     wtree = tree_of(pid)
     names = [n for _, _, n in wtree]
+    comm = {p: n for p, _, n in wtree}
     check("the desktop watches with pactl alone, with no sh, grep, sleep or cut",
           "pactl" in names and not set(names) & {"sh", "dash", "bash", "grep", "sleep", "cut"}
-          and all(pp == pid for _, pp, n in wtree if n == "pactl"), wtree)
+          and all(comm.get(pp, "").startswith("app:") for _, pp, n in wtree if n == "pactl"), wtree)
     t1.quit(None, 0.5)
     check("a volume changed by another program reaches the bar with nothing pressed",
           "♪ 30%" in bar(sc1), bar(sc1))

@@ -260,6 +260,28 @@ fn dt_bariswitch(name, var, fn = "") {
 	[ -z "${DT_RTFROM-}" ] || dt_rvbmine "$name" dt_bariswitch || return 1
 	DT_BARI["$name"]["svar"]=$var
 	DT_BARI["$name"]["sfn"]=$fn
+	DT_BARSWAS["$name"]=${!var-}
+	dt_onset "$var" dt_barswitched
+}
+
+# A switch's setting changed through dt_set -- its row in the item's own
+# pane, Menu Bar Items -- does what the bar's own toggle does: the item's
+# function runs, in its own process (ADR 0050), once its process has the
+# new value, which goes before any call. Each item's switch once a change.
+declare -gA DT_BARSWAS
+dt_barswitched() {
+	local nm v f
+
+	for nm in "${!DT_BARI[@]}"; do
+		v=${DT_BARI["$nm"]["svar"]-}
+		f=${DT_BARI["$nm"]["sfn"]-}
+		[ -n "$v" ] && [ "${DT_BARSWAS["$nm"]-}" != "${!v-}" ] || continue
+		DT_BARSWAS["$nm"]=${!v-}
+		[ -n "$f" ] && { [ -n "${DT_RVB[$nm]+x}" ] || dt_has "$f"; } &&
+			dt_appfn "${DT_BARI["$nm"]["owner"]-}" ${DT_RVB[$nm]+dt_rvbfn sfn "$nm"} "$f"
+	done
+	DT_BARWAS=
+	return 0
 }
 
 # Whether a setting that switches something on or off is on, whichever of
@@ -300,6 +322,7 @@ fn dt_baritoggle(name) {
 
 	if [ -n "$v" ]; then
 		dt_swflip "$v"
+		DT_BARSWAS["$name"]=${!v-}
 		[ -n "$f" ] && { [ -n "${DT_RVB[$name]+x}" ] || dt_has "$f"; } &&
 			dt_appfn "${DT_BARI["$name"]["owner"]-}" ${DT_RVB[$name]+dt_rvbfn sfn "$name"} "$f"
 	elif dt_barishown "$name"; then
