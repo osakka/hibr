@@ -230,7 +230,7 @@ fn notify_rows(int w) {
 
 fn notify_do(int? w = "", k = "", int? dir = "") {
 	case $k in
-	history) dt_has notifications_draw && dt_launch notifications ;;
+	history) dt_offers notifications_draw && dt_launch notifications ;;
 	clearhist) cp_clearhist ;;
 	pnotes)
 		if [ "${DT_PNOTES:-1}" = 1 ]; then dt_instcall dt_pnoteset 0; else dt_instcall dt_pnoteset 1; fi ;;

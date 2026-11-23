@@ -21,7 +21,7 @@
 
 strict
 
-app files "A file browser" 3.13.5
+app files "A file browser" 3.13.6
 # part: control-panel/filesview.hibr
 
 # What the hibr menu shows, how big a new window is, and whether a second
@@ -2861,7 +2861,7 @@ fn files_context(int id) {
 		fi
 	fi
 	if [ "$DT_FBTERMHERE" = 1 ] && dt_has dt_termhere &&
-	   dt_has term_draw && ! fb_located "$id"; then
+	   dt_offers term_draw && ! fb_located "$id"; then
 		dt_item "Open Terminal Here" h files_termhere "$id"
 	fi
 	dt_sep
