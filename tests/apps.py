@@ -628,7 +628,7 @@ def downs(name):
 def panerows(pane, extra=()):
     """What a pane lists, as (kind, text), asked of its own _rows with the
     same apps loaded that cprun's extra would load."""
-    src = "".join(". %s/%s.hibr\n" % (appdir(a), a) for a in extra)
+    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a) for a in extra)
     out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
@@ -794,7 +794,7 @@ def panefull(pane, extra=()):
     with a config folder of its own, as every session the suite drives
     has, so a server or a setting of whoever runs it cannot add a row here
     that the session it is compared with does not have."""
-    src = "".join(". %s/%s.hibr\n" % (appdir(a), a) for a in extra)
+    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a) for a in extra)
     out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
@@ -811,7 +811,7 @@ def dropdecl(pane, extra=()):
     key, value as it reads, and whether it is a list of things to do (menu)
     rather than a value -- every set row that is not a checkbox or a
     slider and has a list (Gitea #558)."""
-    src = "".join(". %s/%s.hibr\n" % (appdir(a), a) for a in extra)
+    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a) for a in extra)
     out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
@@ -874,7 +874,7 @@ done
 
 def dropcheck(pane, extra=()):
     """Each dropdown row of a pane, through the panel's own path."""
-    src = "".join(". %s/%s.hibr\n" % (appdir(a), a) for a in extra)
+    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a) for a in extra)
     conf = tempfile.mkdtemp(prefix="hibr-dropconf-")
     out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src + 'PW[1]["pane"]=%d; DR_P=%s; cp_must "$DR_P"\n' % (ORDER.index(pane), pane) + DROPRUN],
@@ -1056,7 +1056,7 @@ def panerow(pane, key, extra=()):
     """One row of a pane's own _rows, by key: the fields panefull does not
     read -- which widget it is and what range it has -- and where it sits,
     since a row's index is what a click has to be aimed at."""
-    src = "".join(". %s/%s.hibr\n" % (appdir(a), a) for a in extra)
+    src = "".join("dt_regload %s/%s.hibr\n" % (appdir(a), a) for a in extra)
     out = cpsub(
         [sx.HIBR, "-c", CPLOAD + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
