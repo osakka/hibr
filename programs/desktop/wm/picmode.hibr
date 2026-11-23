@@ -30,15 +30,38 @@ DT_WALLIMGMODE="${DT_WALLIMGMODE-follow}"
 
 # What the terminal can do with a picture: "kitty 10 20", "sixel 8 16" or
 # "none 0 0". Which protocol is the console's business, not an app's: an app
-# asks dt_imgpix whether there are pixels to be had at all.
+# asks dt_imgpix whether there are pixels to be had at all. The display is
+# the desktop's, so its answer is the desktop's (DT_GFX, taken at the start
+# of every frame, dt_imggfxtake) and every app's own process reads that,
+# since a process that never opened the display has no answer of its own
+# (ADR 0050). Before the desktop's first frame, the console's own.
+DT_GFX="${DT_GFX-}"
+dt_share DT_GFX
 dt_imggfx() {
 	local g
 
+	if [ -n "$DT_GFX" ]; then
+		ret "$DT_GFX"
+		return 0
+	fi
 	if ! command -v console > /dev/null; then
 		ret "none 0 0"
+		return 0
 	fi
 	g := console gfx 2> /dev/null || g="none 0 0"
 	ret "$g"
+}
+
+# The display's answer taken for the desktop and its apps, once a frame: a
+# reattach or a terminal's late answer to what it was asked changes it, and
+# an unchanged one is sent to no app (the variable table reports only a
+# change).
+dt_imggfxtake() {
+	local g
+
+	command -v console > /dev/null || return 0
+	g := console gfx 2> /dev/null || g="none 0 0"
+	[ "$g" = "$DT_GFX" ] || DT_GFX=$g
 }
 
 # The -m argument for the mode chosen, as an array since it is two words or

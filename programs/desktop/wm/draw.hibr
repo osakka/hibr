@@ -421,6 +421,7 @@ dt_draw() {
 	DT_INDRAW=1
 	[ -n "$DT_STATON" ] && DT_TMARK=${EPOCHREALTIME/./}
 	DT_WANT=
+	dt_imggfxtake
 	# A hidden pointer that no longer belongs hidden comes back, though
 	# nothing moved: a key took focus, or a menu opened (Gitea #373).
 	if [ -n "$DT_PTRNOW" ]; then
