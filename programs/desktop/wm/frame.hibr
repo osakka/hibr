@@ -184,6 +184,32 @@ fn dt_clean(int id) {
 	return 0
 }
 
+# A window drawn with its frame (full, as every window is) or with none,
+# its body the whole pane from row and column 0, as Video's mini player is.
+# Asked by the app whose window it is: an app's own process never writes DT
+# (ADR 0050). Status 2 for anything but none or full.
+fn dt_winframe(int id, how) {
+	dt_winok "$id" dt_winframe || return 0
+	case $how in
+	none) DT[$id]["chrome"]=none ;;
+	full) DT[$id]["chrome"]= ;;
+	*) return 2 ;;
+	esac
+	DT_FORCEONCE=1
+}
+
+# Whether a window casts its shadow: on, as every window does, or off.
+# Asked as dt_winframe is; status 2 for anything but on or off.
+fn dt_winshadow(int id, how) {
+	dt_winok "$id" dt_winshadow || return 0
+	case $how in
+	on) DT[$id]["noshadow"]= ;;
+	off) DT[$id]["noshadow"]=1 ;;
+	*) return 2 ;;
+	esac
+	DT_FORCEONCE=1
+}
+
 # A window's shadow: the row under it and the two columns beside it, which is
 # all of its own rectangle-shifted-down-and-right that the window does not
 # then cover. Cast on every frame, with `-s`: darkening is multiplicative, so
@@ -343,6 +369,15 @@ fn dt_chromeavail(...vals) {
 	ret "${out[*]}"
 }
 
+# What a list calls one of Blit's two styles: what is stored is its name, and
+# the row says the shape, since neither is a colour or a theme there.
+fn dt_chromename(v) {
+	case $v in
+	chalk) ret flat ;;
+	slate) ret embossed ;;
+	esac
+	ret "$v"
+}
 
 # The face of a box drawn as a window, see-through as the windows' are, for
 # what is not a window and so has no pane the window manager fills.

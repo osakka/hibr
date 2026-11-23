@@ -587,7 +587,8 @@ is a window with no frame, title bar or shadow: the window's own colour,
 which the app sets in `DT[$id]["bg"]` and `["fg"]`, a strip across the top
 a shade darker with a close box on it -- drag the strip to move it -- and a
 grow mark in the corner. Stickies are bare. A window can also lose its
-chrome while it is open: `DT[$id]["chrome"]=none` hands the app every cell,
+chrome while it is open: `dt_winframe "$id" none` hands the app every cell
+(`full` gives the frame back, and `dt_winshadow "$id" off|on` its shadow),
 its `_draw` given the whole window's size and drawing from row and column
 0; any press on it moves it, a double click reaches its `_click` with
 `double` as the button, and a right click its `_context`. The YouTube mini

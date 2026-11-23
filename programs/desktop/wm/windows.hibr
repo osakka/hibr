@@ -1142,18 +1142,6 @@ fn dt_quitapp() {
 	return 0
 }
 
-# A window's frame as its app asks for it: chrome `none` for none at all (a
-# mini player: the picture alone), empty for the frame the theme draws, and
-# its shadow off when noshadow is 1. A request, so an app in a process of
-# its own changes its window through the desktop, never by writing the
-# window table, which is the desktop's (ADR 0050).
-fn dt_winframe(int id, chrome = "", noshadow = "") {
-	DT[$id]["chrome"]=$chrome
-	DT[$id]["noshadow"]=$noshadow
-	DT_FORCEONCE=1
-	return 0
-}
-
 # Close a window someone asked to close -- the close button, Close on a
 # menu, the Close Window key -- unless its app's _canclose says not yet: an
 # editor with unsaved changes asks first, and closes it itself if told to.

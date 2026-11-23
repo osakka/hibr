@@ -318,16 +318,14 @@ dt_vwlist() {
 fn dt_vwcopy(field, id) {
 	local v
 
-	if ! dt_vwget "$field" "$id"; then
+	v := dt_vwget "$field" "$id" || {
 		local why=$DT_VWERR
 		if [ -z "$why" ]; then
 			why := dt_tr "Could not read it"
 		fi
 		dt_note "$why"
 		return 1
-	fi
-	v=$DT_VWOUT
-	DT_VWOUT=
+	}
 	dt_clipset "$v" copy secret
 	v=
 	if [ "$DT_VWCLEAR" -gt 0 ]; then
@@ -342,21 +340,20 @@ fn dt_vwcopy(field, id) {
 
 # One field of an item, read here and not in a job: a job's answer comes
 # back through a file, and a password must not touch one. One vw, on a
-# click, reading one item from the vault it keeps on disk.
+# click, reading one item from the vault it keeps on disk. The field is the
+# answer and nowhere else (`u := dt_vwget username ID`), the same for the
+# desktop and an app's own process.
 fn dt_vwget(field, id) {
-	local st ef
+	local st ef v
 
 	dt_vwdirs
 	ef="$DT_VWRUN/desk.$$.get.err"
 	DT_VWERR=
-	DT_VWOUT=$(VW_STDIN=1 "$HIBR" "$DT_VWCMD" get "$field" "$id" 2> "$ef" < /dev/null) # fork: a password reaches the clipboard through a pipe, never a job's file; one vw reading one item, on a click
+	v=$(VW_STDIN=1 "$HIBR" "$DT_VWCMD" get "$field" "$id" 2> "$ef" < /dev/null) # fork: a password reaches the clipboard through a pipe, never a job's file; one vw reading one item, on a click
 	st=$?
 	dt_vwerrs "$st" "$ef"
 	[ "$st" = 0 ] || return "$st"
-	# Answered with ret as well: an app in a process of its own takes the
-	# value (`v := dt_vwget FIELD ID`), never DT_VWOUT, which is the
-	# desktop's own (ADR 0050); the secret crosses its socket as the answer.
-	ret "$DT_VWOUT"
+	ret "$v"
 }
 
 # The unlocked vault's logins for a site, "name TAB id TAB user" a line, the
@@ -536,23 +533,23 @@ fn dt_vwfill(win = "") {
 # The chosen login, read with one vw and put in the form; nothing if the
 # window went while the person was choosing.
 fn dt_vwfilled(item) {
-	local id=$DT_VWFILLWIN us pw cb
+	local id=$DT_VWFILLWIN us pw cb lg
 
 	DT_VWFILLWIN=
 	[ -n "$id" ] && [ -n "${DT[$id]["row"]+x}" ] || return 0
 	cb=${DT[$id]["signfill"]-}
 	[ -n "$cb" ] || return 0
-	if ! dt_vwget login "$item"; then
+	lg := dt_vwget login "$item" || {
 		local why=$DT_VWERR
 		if [ -z "$why" ]; then
 			why := dt_tr "Could not read it"
 		fi
 		dt_note "$why"
 		return 0
-	fi
-	us=${DT_VWOUT%%$'\n'*}
-	pw=${DT_VWOUT#*$'\n'}
-	DT_VWOUT=
+	}
+	us=${lg%%$'\n'*}
+	pw=${lg#*$'\n'}
+	lg=
 	DT_NOTEWIN=$id
 	dt_appfn "${DT[$id]["app"]-}" "$cb" "$id" "$us" "$pw"
 	pw=

@@ -77,6 +77,10 @@ for _n in """dt_changed dt_fopsave dt_fopundo dt_trash dt_fileop dt_locof dt_loc
 OVERRIDE["dt_live"] = "request"
 # The program a hosted window shows is the desktop's to keep (wm/rtfail.hibr).
 OVERRIDE["dt_winprog"] = "request"
+# A window's frame and shadow are the desktop's to draw: asked by the app
+# whose window it is (Video's mini player).
+OVERRIDE["dt_winframe"] = "request"
+OVERRIDE["dt_winshadow"] = "request"
 for _n in "dt_wintitle dt_ext dt_chromeoff".split():
     OVERRIDE[_n] = "local"
 # The desktop laying itself out again, its Copy/Cut/Paste dispatcher, and a
