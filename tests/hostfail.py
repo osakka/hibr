@@ -125,6 +125,9 @@ dt_close
 # The hang's stalls are what this suite provokes: by the app's own process
 # when its call ends, and by the desktop while it waits.
 expect(r"held: input:hanger")
+# And while it does not answer, a test session's marker is given without
+# its answer, which the desktop logs as one: the same stall, named.
+expect(r"test idle: \w+ \d+ of hanger asked of an app's process has no answer")
 
 
 def session():

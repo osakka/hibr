@@ -725,8 +725,10 @@ dt_rvtakes() {
 # module or an item for DT_TESTGRACEMS after its answer (a pane sends a
 # frame only when something changed), and calls queued for a process being
 # started, and a launch that is not a resident's, for the process. Each
-# for DT_TESTSETTLEMS at most: past it the marker is given anyway and what
-# it waited for is logged, so a slow app is seen and never hangs a suite.
+# for DT_TESTSETTLEMS at most -- a launch and the calls kept for it for as
+# long as the launch is given, DT_RTLAUNCHSECS: past it the marker is given
+# anyway and what it waited for is logged, so a slow app is seen and never
+# hangs a suite.
 # A real session never sets any of it.
 DT_TESTSETTLEMS="${DT_TESTSETTLEMS-3000}"
 DT_TESTGRACEMS="${DT_TESTGRACEMS-250}"
@@ -783,7 +785,10 @@ dt_rvsettled() {
 		fi
 		end=${DT_RVOWE["$n"]}
 		if [ "$now" -ge "$end" ]; then
-			dt_log "test idle: no frame of $n from its app's process in $DT_TESTSETTLEMS ms; the marker given all the same"
+			# A window's named by its app as well, so the line says whose.
+			s=
+			[[ $n != w+([0-9]) ]] || s=" of ${DT[${n#w}]["app"]-?}"
+			dt_log "test idle: no frame of $n$s from its app's process in $DT_TESTSETTLEMS ms; the marker given all the same"
 			unset DT_RVOWE["$n"]
 			continue
 		fi
@@ -805,27 +810,33 @@ dt_rvsettled() {
 			end=$((end - DT_HOLDMS + DT_TESTSETTLEMS))
 		fi
 		if [ "$now" -ge "$end" ]; then
-			dt_rvonce "settle:ask:$s" "test idle: $kind $id asked of an app's process has no answer in $DT_TESTSETTLEMS ms; the marker given all the same"
+			# Named by its app as well, when it is a window's, so the line
+			# says whose stall it was.
+			n=
+			[[ $id != +([0-9]) ]] || n=" of ${DT[$id]["app"]-?}"
+			dt_rvonce "settle:ask:$s" "test idle: $kind $id$n asked of an app's process has no answer in $DT_TESTSETTLEMS ms; the marker given all the same"
 			continue
 		fi
 		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
 	done
+	# Calls kept for a process being started wait as long as its launch may
+	# take (DT_RTLAUNCHSECS), the launch's own number.
 	for n in "${!DT_RVLQ[@]}"; do
-		end=$((${DT_RVLQT["$n"]:-0} + DT_TESTSETTLEMS))
+		end=$((${DT_RVLQT["$n"]:-0} + DT_RTLAUNCHSECS * 1000))
 		if [ "$now" -ge "$end" ]; then
-			dt_rvonce "settle:lazy:$n:${DT_RVLQT["$n"]-}" "test idle: calls into $n wait for its process past $DT_TESTSETTLEMS ms; the marker given all the same"
+			dt_rvonce "settle:lazy:$n:${DT_RVLQT["$n"]-}" "test idle: calls into $n wait for its process past $DT_RTLAUNCHSECS seconds; the marker given all the same"
 			continue
 		fi
 		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
 	done
+	# A launch is waited for as long as the desktop gives it to say hello
+	# (DT_RTLAUNCHSECS), one number: past it dt_rtlaunches voids it and says
+	# so, in the log and to the person, so nothing here says it again.
 	for s in "${!DT_RTLAUNCH[@]}"; do
 		n=${DT_RTLFILE["$s"]:-${DT_RTLAUNCH["$s"]}}
 		[ -z "${DT_RTRESIDENT["$n"]+x}" ] || continue
-		end=$((${DT_RTLTIME["$s"]:-0} * 1000 + DT_TESTSETTLEMS))
-		if [ "$now" -ge "$end" ]; then
-			dt_rvonce "settle:launch:$s" "test idle: ${DT_RTLAUNCH["$s"]} has not said hello in $DT_TESTSETTLEMS ms; the marker given all the same"
-			continue
-		fi
+		end=$(((${DT_RTLTIME["$s"]:-0} + DT_RTLAUNCHSECS) * 1000))
+		[ "$now" -lt "$end" ] || continue
 		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
 	done
 	[ -n "$soon" ] || return 0

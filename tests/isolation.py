@@ -81,6 +81,9 @@ def case(name):
                        "dt_new \"Bad\" 6 30 2 2 bd\ndt_new \"Good\" 6 30 2 40 gd\n"
                        "dt_run\ndt_close\n" % (load(MOD), WM, d))
     expect(r"(held|slow): (win|input):bd")
+    # And a test session's marker given without the frame the bad app owes,
+    # which the desktop logs: the same stall, named.
+    expect(r"test idle: (no frame of w\d+ of bd |\w+ \d+ of bd asked)")
     t = Term(p, env={"DT_HOLDMS": "150", "DT_HOLDBY": "wall"}, rows=24, cols=80, settle=1.0)
     if name == "spin":
         # The bad app has the focus first and is handed a key, which is
