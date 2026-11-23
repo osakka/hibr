@@ -122,7 +122,7 @@ fn dt_rvhas(ap, f) {
 	[[ ${DT_RTHAS["$ap"]-} == *" $f "* ]] || return 1
 	[ "$f" != idle ] || return 1
 	case $f in
-	canclose | signin)
+	signin)
 		dt_rvonce "has:$ap:$f" "app runtime: ${ap}_$f is not carried yet (ADR 0050); the window has none"
 		return 1
 		;;
@@ -401,6 +401,17 @@ fn dt_rvcall(int id, cb, ...args) {
 		fi
 		console cells input "w$id"
 		dt_rvsend "$id" "$seq" key "${args[@]}"
+		;;
+	canclose)
+		# Close asked of its app, numbered as the person's input: the app
+		# closes it, or asks the person first (an editor with changes, a
+		# terminal still running something). A window whose app has left
+		# input unanswered is closed by a second Close all the same, so a
+		# hung app never keeps its window.
+		[ -z "${DT_RVLATE[$id]-}" ] || return 0
+		seq := dt_rvinput "$id" canclose
+		dt_rvsend "$id" "$seq" canclose
+		return 1
 		;;
 	click | mouse | wheel | paste | drop)
 		if [ "$kind" != mouse ]; then
@@ -819,6 +830,10 @@ fn dt_rvappfn(f = "", ...args) {
 		"$f" "${args[@]}" && ret -k
 		return
 	fi
+	# What an app's process pushes -- its size, its name, whether it keeps
+	# the screen awake (seamcalls.tsv: push) -- is never asked across: no
+	# answer is the registered one.
+	case $f in *_@(size|appname|awake)) return 1 ;; esac
 	if [ -z "$c" ]; then
 		dt_rvlazy "$own" "$f" "${args[@]}"
 		return

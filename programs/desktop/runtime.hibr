@@ -565,6 +565,10 @@ fn dt_rtcall(seq, target, name, ...args) {
 			dt_appcall "$target" "$fn" "${args[@]}"
 			st=$?
 			DT_RTVNEW["w$target"]=1
+			# Close asked: an app that says it may close closes it, as the
+			# desktop's own dt_closereq does in its own process; one that
+			# says not yet has asked the person, and closes it itself.
+			[ "$name" != canclose ] || [ "$st" != 0 ] || dt_del "$target"
 			case $name in
 			key | click | mouse | wheel | drop) DT_RTINAT["w$target"]=${EPOCHREALTIME/./} ;;
 			esac
@@ -645,6 +649,22 @@ fn dt_rtfieldbits(id) {
 # told for a window that has lost the focus would take its app's menus
 # away from the window that has it.
 DT_RTFTOLD=
+# Whether a window keeps the screen awake (its app's _awake: a film playing),
+# told to the desktop when it changes, after each draw: the desktop asks it
+# at the one moment a saver would start (dt_saverawake) and never waits on
+# an app, so the answer is pushed (ADR 0050: _awake is a push). Asked only
+# of an app that has one.
+declare -gA DT_RTAWAKE
+fn dt_rtawaketell(int id, ap = "") {
+	local a=
+
+	dt_has "${ap}_awake" || return 0
+	"${ap}_awake" "$id" 2> /dev/null && a=1
+	[ "${DT_RTAWAKE[$id]-}" != "$a" ] || return 0
+	DT_RTAWAKE[$id]=$a
+	dt_rtsend told dt_winawake "$id" "$a"
+}
+
 fn dt_rtfieldtell(int id) {
 	local b
 
@@ -937,6 +957,7 @@ dt_rtdraw() {
 		DT_NOTEWIN=
 		drew=1
 		dt_rtfieldtell "$id"
+		dt_rtawaketell "$id" "$ap"
 	done
 	[ -z "$drew" ] || console flush > /dev/null
 	[ -z "$dirty" ] || DT_RTDRAWN=$now

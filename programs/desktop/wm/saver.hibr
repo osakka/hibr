@@ -174,12 +174,29 @@ dt_saverseen() {
 # its player twice a frame for one fact and left state to clean up in three
 # places; asking at the one moment the answer matters costs nothing while
 # a video plays and has nothing to leave behind (the owner's question).
+# A window drawn by its app's own process says whether it keeps the screen
+# awake whenever that changes (runtime.hibr's dt_rtawaketell): the desktop
+# never asks across.
+declare -gA DT_RVAWAKE
+fn dt_winawake(int id, on = "") {
+	if [ -n "$on" ]; then
+		DT_RVAWAKE[$id]=1
+	else
+		unset DT_RVAWAKE[$id]
+	fi
+	return 0
+}
+
 dt_saverawake() {
 	local id ap
 	local -a by
 
 	dt_wins
 	for id in "${DT_WINS[@]}"; do
+		if [ -n "${DT_RVC[$id]+x}" ]; then
+			[ -z "${DT_RVAWAKE[$id]-}" ] || return 0
+			continue
+		fi
 		ap=${DT[$id]["app"]}
 		[ -n "$ap" ] && dt_has "${ap}_awake" && dt_appfn "$ap" "${ap}_awake" "$id" &&
 			return 0
