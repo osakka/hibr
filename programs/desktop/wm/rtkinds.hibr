@@ -379,6 +379,10 @@ dt_rvpfn() {
 		# is sent once it says what it has (dt_rvlazy), never dropped.
 		case $k:$what in
 		pane:@(click|wheel|key|mouse) | strip:click)
+			# But a key the desktop also acts on once the panel declines it
+			# (DT_RVFALL: escape, the quit key) is the desktop's while the
+			# pane cannot yet answer for it, as it is once the answer is late.
+			[ "$k:$what" != pane:key ] || [ -z "$DT_RVFALL" ] || [ "$DT_RVFALL" != "${2-}" ] || return 1
 			dt_rvlazy "${DT_RVPF["$p"]-}" "${p}_$what" "$@" || :
 			return 0
 			;;

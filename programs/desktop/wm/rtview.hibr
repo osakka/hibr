@@ -1016,6 +1016,8 @@ fn dt_rvlazy(own, f = "", ...args) {
 	for c in "${!DT_RTC[@]}"; do
 		[ "${DT_RTC["$c"]}" = "$own" ] || continue
 		[ -n "$f" ] || return 1
+		# What comes with a view is never a call of its own (below).
+		[[ $f != *_@(draw|dirty|rows|shown|frame|start|idle) ]] || return 1
 		x := dt_rtline call 0 - "$f" "${args[@]}"
 		dt_rtsay "$c" "$x"
 		return 0

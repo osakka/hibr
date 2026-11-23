@@ -62,7 +62,7 @@ declare -gA DT_RTROWTXT
 # the lines that carried it: the desktop sends a key it reads before the
 # frame that binds the pane's view, and rows not yet built have nothing for
 # it to move or set, so it is run once they are (dt_rtkind).
-declare -gA DT_RTROWSQ
+declare -gA DT_RTROWSQ DT_RTROWSEQ
 # A pane's title, as its file declares it: what the panel's rows name the
 # pane by when a search narrows them here ("Show all of TITLE").
 declare -gA CP_PANES
@@ -477,6 +477,23 @@ fn dt_rtcalled(line) {
 		[ "${DT_RTFTOLD%%:*}" != "${name#w}" ] || DT_RTFTOLD=
 		;;
 	revoke)
+		# One kept for rows not yet built (DT_RTROWSQ) has not run: it goes
+		# from there and is answered as one revoked before it ran.
+		name=${DT_RTROWSEQ["${a[0]-}"]-}
+		if [ -n "$name" ]; then
+			local -a keep=()
+			while IFS= read -r x; do
+				[ -z "$x" ] || [[ $x == "call ${a[0]} "* ]] || keep+=("$x")
+			done <<< "${DT_RTROWSQ["$name"]-}"
+			DT_RTROWSQ["$name"]=
+			for x in "${keep[@]}"; do
+				DT_RTROWSQ["$name"]+=$x$'\n'
+			done
+			unset DT_RTROWSEQ["${a[0]}"] DT_RTREVOKED["${a[0]}"]
+			x := dt_rtline took "${a[0]}" 125 - "" ""
+			send "$DT_RTFD" "$x" 2> /dev/null || dt_log "app runtime: the desktop has gone"
+			return 0
+		fi
 		if [ -n "${DT_RTDROPPED["${a[0]-}"]+x}" ]; then
 			unset DT_RTDROPPED["${a[0]}"]
 		else
@@ -535,6 +552,7 @@ fn dt_rtcall(seq, target, name, ...args) {
 				if [ "${CP_ROWPANE[${args[0]:-x}]-}" != "${name%_*}" ]; then
 					k := dt_rtline call "$seq" "$target" "$name" "${args[@]}"
 					DT_RTROWSQ["p${args[0]-}"]+=$k$'\n'
+					[ "$seq" = 0 ] || DT_RTROWSEQ["$seq"]="p${args[0]-}"
 					return 0
 				fi
 				;;
@@ -1058,7 +1076,7 @@ fn dt_rtkind(v) {
 				t=${DT_RTROWSQ["$v"]}
 				unset DT_RTROWSQ["$v"]
 				while IFS= read -r r; do
-					[ -z "$r" ] || dt_rtcalled "$r"
+					[ -z "$r" ] || { r=${r#call }; unset DT_RTROWSEQ["${r%% *}"]; dt_rtcalled "call $r"; }
 				done <<< "$t"
 				dt_want 0
 			fi
