@@ -201,6 +201,7 @@ fn dt_glyphs(set = "unicode") {
 		GL["fadercapt-groove"]="-"; GL["fadertrack-groove"]=":"; GL["faderknob-groove"]="="
 		GL["faderfill-groove"]="#"; GL["fadercapb-groove"]="-"
 		GL["reload"]="@"; GL["plus"]="+"; GL["larr"]="<"; GL["rarr"]=">"
+		GL["menu"]="="
 		GL["arrowup"]="^"; GL["hook"]=">"
 		GL["file"]="-"; GL["folder"]="+"; GL["bundle"]="#"
 		GL["folderbig"]="++"; GL["bundlebig"]="##"
@@ -328,6 +329,7 @@ fn dt_glyphs(set = "unicode") {
 		GL["faderfill-groove"]=$'║'     # BOX DRAWINGS DOUBLE VERTICAL
 		GL["fadercapb-groove"]=$'╨'     # BOX DRAWINGS UP DOUBLE AND HORIZONTAL SINGLE
 		GL["reload"]=$'\u21bb'  # CLOCKWISE OPEN CIRCLE ARROW
+		GL["menu"]=$'\u2263'    # STRICTLY EQUIVALENT TO: narrow in every Unicode version, where the trigram U+2630 is wide from 16.0
 		GL["plus"]="+"
 		GL["larr"]=$'\u2190'    # LEFTWARDS ARROW
 		GL["rarr"]=$'\u2192'    # RIGHTWARDS ARROW
@@ -481,6 +483,7 @@ dt_glyphsnerd() {
 	GL["trash"]=$'\uf014'     # nf-fa-trash_o
 	GL["trashfull"]=$'\uf1f8' # nf-fa-trash
 	GL["reload"]=$'\uf021'    # nf-fa-refresh
+	GL["menu"]=$'\uf0c9'      # nf-fa-bars
 	GL["check"]=$'\uf00c'     # nf-fa-check
 	GL["tick"]=$'\uf00c'      # nf-fa-check
 	GL["cross"]=$'\uf00d'     # nf-fa-times
@@ -569,13 +572,17 @@ fn dt_bg(name, ...ids) {
 	GL["$name"]=$g
 }
 
-# An icon as it draws now (ADR 0050): one written @ID:TEXT -- so a
-# registration read as data can name a glyph -- is Blit's glyph of that id
-# under the blit glyph set, where this Blit has it, and TEXT everywhere
-# else; any other icon is itself.
+# An icon as it draws now (ADR 0050): one written @NAME is the desktop's own
+# glyph of that name (GL[NAME]), which every glyph set draws its own way;
+# one written @ID:TEXT is Blit's glyph of that id under the blit glyph set,
+# where this Blit has it, and TEXT everywhere else. Either way a
+# registration read as data names a glyph; any other icon is itself.
 fn dt_iconof(said) {
 	local id c
 
+	if [[ $said == @+([a-z0-9]) ]]; then
+		ret "${GL["${said#@}"]-}"
+	fi
 	[[ $said == @?*:* ]] || ret "$said"
 	id=${said#@}
 	id=${id%%:*}

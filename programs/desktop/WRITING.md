@@ -600,8 +600,10 @@ under it. Files and the wallpaper picker open this way. `once`
 means one window at most: launching it again brings that window forward,
 shown if it was hidden. The calculator, Control Panel, the clock and the games
 are `once`; the terminal and the file browser are `many`. The icon is what
-the desktop shows for it; written `@ID:TEXT` it is Blit's glyph of that id
-under the blit glyph set and TEXT under every other, worked out again
+the desktop shows for it; written `@NAME` it is the desktop's own glyph of
+that name, which every glyph set draws its own way (`"@menu"`: ≣, `=`, a
+Nerd Font menu), and written `@ID:TEXT` it is Blit's glyph of that id under
+the blit glyph set and TEXT under every other. Either is worked out again
 whenever the set changes -- a glyph named rather than written, so the line
 stays data the desktop reads without running the file, as
 `"@wiretap-1-off:T"` does for Wiretap. `hidden` keeps an app off the hibr
