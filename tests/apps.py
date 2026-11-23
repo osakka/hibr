@@ -508,7 +508,7 @@ check("with no panes loaded, it says so rather than pretending",
 CP = tree("programs/desktop/control-panel")
 # The panes as the desktop finds them: read, never run (ADR 0050). Which
 # panes there are, their titles and their groups come from this.
-CPREAD = ('. %s\n. %s/panel.hibr\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\nCP_PANEDIRS+=("%s")\ncp_panes\n'
+CPREAD = ('. %s\ndt_regload %s/panel.hibr\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\nCP_PANEDIRS+=("%s")\ncp_panes\n'
           % (WM, SYS, CP))
 # And their code, for a helper that asks a pane what it has -- its _rows, a
 # setter, Appearance's cp_theme -- which in a desktop runs in the pane's own
