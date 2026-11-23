@@ -413,6 +413,12 @@ fn term_draw(int id, int h, int w, int row, int col) {
 		[ $(((ms / 500) % 2)) = 1 ] && cur=0
 		dt_want $((500 - ms % 500 + 5))
 	fi
+	# The cursor's shape is a setting, changed in Control Panel > Terminal
+	# or on the Control Strip while this window is open (#261): it reaches
+	# this process as the setting does, and is put on the emulator here,
+	# where the window is drawn, the frame term_dirty asks for when it moves.
+	[ "${TW[$id]["drawncur"]-}" = "$DT_CURSOR" ] || [ -z "$DT_CURSOR" ] ||
+		term cursor "$t" "$DT_CURSOR"
 	# Translucency is the display's to compute: it has the picture, and
 	# the colour is a different one in every cell. The fallback is this
 	# window's own face, and only where the theme's colours are in force
@@ -792,9 +798,9 @@ fn term_dirty(int id) {
 	[ "${TW[$id]["drawntrans"]}" = "${DT_TERMTRANS:-0} $DT_FACE $DT_TERMBAR $DT_TERMCOLOURS $DT_TERMTITLE|$DT_WALLIMG|$DT_WALLIMGMODE $DT_IMGMODE" ] || return 0
 	# And the cursor's shape, which changes with no byte from the program
 	# either: Control Panel > Terminal > Cursor and the Control Strip set
-	# it on every open terminal (term_cursorapply), and a window called
-	# clean here kept drawing the old shape until something else dirtied
-	# it -- the frame that change asked for came and skipped it (#261).
+	# it while terminals are open, and a window called clean here kept
+	# drawing the old shape until something else dirtied it (#261); the
+	# draw puts the new shape on the emulator.
 	[ "${TW[$id]["drawncur"]}" = "$DT_CURSOR" ] || return 0
 	# And what an input method holds at its cursor, which no byte brings.
 	[ -n "${DT_IMEPRE-}" ] && p := dt_imepre "$id" term
@@ -802,28 +808,6 @@ fn term_dirty(int id) {
 	return 1
 }
 
-# Put the cursor settings on every terminal already open, and ask for a
-# frame so they show.
-#
-# A terminal is told its cursor style when it opens and when a restart
-# adopts it -- nowhere else -- so changing Cursor in Control Panel >
-# Terminal, or on the Control Strip, reached only windows opened after
-# it, and Restart Desktop (which re-adopts every window) was the only way
-# to see it on the rest. Cursor Blink is read on every frame already, but
-# turning it on asked for no frame, so on a settled desktop nothing
-# happened until something else woke it (Gitea #261). Whatever changes
-# either setting calls this, guarded, since this file may not be here.
-term_cursorapply() {
-	local id
-
-	for id in "${!TW[@]}"; do
-		[[ $id == [0-9]* ]] || continue
-		[ -n "${TW[$id]["t"]}" ] || continue
-		[ -n "$DT_CURSOR" ] && term cursor "${TW[$id]["t"]}" "$DT_CURSOR"
-	done
-	dt_want 30
-	return 0
-}
 
 fn term_idle(int id) {
 	local t=${TW[$id]["t"]}
