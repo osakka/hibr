@@ -69,12 +69,12 @@ wm/files.hibr	110	dt_ondrop	dt_wincall	"$ap"	_drop	none	-	tell
 wm/files.hibr	287	dt_changed	dt_wincall	"$cb"	_refresh	none	-	tell
 wm/frame.hibr	84	dt_winbare	dt_appfn	$dr	_draw	none	-	push
 wm/frame.hibr	182	dt_clean	dt_appfn	"${ap}_dirty"	_dirty	status	tested	push
-wm/frame.hibr	873	dt_contentonly	dt_appfn	"${ap}_paintsall"	_paintsall	status	tested	push
-wm/frame.hibr	946	dt_win	dt_appfn	$dr	_draw	none	-	push
+wm/frame.hibr	876	dt_contentonly	dt_appfn	"${ap}_paintsall"	_paintsall	status	tested	push
 wm/frame.hibr	949	dt_win	dt_appfn	$dr	_draw	none	-	push
-wm/frame.hibr	997	dt_win	dt_appfn	$dr	_draw	none	-	push
-wm/frame.hibr	1030	dt_win	dt_appfn	$dr	_draw	none	-	push
+wm/frame.hibr	952	dt_win	dt_appfn	$dr	_draw	none	-	push
+wm/frame.hibr	1000	dt_win	dt_appfn	$dr	_draw	none	-	push
 wm/frame.hibr	1033	dt_win	dt_appfn	$dr	_draw	none	-	push
+wm/frame.hibr	1036	dt_win	dt_appfn	$dr	_draw	none	-	push
 wm/fullscreen.hibr	139	dt_fulltell	dt_appfn	"${ap}_fullscreen"	_fullscreen	none	-	tell
 wm/handlers.hibr	467	dt_openverb	dt_appfn	"$call"	hook:DT_OPENVERBS	none	-	tell
 wm/ime.hibr	135	dt_imetype	dt_wincall	"$cb"	_key	none	|| true	ask
