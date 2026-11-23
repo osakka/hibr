@@ -191,7 +191,7 @@ def srun(feed, until=None, panel=False, env=None, rows=30, cols=100, settle=2.0,
     s = tempfile.mkdtemp(prefix="hibr-snd-s-", dir=D)
     p = os.path.join(s, "session.hibr")
     open(p, "w").write(
-        "%s. %s\n. %s/panel.hibr\nDT_BARDIRS+=(\"$DT_HERE/menubar\")\ndt_menubar\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\n%s%s"
+        "%s. %s\ndt_regload %s/panel.hibr\nDT_BARDIRS+=(\"$DT_HERE/menubar\")\ndt_menubar\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\n%s%s"
         "dt_run\ndt_close\n"
         % (load("console"), tree("programs/desktop/desktop.hibr"), SYS, CPD, pre,
            "dt_panelpane sound\n" if panel else ""))
@@ -252,7 +252,7 @@ try:
     # which is what keeps random input off a real machine's volume.
     s0 = tempfile.mkdtemp(prefix="hibr-snd-s-", dir=D)
     p0 = os.path.join(s0, "session.hibr")
-    open(p0, "w").write("%s. %s\n. %s\ndt_open\ndt_run\ndt_close\n"
+    open(p0, "w").write("%s. %s\ndt_regload %s\ndt_open\ndt_run\ndt_close\n"
                         % (load("console"), tree("programs/desktop/desktop.hibr"),
                            tree("programs/desktop/menubar/sound.hibr")))
     t0 = Term(p0, env={"XDG_RUNTIME_DIR": RT, "DT_BARTIME": "12:00"},
@@ -283,7 +283,7 @@ try:
     reset()
     s1 = tempfile.mkdtemp(prefix="hibr-snd-s-", dir=D)
     p1 = os.path.join(s1, "session.hibr")
-    open(p1, "w").write("%s. %s\n. %s\ndt_open\ndt_run\ndt_close\n"
+    open(p1, "w").write("%s. %s\ndt_regload %s\ndt_open\ndt_run\ndt_close\n"
                         % (load("console"), tree("programs/desktop/desktop.hibr"),
                            tree("programs/desktop/menubar/sound.hibr")))
     t1 = Term(p1, env={"HIBR_SOUND": "auto", "PULSE_SERVER": None,
@@ -563,7 +563,7 @@ try:
         e2 = {"HIBR_SOUND": "auto", "XDG_RUNTIME_DIR": RT2, "DT_BARTIME": "12:00"}
         s2 = tempfile.mkdtemp(prefix="hibr-snd-s-", dir=D)
         p2 = os.path.join(s2, "session.hibr")
-        open(p2, "w").write("%s. %s\n. %s\ndt_open\ndt_run\ndt_close\n"
+        open(p2, "w").write("%s. %s\ndt_regload %s\ndt_open\ndt_run\ndt_close\n"
                             % (load("console"), tree("programs/desktop/desktop.hibr"),
                                tree("programs/desktop/menubar/sound.hibr")))
         t2 = Term(p2, env=e2, rows=30, cols=100, settle=2.0)

@@ -93,7 +93,7 @@ def srun(bt, feed, until=None, panel=False, env=None, during=None):
     s = tempfile.mkdtemp(prefix="s-", dir=D)
     p = os.path.join(s, "session.hibr")
     open(p, "w").write(
-        "%s. %s\n. %s/panel.hibr\nDT_BARDIRS+=(\"$DT_HERE/menubar\")\ndt_menubar\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\n%s"
+        "%s. %s\ndt_regload %s/panel.hibr\nDT_BARDIRS+=(\"$DT_HERE/menubar\")\ndt_menubar\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\n%s"
         "dt_run\ndt_close\n"
         % (load("console"), tree("programs/desktop/desktop.hibr"), SYS, CPD,
            "dt_panelpane bluetooth\n" if panel else ""))
@@ -267,7 +267,7 @@ try:
     b = Bt()
     s9 = tempfile.mkdtemp(prefix="s-", dir=D)
     p9 = os.path.join(s9, "session.hibr")
-    open(p9, "w").write("%s. %s\n. %s\ndt_open\ndt_run\ndt_close\n"
+    open(p9, "w").write("%s. %s\ndt_regload %s\ndt_open\ndt_run\ndt_close\n"
                         % (load("console"), tree("programs/desktop/desktop.hibr"),
                            tree("programs/desktop/menubar/bluetooth.hibr")))
     t9 = Term(p9, env={"HIBR_BT": "auto", "HIBR_BTSTATE": b.d,

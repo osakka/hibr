@@ -412,7 +412,7 @@ from screen import Term, load, press, release, IME_STANDIN
 d = scratch()
 sess = os.path.join(d, "tray.hibr")
 SESS = ('%s. %s\n%%s\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\n'
-        '. "$DT_HERE/control-panel/pnotes.hibr"\ndt_open\ndt_run\ndt_close\n'
+        'dt_regload "$DT_HERE/control-panel/pnotes.hibr"\ndt_open\ndt_run\ndt_close\n'
         % (load("console", "img"), tree("programs/desktop/desktop.hibr")))
 open(sess, "w").write(SESS % "")
 t = Term(sess, rows=24, cols=100, settle=1.0,
@@ -561,7 +561,7 @@ d = scratch()
 open(os.path.join(d, "standin-icon.png"), "wb").write(png)
 sess4 = os.path.join(d, "levers.hibr")
 open(sess4, "w").write(
-    '%s. %s\n. "$DT_HERE/system/panel.hibr"\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\n'
+    '%s. %s\ndt_regload "$DT_HERE/system/panel.hibr"\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\n'
     'CP_PANEDIRS+=("$DT_HERE/control-panel")\ncp_panes\n%s'
     'DT_KBLOC=1; DT_KBCUR=0; DT_KB[0]["label"]=EN; DT_KB[1]["label"]=SH\n'
     'dt_open\ndt_kbshow\nCPW := dt_new "Control Panel" 30 70 2 2 panel\npanel_goto "$CPW" trayset\n'
