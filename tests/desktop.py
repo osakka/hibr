@@ -69,14 +69,22 @@ def fixture(text):
             made.append('dt_app %s %s %s %s' % (ap, m.group(1), m.group(2), m.group(3)))
     if not pfx:
         return text
-    lines = made + lines
+    # What is made goes where the desktop is up to take it: before the
+    # session opens it, or before the first window, in a whole session file
+    # whose window manager is loaded first -- never ahead of that load.
+    at = next((i for i, l in enumerate(lines)
+               if re.match(r"\s*dt_open\b", l) or re.search(r"\bdt_new\b", l)), 0)
+    lines = lines[:at] + made + lines[at:]
     fnre = re.compile(r"^\s*(?:fn\s+)?(%s)_[A-Za-z0-9_]*\s*\(" % "|".join(map(re.escape, pfx)))
-    fix, keep, i, at = [], [], 0, None
+    # Where the first dt_app was is held by a place of its own in what the
+    # session keeps, so taking a declaration out of it after cannot move it.
+    PLACE = object()
+    fix, keep, i = [], [], 0
     while i < len(lines):
         l = lines[i]
         if re.match(r"\s*dt_app\s", l):
-            if at is None:
-                at = len(keep)
+            if PLACE not in keep:
+                keep.append(PLACE)
             fix.append(l)
             i += 1
             continue
@@ -94,7 +102,7 @@ def fixture(text):
         keep.append(l)
         i += 1
     body = "\n".join(fix)
-    for l in list(keep):
+    for l in [x for x in keep if x is not PLACE]:
         m = re.match(r"\s*declare\s+-g?A\s+([A-Za-z_][A-Za-z0-9_ ]*)$", l)
         if m and any(n in body for n in m.group(1).split()):
             keep.remove(l)
@@ -102,8 +110,21 @@ def fixture(text):
     FIXN[0] += 1
     path = scratch("fixture%d.hibr" % FIXN[0])
     open(path, "w").write("\n".join(fix) + "\n")
-    keep.insert(at if at is not None else 0, "dt_regload %s" % path)
+    load = "dt_regload %s" % path
+    keep = [load if x is PLACE else x for x in keep] if PLACE in keep else [load] + keep
     return "\n".join(keep)
+
+
+def regfile(text):
+    """What a session registers that is not an app -- a bar item, its
+    pop-up -- made a file of its own and read (dt_regload), as everything
+    the desktop runs is (ADR 0050): a registration made in the session is
+    one sourced into the desktop, which refuses it. Answered: the line that
+    reads it."""
+    FIXN[0] += 1
+    path = scratch("regfile%d.hibr" % FIXN[0])
+    open(path, "w").write(text)
+    return "dt_regload %s\n" % path
 
 
 def run(session, feed=(), wait=1.2, env=None, pre="", cell=(0, 0), caps=None):
@@ -269,6 +290,9 @@ shutil.rmtree(JOBD, True)
 # edit dialog does.
 PBD = tempfile.mkdtemp(prefix="hibr-pastebtn-")
 PBX = ('declare -gA PBX\n'
+       'fn pbx_open(int id, arg = "") {\n'
+       '  PBX[$id]["f"]=text\n  PBX[$id]["buf"]=abc\n'
+       '}\n'
        'fn pbx_draw(int id, int h, int w, int row, int col) {\n'
        '  local on=0; [ "${PBX[$id]["f"]}" = text ] && on=1\n'
        '  dt_textdraw "$id" 1 1 20 "${PBX[$id]["buf"]}" "${#PBX[$id]["buf"]}" "$on"\n'
@@ -289,8 +313,7 @@ PBX = ('declare -gA PBX\n'
        '  return 0\n'
        '}\n'
        'dt_app pbx "Paste Box" 8 30\n'
-       'id := dt_new "Paste Box" 8 30 4 6 pbx\n'
-       'PBX[$id]["f"]=text\nPBX[$id]["buf"]=abc\n' % PBD)
+       'dt_new "Paste Box" 8 30 4 6 pbx\n' % PBD)
 sc, _ = run(PBX, [b"\x1b[200~a b\x1b[201~", 0.5])
 check("a paste lands in a field that has the focus",
       sc.find("abca b") is not None, sc)
@@ -393,8 +416,8 @@ SHADOW_RGB = b"38;2;12;28;41;48;2;7;15;23"
 
 def shadow_run(env=None, settle=0.6):
     path = scratch("desktop-shadow.hibr")
-    open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, ONE))
+    open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, ONE)))
     t = Term(path, env=dict({"DT_TICK": "60"}, **(env or {})), rows=ROWS,
              cols=COLS, settle=settle)
     t.quit(b"qy", 1.0)
@@ -433,8 +456,8 @@ check("more frames before quitting does not darken it further -- damage "
 
 def mshadow_run(env=None):
     path = scratch("desktop-mshadow.hibr")
-    open(path, "w").write("%s. %s\ndt_open\n\ndt_run\ndt_close\n"
-                          % (load(MOD), WM))
+    open(path, "w").write(fixture("%s. %s\ndt_open\n\ndt_run\ndt_close\n"
+                          % (load(MOD), WM)))
     t = Term(path, env=dict({"DT_TICK": "60"}, **(env or {})), rows=ROWS,
              cols=COLS, settle=0.6)
     t.send(b"\x1b[21~", settle=0.4)
@@ -452,7 +475,7 @@ check("DT_MSHADOW=0 casts none, independently of DT_SHADOW",
 
 def barshadow_run(env=None):
     path = scratch("desktop-barshadow.hibr")
-    open(path, "w").write("%s. %s\ndt_open\ndt_run\ndt_close\n" % (load(MOD), WM))
+    open(path, "w").write(fixture("%s. %s\ndt_open\ndt_run\ndt_close\n" % (load(MOD), WM)))
     t = Term(path, env=dict({"DT_TICK": "60"}, **(env or {})), rows=ROWS,
              cols=COLS, settle=0.6)
     # What was drawn before the quitting keys: the Quit box they open is a
@@ -511,8 +534,8 @@ check("and anywhere else it is still an eighth block, with no SGR 66 sent",
 
 def winshadow_run(env):
     path = scratch("desktop-winshadow.hibr")
-    open(path, "w").write('%s. %s\ndt_open\ndt_new "Shade" 8 30 4 6\ndt_run\ndt_close\n'
-                          % (load(MOD), WM))
+    open(path, "w").write(fixture('%s. %s\ndt_open\ndt_new "Shade" 8 30 4 6\ndt_run\ndt_close\n'
+                          % (load(MOD), WM)))
     t = Term(path, env=dict({"DT_SHADOWSHAPE": "thin", "DT_GLYPHSET": "blit"}, **env),
              rows=ROWS, cols=COLS, settle=0.6)
     raw = bytes(t.raw)
@@ -549,18 +572,45 @@ ORCFN = (
     'declare -gA OC OD\n'
     'orc_open() { OC[$1]=0; return 0; }\n'
     'orc_draw() { console put -p "w$1" 2 3 "n ${OC[$1]}"; return 0; }\n'
-    # F turns the skipping off from inside the session, through the one
-    # callback the window manager already hands keys to, so the comparison is
-    # between two frames of one desktop rather than between two desktops.
-    # F turns the skipping off; z is a key it draws nothing new for, so a
-    # frame can be asked for without changing what is on the screen. Any key
-    # at all costs a frame, which is the point of sending them.
-    'orc_key()  { case $2 in F) DT_FORCEDRAW=1; return 0 ;; z) return 0 ;;\n'
+    # z is a key it draws nothing new for, so a frame can be asked for
+    # without changing what is on the screen. Any key at all costs a frame,
+    # which is the point of sending them.
+    'orc_key()  { case $2 in z) return 0 ;;\n'
     '                       N) dt_note "a note over the screen"; return 0 ;; esac\n'
     '             OC[$1]=$(( ${OC[$1]} + 1 )); OD[$1]=1; return 0; }\n'
     'orc_dirty() { [ -n "${OD[$1]}" ] && { OD[$1]=; return 0; }; return 1; }\n')
 ORACLE = ORCFN + ('dt_new "Under" 9 34 6 10 orc\n'
                   'dt_new "Over" 9 34 10 22 orc\n')
+
+
+# The skipping is turned off from inside the session, so the comparison is
+# between two frames of one desktop rather than between two desktops. The
+# switch is the desktop's own (DT_FORCEDRAW), so it is the session's to
+# throw -- never an app's key: the app runs in a process of its own (ADR
+# 0050), where the desktop's variable is not, and what it forces is the
+# desktop's side alone -- every window composed again from what its process
+# last drew, which is where the skipping is. A file the test makes throws
+# it, read by a ticker of the session's, which writes back that it took it;
+# the keys after it make the frames. A force that never took would compare
+# a frame with itself, so forced() answers whether it took, and the checks
+# that follow require it.
+def orforce(path):
+    """The session's half: its text, given the file that throws it."""
+    return ('orforce() { [ -e %s ] && [ "$DT_FORCEDRAW" != 1 ] && '
+            '{ DT_FORCEDRAW=1; echo took > %s.took; }; return 0; }\n'
+            'dt_ticker orforce\n' % (path, path))
+
+
+def forced(t, path):
+    """The test's half: throw it, and draw the frames that follow.
+    Answers whether the session took it."""
+    open(path, "w").close()
+    t.keys([b"z", 0.4, b"z", 0.4, b"z", 0.5])
+    took = os.path.exists(path + ".took")
+    for f in (path, path + ".took"):
+        if os.path.exists(f):
+            os.unlink(f)
+    return took
 # Settled means the desktop has stopped drawing, not that a moment has
 # passed: t.keys waits for the idle marker of the bytes it sent, but a frame
 # a *timer* asked for -- the wallpaper's once-a-second ceiling, the icons'
@@ -590,8 +640,9 @@ def orsettled(t, quiet=0.35, limit=4.0):
 
 
 orpath = scratch("desktop-oracle.hibr")
-open(orpath, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                        % (load(MOD), WM, ORACLE))
+orf = scratch("desktop-oracle.force")
+open(orpath, "w").write(fixture("%s. %s\ndt_open\n%s\n%s\ndt_run\ndt_close\n"
+                        % (load(MOD), WM, ORACLE, orforce(orf))))
 # The clock is pinned here for the same reason it is in dragsteps: these two
 # snapshots are two or three seconds apart, so a minute can turn between them
 # and `15:36` meets `15:37` -- one glyph, no pen. That failed a release gate,
@@ -607,7 +658,7 @@ beforep = [r[:] for r in before.p]
 moved = before.find("┤ Over ├")
 # Everything redrawn, twice over, so a single forced frame cannot be what
 # makes them agree.
-ort.keys([b"F", 0.4, b"z", 0.4, b"z", 0.5])
+ortook = forced(ort, orf)
 after = orsettled(ort)
 check("the drag moved the window, so there are cells where a pane used to be",
       moved is not None and moved != (10, 24), moved)
@@ -621,8 +672,8 @@ check("the drag moved the window, so there are cells where a pane used to be",
 # which is what made comparing whole sessions flaky.
 def dragsteps(force):
     p = scratch("desktop-drag.hibr")
-    open(p, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                       % (load(MOD), WM, ORACLE))
+    open(p, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                       % (load(MOD), WM, ORACLE)))
     # The one thing two sessions legitimately disagree about is the clock in
     # the bar: these two runs are about eight seconds apart, so one of them
     # crosses a minute and `12:38` meets `12:39` -- one glyph, no pen, in
@@ -669,9 +720,9 @@ difg = [(r, c, beforeg[r][c], after.g[r][c])
         for r in range(len(beforeg)) for c in range(len(beforeg[r]))
         if beforeg[r][c] != after.g[r][c]]
 check("redrawing everything changes no glyph that drawing only what changed left",
-      not difg, "cells (row, col, left alone, redrawn): %s" % difg[:12])
+      ortook and not difg, "forced: %s; cells (row, col, left alone, redrawn): %s" % (ortook, difg[:12]))
 check("and no colour, which a shadow cast twice on the same cells would",
-      beforep == after.p, after)
+      ortook and beforep == after.p, after)
 ort.quit(b"qy", 1.2)
 os.unlink(orpath)
 
@@ -689,10 +740,11 @@ os.unlink(orpath)
 # wallpaper is not gated at all, it repaints the note's cells for free, and
 # the check would pass with the bug still there.
 overpath = scratch("desktop-over.hibr")
+overf = scratch("desktop-over.force")
 open(overpath, "w").write(
-    "%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+    fixture("%s. %s\ndt_open\n%s\n%s\ndt_run\ndt_close\n"
     % (load(MOD), WM, ORCFN + 'dt_new "Alone" 8 24 3 50 orc\n'
-                              'dt_new "Apart" 8 24 13 4 orc\n'))
+                              'dt_new "Apart" 8 24 13 4 orc\n', orforce(overf))))
 # DT_BARTIME pins the bar's clock, for the reason orpath and dragsteps
 # already pin theirs and this one did not: the two snapshots are a second or
 # three apart, so a minute can turn between them and 13:58 meets 13:59 --
@@ -719,15 +771,15 @@ ovt.until(lambda s: s.find("a note over the screen") is None)
 gone = orsettled(ovt)
 goneg = [r[:] for r in gone.g]
 gonep = [r[:] for r in gone.p]
-ovt.keys([b"F", 0.4, b"z", 0.4, b"z", 0.5])
+ovtook = forced(ovt, overf)
 full = orsettled(ovt)
 ovt.quit(b"qy", 1.0)
 os.unlink(overpath)
 difn = [(r, c, goneg[r][c], full.g[r][c]) for r in range(len(goneg))
         for c in range(len(goneg[r])) if goneg[r][c] != full.g[r][c]]
 check("a note drawn over the screen leaves nothing of itself when it goes",
-      not difn, "cells (row, col, left, redrawn): %s" % difn[:12])
-check("and no colour of its own either", gonep == full.p, full)
+      ovtook and not difn, "forced: %s; cells (row, col, left, redrawn): %s" % (ovtook, difn[:12]))
+check("and no colour of its own either", ovtook and gonep == full.p, full)
 
 # A bare window -- a sticky note -- draws every cell of itself, and dt_win
 # returned for it before the line that cast the shadow, while the path for a
@@ -739,21 +791,22 @@ check("and no colour of its own either", gonep == full.p, full)
 # thing seen in a snapshot. The two frames are this file's usual pair: settled
 # with the skipping on, then the same frame with it off.
 barepath = scratch("desktop-bare.hibr")
+baref = scratch("desktop-bare.force")
 open(barepath, "w").write(
-    fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+    fixture("%s. %s\ndt_open\n%s\n%s\ndt_run\ndt_close\n"
     % (load(MOD), WM, ORCFN.replace("orc_", "orb_")
        + 'dt_app orb "Bare" 8 24 "" "" "" "" bare\n'
-         'dt_new "Bare" 8 24 3 50 orb\ndt_new "Away" 8 24 14 4 orb\n')))
+         'dt_new "Bare" 8 24 3 50 orb\ndt_new "Away" 8 24 14 4 orb\n', orforce(baref))))
 bt = Term(barepath, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
 bt.keys([b"x", b"x", 0.6])
 left = orsettled(bt)
 leftp = [r[:] for r in left.p]
-bt.keys([b"F", 0.4, b"z", 0.4, b"z", 0.5])
+btook = forced(bt, baref)
 drew = orsettled(bt)
 bt.quit(b"qy", 1.0)
 os.unlink(barepath)
 check("a bare window's shadow is the same on a frame that drew it as on one "
-      "that left it alone", leftp == drew.p,
+      "that left it alone", btook and leftp == drew.p,
       [(r, c) for r in range(len(leftp)) for c in range(len(leftp[r]))
        if leftp[r][c] != drew.p[r][c]][:10])
 check("and it is cast at all: the column beside it is dimmed",
@@ -763,8 +816,8 @@ check("and it is cast at all: the column beside it is dimmed",
 # A key sent right after a resize must not be lost while the debounce is
 # waiting to see whether more of them are coming (DT_RSTILL is 150ms).
 path = scratch("desktop-rsz.hibr")
-open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, ONE))
+open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, ONE)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
 t.resize(ROWS, COLS + 1)
 t.send(b"\x1b[21~", settle=0.5)
@@ -778,8 +831,8 @@ os.unlink(path)
 # report: a frame slower than the reports arrive left the window crawling
 # after the mouse had stopped. One write, a hundred moves.
 path = scratch("desktop-burst.hibr")
-open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, ONE))
+open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, ONE)))
 t = Term(path, rows=ROWS, cols=COLS, settle=0.6)
 f0 = t.frames()
 burst = press(6, 20)
@@ -803,8 +856,8 @@ os.unlink(path)
 # up with a plain one. Alt and a press in a window's body drags the window;
 # solid, the owner's own setting, since an outline draws no frames at all.
 path = scratch("desktop-altburst.hibr")
-open(path, "w").write("%s. %s\nDT_MOVEMODE=solid\ndt_open\n%s\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, ONE))
+open(path, "w").write(fixture("%s. %s\nDT_MOVEMODE=solid\ndt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, ONE)))
 t = Term(path, rows=ROWS, cols=COLS, settle=0.6)
 f0 = t.frames()
 burst = press(8, 24, 8)
@@ -843,8 +896,8 @@ check("and with the unicode glyphs, the pen and the flag it always had",
 # go, the window goes there and draws once. Read mid-drag, before release.
 def olmid(feed, pre=""):
     path = "/tmp/hibr-desktop-ol-%d.hibr" % os.getpid()
-    open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, pre, ONE))
+    open(path, "w").write(fixture("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, pre, ONE)))
     t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
     t.keys([press(6, 20)])
     n0 = len(t.raw)
@@ -904,9 +957,9 @@ CPYAPP = ('fn cpy_draw(int id, int h, int w, int row, int col) {\n'
 
 def cpyrun(caps):
     path = "/tmp/hibr-desktop-cpy-%d.hibr" % os.getpid()
-    open(path, "w").write("%s. %s\nDT_MOVEMODE=solid\n%s\ndt_open\n"
+    open(path, "w").write(fixture("%s. %s\nDT_MOVEMODE=solid\n%s\ndt_open\n"
                           'dt_new "Copy" 8 30 6 10 cpy\ndt_run\ndt_close\n'
-                          % (load(MOD), WM, CPYAPP))
+                          % (load(MOD), WM, CPYAPP)))
     t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.8,
              caps=caps)
     t.keys([0.5, press(6, 20)])
@@ -971,10 +1024,10 @@ def scrrun(caps):
     prog = scratch("hibr-desktop-scr.sh")
     open(prog, "w").write(SCRPROG)
     path = scratch("hibr-desktop-scr.hibr")
-    open(path, "w").write("%s. %s\ndt_regload %s/term.hibr\nDT_ICONS=0\n"
+    open(path, "w").write(fixture("%s. %s\ndt_regload %s/term.hibr\nDT_ICONS=0\n"
                           'dt_open\nDT_OPENCMD=(/bin/sh %s)\ndt_new "Terminal" 14 60 2 5 term\ndt_run\ndt_close\n'
                           % (load(MOD, "build/mods/pty.so", "build/mods/term.so"),
-                             WM, tree("programs/desktop/apps"), prog))
+                             WM, tree("programs/desktop/apps"), prog)))
     t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.8,
              caps=caps)
     t.collect(0.8)
@@ -1017,8 +1070,8 @@ check("and every step -- the program's scroll, the view moved back and "
 
 def rzmid(feed):
     path = "/tmp/hibr-desktop-olrz-%d.hibr" % os.getpid()
-    open(path, "w").write("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, ONE))
+    open(path, "w").write(fixture("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, ONE)))
     t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
     t.keys([press(13, 39)] + feed)
     mid = t.screen()
@@ -1119,8 +1172,8 @@ def dblclick_run(session, r, c, env=None):
     # about to be started on, which fails as "no such file" in whichever got
     # there second and reads as nothing to do with double clicking.
     path = "/tmp/hibr-desktop-dblclick-%d.hibr" % os.getpid()
-    open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, session))
+    open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, session)))
     t = Term(path, env=dict({"DT_TICK": "60"}, **(env or {})), rows=ROWS,
              cols=COLS, settle=0.5)
     t.send(press(r, c), settle=0.1, collect=0.05)
@@ -1552,8 +1605,8 @@ check("and by default nothing asks for it, so a terminal is never sent one",
 
 def glyphconfirm(pre):
     path = scratch("glyphconfirm.hibr")
-    open(path, "w").write("%s. %s\n%s\ndt_open\ndt_confirm 'Delete this?' true desktop\n"
-                          "dt_run\ndt_close\n" % (load(MOD), WM, pre))
+    open(path, "w").write(fixture("%s. %s\n%s\ndt_open\ndt_confirm 'Delete this?' true desktop\n"
+                          "dt_run\ndt_close\n" % (load(MOD), WM, pre)))
     t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
     t.keys([0.3])
     sc = t.screen()
@@ -1581,8 +1634,8 @@ check("and Dialog Buttons slate under plain windows: the default a thick ring be
 
 def glyphnote(pre):
     path = scratch("glyphnote.hibr")
-    open(path, "w").write("%s. %s\n%sdt_open\ndt_note \"Saved the file\"\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, pre))
+    open(path, "w").write(fixture("%s. %s\n%sdt_open\ndt_note \"Saved the file\"\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, pre)))
     t = Term(path, env={"DT_TICK": "300"}, rows=ROWS, cols=COLS, settle=0.5)
     sc = t.screen()
     t.quit(None, 1.0)
@@ -1669,8 +1722,8 @@ check("and it aligns to the dropdown itself, not wherever inside it "
 # A note lasts only until the next key, and run()'s own qy teardown is a
 # key -- checked before it, the same way the about-note test is.
 path = scratch("desktop-widgets.hibr")
-open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, "", WIDGETS))
+open(path, "w").write(fixture("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, "", WIDGETS)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
 t.keys([press(7, 9), press(9, 10)])
 sc = t.screen()
@@ -1690,7 +1743,7 @@ os.unlink(path)
 NOTET = tempfile.mkdtemp(prefix="hibr-notet-")
 p = os.path.join(NOTET, "session.hibr")
 open(p, "w").write(
-    "%s. %s\ndt_open\ndt_note \"Hi there\"\ndt_run\ndt_close\n" % (load(MOD), WM)
+    fixture("%s. %s\ndt_open\ndt_note \"Hi there\"\ndt_run\ndt_close\n" % (load(MOD), WM))
 )
 t = Term(p, env={"DT_TICK": "300"}, rows=ROWS, cols=COLS, settle=0.5)
 sc = t.screen()
@@ -1709,8 +1762,8 @@ shutil.rmtree(NOTET, True)
 NOTEQ = tempfile.mkdtemp(prefix="hibr-noteq-")
 p = os.path.join(NOTEQ, "session.hibr")
 open(p, "w").write(
-    "%s. %s\ndt_open\ndt_note \"First\"\ndt_note \"Second\"\ndt_run\ndt_close\n"
-    % (load(MOD), WM)
+    fixture("%s. %s\ndt_open\ndt_note \"First\"\ndt_note \"Second\"\ndt_run\ndt_close\n"
+    % (load(MOD), WM))
 )
 t = Term(p, env={"DT_TICK": "300"}, rows=ROWS, cols=COLS, settle=0.5)
 sc = t.screen()
@@ -1728,9 +1781,9 @@ NOTIFY = tempfile.mkdtemp(prefix="hibr-notify-")
 mark = os.path.join(NOTIFY, "clicked")
 p = os.path.join(NOTIFY, "session.hibr")
 open(p, "w").write(
-    "%s. %s\nnf_mark() { touch %s; }\ndt_open\n"
+    fixture("%s. %s\nnf_mark() { touch %s; }\ndt_open\n"
     "dt_notify \"Click me\" nf_mark\ndt_run\ndt_close\n"
-    % (load(MOD), WM, mark)
+    % (load(MOD), WM, mark))
 )
 t = Term(p, env={"DT_TICK": "300"}, rows=ROWS, cols=COLS, settle=0.5)
 sc = t.screen()
@@ -1750,8 +1803,8 @@ shutil.rmtree(NOTIFY, True)
 DISMISS = tempfile.mkdtemp(prefix="hibr-notedismiss-")
 p = os.path.join(DISMISS, "session.hibr")
 open(p, "w").write(
-    "%s. %s\ndt_open\ndt_note \"Dismiss me\"\ndt_run\ndt_close\n"
-    % (load(MOD), WM)
+    fixture("%s. %s\ndt_open\ndt_note \"Dismiss me\"\ndt_run\ndt_close\n"
+    % (load(MOD), WM))
 )
 t = Term(p, env={"DT_TICK": "300"}, rows=ROWS, cols=COLS, settle=0.5)
 sc = t.screen()
@@ -1778,9 +1831,9 @@ NOTECUT = tempfile.mkdtemp(prefix="hibr-notecut-")
 p = os.path.join(NOTECUT, "session.hibr")
 LONGNOTE = "This note is longer than a note may be. " + "word " * 60 + "THE-END"
 open(p, "w").write(
-    "%s. %s\ndt_regload %s\ndt_open\ndt_note \"%s\"\ndt_note \"Short one\"\ndt_run\n"
+    fixture("%s. %s\ndt_regload %s\ndt_open\ndt_note \"%s\"\ndt_note \"Short one\"\ndt_run\n"
     "dt_close\n" % (load(MOD), WM, tree("programs/desktop/system/notifications.hibr"),
-                    LONGNOTE))
+                    LONGNOTE)))
 t = Term(p, env={"DT_TICK": "300", "DT_NOTEMS": "700"}, rows=ROWS, cols=COLS,
          settle=0.5)
 sc = t.screen()
@@ -1826,7 +1879,7 @@ shutil.rmtree(NOTECUT, True)
 CORNER = tempfile.mkdtemp(prefix="hibr-notecorner-")
 p = os.path.join(CORNER, "session.hibr")
 open(p, "w").write(
-    "%s. %s\ndt_open\ndt_note \"Corner\"\ndt_run\ndt_close\n" % (load(MOD), WM)
+    fixture("%s. %s\ndt_open\ndt_note \"Corner\"\ndt_run\ndt_close\n" % (load(MOD), WM))
 )
 t = Term(p, env={"DT_TICK": "300", "DT_NOTEPOS": "bottom-left"},
          rows=ROWS, cols=COLS, settle=0.5)
@@ -1844,8 +1897,8 @@ p = os.path.join(BELL, "session.hibr")
 bellapps = ('DT_APPDIRS+=("%s")\ndt_apps\n' % tree("programs/desktop/apps")
             + 'DT_SYSDIRS+=("%s")\ndt_sysapps\n' % tree("programs/desktop/system"))
 open(p, "w").write(
-    "%s. %s\n%sdt_open\ndt_note \"Remembered\"\ndt_run\ndt_close\n"
-    % (load(MOD), WM, bellapps)
+    fixture("%s. %s\n%sdt_open\ndt_note \"Remembered\"\ndt_run\ndt_close\n"
+    % (load(MOD), WM, bellapps))
 )
 t = Term(p, env={"DT_TICK": "300"}, rows=ROWS, cols=COLS, settle=0.5)
 t.keys([press(0, COLS - 23)])
@@ -1877,8 +1930,8 @@ def idle_wakes(env, session, act=None):
     p = os.path.join(d, "session.hibr")
     apps = ('DT_APPDIRS+=("%s")\ndt_apps\n' % tree("programs/desktop/apps")
             + 'DT_SYSDIRS+=("%s")\ndt_sysapps\n' % tree("programs/desktop/system"))
-    open(p, "w").write("%s. %s\n%sdt_open\n%s\ndt_run\ndt_close\n"
-                       % (load(MOD), WM, apps, session))
+    open(p, "w").write(fixture("%s. %s\n%sdt_open\n%s\ndt_run\ndt_close\n"
+                       % (load(MOD), WM, apps, session)))
     t = Term(p, env=env, rows=ROWS, cols=COLS, settle=1.5)
     t.collect(1.5)
     if act:
@@ -1982,14 +2035,14 @@ check("and one whose program ends while it is away (%.0f%% of a core)"
 # cursor, selected. The fixture is a window whose app routes keys and
 # presses through the widget, the shape the Browser's address bar will have.
 OB = ('declare -gA OB\n'
-      'OBROWS=$\'Example Site\\thttps://www.example.com/\\thistory\\n'
-      'Example Docs\\thttps://docs.example.org/guide\\tbookmark\\n'
-      'Zebra\\thttps://zebra.test/\\thistory\'\n'
       'fn ob_rows(int id, text) {\n'
       '    local out= l\n'
+      '    local rows=$\'Example Site\\thttps://www.example.com/\\thistory\\n'
+      'Example Docs\\thttps://docs.example.org/guide\\tbookmark\\n'
+      'Zebra\\thttps://zebra.test/\\thistory\'\n'
       '    while IFS= read -r l; do\n'
       '        [[ ${l,,} == *"${text,,}"* ]] && out+="$l"$\'\\n\'\n'
-      '    done <<< "$OBROWS"\n'
+      '    done <<< "$rows"\n'
       '    out+="Search the web for $text"$\'\\t\'"$text"$\'\\tsearch\'\n'
       '    ret "$out"\n'
       '}\n'
@@ -2216,7 +2269,7 @@ check("and draws nothing else beside it",
 # draws its menu at row 1, beside where FolderB's submenu had been.
 sc, _ = run(SHRINK, [press(4, 10)])
 bc = sc.row(0).find("Beta")
-fb = run(SHRINK, [press(4, 10), press(0, bc)])[0].find("FolderB")
+fb = run(SHRINK, [press(4, 10), press(0, bc)])[0].find("FolderB") or (0, 0)
 sc, _ = run(SHRINK, [press(4, 10), press(0, bc), press(fb[0], fb[1]),
                      press(22, 5), press(14, 10), press(20, 60, 2)])
 ai = sc.find("Arrange Icons")
@@ -2557,8 +2610,8 @@ check("and quit from the hibr menu ends the session",
 # A note lasts only until the next key, and the quit sequence's own q is a
 # key -- checked before it, rather than through run()'s own qy teardown.
 path = scratch("desktop-about.hibr")
-open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, "", MENUS))
+open(path, "w").write(fixture("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, "", MENUS)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
 t.keys([press(0, 2), b"a"])
 sc = t.screen()
@@ -2678,9 +2731,9 @@ os.unlink(gx) if os.path.exists(gx) else None
 # rather than drawn from nothing every frame.
 gx = scratch("desktop-ghost2")
 path = scratch("desktop-ghost2.hibr")
-open(path, "w").write("%s. %s\ndt_open\nDT[77][\"col\"]=5\nconsole pane w77 2 2 4 10\n"
+open(path, "w").write(fixture("%s. %s\ndt_open\nDT[77][\"col\"]=5\nconsole pane w77 2 2 4 10\n"
                       "tk_gx() { local p; p := console pane list; printf \"%%s|%%s\\n\" \"${!DT[*]}\" \"$p\" > %s; return 0; }\n"
-                      "dt_ticker tk_gx\ndt_run\ndt_close\n" % (load(MOD), WM, gx))
+                      "dt_ticker tk_gx\ndt_run\ndt_close\n" % (load(MOD), WM, gx)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
 t.keys([b"x", 0.3, b"x", 0.3])
 t.quit(b"qy", 1.2)
@@ -2816,11 +2869,26 @@ check("and a once-app launched again is brought forward, not placed twice",
 TERMLOAD = ("mod load %s\nmod load %s\ndt_regload %s/term.hibr\nDT_ICONS=0"
             % (tree("build/mods/pty.so"), tree("build/mods/term.so"),
                tree("programs/desktop/apps")))
-sc, _ = run("dt_launch term", pre=TERMLOAD)
+
+
+# The size a terminal wants is its own process's to say (term_size, a push:
+# ADR 0050), once that process draws the window: the window is at its
+# registered size until then, so what is waited for is the corner.
+def termsized(pre, corner):
+    path = scratch("desktop-termsize.hibr")
+    open(path, "w").write(fixture("%s. %s\n%s\ndt_open\ndt_launch term\ndt_run\ndt_close\n"
+                                  % (load(MOD), WM, pre)))
+    t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
+    sc = t.until(lambda s: s.at(*corner) == "◢", 80)
+    t.quit(b"qy", 1.0)
+    os.unlink(path)
+    return sc
+
+
+sc = termsized(TERMLOAD, (23, 79))
 check("a terminal opens at 24 by 80 by default, shrunk to fit a smaller "
       "screen", sc.at(2, 0) == "┌" and sc.at(23, 79) == "◢", sc)
-sc, _ = run("dt_launch term", pre=TERMLOAD + "\nDT_TERMROWS=10\nDT_TERMCOLS=40"
-            "\nDT_TERMBAR=0")
+sc = termsized(TERMLOAD + "\nDT_TERMROWS=10\nDT_TERMCOLS=40\nDT_TERMBAR=0", (13, 41))
 check("and at the size the Terminal pane sets, which fits",
       sc.at(2, 0) == "┌" and sc.at(13, 41) == "◢", sc)
 
@@ -2942,7 +3010,8 @@ TINY = ('tinyc_draw() { console put -p "w$1" 0 0 TINY; }\n'
         'tinyc_context() { dt_menu Tiny; dt_item Ping p dt_notep low pinged; }\n'
         'tid := dt_new Tiny 6 20 6 10 tinyc\nDT[$tid]["chrome"]=none\n')
 sc, _ = run(TINY)
-check("a window with no chrome is only what its app draws", sc.find("Tiny") is None
+check("a window with no chrome is only what its app draws: no title but the bar's own",
+      all("Tiny" not in sc.row(r) for r in range(1, sc.rows))
       and sc.find("TINY") == (6, 10), sc)
 sc, _ = run(TINY, [press(7, 12), drag(10, 20), release(10, 20)])
 check("and a drag anywhere on it moves it", sc.find("TINY") == (9, 18), sc)
@@ -2956,9 +3025,9 @@ check("and a right click opens its app's own menu", sc.find("Ping") is not None,
 CTD = tempfile.mkdtemp(prefix="hibr-ctl-")
 CTS = os.path.join(CTD, "d.ctl")
 cpath = os.path.join(CTD, "s.hibr")
-open(cpath, "w").write("%s. %s\nDT_CTL=1\nDT_CTLPATH=%s\ndt_open\n"
+open(cpath, "w").write(fixture("%s. %s\nDT_CTL=1\nDT_CTLPATH=%s\ndt_open\n"
                        "[ \"$DT_RESTORED\" = 1 ] || dt_new One 8 30 4 10\ndt_run\ndt_close\n"
-                       % (load(MOD), WM, CTS))
+                       % (load(MOD), WM, CTS)))
 tc = Term(cpath, rows=ROWS, cols=COLS, settle=1.0)
 
 
@@ -3110,8 +3179,8 @@ SWS = ('dt_new "Alpha" 8 30 3 4\ndt_new "Bravo" 8 30 6 14\n'
 def swopen(feed, pre="", session=SWS):
     """The screen while the switcher is still open: read before quitting."""
     path = scratch("desktop-sw.hibr")
-    open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, "DT_SWMS=4000\n" + pre, session))
+    open(path, "w").write(fixture("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, "DT_SWMS=4000\n" + pre, session)))
     t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
     t.keys(feed)
     t.collect(0.3)
@@ -3424,8 +3493,8 @@ STILL = ('fn still_draw(int id, int h, int w, int row, int col) {\n'
          'dt_new "W" 8 30 6 40 still\n')
 def bandat(session, band, feed):
     path = scratch("band.hibr")
-    open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, session))
+    open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, session)))
     bt = Term(path, env={"DT_TICK": "60", "DT_BAND": band}, rows=ROWS,
               cols=COLS, settle=0.6)
     for f in feed:
@@ -3461,8 +3530,8 @@ shutil.rmtree(d, True)
 # absolute position, and this is not a click near the icon's own start.
 d, env, pre, home, backup, usb, src = desk()
 path = scratch("resize-icon.hibr")
-open(path, "w").write("%s. %s\n%sdt_open\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, pre))
+open(path, "w").write(fixture("%s. %s\n%sdt_open\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, pre)))
 t = Term(path, env=dict({"DT_TICK": "60"}, **env), rows=ROWS, cols=COLS,
          settle=0.6)
 t.keys([press(3, 70), drag(10, 74), drag(14, 68), release(14, 68)])
@@ -3505,7 +3574,7 @@ sc, raw = run("", env=env, pre=pre)
 check("with nothing focused the menu bar reads File, Edit, View, Special, Window",
       "\u270e  File  Edit  View  Special  Window" in sc.row(0), sc)
 epath = "/tmp/hibr-desktop-et-%d.hibr" % os.getpid()
-open(epath, "w").write("%s. %s\n%s\ndt_open\ndt_run\ndt_close\n" % (load(MOD), WM, pre))
+open(epath, "w").write(fixture("%s. %s\n%s\ndt_open\ndt_run\ndt_close\n" % (load(MOD), WM, pre)))
 t = Term(epath, env=dict({"DT_TICK": "60"}, **env), rows=ROWS, cols=COLS, settle=0.5)
 t.keys([b"\x1b[21~"] + [b"\x1b[C"] * 4 + [b"t"])
 sc = t.screen()
@@ -3644,12 +3713,12 @@ os.unlink(path)
 # window list: left of the window list the last of them opens; Shift-Tab and
 # Tab go along them. An item whose press starts an app -- the
 # clock -- is not one, so arriving at it never sets it off.
-BARI = ("zz_open() { dt_baripop zz zzp 4 20; }\n"
-        "zzp_popdraw() { console put \"$DT_POPR\" \"$DT_POPC\" ZZPOP; }\n"
-        "dt_baritem zz ZZ zz_open\ndt_barikbd zz\n")
+BARI = regfile("zz_open() { dt_baripop zz zzp 4 20; }\n"
+               "zzp_popdraw() { console put \"$DT_POPR\" \"$DT_POPC\" ZZPOP; }\n"
+               "dt_baritem zz ZZ zz_open\ndt_barikbd zz\n")
 path = scratch("desktop-barkbd.hibr")
-open(path, "w").write("%s. %s\n%sdt_open\n%s\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, BARI, ONE))
+open(path, "w").write(fixture("%s. %s\n%sdt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, BARI, ONE)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
 t.keys([b"\x1b[21~", 0.3, b"\x1b[D", 0.3, b"\x1b[D", 0.4])
 sc1 = t.screen()
@@ -3669,8 +3738,8 @@ check("and Detach is on the hibr menu, dimmed when nothing holds it",
 # Quit asks first: q used to end it on the spot, and one key too many
 # landed there more than once.
 path = scratch("desktop-quit.hibr")
-open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, ONE))
+open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, ONE)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
 t.send(b"q", settle=0.4)
 sc = t.screen()
@@ -3689,8 +3758,8 @@ os.unlink(path)
 # normalised to no key at all, which matched it: `-` on the desktop opened
 # "Quit hibr?" with Yes focused, so `-` and enter ended the session.
 path = scratch("desktop-minus.hibr")
-open(path, "w").write("%s. %s\nDT_KEYS[\"quit\"]=\ndt_open\n%s\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, ONE))
+open(path, "w").write(fixture("%s. %s\nDT_KEYS[\"quit\"]=\ndt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, ONE)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
 t.send(b"-", settle=0.4)
 sc = t.screen()
@@ -3701,8 +3770,8 @@ os.unlink(path)
 
 # Yes and No on the confirm box are buttons: clickable, not just typeable.
 path = scratch("desktop-confirmclick.hibr")
-open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, ONE))
+open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, ONE)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
 t.send(b"q", settle=0.4)
 sc = t.screen()
@@ -3726,8 +3795,8 @@ os.unlink(path)
 # The keyboard moves between them: focus starts on Yes, so enter still
 # means yes; tab or an arrow moves it to No, where enter cancels.
 path = scratch("desktop-confirmkeys.hibr")
-open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, ONE))
+open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, ONE)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
 t.send(b"q", settle=0.3)
 t.send(b"\t", settle=0.3)
@@ -3744,8 +3813,8 @@ os.unlink(path)
 
 # The shadow is a setting of its own, on by default.
 path = scratch("desktop-confirmflat.hibr")
-open(path, "w").write("%s. %s\nDT_BTNSHADOW=0\ndt_open\n%s\ndt_run\n"
-                      "dt_close\n" % (load(MOD), WM, ONE))
+open(path, "w").write(fixture("%s. %s\nDT_BTNSHADOW=0\ndt_open\n%s\ndt_run\n"
+                      "dt_close\n" % (load(MOD), WM, ONE)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
 t.send(b"q", settle=0.4)
 sc = t.screen()
@@ -3759,8 +3828,8 @@ os.unlink(path)
 # Brackets draw each button as [label] on the face, the focused one in the
 # accent, no fill; the width is the same, so nothing else moves.
 path = scratch("desktop-confirmbrackets.hibr")
-open(path, "w").write("%s. %s\nDT_DLGBTN=brackets\nDT_BTNSHADOW=0\n"
-                      "dt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, ONE))
+open(path, "w").write(fixture("%s. %s\nDT_DLGBTN=brackets\nDT_BTNSHADOW=0\n"
+                      "dt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, ONE)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
 t.send(b"q", settle=0.4)
 sc = t.screen()
@@ -3811,7 +3880,7 @@ def shadowcheck():
     open(os.path.join(SHADOW, "hibr", "apps", "Accessories", "calc.hibr"), "w").write(calc)
     # Read before quitting: Quit's box clears the notes.
     shp = scratch("shadow.hibr")
-    open(shp, "w").write("%s. %s\n%s\ndt_open\ndt_run\ndt_close\n" % (load(MOD), WM, APPS + SYSAPPS))
+    open(shp, "w").write(fixture("%s. %s\n%s\ndt_open\ndt_run\ndt_close\n" % (load(MOD), WM, APPS + SYSAPPS)))
     st = Term(shp, env={"DT_TICK": "60", "XDG_CONFIG_HOME": SHADOW, "DT_NOTEMS": "60000"},
               rows=ROWS, cols=COLS, settle=0.8)
     sc = st.until("calc 0.9")
@@ -3978,8 +4047,8 @@ SQCONF = tempfile.mkdtemp(prefix="hibr-menu-search-")
 
 def sqrun(feed, click=None):
     path = "/tmp/hibr-desktop-sq-%d.hibr" % os.getpid()
-    open(path, "w").write("%s. %s\n%s\ndt_open\n\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, DASRC))
+    open(path, "w").write(fixture("%s. %s\n%s\ndt_open\n\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, DASRC)))
     t = Term(path, env={"DT_TICK": "60", "XDG_CONFIG_HOME": SQCONF},
              rows=ROWS, cols=COLS, settle=0.5)
     t.keys(feed)
@@ -4157,7 +4226,7 @@ sc = csrun([press(row, CURSOR_COL), release(row, CURSOR_COL)])
 check("clicking Cursor instead opens a dropdown of its three styles",
       sc.find("block") is not None and sc.find("underline") is not None and
       sc.find("bar") is not None, sc)
-pick = sc.find("bar")
+pick = sc.find("bar") or (0, 0)
 shutil.rmtree(sc.conf, True)
 
 sc = csrun([press(row, CURSOR_COL), release(row, CURSOR_COL),
@@ -4252,9 +4321,9 @@ CSWIN = ('spin_open() { return 0; }\n'
          'dt_app spin "Spin" 10 60 "" "" "" "" ""\n')
 d = tempfile.mkdtemp(prefix="hibr-stripover-")
 p = scratch("strip-over")
-open(p, "w").write("%s. %s\n%s%s\ndt_open\ndt_new \"Spin\" 10 60 %d 2 spin\n"
+open(p, "w").write(fixture("%s. %s\n%s%s\ndt_open\ndt_new \"Spin\" 10 60 %d 2 spin\n"
                    "dt_run\ndt_close\n"
-                   % (load(MOD), WM, CSSRC, CSWIN, STRIPROW - 5))
+                   % (load(MOD), WM, CSSRC, CSWIN, STRIPROW - 5)))
 t = Term(p, env={"DT_TICK": "60", "XDG_CONFIG_HOME": d}, rows=ROWS, cols=COLS,
          settle=1.0)
 rows, pens = [], []
@@ -4778,8 +4847,8 @@ def confirmshot(session):
     """The screen with a confirm up: taken before the harness's own `qy`,
     whose q would cancel it."""
     path = scratch("confirmat.hibr")
-    open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, session))
+    open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, session)))
     t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
     t.keys([0.3])
     sc = t.screen()
@@ -4899,8 +4968,8 @@ def live(session):
     """The screen a second into a session that keeps drawing, read while it
     is still running."""
     path = screen.scratch("desktop-live.hibr")
-    open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, STACKUP + session + TICK))
+    open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, STACKUP + session + TICK)))
     t = Term(path, env=dict({"DT_TICK": "60"}, **PIN), rows=ROWS, cols=COLS,
              settle=0.5)
     t.keys([1.0])
@@ -4969,7 +5038,8 @@ def stripdrop(col, pick):
     top would land on whatever followed that."""
     d = tempfile.mkdtemp(prefix="hibr-strip-")
     sc, _ = run("", feed=[press(striprow(), col), 0.3,
-                          lambda s: press(*s.find_from(pick, 1)) + release(*s.find_from(pick, 1))],
+                          lambda s: (press(*s.find_from(pick, 1)) + release(*s.find_from(pick, 1))
+                                     if s.find_from(pick, 1) else b"")],
                 env={"XDG_CONFIG_HOME": d},
                 pre=CSSRC + "\ndt_regload %s\n" % tree(
                     "programs/desktop/control-panel/appearance.hibr"))
@@ -5054,8 +5124,8 @@ def dotrun(session, env=None, pre="", keys=(), cols=COLS):
     apps = ('DT_APPDIRS+=("%s")\ndt_apps\n' % tree("programs/desktop/apps")
             + 'DT_SYSDIRS+=("%s")\ndt_sysapps\n' % tree("programs/desktop/system"))
     cp = 'DT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\nCP_PANEDIRS+=("%s")\ncp_panes\n' % tree("programs/desktop/control-panel")
-    open(p, "w").write("%s. %s\n%s%s%sdt_open\n%s\ndt_run\ndt_close\n"
-                       % (load(MOD), WM, apps, cp, pre, session))
+    open(p, "w").write(fixture("%s. %s\n%s%s%sdt_open\n%s\ndt_run\ndt_close\n"
+                       % (load(MOD), WM, apps, cp, pre, session)))
     e = {"XDG_CONFIG_HOME": os.path.join(d, "config")}
     e.update(env or {})
     t = Term(p, env=e, rows=ROWS, cols=cols, settle=0.8)
@@ -5479,11 +5549,11 @@ check("dt_keynorm treats either modifier order as the same shortcut",
 TERMKEY = tempfile.mkdtemp(prefix="hibr-termkey-")
 p = os.path.join(TERMKEY, "session.hibr")
 open(p, "w").write(
-    "%s. %s\ndt_regload %s/term.hibr\n"
+    fixture("%s. %s\ndt_regload %s/term.hibr\n"
     'DT_APPKEY[term]="ctrl-alt-t"\n'
     "dt_open\ndt_run\ndt_close\n"
     % (load(MOD, "build/mods/pty.so", "build/mods/term.so"), WM,
-       tree("programs/desktop/apps"))
+       tree("programs/desktop/apps")))
 )
 t = Term(p, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
 t.send(b"\x1b\x14", settle=0.4, collect=0.4)  # ESC ctrl-T: alt-ctrl-t
@@ -5499,12 +5569,12 @@ held = os.path.join(HOLD, "session.hibr")
 # desktop: its Held line is the one fact about the terminal that only a
 # real hold session can answer, and nothing in system/ opens a window at
 # startup, so the screen these checks read is unchanged by loading them.
-open(held, "w").write("%s. %s\nDT_SYSDIRS+=(\"%s\")\ndt_sysapps\n"
+open(held, "w").write(fixture("%s. %s\nDT_SYSDIRS+=(\"%s\")\ndt_sysapps\n"
                       "dt_open\ndt_new \"Held\" 8 30 6 10\n"
                       "dt_run\ndt_close\n"
                       % (load(MOD, "build/mods/pty.so", "build/mods/term.so",
                               "build/mods/hold.so"), WM,
-                         tree("programs/desktop/system")))
+                         tree("programs/desktop/system"))))
 HENV = {"TMPDIR": HOLD, "DT_TICK": "60"}
 HOLDC = load("build/mods/pty.so", "build/mods/term.so", "build/mods/hold.so")
 
@@ -5694,12 +5764,12 @@ t.close()
 # off the screen could not be answered from the suites either way.
 RZ = tempfile.mkdtemp(prefix="hibr-rz-")
 rzs = os.path.join(RZ, "session.hibr")
-open(rzs, "w").write("%s. %s\n%s%s\nDT_WALLMODE=stretch\n"
+open(rzs, "w").write(fixture("%s. %s\n%s%s\nDT_WALLMODE=stretch\n"
                      "dt_open\ndt_new \"Rz\" 6 20 2 2\ndt_run\ndt_close\n"
                      % (load(MOD, "build/mods/pty.so", "build/mods/term.so",
                              "build/mods/hold.so"), WM, CSSRC,
                         'DT_SAVERDIRS+=("%s")\ndt_savers\n'
-                        % tree("programs/desktop/savers")))
+                        % tree("programs/desktop/savers"))))
 RZENV = {"TMPDIR": RZ, "DT_TICK": "60", "XDG_CONFIG_HOME": RZ}
 RZC = load("build/mods/pty.so", "build/mods/term.so", "build/mods/hold.so")
 atexit.register(lambda: shutil.rmtree(RZ, True))
@@ -6183,7 +6253,7 @@ UPSESS = ('dt_apps\n'
           'dt_new "Rescan" 6 30 6 10 ru\n' % UPAPP)
 # Read before quitting: Quit's confirm box clears every note on screen.
 upath = scratch("desktop-upd.hibr")
-open(upath, "w").write("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, UPSESS))
+open(upath, "w").write(fixture("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, UPSESS)))
 ut = Term(upath, env={"DT_TICK": "60", "XDG_DATA_HOME": UPDATA, "DT_NOTEMS": "60000"},
           rows=ROWS, cols=COLS, settle=0.6)
 ut.keys([1.0, b"u"])
@@ -6286,7 +6356,9 @@ check("a click on the pane list leaves Displays for another pane",
 dpy = sc.find("Displays")
 t1.send(press(dpy[0], dpy[1]))
 t1.send(release(dpy[0], dpy[1]))
-sc = t1.screen()
+# The pane is drawn by its own process, so what is waited for is the pane,
+# not the frame the click made.
+sc = t1.until(lambda s: s.find("Program Scale:") is not None, 80)
 
 # The dropdown's own displayed value also carries the primary's name, so
 # every check below that cares about *where* a name is drawn (not just
@@ -6294,7 +6366,7 @@ sc = t1.screen()
 # reading the dropdown back to itself -- and so does Program Scale's
 # (Blit #170), the last row of choices, whose display is the primary's
 # until another is chosen.
-canvas0 = sc.find("Program Scale:")[0] + 1
+canvas0 = (sc.find("Program Scale:") or (0, 0))[0] + 1
 
 # The primary display always draws at this pane's own fixed anchor,
 # whatever its real row/col is -- dragging a *different* display must
@@ -6843,8 +6915,8 @@ check("the Control Strip docks at the right", len(strip) == 1 and
       sc.row(strip[0]).find("\u25c2") > 0, sc)
 shutil.rmtree(d, True)
 p = "/tmp/hibr-desktop-%d.hibr" % os.getpid()
-open(p, "w").write("%s. %s\ndt_open\ndt_note \"Corner\"\ndt_run\ndt_close\n"
-                   % (load(MOD), WM))
+open(p, "w").write(fixture("%s. %s\ndt_open\ndt_note \"Corner\"\ndt_run\ndt_close\n"
+                   % (load(MOD), WM)))
 t = Term(p, env=dict(XY, DT_TICK="300"), rows=ROWS, cols=COLS, settle=0.5)
 sc = t.screen()
 t.quit(None, 1.0)
@@ -6906,21 +6978,23 @@ FBD = tempfile.mkdtemp(prefix="hibr-fbm-")
 for nm in ("alpha.txt", "beta.md", "c"):
     open(os.path.join(FBD, nm), "w").write("x" * (1000 * len(nm)))
 os.mkdir(os.path.join(FBD, "sub"))
-FBM = 'dt_new Files 14 60 2 4 files "%s"\nFB[1][view]=' % FBD
-sc, _ = run(FBM + "list", env=XY, pre=APPS)
+# The view through Files' own setting, a folder never shown before opening
+# as FB_DEFAULTVIEW: Files' state is its own process's, never the session's.
+FBM = 'dt_new Files 14 60 2 4 files "%s"' % FBD
+sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=list\n")
 row = [sc.row(r) for r in range(ROWS) if "alpha.txt" in sc.row(r)][0]
 check("mirrored, Files' list puts each name at the right",
       row.index("alpha.txt") > 40 and row.index("alpha.txt") + 9 + 1 ==
       row.index("\u2502", 10), row)
-sc, _ = run(FBM + "icons", env=XY, pre=APPS)
+sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=icons\n")
 a = sc.find("alpha.txt")
-sc, _ = run(FBM + "icons", env=XY, pre=APPS,
+sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=icons\n",
             feed=[press(a[0] - 1, a[1]), release(a[0] - 1, a[1])])
 check("and a click on an icon selects the one drawn there",
       sc.find("2 of 4") is not None, sc)
-sc, _ = run(FBM + "details", env=XY, pre=APPS)
+sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=details\n")
 z = sc.find("Size")
-sc, _ = run(FBM + "details", env=XY, pre=APPS,
+sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=details\n",
             feed=[press(z[0], z[1]), release(z[0], z[1])])
 check("and a click on a heading sorts by the column under it",
       re.search(r"Size[\u25b2\u25bc]", sc.text()) is not None, sc)
@@ -7048,8 +7122,8 @@ check("and a character typed over a selection replaces it",
       "hello J " in sc.row(4), sc.row(4))
 # Copy with nothing selected says so, read before Quit's box clears notes.
 fxp = scratch("desktop-fx.hibr")
-open(fxp, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                     % (load(MOD), WM, FX))
+open(fxp, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                     % (load(MOD), WM, FX)))
 fxt = Term(fxp, env={"DT_TICK": "60", "DT_NOTEMS": "60000"}, rows=ROWS,
            cols=COLS, settle=0.6)
 fxt.keys([b"\x1bc"])
@@ -7300,7 +7374,7 @@ SLW = ('fn slw_draw(int id, int h, int w, int row, int col) {\n'
 if os.path.exists(SLWMARK):
     os.unlink(SLWMARK)
 slwp = scratch("desktop-slw.hibr")
-open(slwp, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, SLW))
+open(slwp, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, SLW)))
 slt = Term(slwp, env={"DT_TICK": "60", "DT_HOLDMS": "100", "DT_HOLDBY": "wall"},
            rows=ROWS, cols=COLS, settle=0.6)
 # Long enough for the three stalls in a minute that used to pause it, and
@@ -7345,9 +7419,9 @@ for fn in (SLWMARK, slwp):
 # this way.
 expect(r"(held|slow): slwtk")
 swp = scratch("desktop-slwtk.hibr")
-open(swp, "w").write("%s. %s\ndt_open\n"
+open(swp, "w").write(fixture("%s. %s\ndt_open\n"
                      "slwtk() { DT_SPENTWHY=\"events 180 ms (new 7 180 ms)\"; sleep 0.2; return 0; }\n"
-                     "dt_ticker slwtk\ndt_run\ndt_close\n" % (load(MOD), WM))
+                     "dt_ticker slwtk\ndt_run\ndt_close\n" % (load(MOD), WM)))
 swt = Term(swp, env={"DT_HOLDMS": "100", "DT_HOLDBY": "wall"}, rows=ROWS, cols=COLS, settle=0.6)
 swt.collect(1.5)
 why = [l for l in open(swt.log, errors="replace")
@@ -7357,9 +7431,9 @@ check("a slow ticker's line says what its time went on, as the ticker said it", 
 # A ticker that spins instead is on the processor for most of it.
 expect(r"(held|slow): spintk")
 spp = scratch("desktop-spintk.hibr")
-open(spp, "w").write("%s. %s\ndt_open\n"
+open(spp, "w").write(fixture("%s. %s\ndt_open\n"
                      "spintk() { local i; for ((i = 0; i < 300000; i++)); do :; done; return 0; }\n"
-                     "dt_ticker spintk\ndt_run\ndt_close\n" % (load(MOD), WM))
+                     "dt_ticker spintk\ndt_run\ndt_close\n" % (load(MOD), WM)))
 spt = Term(spp, env={"DT_HOLDMS": "100", "DT_HOLDBY": "wall"}, rows=ROWS, cols=COLS, settle=0.6)
 spl = []
 deadline = time.time() + 15
@@ -7382,9 +7456,9 @@ if os.path.exists(swp):
 # by its command and verb alone.
 expect(r"held: pass")
 psp = scratch("desktop-pass.hibr")
-open(psp, "w").write("%s. %s\ndt_open\n"
+open(psp, "w").write(fixture("%s. %s\ndt_open\n"
                      "slowbar() { env PASS=hunter2 sleep 0.2; return 0; }\n"
-                     "dt_barhook slowbar\ndt_run\ndt_close\n" % (load(MOD), WM))
+                     "dt_barhook slowbar\ndt_run\ndt_close\n" % (load(MOD), WM)))
 pst = Term(psp, env={"DT_HOLDMS": "100", "DT_HOLDBY": "wall"}, rows=ROWS, cols=COLS, settle=0.6)
 pst.keys([b"z", 0.5, b"z", 0.5])
 pls = [l for l in open(pst.log, errors="replace") if "held: pass" in l]
@@ -7621,8 +7695,8 @@ check("a menu row shows no shortcut left over from the menu built there the fram
 # Read before quitting: Quit's confirm box clears every note on screen.
 expect(r"cannot open .*hibr-no-such-wallpaper\.png")
 wbpath = scratch("desktop-wallbad.hibr")
-open(wbpath, "w").write("%s. %s\n%sdt_open\ndt_run\ndt_close\n"
-                        % (load(MOD), WM, IMGMOD))
+open(wbpath, "w").write(fixture("%s. %s\n%sdt_open\ndt_run\ndt_close\n"
+                        % (load(MOD), WM, IMGMOD)))
 wbt = Term(wbpath, env={"DT_TICK": "60", "DT_NOTEMS": "60000",
                         "DT_WALLIMG": "/nonexistent/hibr-no-such-wallpaper.png"},
            rows=ROWS, cols=COLS, settle=0.6)
@@ -7820,8 +7894,8 @@ SANSLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
 
 def saverrun(feed, env):
     path = "/tmp/hibr-saver-%d.hibr" % os.getpid()
-    open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, ONE))
+    open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, ONE)))
     t = Term(path, env=dict({"DT_SAVER": "clock"}, **env), rows=ROWS, cols=COLS,
              settle=0.5)
     shots = []
@@ -7945,8 +8019,8 @@ check("and the password is still what opens it", s[6].find("Hello")
 SID = tempfile.mkdtemp(prefix="hibr-signed-")
 SIS = os.path.join(SID, "d.ctl")
 sp = os.path.join(SID, "s.hibr")
-open(sp, "w").write("%s. %s\nDT_CTL=1\nDT_CTLPATH=%s\ndt_open\n%s\ndt_run\n"
-                    "dt_close\n" % (load(MOD), WM, SIS, ONE))
+open(sp, "w").write(fixture("%s. %s\nDT_CTL=1\nDT_CTLPATH=%s\ndt_open\n%s\ndt_run\n"
+                    "dt_close\n" % (load(MOD), WM, SIS, ONE)))
 ts = Term(sp, env=dict(LOCKENV), rows=ROWS, cols=COLS, settle=1.0)
 ts.keys([b"\x1b\x0c", 0.5])
 locked = ts.screen()
@@ -7990,8 +8064,8 @@ def heldrun(feed, env):
     """saverrun's shape, over a window that says it is keeping the screen
     awake after h, not after f, and closes on c."""
     path = "/tmp/hibr-saverhold-%d.hibr" % os.getpid()
-    open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, HELD))
+    open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, HELD)))
     t = Term(path, env=dict({"DT_SAVER": "clock"}, **env), rows=ROWS,
              cols=COLS, settle=0.5)
     shots = []
@@ -8027,11 +8101,11 @@ shutil.rmtree(PAMDIR, True)
 # wakes -- a spin makes no voluntary switches.
 path = "/tmp/hibr-saverpty-%d.hibr" % os.getpid()
 open(path, "w").write(
-    "%s. %s\ndt_regload %s\ndt_open\n"
+    fixture("%s. %s\ndt_regload %s\ndt_open\n"
     "DT_OPENCMD=(/bin/sh -c 'while :; do echo x; sleep 0.02; done')"
     "\ndt_new Term 14 44 2 2 term\ndt_run\ndt_close\n"
     % (load(MOD, tree("build/mods/pty.so"), tree("build/mods/term.so")), WM,
-       tree("programs/desktop/apps/term.hibr")))
+       tree("programs/desktop/apps/term.hibr"))))
 t = Term(path, env={"DT_SAVERSECS": "1", "DT_SAVER": "clock"}, rows=ROWS,
          cols=COLS, settle=0.6)
 t.collect(3.0)
@@ -8058,13 +8132,13 @@ check("the saver over a terminal that keeps writing costs little, not a "
 mark = scratch("desktop-saverwatch.mark")
 path = scratch("desktop-saverwatch.hibr")
 open(path, "w").write(
-    "%s. %s\n%s\nTK_N=0\ntk_tick() {\n\t[ -n \"$TK_PTY\" ] || return 0\n"
+    fixture("%s. %s\n%s\nTK_N=0\ntk_tick() {\n\t[ -n \"$TK_PTY\" ] || return 0\n"
     "\tdt_watchlines \"$TK_PTY\" || return 0\n"
     "\t[ -n \"$DT_SAVING\" ] && TK_N=$((TK_N + ${#DT_WLINES[@]}))\n"
     "\techo \"$TK_N\" > %s\n}\ndt_ticker tk_tick\ndt_open\n"
     "dt_watchstart \"$HIBR\" -c 'while :; do echo x; sleep 0.1; done'\n"
     "TK_PTY=$DT_WPTY\nconsole watch \"$DT_WFD\"\n"
-    "dt_run\ndt_close\n" % (load(MOD), WM, ONE, mark))
+    "dt_run\ndt_close\n" % (load(MOD), WM, ONE, mark)))
 t = Term(path, env={"DT_SAVERSECS": "1", "DT_SAVER": "clock"}, rows=ROWS,
          cols=COLS, settle=0.6)
 t.collect(1.6)
@@ -8096,10 +8170,10 @@ check("a watcher's pipe is still read while the saver is up (%d lines, "
 # of those frames draws the desktop correctly.
 path = scratch("desktop-nosaver.hibr")
 open(path, "w").write(
-    "%s. %s\ndt_saverload() {\n\t[ -n \"$DT_SAVERREADY\" ] && return 0\n"
+    fixture("%s. %s\ndt_saverload() {\n\t[ -n \"$DT_SAVERREADY\" ] && return 0\n"
     "\t. \"$DT_HERE/savers/saver.hibr\"\n\tsv_load\n\tSV_LIST=()\n"
     "\tDT_SAVERREADY=1\n}\n"
-    "%s\ndt_open\ndt_run\ndt_close\n" % (load(MOD), WM, ONE))
+    "%s\ndt_open\ndt_run\ndt_close\n" % (load(MOD), WM, ONE)))
 t = Term(path, env={"DT_SAVERSECS": "1"}, rows=ROWS, cols=COLS, settle=0.6)
 t.collect(1.5)
 f0, c0 = t.frames(), ticks(t.pid)
@@ -8459,9 +8533,9 @@ shutil.rmtree(LGDIR, True)
 RD = tempfile.mkdtemp(prefix="hibr-recover-")
 mark = os.path.join(RD, "crashed")
 path = os.path.join(RD, "crash.hibr")
-open(path, "w").write("%s. %s\ndt_open\n[ \"$DT_RESTORED\" = 1 ] || dt_new \"Hello\" 8 30 6 10\n"
+open(path, "w").write(fixture("%s. %s\ndt_open\n[ \"$DT_RESTORED\" = 1 ] || dt_new \"Hello\" 8 30 6 10\n"
                       "[ -e %s ] || { : > %s; ( sleep 12; kill -SEGV $$ ) & }\ndt_run\ndt_close\n"
-                      % (load(MOD), WM, mark, mark))
+                      % (load(MOD), WM, mark, mark)))
 t = Term(path, env={"DT_SUPERVISE": "on"}, rows=ROWS, cols=COLS, settle=1.5)
 t.collect(2.0)
 before = t.screen().find("┤ Hello ├")
@@ -8479,7 +8553,7 @@ check("and quits as usual afterwards", t.exited and t.status == 0, t.status)
 ST = os.path.join(RD, "state")
 def recsess(name, extra):
     p = os.path.join(RD, name)
-    open(p, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, extra))
+    open(p, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, extra)))
     return p
 t = Term(recsess("a.hibr", '[ "$DT_RESTORED" = 1 ] || dt_new "Kept" 8 30 6 10\n( sleep 2; kill -TERM $$ ) &'),
          env={"XDG_STATE_HOME": ST}, rows=ROWS, cols=COLS, settle=1.0)
@@ -8529,8 +8603,8 @@ check("a saved record with no size is left out on restore, the windows beside it
 # that had no supervisor into one that would -- stays unsupervised: the
 # program is still the desktop's own child, and the window comes back.
 path = os.path.join(RD, "rs.hibr")
-open(path, "w").write("%s. %s\n%s\n[ -n \"$DT_RESTORE\" ] && export DT_SUPERVISE=on\ndt_open\n"
-                      "[ \"$DT_RESTORED\" = 1 ] || dt_launch term\ndt_run\ndt_close\n" % (load(MOD), WM, TERMLOAD))
+open(path, "w").write(fixture("%s. %s\n%s\n[ -n \"$DT_RESTORE\" ] && export DT_SUPERVISE=on\ndt_open\n"
+                      "[ \"$DT_RESTORED\" = 1 ] || dt_launch term\ndt_run\ndt_close\n" % (load(MOD), WM, TERMLOAD)))
 t = Term(path, rows=ROWS, cols=COLS, settle=1.5)
 t.collect(2.0)
 t.keys([b"\x1b[21~", 0.3, b"r", 4.0])
@@ -8600,9 +8674,9 @@ def wallrun(mode, gfx="kitty", feed=(), wmode="stretch", wall=None):
     """A desktop with a wallpaper, on a pty that says what a cell measures."""
     path = os.path.join(WPD, "s.hibr")
     open(path, "w").write(
-        "%s. %s\nDT_IMGMODE=%s\nDT_WALLIMG=%s\nDT_WALLMODE=%s\n"
+        fixture("%s. %s\nDT_IMGMODE=%s\nDT_WALLIMG=%s\nDT_WALLMODE=%s\n"
         "dt_open\ndt_new \"Hello\" 8 30 6 10\ndt_run\ndt_close\n"
-        % (load(MOD, "build/mods/img.so"), WM, mode, wall or WALL, wmode))
+        % (load(MOD, "build/mods/img.so"), WM, mode, wall or WALL, wmode)))
     t = Term(path, env={"DT_TICK": "60", "HIBR_GFX": gfx}, rows=ROWS,
              cols=COLS, settle=1.0, cellw=8, cellh=16)
     t.collect(1.0)
@@ -8765,7 +8839,7 @@ os.makedirs(os.path.join(mbconf, "hibr", "menubar"))
 open(os.path.join(mbconf, "hibr", "menubar", "clock.hibr"), "w").write(
     'dt_baritem clock "TICKTOCK"\ndt_baripin clock 2\n')
 seqf = scratch("bar-seq.txt")
-sc, _ = run('dt_baritem zz "ZZ" true\ndt_barseq\n'
+sc, _ = run(regfile('dt_baritem zz "ZZ" true\n') + 'dt_barseq\n'
             'printf "%s\\n" "${DT_BARSEQ[*]}" > ' + seqf + '\n',
             env={"XDG_CONFIG_HOME": mbconf, "DT_BARTIME": "12:34"})
 seq = open(seqf).read().split() if os.path.exists(seqf) else None
@@ -8784,8 +8858,7 @@ check("and with no order chosen it holds the ordinary items, not the four that p
 # An app can put an item on the bar (Gitea #160): a state that changes,
 # beside the clock, which is what a Control Strip module is not -- the strip
 # is a glyph and a click the person positions themselves.
-sc, _ = run('dt_new One 6 20 3 4\n'
-            'dt_baritem sync "SYNC"\n')
+sc, _ = run('dt_new One 6 20 3 4\n' + regfile('dt_baritem sync "SYNC"\n'))
 bell, item = sc.find("\u2691"), sc.find("SYNC")
 check("an item an app puts on the bar is drawn left of the notification icon",
       item is not None and bell is not None and item[0] == 0
@@ -8798,10 +8871,10 @@ check("an item an app puts on the bar is drawn left of the notification icon",
 # note lasts until the next key and `qy` is a key, so what the note proves
 # would be gone by the time run() captured it.
 ITEM = ('dt_new One 6 20 3 4\n'
-        'dt_baritem sync "SYNC" dt_note "the bar item ran"\n')
+        + regfile('dt_baritem sync "SYNC" dt_note "the bar item ran"\n'))
 ipath = scratch("desktop-baritem.hibr")
-open(ipath, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                       % (load(MOD), WM, ITEM))
+open(ipath, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                       % (load(MOD), WM, ITEM)))
 it = Term(ipath, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
 ipos = it.screen().find("SYNC")
 if ipos:
@@ -8814,7 +8887,7 @@ it.quit(b"qy", 1.2)
 os.unlink(ipath)
 # Setting it to nothing takes it off, which is one call rather than two.
 sc, _ = run('dt_new One 6 20 3 4\n'
-            'dt_baritem sync "SYNC"\ndt_baritem sync ""\n')
+            + regfile('dt_baritem sync "SYNC"\ndt_baritem sync ""\n'))
 check("and setting it to nothing takes it off the bar",
       sc.find("SYNC") is None and sc.find("\u2691") is not None, sc.row(0))
 
@@ -8878,12 +8951,12 @@ def ptree(pid, depth=0, out=None):
 
 npath = scratch("desktop-names.hibr")
 open(npath, "w").write(
-    "%s. %s\n%s\ndt_open\n"
+    fixture("%s. %s\n%s\ndt_open\n"
     'DT_OPENCMD=("$HIBR"); DT_OPENSELF=1; DT_OPENSHELL=1\n'
     'dt_new Files 8 30 3 4 term\n'
     'DT_OPENCMD=("$HIBR"); DT_OPENSELF=1; DT_OPENSHELL=1\n'
     'dt_new "A-very-long-window-title" 8 30 12 4 term\n'
-    "dt_run\ndt_close\n" % (load(MOD), WM, APPS))
+    "dt_run\ndt_close\n" % (load(MOD), WM, APPS)))
 nt = Term(npath, rows=ROWS, cols=COLS, settle=1.0)
 kids = []
 for _ in range(40):
@@ -9103,24 +9176,27 @@ try:
     os.unlink(MOUT)
 except OSError:
     pass
-MOUSEAPP = (
+# The component is the desktop's own -- a ticker of the session's, in the
+# desktop's process, which is the only process whose display the mode is:
+# an app drawing in its own process (ADR 0050) has no hand on it at all.
+MOUSETICK = (
     'MT_N=0\n'
-    'dt_app mt "Mouse" 4 20 many "" "" hidden\n'
-    'fn mt_draw(int id, int h, int w, int row, int col) {\n'
+    'mt_tick() {\n'
     '\tlocal m\n'
     '\tMT_N=$((MT_N + 1))\n'
-    # The second frame clears it behind the window manager's back, which is
+    # The second pass clears it behind the window manager's back, which is
     # exactly what a component that forgets does.
     '\t[ "$MT_N" = 2 ] && console mouse off\n'
     '\tm := console mouse\n'
     '\tprintf "%%s %%s\\n" "$MT_N" "$m" >> "%s"\n'
-    '\tdt_want 40\n'
+    '\t[ "$MT_N" -ge 8 ] || dt_want 40\n'
     '\treturn 0\n'
-    '}\n' % MOUT)
+    '}\n'
+    'dt_ticker mt_tick\n' % MOUT)
 # Two inert keys after it, because the frame drawn inside the quit path does
 # not go round the loop -- asserting on that one tests the quit, not the
 # backstop, which is what the first version of this check did.
-sc, _ = run('dt_launch mt', feed=[b"z", b"z"], wait=1.6, pre=MOUSEAPP)
+sc, _ = run(MOUSETICK, feed=[b"z", b"z"], wait=1.6)
 rows = [l.split() for l in open(MOUT).read().splitlines()] if os.path.exists(MOUT) else []
 seen = [b for a, b in rows if len(a)]
 check("the desktop asks for drag reporting, and says so from its first frame",
@@ -9154,8 +9230,8 @@ GFXAPP = ('fn gq_draw(int id, int h, int w, int row, int col) {\n'
           '\tdt_want 200\n'
           '\treturn 0\n}\n')
 gpath = "/tmp/hibr-desktop-gfx-%d.hibr" % os.getpid()
-open(gpath, "w").write("%s. %s\n%s\ndt_open\ndt_new GFX 6 60 4 4 gq\n"
-                       "dt_run\ndt_close\n" % (load(MOD), WM, GFXAPP))
+open(gpath, "w").write(fixture("%s. %s\n%s\ndt_open\ndt_new GFX 6 60 4 4 gq\n"
+                       "dt_run\ndt_close\n" % (load(MOD), WM, GFXAPP)))
 gt = Term(gpath, env={"DT_TICK": "60", "HIBR_GFX": "kitty"}, rows=ROWS,
           cols=COLS, settle=0.6, cellw=8, cellh=16)
 gt.collect(0.6)
@@ -9199,8 +9275,8 @@ MISSING = ('declare -gA MC\n'
 # about a last screen being whatever was drawn before the quitting key,
 # with the box on top instead of under.
 mpath = "/tmp/hibr-missing-%d.hibr" % os.getpid()
-open(mpath, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
-                       % (load(MOD), WM, "", MISSING))
+open(mpath, "w").write(fixture("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
+                       % (load(MOD), WM, "", MISSING)))
 mt = Term(mpath, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
 mt.keys([b"L"])
 sc = mt.screen()
@@ -9260,9 +9336,9 @@ check("and an app whose name begins with one of them is given another",
 def bar_order(order):
     path = scratch("desktop-barorder.hibr")
     open(path, "w").write(
-        "%s. %s\ndt_open\ndt_baritem aa AAA :\ndt_baritem bb BBB :\n"
-        "dt_baritem cc CCC :\nDT_BARORDER='%s'\ndt_run\ndt_close\n"
-        % (load(MOD), WM, order))
+        fixture("%s. %s\ndt_open\n%sDT_BARORDER='%s'\ndt_run\ndt_close\n"
+        % (load(MOD), WM, regfile("dt_baritem aa AAA :\ndt_baritem bb BBB :\n"
+                                  "dt_baritem cc CCC :\n"), order)))
     t = Term(path, rows=ROWS, cols=COLS, settle=1.0)
     sc = t.screen()
     t.quit(b"qy", 0.6)
@@ -9285,9 +9361,9 @@ check("and the order puts the named first, the rest after, skipping a name "
 def bar_items(order, hide=""):
     path = scratch("desktop-baritems.hibr")
     open(path, "w").write(
-        "%s. %s\ndt_open\nDT_WSN=3\ndt_baritem aa AAA :\ndt_baritem bb BBB :\n"
-        "dt_baritem cc CCC :\nDT_BARORDER='%s'\nDT_BARHIDE='%s'\n"
-        "dt_run\ndt_close\n" % (load(MOD), WM, order, hide))
+        fixture("%s. %s\ndt_open\nDT_WSN=3\n%sDT_BARORDER='%s'\nDT_BARHIDE='%s'\n"
+        "dt_run\ndt_close\n" % (load(MOD), WM, regfile("dt_baritem aa AAA :\ndt_baritem bb BBB :\n"
+                                                         "dt_baritem cc CCC :\n"), order, hide)))
     # Wider than the suite's own screen: seven items and the menus' titles
     # do not all fit in 80 columns, and one that would reach the titles
     # gives way, which is the bar working rather than the order.
@@ -9409,8 +9485,8 @@ def inframes(t, since):
 
 def hvframes(feed):
     path = scratch("hover-frames.hibr")
-    open(path, "w").write("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, ONE))
+    open(path, "w").write(fixture("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, ONE)))
     t = Term(path, env={"DT_TICK": "60", "DT_HOVER": "on"}, rows=ROWS,
              cols=COLS, settle=0.8)
     t.keys([0.5, hov(19, 40), 0.3])
@@ -9485,8 +9561,8 @@ check("and close, min, max on the left", "x _ □" in sc.row(6), sc.row(6))
 
 def hvrframes(feed):
     path = scratch("hover-rows.hibr")
-    open(path, "w").write("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, HVR))
+    open(path, "w").write(fixture("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, HVR)))
     t = Term(path, env={"DT_TICK": "60", "DT_HOVER": "on"}, rows=ROWS,
              cols=COLS, settle=0.8)
     t.keys([0.5, hov(7, 14), 0.3])
@@ -9637,8 +9713,8 @@ check("and a click on it opens the Power menu",
 def pwlive(feed, env, want, pre=""):
     """A desktop driven by feed, its screen read once want is on it."""
     path = scratch("desktop-power.hibr")
-    open(path, "w").write("%s. %s\n%s\ndt_open\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, pre))
+    open(path, "w").write(fixture("%s. %s\n%s\ndt_open\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, pre)))
     t = Term(path, env=dict({"DT_TICK": "60"}, **env), rows=ROWS, cols=COLS,
              settle=0.5)
     t.keys(feed)
@@ -9703,7 +9779,7 @@ check("a desktop that is not the computer's own does nothing for Sleep",
 # is pressed -- a window's title-bar button drawn lighter, a menu title and a
 # bar item on the well colour -- and stops saying so when the pointer goes.
 HVL = ('dt_new "Lit" 8 30 6 10\n'
-       'dt_baritem demo "DEMO"\n')
+       + regfile('dt_baritem demo "DEMO"\n'))
 sc0, _ = run(HVL, env={"DT_HOVER": "on"})
 cr, cc = sc0.find("x\u251c") or (6, 37)
 fr, fc = (0, sc0.row(0).find("File") + 1)
@@ -9870,8 +9946,8 @@ check("and a click on one goes to that workspace, which it lights", lit is True,
 # key puts it away.
 def notelive(env):
     path = scratch("desktop-noteframe.hibr")
-    open(path, "w").write("%s. %s\ndt_open\ndt_note \"framed\"\ndt_run\ndt_close\n"
-                          % (load(MOD), WM))
+    open(path, "w").write(fixture("%s. %s\ndt_open\ndt_note \"framed\"\ndt_run\ndt_close\n"
+                          % (load(MOD), WM)))
     t = Term(path, env=dict({"DT_TICK": "60", "DT_NOTEMS": "20000"}, **env),
              rows=ROWS, cols=COLS, settle=0.5)
     sc = t.until("framed", 20)
@@ -9988,8 +10064,8 @@ check("off, the default, the keys stay where they were",
 # before the quitting key, since any key puts a tooltip away.
 def tipscreen(session, feed, env):
     path = scratch("tips.hibr")
-    open(path, "w").write("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, session))
+    open(path, "w").write(fixture("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, session)))
     t = Term(path, env=dict({"DT_TICK": "60", "DT_HOVER": "on"}, **env),
              rows=ROWS, cols=COLS, settle=0.8)
     t.keys(feed)
@@ -10277,7 +10353,7 @@ both, under, face = pbg(sc, 11, 30), pbg(sc, 8, 15), pbg(sc, 15, 45)
 # Read before quitting: Quit's box is drawn over everything, so the frame
 # after it is a full one and would draw both windows whatever this did.
 lyp = scratch("desktop-layers.hibr")
-open(lyp, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, LAYERS))
+open(lyp, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, LAYERS)))
 lyt = Term(lyp, env={"DT_TICK": "60", "DT_WINTRANS": "50"}, rows=ROWS,
            cols=COLS, settle=0.5)
 lyt.keys([b"r", 0.3, b"z", 0.3])
@@ -10665,10 +10741,10 @@ f2 = scratch("hud.hibr")
 # A ticker that keeps the processor busy for 80 ms of every frame while the
 # panel asks -- under DT_HOLDMS, so not a stall -- so the cpu= line has
 # something to measure and slow= a name to give.
-open(f2, "w").write("%s. %s\n"
+open(f2, "w").write(fixture("%s. %s\n"
                     "hudbusy() { [ -n \"$DT_HUDON\" ] || return 0; local e=$((${EPOCHREALTIME/./} + 80000)); "
                     "while [ ${EPOCHREALTIME/./} -lt $e ]; do :; done; }\n"
-                    "dt_ticker hudbusy\ndt_open\ndt_new Note 8 30 4 6\ndt_run\ndt_close\n" % (load(MOD), WM))
+                    "dt_ticker hudbusy\ndt_open\ndt_new Note 8 30 4 6\ndt_run\ndt_close\n" % (load(MOD), WM)))
 t = Term(f2, rows=24, cols=80, settle=1.0,
          env={"BLIT_FRAME_SOCKET": "@" + hudnm, "BLIT_FRAME_TOKEN": "tok"})
 

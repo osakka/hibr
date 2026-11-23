@@ -796,7 +796,11 @@ check("a table of records crosses whole: every entry with its fields",
 # A value written again unchanged sends nothing; a registration sends it.
 do('t=${DT_APPS[demo]["title"]}; DT_APPS[demo]["title"]=$t')
 quiet = lines_in(ku, 1.0)
-do('dt_app rtfresh "Fresh Title" 10 30')
+# Registered by being read, as every app is (ADR 0050): one sourced into the
+# desktop -- a registration made in the session -- is refused.
+FRESH = scratch("rtchan-fresh.hibr")
+open(FRESH, "w").write('dt_app rtfresh "Fresh Title" 10 30\n')
+do('dt_regload %s' % FRESH)
 moved = lines_in(ku, 2.0)
 check("a value written again unchanged is not sent, and a registration is",
       "DT_APPS" not in quiet and "rtfresh" in str(moved.get("DT_APPS", "")), (sorted(quiet), sorted(moved)))
@@ -904,6 +908,10 @@ kn.close()
 # what the request changed has been sent, so the app reads the window it
 # asked for, record and all, the moment the answer is in.
 
+# The windows asked for here are loopdemo's, whose process is this suite's
+# own hand-made one, with no cells channel: nothing ever draws them, and a
+# test session's marker is given without their first frame and says so.
+expect(r"test idle: no frame of w\d+ of loopdemo ")
 do('dt_rttell "$LT" demo_new')
 nw = waitfile(".new")
 check("an app's asked request is answered, and what it made is in the app's copy when the answer is",
@@ -1096,7 +1104,7 @@ check("a desktop killed outright ends an app's loop within two seconds, never by
 t.close()
 for f in (GOOD, BAD, p, MARK, SAID, SAID + ".bad", SAID + ".path", SAID + ".blame", SAID + ".idle",
           SAID + ".other", SAID + ".alive", SAID + ".before", SAID + ".after", SAID + ".pend",
-          SAID + ".pid", SAID + ".pings", SAID + ".end", SAID + ".tok", SAID + ".tokenv", SAID + ".show", SAID + ".win", SAID + ".gl", SAID + ".list", SAID + ".app", SAID + ".attr", SAID + ".notes", SAID + ".wrote", SAID + ".new", SAID + ".slow", LOOP, FIFO, scratch("rtchan-quitter.hibr")):
+          SAID + ".pid", SAID + ".pings", SAID + ".end", SAID + ".tok", SAID + ".tokenv", SAID + ".show", SAID + ".win", SAID + ".gl", SAID + ".list", SAID + ".app", SAID + ".attr", SAID + ".notes", SAID + ".wrote", SAID + ".new", SAID + ".slow", LOOP, FIFO, FRESH, scratch("rtchan-quitter.hibr")):
     if os.path.exists(f):
         os.unlink(f)
 report(76)
