@@ -18,11 +18,16 @@ DT_BUSTRY=0
 declare -gA DT_BUSH
 
 # Hand fn every event whose first word is w, as fn "the whole event". `up`
-# is said once the bus is open and `down` when it went away.
+# is said once the bus is open and `down` when it went away -- and said at
+# once to one that asks for it while the bus is already open: an
+# installable's process asks when it has started, which is after the
+# desktop's own asking opened the bus, and a tray that never heard `up`
+# never took the watcher's name (ADR 0050).
 fn dt_buson(w, fn) {
 	case " ${DT_BUSH["$w"]-} " in *" $fn "*) return 0 ;; esac
 	DT_BUSH["$w"]="${DT_BUSH["$w"]-} $fn"
 	dt_hookown "$fn"
+	[ "$w" = up ] && [ -n "$DT_BUSFD" ] && dt_has "$fn" && dt_hookfn "$fn" up
 	return 0
 }
 
