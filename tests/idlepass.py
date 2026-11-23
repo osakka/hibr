@@ -129,6 +129,19 @@ have = shutil.which("valgrind")
 check("valgrind is here to count the instructions (the check never skips)", have, "no valgrind on PATH")
 runs = int(os.environ.get("IP_RUNS", "1"))
 per = []
+# Every installable's registrations are read from its file once and kept by
+# path (dt_regread's cache, ADR 0050): the first desktop of a fresh cache
+# reads all of them, every later one none, and the subtraction cancels
+# startup only when both desktops start alike. One desktop with the plain
+# shell reads them first.
+if have:
+    p = session(2)
+    t = Term(p, rows=40, cols=120, settle=1.0, env={"DT_BARTIME": "12:00"})
+    t.wait(300)
+    t.close()
+    for f in (p, p + ".exe"):
+        if os.path.exists(f):
+            os.unlink(f)
 for _ in range(runs if have else 0):
     a, ea = instructions(N1)
     b, eb = instructions(N2)

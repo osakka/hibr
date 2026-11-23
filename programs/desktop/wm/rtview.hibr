@@ -943,7 +943,17 @@ dt_rvresidents() {
 	return 0
 }
 dt_rvrestick() {
-	[ "${#DT_RVRESQ[@]}" = 0 ] && return 0
+	local -a keep=()
+	local f
+
+	# Done: off the list of what every pass runs.
+	if [ "${#DT_RVRESQ[@]}" = 0 ]; then
+		for f in "${DT_TICKERS[@]}"; do
+			[ "$f" = dt_rvrestick ] || keep+=("$f")
+		done
+		DT_TICKERS=("${keep[@]}")
+		return 0
+	fi
 	[ "${#DT_RTLAUNCH[@]}" = 0 ] || { dt_want 50; return 0; }
 	dt_rvlazy "${DT_RVRESQ[0]}"
 	DT_RVRESQ=("${DT_RVRESQ[@]:1}")
