@@ -54,6 +54,10 @@ SV_COLS=0
 # Inside a desktop a saver's code is called through its seam (wm/seam.hibr,
 # ADR 0050) as the saver's own; run on its own (sv_main) there is no
 # desktop, and the saver is called directly. Decided once, when this loads.
+# Only inside a desktop is a saver's file an installable the desktop must
+# read rather than source (dt_regowned, ADR 0050): the login screen and
+# a saver run on its own have no desktop for it to run in, and source it
+# as this program's own.
 SV_SEAM=
 command -v dt_prefixfn > /dev/null && SV_SEAM=1
 fn sv_call(name, what, ...rest) {
@@ -65,7 +69,7 @@ fn sv_call(name, what, ...rest) {
 }
 
 fn sv_saver(name, title, int ms) {
-	dt_regowned "sv_saver $name" || return 1
+	[ -z "$SV_SEAM" ] || dt_regowned "sv_saver $name" || return 1
 	[ -n "${SV[$name]["ms"]}" ] || SV_LIST+=("$name")
 	[ -n "$SV_SEAM" ] && dt_hookown "${name}_"
 	SV_LAST=$name
