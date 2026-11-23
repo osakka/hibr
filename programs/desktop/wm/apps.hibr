@@ -435,6 +435,24 @@ fn dt_regparse(file) {
 	return 0
 }
 
+# Another installable's function, from an installable in a process of its
+# own (ADR 0050, Review 6a: a call into a separate installable is converted,
+# never left to a guard that is false there): whether one the desktop read
+# defines fn -- the Language pane's row for the keyboard item's name, the
+# Notifications pane's for Program Notifications -- and fn called, run as
+# that installable's in its own process (dt_instfn). Requests, asked and
+# told; the desktop's own answer to dt_has, and its own seam.
+fn dt_offers(fn) {
+	[ -n "${DT_REGFN["$fn"]+x}" ] || command -v "$fn" > /dev/null
+}
+fn dt_instcall(fn, ...args) {
+	if ! dt_offers "$fn"; then
+		dt_log "app runtime: ${DT_CALLER:-the desktop} called $fn, which no installable defines; not run"
+		return 1
+	fi
+	dt_instfn "$fn" "${args[@]}"
+}
+
 # What every scan does with a file it finds (ADR 0050, Decision 3): a file
 # of the window manager's own -- its header says `# platform:` -- is
 # sourced, since that is the desktop; every other is an installable, whose

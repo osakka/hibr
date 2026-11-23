@@ -106,6 +106,10 @@ for _n in "dt_imepre dt_imekey dt_imeflush".split():
     OVERRIDE[_n] = "local"
 OVERRIDE["dt_atstart"] = "declare"
 OVERRIDE["dt_identify"] = "request"
+# Another installable's function, asked whether one offers it and called
+# through the desktop (ADR 0050, Review 6a).
+for _n in "dt_offers dt_instcall".split():
+    OVERRIDE[_n] = "request"
 # The one way an installable changes a kept setting (ADR 0050).
 OVERRIDE["dt_set"] = "request"
 OVERRIDE["dt_sbscan"] = "request"
