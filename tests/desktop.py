@@ -71,9 +71,10 @@ def fixture(text):
         return text
     # What is made goes where the desktop is up to take it: before the
     # session opens it, or before the first window, in a whole session file
-    # whose window manager is loaded first -- never ahead of that load.
+    # whose window manager is loaded first -- never ahead of that load, and
+    # never inside a function, whose lines are indented.
     at = next((i for i, l in enumerate(lines)
-               if re.match(r"\s*dt_open\b", l) or re.search(r"\bdt_new\b", l)), 0)
+               if re.match(r"(?:[A-Za-z_]\w* := )?dt_(?:open|new)\b", l)), 0)
     lines = lines[:at] + made + lines[at:]
     fnre = re.compile(r"^\s*(?:fn\s+)?(%s)_[A-Za-z0-9_]*\s*\(" % "|".join(map(re.escape, pfx)))
     # Where the first dt_app was is held by a place of its own in what the
