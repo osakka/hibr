@@ -10,6 +10,9 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <stddef.h>
 
 const hf_api *cn_hold(sh *s);
 int cn_d3conn(sh *s);
@@ -43,6 +46,14 @@ typedef struct cw_ts {
 } cw_ts;
 
 static int cw_afd = -1;
+/* Where the desktop this console's records go to listens, as the channel's
+   peer named it when it was opened, and that file's identity then: once it
+   is gone or another, the desktop has closed down, and a write it no longer
+   reads is the end of its session rather than a fault -- said once. */
+static char *cw_peer;
+static dev_t cw_peerdev;
+static ino_t cw_peerino;
+static int cw_gonesaid;
 static vec cw_avs;
 static unsigned *cw_lid;
 static size_t cw_lidn;
@@ -963,8 +974,16 @@ long cw_flush(void)
 		} else
 			s_free(&pre);
 		if (hibr_wrall(cw_afd, o.p, o.n) < 0) {
-			lg(HIBR_LERR, "cells: the desktop's end has gone: %s",
-			   strerror(errno));
+			int e = errno;
+
+			if ((e == EPIPE || e == ECONNRESET) && cw_deskgone()) {
+				if (!cw_gonesaid)
+					lg(HIBR_LINF, "cells: the desktop has closed down (%s is gone); its last frame from here is not sent",
+					   cw_peer);
+				cw_gonesaid = 1;
+			} else
+				lg(HIBR_LERR, "cells: the desktop's end has gone: %s",
+				   strerror(e));
 			n = -1;
 		} else
 			n = (long)o.n;
@@ -975,6 +994,46 @@ long cw_flush(void)
 	s_free(&o);
 	s_free(&fr);
 	return n;
+}
+
+/* Note where the desktop fd is connected to listens: its socket's path,
+   and the file there now. Nothing for a peer with no path. */
+void cw_peerat(int fd)
+{
+	struct sockaddr_un a;
+	socklen_t n = sizeof a;
+	struct stat st;
+	size_t k;
+
+	free(cw_peer);
+	cw_peer = 0;
+	cw_gonesaid = 0;
+	memset(&a, 0, sizeof a);
+	if (getpeername(fd, (struct sockaddr *)&a, &n) < 0 || a.sun_family != AF_UNIX ||
+	    n <= offsetof(struct sockaddr_un, sun_path) || !a.sun_path[0])
+		return;
+	k = n - offsetof(struct sockaddr_un, sun_path);
+	if (k >= sizeof a.sun_path && a.sun_path[sizeof a.sun_path - 1])
+		return;
+	if (stat(a.sun_path, &st) < 0)
+		return;
+	cw_peer = xs(a.sun_path);
+	cw_peerdev = st.st_dev;
+	cw_peerino = st.st_ino;
+}
+
+/* Whether the desktop this console's records go to has closed down: the
+   socket it listened at when the channel opened is gone, or is another's.
+   A desktop that cut this app off while it runs still listens there. */
+int cw_deskgone(void)
+{
+	struct stat st;
+
+	if (!cw_peer)
+		return 0;
+	if (stat(cw_peer, &st) < 0)
+		return errno == ENOENT;
+	return st.st_dev != cw_peerdev || st.st_ino != cw_peerino;
 }
 
 /* Make this console an app's own, its records to fd. Opened again, it is a
@@ -1002,6 +1061,7 @@ int cw_open(int fd)
 		cw_regrant = 1;
 	}
 	cw_afd = fd;
+	cw_peerat(fd);
 	cn_hl = 1;
 	if (!cn_back.c)
 		cw_layout();
@@ -2146,6 +2206,8 @@ void cw_fin(void)
 	cw_lidn = 0;
 	cn_hl = 0;
 	cw_afd = -1;
+	free(cw_peer);
+	cw_peer = 0;
 }
 
 /* Whether there is a display to draw on, for another module: a terminal,

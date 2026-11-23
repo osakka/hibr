@@ -474,6 +474,8 @@ int cw_dsend(const unsigned char *h, size_t hn, const int *fds, int n);
 void cw_regrantall(void);
 unsigned cn_hash(const void *p, size_t n, unsigned h);
 long cw_flush(void);
+void cw_peerat(int fd);
+int cw_deskgone(void);
 void cw_size(int *rows, int *cols);
 void cw_tsnow(int pct, unsigned fb, unsigned mat);
 void cw_fin(void);
