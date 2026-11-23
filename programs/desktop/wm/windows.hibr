@@ -187,10 +187,14 @@ fn dt_del(int id) {
 # An app calls this from its own _draw to ask that its window be closed --
 # the terminal does, once the program inside has ended cleanly -- rather
 # than calling dt_del there itself, which would pull the pane out from under
-# the border dt_win still has left to draw over it.
+# the border dt_win still has left to draw over it. Asked from outside a
+# frame -- a job's callback, or an app's own process (ADR 0050), where a
+# sent message's compose window closes -- the close waits for a frame, so
+# one is asked for: nothing else may be coming to draw it.
 fn dt_wantclose(int id) {
 	dt_winok "$id" dt_wantclose || return 1
 	DT[$id]["autoclose"]=1
+	dt_want 1
 }
 
 # Close whatever asked to be, once the frame it asked in is fully drawn,
