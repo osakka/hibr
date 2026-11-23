@@ -339,7 +339,7 @@ dt_finderfind() {
 	local id
 
 	id := dt_launch files || return 0
-	dt_has files_search && files_search "$id"
+	dt_has files_search && dt_instfn files_search "$id"
 	return 0
 }
 

@@ -68,7 +68,7 @@ dt_kbread() {
 # The bar's item, where menubar/keyboard.hibr is installed: it is an item of
 # its own, so this list and Next Keyboard work whether it is there or not.
 dt_kbshow() {
-	dt_has dt_kbbar && dt_kbbar
+	dt_has dt_kbbar && dt_instfn dt_kbbar
 	return 0
 }
 

@@ -92,6 +92,18 @@ fn dt_rvinst(f) {
 	return 1
 }
 
+# Whether pane p is an installable's the scans read (ADR 0050): its process
+# is started now if it has none, and the panel draws it as its face until
+# that process has it -- never as rows built here, whose functions this
+# process does not have.
+fn dt_rvreadp(p) {
+	local f=${CP_PANES["$p"]["src"]-}
+
+	[ -n "$f" ] && [ -n "${DT_RTREAD["$f"]+x}" ] || return 1
+	dt_rvlazy "$f"
+	return 0
+}
+
 # Start the process of the file that registers a pane, a strip module or a
 # saver, by kind and name -- a test session's only, as dt_rthost is -- and
 # host every pane, module and saver of that file from now on. Answered with

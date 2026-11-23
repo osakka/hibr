@@ -176,8 +176,12 @@ declare -gA DT_SRC
 # is why the menu needed no new mechanism for the split, only a different
 # answer to this one question.
 
+# A library is code installables share and runs in their processes (ADR
+# 0050, dt_rtlibs in runtime.hibr), so the scan loads none into the desktop:
+# the three the window manager itself calls -- lib/tr, lib/logind and
+# lib/colours -- its own files source by name (wm/lang, wm/machine,
+# wm/settings).
 dt_apps() {
-	dt_libs
 	dt_scanstamp
 	dt_appscan
 	dt_has dt_progload && dt_progload
@@ -673,8 +677,6 @@ dt_rescan() {
 	local -A win
 
 	DT_RESCANS=$((DT_RESCANS + 1))
-	# A library the catalogue just installed, before the apps that need it.
-	dt_libs
 	DT_STALENEW=()
 	dt_scanstamp
 	DT_SCANPREV=
@@ -761,8 +763,8 @@ dt_rescan() {
 	# reads what is new; themes and colour schemes are lists Appearance
 	# keeps, and languages are read each time the list is shown.
 	[ -z "$DT_SAVING" ] && DT_SAVERREADY=
-	dt_has cp_themes && cp_themes
-	dt_has cp_colourlist && cp_colourlist
+	dt_has cp_themes && dt_instfn cp_themes
+	dt_has cp_colourlist && dt_instfn cp_colourlist
 	dt_has cp_rolefill && cp_rolefill
 	# An app's own translations come and go with it: the language is
 	# loaded again, its adds with it.
@@ -903,7 +905,7 @@ fn dt_openlink(u) {
 	*@*) a=$u ;;
 	esac
 	if [ -n "$a" ] && dt_has mlc_new; then
-		mlc_new "" new "$a"
+		dt_instfn mlc_new "" new "$a"
 		return 0
 	fi
 	if [ -z "$a" ] && [ -n "${DT_APPS["browser"]["title"]-}" ]; then

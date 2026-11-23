@@ -404,9 +404,9 @@ dt_size() {
 # The machine's sound, network and Bluetooth are catalogue entries (Gitea
 # #388), so each is stopped only where it is installed.
 dt_hwstop() {
-	dt_has dt_sndstop && dt_sndstop
-	dt_has dt_netstop && dt_netstop
-	dt_has dt_btstop && dt_btstop
+	dt_has dt_sndstop && dt_instfn dt_sndstop
+	dt_has dt_netstop && dt_instfn dt_netstop
+	dt_has dt_btstop && dt_instfn dt_btstop
 	return 0
 }
 

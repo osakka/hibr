@@ -237,7 +237,7 @@ fn panel_goto(int w, pane) {
 # one whose process is still starting is already: the desktop draws its
 # face and never builds its rows, whose functions it no longer has.
 fn panel_drawn(pane = "") {
-	[ -n "$pane" ] && { [ -n "${DT_RVP["$pane"]+x}" ] || dt_has "${pane}_draw"; }
+	[ -n "$pane" ] && { [ -n "${DT_RVP["$pane"]+x}" ] || dt_has "${pane}_draw" || dt_rvreadp "$pane"; }
 }
 
 # The selected pane's name, clamped to what is actually registered -- a

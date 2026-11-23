@@ -7,6 +7,10 @@
 
 strict
 
+# The theme's roles, worked out from a scheme (cp_rolefill): lib/colours,
+# which the desktop calls itself as it loads its settings.
+[ -n "${CO_LIBDONE-}" ] || . "$DT_HERE/lib/colours.hibr"
+
 # Every key the desktop acts on, and every one can be changed -- in the
 # Shortcuts pane, or here. Menu Bar, Copy, Cut and Paste are looked at
 # before the focused window sees the key, so they work in every window;

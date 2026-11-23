@@ -71,6 +71,13 @@ fn dt_hookown(name) {
 	return 0
 }
 
+# A function of an installable's own the desktop calls by its name -- the
+# Sound item's Volume Up, the Appearance pane's theme list, Files' Find --
+# through the seam as the file's that defines it (DT_REGFN, the scans'
+# reading): it runs in that installable's process, started if it has none.
+# In an app's own process, where nothing was read, the owner is its own.
+dt_instfn() { dt_appfn "${DT_REGFN[$1]-}" "$@" && ret -k; }
+
 # An installable's hook, called through the seam as its owner's.
 dt_hookfn() { dt_appfn "${DT_HOOKOWNER["$1"]-}" "$@" && ret -k; }
 
