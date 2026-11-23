@@ -555,7 +555,11 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
 	fi
 	[ "${DT_RVC[$id]-}" = "$c" ] || return 0
 	if [ "$kind" != close ]; then
-		dt_rvowe "w$id"
+		# The frame after an answer is waited for briefly, as a pane's: a
+		# key that changes no cell sends no frame (a headless flush sends
+		# what changed), and a hard owe held the marker its whole time.
+		[ -z "$DT_TESTIDLE" ] || [ -z "${DT_RTCELLS["$c"]-}" ] ||
+			DT_RVOWEC["${DT_RTCELLS["$c"]}"]=$((${EPOCHREALTIME/./} / 1000 + DT_TESTGRACEMS))
 		[ "$DT_RVHOLD" != "$seq" ] || dt_rvunhold "$seq" "$st"
 		[ "${DT_RVLATE[$id]-}" != "$seq" ] || dt_rvrelate "$id"
 		return 0
