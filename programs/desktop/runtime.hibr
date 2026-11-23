@@ -514,8 +514,8 @@ fn dt_rtcalled(line) {
 	return 0
 }
 
-# Let a view go here: its cells and everything kept of it. The desktop's
-# `forget`, and a rejoin's for a window whose _close had run here.
+# Let a view go here, at the desktop's `forget`: its cells and everything
+# kept of it.
 fn dt_rtforget(name) {
 	[ -n "${DT_RTV["$name"]+x}" ] || return 0
 	console cells forget "$name"
@@ -1431,12 +1431,6 @@ dt_rtrejoin() {
 	done
 	for l in "${DT_RTLOADL[@]}"; do
 		send "$DT_RTFD" "$l" 2> /dev/null || return 1
-	done
-	# A window whose _close ran here as the desktop restarted was closing,
-	# and the restarted desktop does not bring it back (dt_rswrite): its
-	# view goes, as the forget it would have sent.
-	for v in "${!DT_RTSHUT[@]}"; do
-		dt_rtforget "$v"
 	done
 	for v in "${!DT_RTV[@]}"; do
 		DT_RTVNEW["$v"]=1
