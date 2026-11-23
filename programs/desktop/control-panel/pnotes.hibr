@@ -4,7 +4,10 @@
 # which shows it while this is installed, since a pane of its own beside
 # Notifications was a second place for the same notes (the owner,
 # 2026-11-15, 0.99.536). Installed and switched on, the desktop is the session's
-# org.freedesktop.Notifications, through the dbus module and wm/bus.hibr:
+# org.freedesktop.Notifications, through the desktop's one bus connection
+# (wm/bus.hibr), whose events it is handed and which it asks (dt_busget,
+# dt_bus) from
+# its own process, which has none (ADR 0050):
 # what a program says becomes one of the desktop's notes -- the same stack,
 # history, per-app rules and Do Not Disturb -- under the program's own name,
 # at a priority from its urgency. A click runs the program's default
@@ -20,7 +23,7 @@
 
 strict
 
-app pnotes "Programs' notifications as the desktop's own, switched in Notifications" 1.0.3
+app pnotes "Programs' notifications as the desktop's own, switched in Notifications" 1.0.4
 
 # The setting, Control Panel > Notifications > Program Notifications.
 DT_PNOTES="${DT_PNOTES-1}"
@@ -36,7 +39,7 @@ fn dt_pnoteev(e) {
 
 	read -r w n <<< "$e"
 	case $w in
-	up) [ "$DT_PNOTES" = 1 ] && dbus notes on 2> /dev/null ;;
+	up) [ "$DT_PNOTES" = 1 ] && dt_bus notes on ;;
 	notes)
 		if [ "$n" = on ]; then
 			dt_log "notifications: programs' notifications are the desktop's"
@@ -61,7 +64,7 @@ fn dt_pnoteshow(int n) {
 	local -A i
 	local text prio=normal key= k id
 
-	i := dbus note "$n" 2> /dev/null || return 0
+	i := dt_busget note "$n" || return 0
 	text=${i["summary"]}
 	[ -n "${i["body"]}" ] && text="${text:+$text: }${i["body"]}"
 	[ -n "$text" ] || text=${i["app"]}
@@ -92,9 +95,9 @@ fn dt_pnotedrop(int n) {
 fn dt_pnoteact(int n, key = "") {
 	unset PN_NOTE["$n"]
 	if [ -n "$key" ]; then
-		dbus noteact "$n" "$key" 2> /dev/null
+		dt_bus noteact "$n" "$key"
 	else
-		dbus noteclose "$n" 2 2> /dev/null
+		dt_bus noteclose "$n" 2
 	fi
 	return 0
 }
@@ -108,7 +111,7 @@ dt_pnotetick() {
 	for n in "${!PN_NOTE[@]}"; do
 		[ -n "${DT_NOTEQ[${PN_NOTE["$n"]}]["text"]+x}" ] && continue
 		unset PN_NOTE["$n"]
-		dbus noteclose "$n" 1 2> /dev/null
+		dt_bus noteclose "$n" 1
 	done
 	return 0
 }
@@ -116,11 +119,10 @@ dt_pnotetick() {
 # The Control Panel row: on, the desktop asks for the name; off, it lets it go.
 fn dt_pnoteset(v) {
 	dt_set DT_PNOTES "$v"
-	[ -n "${DT_BUSFD-}" ] || return 0
 	if [ "$v" = 1 ]; then
-		dbus notes on 2> /dev/null
+		dt_bus notes on
 	else
-		dbus notes off 2> /dev/null
+		dt_bus notes off
 	fi
 	return 0
 }
@@ -130,7 +132,7 @@ fn dt_pnoteset(v) {
 dt_pnotestop() {
 	local w
 
-	[ -n "${DT_BUSFD-}" ] && dbus notes off 2> /dev/null
+	dt_bus notes off
 	for w in up notes note noteclose down; do
 		dt_has dt_busoff && dt_busoff "$w" dt_pnoteev
 	done
@@ -144,7 +146,7 @@ dt_pnotestart() {
 	for w in up notes note noteclose down; do
 		dt_has dt_buson && dt_buson "$w" dt_pnoteev
 	done
-	[ -n "${DT_BUSFD-}" ] && [ "$DT_PNOTES" = 1 ] && dbus notes on 2> /dev/null
+	[ "$DT_PNOTES" = 1 ] && dt_bus notes on
 	return 0
 }
 

@@ -67,7 +67,6 @@ DT_BTKIND	4	0	wm/settings.hibr	shared
 DT_BTNL	4	0	wm/orders.hibr	local
 DT_BTNSTYLE	4	0	wm/settings.hibr	shared
 DT_BUNDLEEXT	4	0	wm/handlers.hibr	shared
-DT_BUSFD	4	0	wm/bus.hibr	local
 DT_CHORDER	4	0	wm/clip.hibr	shared
 DT_CURSOR_BLINK	4	0	wm/settings.hibr	shared
 DT_DESKICON	4	0	wm/settings.hibr	shared
@@ -156,6 +155,7 @@ DT_BIDI	2	0	wm/lang.hibr	shared
 DT_BTNON	2	0	wm/settings.hibr	shared
 DT_BTNS	2	0	wm/settings.hibr	shared
 DT_BTNSHADOW	2	0	wm/settings.hibr	shared
+DT_BUSFD	2	0	wm/bus.hibr	local
 DT_CH	2	0	wm/clip.hibr	shared
 DT_CHECKS	2	0	wm/settings.hibr	shared
 DT_CLIPKEEP	2	0	wm/clip.hibr	shared

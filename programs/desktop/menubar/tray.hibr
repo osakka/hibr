@@ -10,13 +10,16 @@
 # the names go, so no program hides itself in a tray nobody draws.
 #
 # The bus is never waited on, and this does not read it: wm/bus.hibr does,
-# once for everybody, and hands this the events it asks for.
+# once for everybody, and hands this the events it asks for; and what this
+# does on the bus it asks of the desktop (dt_busget, dt_bus), whose one
+# connection it is -- this runs in a process of its own, which has none
+# (ADR 0050).
 #
 # part: control-panel/trayset.hibr
 
 strict
 
-app tray "Programs' tray icons on the menu bar" 1.0.6
+app tray "Programs' tray icons on the menu bar" 1.0.7
 
 # The settings, Control Panel > Tray Icons (control-panel/trayset.hibr):
 # whether the desktop is the tray at all; a picture two cells wide where
@@ -110,7 +113,7 @@ fn dt_traypicfor(int n) {
 	if [ ! -f "$f" ]; then
 		mkdir -p "$d" 2> /dev/null || return 1
 		if [ "$src" = pixmap ]; then
-			dbus pixmap "$n" "$f" "$DT_BAR" 2> /dev/null || return 1
+			dt_busget pixmap "$n" "$f" "$DT_BAR" || return 1
 		else
 			{ dt_has img || need img 2> /dev/null; } || return 1
 			img flatten "$src" "$f" "$DT_BAR" ${ink:+"$ink"} 2> /dev/null || return 1
@@ -135,7 +138,7 @@ fn dt_trayalphafor(int n) {
 	f="$d/$id.png"
 	if [ ! -f "$f" ]; then
 		mkdir -p "$d" 2> /dev/null || return 1
-		dbus pixmap "$n" "$f" 2> /dev/null || return 1
+		dt_busget pixmap "$n" "$f" || return 1
 	fi
 	ret "$f"
 }
@@ -163,7 +166,7 @@ fn dt_trayread(int n) {
 	local -A i
 	local t id src
 
-	i := dbus item "$n" 2> /dev/null || return 0
+	i := dt_busget item "$n" || return 0
 	id=${i["id"]:-${i["title"]:-${i["icon"]:-$n}}}
 	TRAY_ID["$n"]=$id
 	t=${i["title"]:-$id}
@@ -286,7 +289,7 @@ fn dt_trayev(e) {
 	read -r w n <<< "$e"
 	case $w in
 	up)
-		[ "$DT_TRAY" = 1 ] && dbus tray on 2> /dev/null
+		[ "$DT_TRAY" = 1 ] && dt_bus tray on
 		return 0
 		;;
 	add)
@@ -309,7 +312,7 @@ fn dt_trayev(e) {
 		;;
 	menustale)
 		[ "${MB_CTXWHO-}" = tray ] && [ "${MB_CTXID-}" = "$n" ] &&
-			dbus menu "$n" fetch 2> /dev/null
+			dt_bus menu "$n" fetch
 		return 0
 		;;
 	nomenu)
@@ -358,10 +361,10 @@ dt_traytick() {
 # menu of its own is asked to show its own.
 fn dt_traymenu(int n) {
 	if [ -z "${TRAY_HASMENU["$n"]-}" ]; then
-		dbus context "$n" 0 0 2> /dev/null
+		dt_bus context "$n" 0 0
 		return 0
 	fi
-	dbus menu "$n" fetch 2> /dev/null || return 0
+	dt_bus menu "$n" fetch
 	TRAY_WANT=$n
 	TRAY_WANTAT=$((${EPOCHSECONDS:-0} + 5))
 	dt_want 20
@@ -373,7 +376,7 @@ fn dt_trayleft(int n, int r = 0, int c = 0) {
 	if [ "$DT_TRAYCLICK" = menu ] || [ "${TRAY_ISMENU["$n"]-}" = 1 ]; then
 		dt_traymenu "$n"
 	else
-		dbus activate "$n" "$c" "$r" 2> /dev/null
+		dt_bus activate "$n" "$c" "$r"
 	fi
 	return 0
 }
@@ -402,7 +405,7 @@ fn dt_traywheel(dir) {
 	[ "$dir" = up ] && d=-1
 	n := dt_trayat "$DT_BARWCOL" || return 0
 	[ "$n" = rest ] && return 0
-	dbus scroll "$n" "$d" vertical 2> /dev/null
+	dt_bus scroll "$n" "$d" vertical
 	return 0
 }
 
@@ -455,7 +458,7 @@ fn tray_context(id = "") {
 		done
 		return 0
 	fi
-	m := dbus menu "$id" 2> /dev/null || return 0
+	m := dt_busget menu "$id" || return 0
 	n=${m["n"]:-0}
 	dt_menu "Tray"
 	for ((k = 0; k < n; k++)); do
@@ -475,10 +478,10 @@ fn tray_context(id = "") {
 			dt_dim "$t"
 			dt_rowtext "$t"
 		elif [ -n "${m[$k]["toggle"]}" ]; then
-			dt_mark "$t" "" "${m[$k]["on"]}" dbus click "$id" "${m[$k]["id"]}"
+			dt_mark "$t" "" "${m[$k]["on"]}" dt_bus click "$id" "${m[$k]["id"]}"
 			dt_rowtext "$t"
 		else
-			dt_item "$t" "" dbus click "$id" "${m[$k]["id"]}"
+			dt_item "$t" "" dt_bus click "$id" "${m[$k]["id"]}"
 			dt_rowtext "$t"
 		fi
 	done
@@ -491,12 +494,10 @@ fn tray_context(id = "") {
 # On or off, from the pane: the names taken or let go at once.
 fn dt_trayset(int v) {
 	dt_set DT_TRAY "$v"
-	if [ -n "${DT_BUSFD-}" ]; then
-		if [ "$v" = 1 ]; then
-			dbus tray on 2> /dev/null
-		else
-			dbus tray off 2> /dev/null
-		fi
+	if [ "$v" = 1 ]; then
+		dt_bus tray on
+	else
+		dt_bus tray off
 	fi
 	dt_traybar
 	dt_want 10
@@ -507,7 +508,7 @@ fn dt_trayset(int v) {
 dt_traystop() {
 	local w
 
-	[ -n "${DT_BUSFD-}" ] && dbus tray off 2> /dev/null
+	dt_bus tray off
 	for w in up add change gone menu menustale nomenu noactivate down role; do
 		dt_has dt_busoff && dt_busoff "$w" dt_trayev
 	done

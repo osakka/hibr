@@ -55,6 +55,56 @@ fn dt_busoff(w, fn) {
 	return 0
 }
 
+# What an installable does on the session bus (ADR 0050): asked of the
+# desktop, whose one connection this is -- read here alone, the session's
+# one tray watcher and notification server, an item's and a notification's
+# number this connection's -- never done in an app's own process, which
+# has none. The verbs the tray and programs' notifications use, each the
+# dbus module's own, in two requests by what comes back: dt_busget asks for
+# an item's, a menu's or a notification's facts, a map, or for an item's
+# picture written to a file, a status; dt_bus tells the rest -- an item
+# activated, scrolled or its menu fetched, a row clicked, a name taken or
+# let go, a notification acted on or closed -- and waits for nothing, so a
+# click or a ticker pays no round trip. A verb neither offers is refused;
+# one asked with no bus open, or that the module did not do, is said in the
+# log and fails -- save a picture an item has none of, which is the item
+# drawn by its letter, not a fault.
+fn dt_busget(verb, ...args) {
+	case $verb in
+	item | note | pixmap) ;;
+	menu) [ "${args[1]-}" != fetch ] || { dt_log "bus: menu fetch is told (dt_bus), never asked; refused"; return 2; } ;;
+	*)
+		dt_log "bus: $verb is nothing an installable asks of the bus; refused"
+		return 2
+		;;
+	esac
+	dt_busrun "$verb" "${args[@]}" && ret -k
+}
+fn dt_bus(verb, ...args) {
+	case $verb in
+	activate | context | scroll | click | tray | notes | noteact | noteclose) ;;
+	menu) [ "${args[1]-}" = fetch ] || { dt_log "bus: a menu is read with dt_busget; refused"; return 2; } ;;
+	*)
+		dt_log "bus: $verb is nothing an installable tells the bus; refused"
+		return 2
+		;;
+	esac
+	dt_busrun "$verb" "${args[@]}"
+}
+
+# The one place either runs its verb on the connection.
+fn dt_busrun(verb, ...args) {
+	if [ -z "$DT_BUSFD" ]; then
+		dt_log "bus: $verb ${args[*]} asked with no session bus open; not done"
+		return 1
+	fi
+	if ! RET := dbus "$verb" "${args[@]}" 2> /dev/null; then
+		[ "$verb" = pixmap ] || dt_log "bus: $verb ${args[*]} was not done (no such item or notification, or the bus refused it)"
+		return 1
+	fi
+	ret -k
+}
+
 # Hand an event to whoever asked for its first word.
 fn dt_busgive(e) {
 	local w=${e%% *} f

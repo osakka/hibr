@@ -146,6 +146,16 @@ fn dt_blank(nm) {
 }
 
 # Told to the desktop, wm/bus.hibr.
+fn dt_bus(verb, ...args) {
+	dt_rtsend tell dt_bus "$verb" "${args[@]}"
+}
+
+# Asked of the desktop, wm/bus.hibr.
+fn dt_busget(verb, ...args) {
+	dt_rtsend ask dt_busget "$verb" "${args[@]}" && ret -k
+}
+
+# Told to the desktop, wm/bus.hibr.
 fn dt_busoff(w, fn) {
 	dt_rtsend tell dt_busoff "$w" "$fn"
 }

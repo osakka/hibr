@@ -94,8 +94,9 @@ for _n in "dt_keyphases dt_keyswap".split():
     OVERRIDE[_n] = "request"
 OVERRIDE["dt_appaction"] = "declare"
 # The bus is one
-# connection, the desktop's, so an app subscribes to it by asking.
-for _n in "dt_buson dt_busoff".split():
+# connection, the desktop's, so an app subscribes to it by asking, and
+# what it does on the bus it asks of it too (dt_bus): its process has none.
+for _n in "dt_buson dt_busoff dt_bus dt_busget".split():
     OVERRIDE[_n] = "request"
 OVERRIDE["dt_keepstate"] = "declare"
 # The input method runs in every app process, its data shared from the

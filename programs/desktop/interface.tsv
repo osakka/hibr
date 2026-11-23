@@ -272,6 +272,7 @@ request	dt_wantclose	wm/windows.hibr	26	17	waited	-	dt_wantclose(int id)	-	-
 request	dt_panelpane	wm/context.hibr	24	17	told	-	dt_panelpane(pane)	-	-
 request	dt_opener	wm/handlers.hibr	20	11	told	-	dt_opener(name, title, types, how, app = "", kind = "")	-	-
 request	dt_barmenu	wm/bar.hibr	19	15	told	-	dt_barmenu(name, who, id = "")	-	-
+request	dt_bus	wm/bus.hibr	19	2	told	-	dt_bus(verb, ...args)	0.99.560	-
 request	dt_notify	wm/notify.hibr	18	9	told	-	dt_notify(text, ...rest)	-	-
 request	dt_barilabel	wm/bar.hibr	17	17	told	-	dt_barilabel(name, label)	-	-
 request	dt_popclose	wm/bar.hibr	16	6	told	-	dt_popclose()	-	-
@@ -314,6 +315,7 @@ request	dt_vwmatch	wm/vault.hibr	5	1	asked	-	dt_vwmatch(host)	-	-
 request	dt_pointerlock	wm/input.hibr	5	1	waited	-	dt_pointerlock(int id, on)	-	-
 request	dt_baripress	wm/bar.hibr	5	5	told	-	dt_baripress(name, fn)	-	-
 request	dt_bariwheel	wm/bar.hibr	5	5	told	-	dt_bariwheel(name, fn)	-	-
+request	dt_busget	wm/bus.hibr	5	2	asked	-	dt_busget(verb, ...args)	0.99.560	-
 request	dt_location	wm/locations.hibr	4	2	told	-	dt_location(scheme, prefix, app = "")	-	-
 request	dt_setgeom	wm/windows.hibr	4	2	told	-	dt_setgeom(int id, int r, int c, int h, int w)	-	-
 request	dt_trash	wm/files.hibr	4	2	told	-	dt_trash()	-	-
