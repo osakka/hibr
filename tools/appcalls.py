@@ -1061,7 +1061,19 @@ def main():
                   "add it to BYFILE or OVERRIDE in tools/appcalls.py (ADR 0050)" % (n, where[n]))
         for f in bad:
             print("FAIL %s could not be read by the inspect module" % f)
-        fails = len(undecided) + len(bad)
+        # Every platform function an installable read here calls has its row
+        # in the committed table, or an app's process calls something the
+        # contract never classified -- which is how Audio Player 0.8.0's
+        # dt_fader and dt_fadepos went unlisted: the table was written before
+        # it was published and nothing read the catalogue again. Run with the
+        # catalogue present (as a release does, ./stale beside it), this
+        # names what the catalogue calls as well as what the tree does.
+        committed = readtable(open(OUT).read()) if os.path.exists(OUT) else {}
+        norow = sorted(r[1] for r in rows if r[1] not in committed)
+        for n in norow:
+            print("FAIL %s (%s) is called by an installable and has no row in interface.tsv: "
+                  "run tools/appcalls.py --write (ADR 0050)" % (n, where[n]))
+        fails = len(undecided) + len(bad) + len(norow)
         ref = lasttag()
         broken = contract(ref) if ref else None
         if broken is None:
