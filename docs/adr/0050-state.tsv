@@ -1,8 +1,8 @@
 # name	read in	written in	declared in	class -- tools/appstate.py --write (the parser's inventory, inspect vars)
-GL	115	0	wm/glyphs.hibr	local
+GL	116	0	wm/glyphs.hibr	local
 DT_FACE	105	0	wm/settings.hibr	shared
 DT_INK	99	0	wm/settings.hibr	shared
-CP	4	82	widgets/rows.hibr	local
+CP	4	83	widgets/rows.hibr	local
 DT_DIM	79	0	wm/settings.hibr	shared
 DT_ACTIVE	73	0	wm/settings.hibr	shared
 DT_SELINK	61	0	wm/settings.hibr	shared
@@ -26,9 +26,9 @@ DT_POPCURNEXT	0	22	widgets/dropdown.hibr	local
 DT_INFO	19	0	wm/settings.hibr	shared
 DT_MIRRORON	19	0	wm/lang.hibr	local
 DT_GLYPHSET	13	0	wm/glyphs.hibr	shared
+DAV_CODE	5	7	wm/native.hibr	local
 TB	6	6	widgets/textarea.hibr	local
 DT_IMGMODE	11	0	wm/picmode.hibr	shared
-DAV_CODE	4	6	wm/native.hibr	local
 DT_WALLIMG	9	0	wm/settings.hibr	shared
 DT_APPS	8	0	wm/menus.hibr	shared
 DT_CLIPKIND	2	6	wm/state.hibr	arg
@@ -52,11 +52,11 @@ DT_WFD	6	0	wm/state.hibr	local
 DT_WLINES	6	0	wm/state.hibr	local
 DT_WPTY	6	0	wm/state.hibr	local
 DT_WSN	6	0	wm/workspaces.hibr	shared
+CS_MODS	5	0	wm/strip.hibr	shared
 DT_COLS	5	0	wm/bar.hibr	shared
 DT_TERMKEEP	5	0	wm/settings.hibr	shared
 DT_WALLMODE	5	0	wm/settings.hibr	shared
 WP_MODES	5	0	wm/settings.hibr	shared
-CS_MODS	4	0	wm/strip.hibr	shared
 DTJ_DIR	4	0	wm/jobs.hibr	local
 DT_BAND	4	0	wm/settings.hibr	shared
 DT_BANDPCT	4	0	wm/settings.hibr	shared
@@ -119,8 +119,6 @@ DT_HOVER	3	0	wm/settings.hibr	shared
 DT_IME	3	0	wm/ime.hibr	shared
 DT_IMEC	3	0	wm/ime.hibr	local
 DT_IMEP	3	0	wm/ime.hibr	local
-DT_OPENCMD	1	2	wm/handlers.hibr	arg
-DT_OPENSELF	1	2	wm/handlers.hibr	arg
 DT_PX	3	0	wm/loop.hibr	call
 DT_PY	3	0	wm/loop.hibr	call
 DT_SHOTDIR	3	0	wm/shot.hibr	shared
@@ -140,6 +138,8 @@ DRW	2	0	wm/servers.hibr	shared
 DTJ_N	2	0	wm/jobs.hibr	local
 DT_AKEY	2	0	wm/keymatch.hibr	shared
 DT_AKEYORDER	2	0	wm/keys.hibr	shared
+DT_APPGONE	2	0	wm/settings.hibr	shared
+DT_APPGONES	2	0	wm/settings.hibr	shared
 DT_APPKEY	2	0	wm/settings.hibr	shared
 DT_APPMODE	2	0	wm/chrome.hibr	shared
 DT_APPNAMEV	2	0	wm/namefacts.hibr	local
@@ -242,9 +242,11 @@ DT_NOTEWHERE	2	0	wm/notify.hibr	shared
 DT_NOTEWIN	1	1	wm/notify.hibr	arg
 DT_NOTEWMAX	2	0	wm/notify.hibr	shared
 DT_NOTEWMIN	2	0	wm/notify.hibr	shared
+DT_NRMARKMS	2	0	wm/settings.hibr	shared
+DT_NRPTRMS	2	0	wm/settings.hibr	shared
+DT_NRSHOW	2	0	wm/settings.hibr	shared
 DT_OPENERORDER	2	0	wm/handlers.hibr	shared
 DT_OPENERS	2	0	wm/handlers.hibr	shared
-DT_OPENSHELL	1	1	wm/handlers.hibr	arg
 DT_OPENVERBS	2	0	wm/handlers.hibr	shared
 DT_OPENWITH	2	0	wm/handlers.hibr	shared
 DT_OVLIST	2	0	wm/openfacts.hibr	answer
@@ -301,6 +303,7 @@ DT_WDAYS	2	0	wm/lang.hibr	local
 DT_WEEKSTART	2	0	wm/lang.hibr	shared
 DT_ZOOMFILL	2	0	wm/settings.hibr	shared
 DT_ZOOMFILLS	2	0	wm/settings.hibr	shared
+HIBR_DAV_TIMEOUT	0	2	wm/servers.hibr	request
 MB_CTXID	2	0	wm/menus.hibr	shared
 MB_CTXWHO	2	0	wm/menus.hibr	shared
 PM	2	0	wm/programs.hibr	shared
@@ -317,8 +320,6 @@ DTW_C	1	0	wm/winfacts.hibr	local
 DTW_H	1	0	wm/winfacts.hibr	local
 DTW_R	1	0	wm/winfacts.hibr	local
 DTW_W	1	0	wm/winfacts.hibr	local
-DT_APPGONE	1	0	wm/settings.hibr	shared
-DT_APPGONES	1	0	wm/settings.hibr	shared
 DT_FITLINES	1	0	widgets/textfit.hibr	local
 DT_IMEAT	1	0	wm/ime.hibr	local
 DT_KEYBASE	1	0	wm/keyphase.hibr	call
@@ -327,11 +328,9 @@ DT_KEYMODS	1	0	wm/keyphase.hibr	call
 DT_KEYPHASE	1	0	wm/keyphase.hibr	call
 DT_LCD	1	0	wm/settings.hibr	shared
 DT_LCDINK	1	0	wm/settings.hibr	shared
-DT_NRMARKMS	1	0	wm/settings.hibr	shared
-DT_NRPTRMS	1	0	wm/settings.hibr	shared
-DT_NRSHOW	1	0	wm/settings.hibr	shared
 DT_PHASEWIN	1	0	wm/keyphase.hibr	call
+DT_SLIDERSTYLE	1	0	wm/glyphs.hibr	shared
+DT_SLIDERSTYLES	1	0	wm/glyphs.hibr	local
 FP	1	0	wm/filepick.hibr	shared
-HIBR_DAV_TIMEOUT	0	1	wm/servers.hibr	request
 HIBR_GLYPHS	1	0	wm/glyphs.hibr	local
 MB_CX	1	0	wm/menus.hibr	shared

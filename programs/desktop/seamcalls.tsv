@@ -69,12 +69,12 @@ wm/files.hibr	110	dt_ondrop	dt_wincall	"$ap"	_drop	none	-	tell
 wm/files.hibr	287	dt_changed	dt_wincall	"$cb"	_refresh	none	-	tell
 wm/frame.hibr	84	dt_winbare	dt_appfn	$dr	_draw	none	-	push
 wm/frame.hibr	182	dt_clean	dt_appfn	"${ap}_dirty"	_dirty	status	tested	push
-wm/frame.hibr	838	dt_contentonly	dt_appfn	"${ap}_paintsall"	_paintsall	status	tested	push
-wm/frame.hibr	911	dt_win	dt_appfn	$dr	_draw	none	-	push
-wm/frame.hibr	914	dt_win	dt_appfn	$dr	_draw	none	-	push
-wm/frame.hibr	962	dt_win	dt_appfn	$dr	_draw	none	-	push
-wm/frame.hibr	995	dt_win	dt_appfn	$dr	_draw	none	-	push
-wm/frame.hibr	998	dt_win	dt_appfn	$dr	_draw	none	-	push
+wm/frame.hibr	873	dt_contentonly	dt_appfn	"${ap}_paintsall"	_paintsall	status	tested	push
+wm/frame.hibr	946	dt_win	dt_appfn	$dr	_draw	none	-	push
+wm/frame.hibr	949	dt_win	dt_appfn	$dr	_draw	none	-	push
+wm/frame.hibr	997	dt_win	dt_appfn	$dr	_draw	none	-	push
+wm/frame.hibr	1030	dt_win	dt_appfn	$dr	_draw	none	-	push
+wm/frame.hibr	1033	dt_win	dt_appfn	$dr	_draw	none	-	push
 wm/fullscreen.hibr	139	dt_fulltell	dt_appfn	"${ap}_fullscreen"	_fullscreen	none	-	tell
 wm/handlers.hibr	467	dt_openverb	dt_appfn	"$call"	hook:DT_OPENVERBS	none	-	tell
 wm/ime.hibr	135	dt_imetype	dt_wincall	"$cb"	_key	none	|| true	ask
@@ -133,13 +133,13 @@ wm/strip.hibr	125	cs_relist	dt_prefixfn	_shown	strip_shown	status	tested	push
 wm/strip.hibr	473	dt_stripdraw	dt_prefixfn	_draw	strip_draw	none	-	push
 wm/strip.hibr	519	cs_press	dt_prefixfn	_click	strip_click	none	-	tell
 wm/vault.hibr	169	dt_vwjobdone	dt_appfn	"$then"	handed	none	-	ask
-wm/vault.hibr	424	dt_vwpick	dt_appfn	"$callback"	handed	none	-	ask
-wm/vault.hibr	513	vwp_choose	dt_appfn	"$cb"	handed	status	tail	ask
-wm/vault.hibr	530	dt_vwfill	dt_appfn	"$cb"	_signin	value	:=	ask
-wm/vault.hibr	557	dt_vwfilled	dt_appfn	"$cb"	_signfill	none	-	tell
+wm/vault.hibr	421	dt_vwpick	dt_appfn	"$callback"	handed	none	-	ask
+wm/vault.hibr	510	vwp_choose	dt_appfn	"$cb"	handed	status	tail	ask
+wm/vault.hibr	527	dt_vwfill	dt_appfn	"$cb"	_signin	value	:=	ask
+wm/vault.hibr	554	dt_vwfilled	dt_appfn	"$cb"	_signfill	none	-	tell
 wm/windows.hibr	48	dt_new	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
 wm/windows.hibr	162	dt_del	dt_appfn	${DT[$id]["close"]}	_close	none	-	ask
-wm/windows.hibr	1164	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
+wm/windows.hibr	1152	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
 #kind	_about	tell	-
 #kind	_appname	push	its registered name
 #kind	_awake	push	asleep: the saver may start
