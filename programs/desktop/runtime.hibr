@@ -613,8 +613,23 @@ fn dt_rtcall(seq, target, name, ...args) {
 			dt_rtedit "$seq" "$target" "$name" "${args[@]}"
 			return 0
 			;;
+		click)
+			# A key named in a hint is a button for it (dt_khint): its
+			# regions are this process's, so a press is resolved here,
+			# as the desktop resolves one in a window of its own -- the
+			# key, to the window's _key. Anything else is the window's
+			# _click, and a window with none has nothing to do with it.
+			if [ "${args[2]-}" = left ] && k := dt_hit "$target" "${args[0]-}" "${args[1]-}" &&
+			   [[ $k == key:* ]] && dt_has "${DT[$target]["app"]-}_key"; then
+				name=key
+				args=("${k#key:}")
+			elif ! dt_has "${DT[$target]["app"]-}_click"; then
+				name=
+				st=1
+			fi
+			;;
 		esac
-		fn=${DT[$target]["app"]-}_$name
+		[ -z "$name" ] || fn=${DT[$target]["app"]-}_$name
 	else
 		dt_log "app runtime: the desktop called $name of window $target, which this process does not draw; refused"
 	fi
