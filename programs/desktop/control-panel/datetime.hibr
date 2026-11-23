@@ -167,18 +167,14 @@ DTP_TZT=0
 
 # What runs this machine's clock, if not the machine itself: a container
 # shares its host's kernel clock, and nothing inside it -- root included --
-# can set that. Empty on a real machine or a VM. Already in the environment,
-# it is taken as said: a test's stand-in for a machine's own clock, since
-# this runs in the pane's own process, where no session line reaches.
-if [ -z "${DTP_HOST+x}" ]; then
-	DTP_HOST=
-	if [ -r /run/systemd/container ]; then
-		read -r DTP_HOST < /run/systemd/container
-	elif [ -e /.dockerenv ]; then
-		DTP_HOST=docker
-	elif [ -e /run/.containerenv ]; then
-		DTP_HOST=podman
-	fi
+# can set that. Empty on a real machine or a VM.
+DTP_HOST=
+if [ -r /run/systemd/container ]; then
+	read -r DTP_HOST < /run/systemd/container
+elif [ -e /.dockerenv ]; then
+	DTP_HOST=docker
+elif [ -e /run/.containerenv ]; then
+	DTP_HOST=podman
 fi
 
 # A degree count and a sign into "51N"/"0W", the caption's own format.
