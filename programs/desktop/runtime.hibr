@@ -538,6 +538,7 @@ fn dt_rtcall(seq, target, name, ...args) {
 			key | click) fn=cp_rows${name##*_}; args=("${args[0]-}" "${name%_*}" "${args[@]:1}"); rows=1 ;;
 			mouse | wheel) fn=cp_rows${name##*_}; rows=1 ;;
 			search | hover) fn=dt_rtrows${name##*_}; rows=1 ;;
+			pick) fn=cp_pick; rows=1 ;;
 			esac
 		fi
 	elif [[ $target =~ ^[0-9]+$ ]] && [ -n "${DT_RTV["w$target"]+x}" ] &&
@@ -702,9 +703,12 @@ fn dt_rtfieldtell(int id) {
 # the app is, and pushed as `context APP JSON` marked list, with the row it
 # starts on. Pushed every time, since opening a list is an event of its own.
 fn dt_rtpoplist(id = "") {
-	local ap=${DT[$id]["app"]-}
+	local ap=${DT[$id]["app"]-} p=${CP_ROWPANE[$id]-}
 
 	[ -n "$ap" ] || ap=${DT_RTPFX[0]-}
+	# A dropdown of a pane of rows drawn here (cp_droprow): its choice comes
+	# back as that pane's own pick, which these rows take (dt_rtcall).
+	[ "$DT_POPCB" != cp_pick ] || [ -z "$p" ] || ! dt_rtrows "$p" || DT_POPCB=${p}_pick
 	dt_rtmbreset
 	dt_dropcontext
 	dt_rtmbpush context "$ap" "$id" "$DT_POPSELONCE"

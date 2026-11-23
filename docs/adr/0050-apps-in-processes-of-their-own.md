@@ -1942,7 +1942,9 @@ panel's own pen. A shortcut row's capture is the desktop's: the rows in the
 pane's process ask for it with `dt_keycap` and `dt_keyclear`, now requests,
 naming the action the row captures for. What the rows ask is each rows
 pane's own in the contract (tools/appcalls.py's rowsreach) and in what it
-may ask (`DT_RVROWSASK`). The protocol is still 7: every new line is a
+may ask (`dt_rtmay` reads widgets/rows.hibr's words for a pane of rows as it
+reads the pane's own file, so a dropdown's `dt_context_open` is there too,
+never a setting). The protocol is still 7: every new line is a
 `call` of another callback or a `tell` of a request.
 
 **Republishing.** Date & Time's pane (1.8.3) asks for its terminal with

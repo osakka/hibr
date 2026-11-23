@@ -1098,16 +1098,23 @@ fn dt_rvfilehosted(f) {
 # and the menus built again on the next frame. Only an app its own file
 # registers.
 fn dt_rvpush_in(int c, verb, ap = "", j = "") {
-	local who=${DT_RTC["$c"]} key
+	local who=${DT_RTC["$c"]} key id
 	local -A g
 
-	if [ -z "$ap" ] || [ -z "${DT_APPS["$ap"]["src"]-}" ] ||
-		[ "${DT_APPS["$ap"]["src"]}" != "${DT_APPS["$who"]["src"]-}" ]; then
-		dt_log "app runtime: $who sent $verb of ${ap:-nothing}, which its file does not register; refused"
+	if ! json parse g <<< "$j" 2> /dev/null; then
+		dt_log "app runtime: $who sent $verb of ${ap:-nothing} as JSON the desktop could not read"
 		return 0
 	fi
-	if ! json parse g <<< "$j" 2> /dev/null; then
-		dt_log "app runtime: $who sent $verb of $ap as JSON the desktop could not read"
+	id=${g["id"]-}
+	if [ "$verb" = context ] && [ -n "${g["list"]-}" ] && [[ $id =~ ^[0-9]+$ ]] &&
+		[ "${DT[$id]["rtpane"]-}" = "$who" ]; then
+		# A dropdown of the pane this process draws in that window (the
+		# panel's): its choices are that process's, as the window is its
+		# to read (dt_rvxpane).
+		ap=$who
+	elif [ -z "$ap" ] || [ -z "${DT_APPS["$ap"]["src"]-}" ] ||
+		[ "${DT_APPS["$ap"]["src"]}" != "${DT_APPS["$who"]["src"]-}" ]; then
+		dt_log "app runtime: $who sent $verb of ${ap:-nothing}, which its file does not register; refused"
 		return 0
 	fi
 	key="$verb:$ap"

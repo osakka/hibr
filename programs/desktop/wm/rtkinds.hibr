@@ -208,11 +208,6 @@ fn dt_rvhookback(f = "") {
 	return 0
 }
 
-# What the panel's rows ask of the desktop for a pane of rows drawn by its
-# own process: a shortcut row's key capture, the desktop's (tools/appcalls.py,
-# rowsreach, puts them in the contract as that pane's).
-DT_RVROWSASK=(dt_keycap dt_keyclear dt_rvrowsfound)
-
 # What a pane of rows drawn by its own process holds, by prefix: each row's
 # label, what follows it and its value, in lower case, as the search reads
 # a row (cp_rowhas) -- told by its process whenever its rows change, so the
