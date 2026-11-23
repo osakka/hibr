@@ -284,6 +284,10 @@ fn dt_rswrite(f, int carry, why = "restart") {
 	json parse DT_RS["hosted"] "{}"
 	dt_wins
 	for id in "${DT_WINS[@]}"; do
+		# One whose close its app's process has been asked is going: held
+		# only for that answer (dt_rvclose), as in-process it is already
+		# gone, so it is not brought back.
+		[ -z "${DT_RVCLOSE[$id]-}" ] || continue
 		ap=${DT[$id]["app"]}
 		# Drawn by its app's own process: what it holds was kept by that
 		# process (dt_rvstashall), and the window is said to be its, so

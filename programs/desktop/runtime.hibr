@@ -484,13 +484,7 @@ fn dt_rtcalled(line) {
 		console cells again "$name"
 		DT_RTVNEW["$name"]=1
 		;;
-	forget)
-		name=${a[0]-}
-		[ -n "${DT_RTV["$name"]+x}" ] || return 0
-		console cells forget "$name"
-		unset DT_RTV["$name"] DT_RTVNEW["$name"] DT_RTVDUE["$name"] DT_RTVH["$name"] DT_RTVW["$name"] DT_RTWAITOPEN["$name"] DT_RTINAT["$name"] DT_RTROWSQ["$name"]
-		[ "${DT_RTFTOLD%%:*}" != "${name#w}" ] || DT_RTFTOLD=
-		;;
+	forget) dt_rtforget "${a[0]-}" ;;
 	revoke)
 		# One kept for rows not yet built (DT_RTROWSQ) has not run: it goes
 		# from there and is answered as one revoked before it ran.
@@ -517,6 +511,16 @@ fn dt_rtcalled(line) {
 		unset DT_RTREVOKED["${a[0]-}"]
 		;;
 	esac
+	return 0
+}
+
+# Let a view go here: its cells and everything kept of it. The desktop's
+# `forget`, and a rejoin's for a window whose _close had run here.
+fn dt_rtforget(name) {
+	[ -n "${DT_RTV["$name"]+x}" ] || return 0
+	console cells forget "$name"
+	unset DT_RTV["$name"] DT_RTVNEW["$name"] DT_RTVDUE["$name"] DT_RTVH["$name"] DT_RTVW["$name"] DT_RTWAITOPEN["$name"] DT_RTSHUT["$name"] DT_RTINAT["$name"] DT_RTROWSQ["$name"]
+	[ "${DT_RTFTOLD%%:*}" != "${name#w}" ] || DT_RTFTOLD=
 	return 0
 }
 
@@ -585,6 +589,10 @@ fn dt_rtcall(seq, target, name, ...args) {
 			pick) fn=cp_pick; rows=1 ;;
 			esac
 		fi
+	elif [[ $target =~ ^[0-9]+$ ]] && [ -n "${DT_RTSHUT["w$target"]+x}" ]; then
+		# Gone for its app since its _close ran (DT_RTSHUT): a key still on
+		# its way, a stash, anything -- none of it is run.
+		dt_log "app runtime: the desktop called $name of window $target, whose _close has run here; not run"
 	elif [[ $target =~ ^[0-9]+$ ]] && [ -n "${DT_RTV["w$target"]+x}" ] &&
 		{ [ "$name" = stash ] || [ "$name" = resume ]; }; then
 		# A window carried to a fresh process: the runtime's own, around
@@ -632,7 +640,15 @@ fn dt_rtcall(seq, target, name, ...args) {
 		else
 			dt_appcall "$target" "$fn" "${args[@]}"
 			st=$?
-			DT_RTVNEW["w$target"]=1
+			# Its _close run, the window is gone here, as dt_del has it
+			# gone in-process the moment _close returns: never drawn,
+			# idled or called again, though its view stays until the
+			# desktop's forget, which comes once this close is answered.
+			if [ "$name" = close ]; then
+				DT_RTSHUT["w$target"]=1
+			else
+				DT_RTVNEW["w$target"]=1
+			fi
 			# Close asked: an app that says it may close closes it, as the
 			# desktop's own dt_closereq does in its own process; one that
 			# says not yet has asked the person, and closes it itself.
@@ -885,7 +901,7 @@ dt_rtidle() {
 		[ "$kind" = win ] || continue
 		ap=${DT[$id]["app"]-}
 		[ -n "$ap" ] && dt_has "${ap}_idle" || continue
-		[ -z "${DT_RTWAITOPEN["$v"]+x}" ] || continue
+		[ -z "${DT_RTWAITOPEN["$v"]+x}${DT_RTSHUT["$v"]+x}" ] || continue
 		DT_NOTEWIN=$id
 		slowest on "${DT_SLOWMS:-50}"
 		DT_WHO="idle:$ap"
@@ -904,6 +920,11 @@ dt_rtidle() {
 # anything else of it and an app counts on that. The view arrives first and
 # the open is told after it, and the two may come in two reads.
 declare -gA DT_RTWAITOPEN
+# And a window's view whose _close has run here: the window is gone for its
+# app, whose state for it _close let go, so nothing of it is drawn, idled or
+# called again -- the desktop holds its last cells until the close is
+# answered and then forgets the view, which is when this goes too.
+declare -gA DT_RTSHUT
 fn dt_rtopenwait(name, gen, h, w, kind = "", ...args) {
 	[ "$kind" = win ] && [ -z "${DT_RTV["$name"]+x}" ] && [[ ${args[0]-} =~ ^[0-9]+$ ]] || return 0
 	[ -n "${DT[${args[0]}]["open"]-}" ] || return 0
@@ -1003,7 +1024,7 @@ dt_rtdraw() {
 		fi
 		ap=${DT[$id]["app"]-}
 		[ -n "$ap" ] && dt_has "${ap}_draw" || continue
-		[ -z "${DT_RTWAITOPEN["$v"]+x}" ] || continue
+		[ -z "${DT_RTWAITOPEN["$v"]+x}${DT_RTSHUT["$v"]+x}" ] || continue
 		if [ -z "${DT_RTVNEW["$v"]+x}" ] && dt_has "${ap}_dirty" && ! "${ap}_dirty" "$id"; then
 			continue
 		fi
@@ -1379,6 +1400,12 @@ dt_rtrejoin() {
 	done
 	for l in "${DT_RTLOADL[@]}"; do
 		send "$DT_RTFD" "$l" 2> /dev/null || return 1
+	done
+	# A window whose _close ran here as the desktop restarted was closing,
+	# and the restarted desktop does not bring it back (dt_rswrite): its
+	# view goes, as the forget it would have sent.
+	for v in "${!DT_RTSHUT[@]}"; do
+		dt_rtforget "$v"
 	done
 	for v in "${!DT_RTV[@]}"; do
 		DT_RTVNEW["$v"]=1

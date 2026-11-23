@@ -254,6 +254,8 @@ fn dt_rvstashall(dir) {
 		c=${DT_RVC[$id]}
 		[ -n "$c" ] && [ "$c" != - ] && [ -n "${DT_RTC["$c"]+x}" ] || continue
 		[ -z "${DT_RSKEEPC["$c"]+x}" ] || continue
+		# Closing: not brought back (dt_rswrite), so nothing to keep.
+		[ -z "${DT_RVCLOSE[$id]-}" ] || continue
 		DT_RVSEQ=$((DT_RVSEQ + 1))
 		DT_RVKEEP[$DT_RVSEQ]="stash $id $((${EPOCHREALTIME/./} / 1000 + DT_RVKEEPMS))"
 		dt_rvsend "$id" "$DT_RVSEQ" stash "$dir"
