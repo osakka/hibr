@@ -835,9 +835,10 @@ fn dt_rtmbpush(kind, ap, id = "", ...sel) {
 		j+=",\"field\":${v:0:1},\"fundo\":${v:1:1},\"fredo\":${v:2:1}"
 	fi
 	if [ "${#sel[@]}" -gt 0 ]; then
-		v=${sel[0]}
-		v := json emit v
-		j+=",\"list\":1,\"sel\":$v"
+		# The row it opens on is a number, written as one: through json
+		# emit here it went up as {} (measured: Appearance's Colours list,
+		# "sel":{}), and every list a pane opened started on its first row.
+		j+=",\"list\":1,\"sel\":$((${sel[0]:-0}))"
 	elif [ "${DT_RTMSENT["$kind:$ap"]-}" = "$j,$mb,$mi" ]; then
 		return 0
 	else
