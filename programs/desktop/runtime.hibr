@@ -1055,7 +1055,17 @@ dt_rtdraw() {
 			continue
 		fi
 		ap=${DT[$id]["app"]-}
-		[ -n "$ap" ] && dt_has "${ap}_draw" || continue
+		[ -n "$ap" ] || continue
+		# A window of an app with no _draw (Archives, whose window is its
+		# own and draws nothing) is its blank face, as the desktop draws
+		# one in its own process: sent once, so its view has its cells.
+		if ! dt_has "${ap}_draw"; then
+			[ -n "${DT_RTVNEW["$v"]+x}" ] || continue
+			unset DT_RTVNEW["$v"]
+			console cells clear "$v"
+			drew=1
+			continue
+		fi
 		[ -z "${DT_RTWAITOPEN["$v"]+x}${DT_RTSHUT["$v"]+x}" ] || continue
 		if [ -z "${DT_RTVNEW["$v"]+x}" ] && dt_has "${ap}_dirty" && ! "${ap}_dirty" "$id"; then
 			continue
