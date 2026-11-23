@@ -5197,19 +5197,22 @@ check("right on the About pane's Refresh steps it",
       "3000 ms" not in brow(sc, "Refresh"), sc)
 
 # Date & Time's dialogs, all the way to their OK, with nothing on this
-# machine able to change: dtp_run -- the one place a pane runs a command as
-# an administrator -- only records what it was asked, and a sudo, pkexec and
-# timedatectl first on PATH do the same, in case the stub were ever not the
-# one in effect.
+# machine able to change: the pane's command as an administrator is asked of
+# the desktop (dtp_run, a dt_termrun request from the pane's own process),
+# whose dt_termrun here only records what it was asked, and a sudo, pkexec
+# and timedatectl first on PATH do the same, in case the stub were ever not
+# the one in effect. The pane is told this machine's clock is its own
+# (DTP_HOST empty in its environment), or a container's pane would offer no
+# Set.
 FAKESU = tempfile.mkdtemp(prefix="hibr-fakesudo-")
 REC = os.path.join(FAKESU, "asked")
 for fakeprog in ("sudo", "pkexec", "timedatectl"):
     open(os.path.join(FAKESU, fakeprog), "w").write(
         '#!/bin/sh\necho "real-sudo-path: %s $*" >> %s\n' % (fakeprog, REC))
     os.chmod(os.path.join(FAKESU, fakeprog), 0o755)
-DTSTUB = ('fn dtp_run(...cmd) { printf "stub: %%s\\n" "${cmd[*]}" >> %s; }\n'
-          'DTP_HOST=' % REC)
-DTENV = {"PATH": FAKESU + ":" + os.environ["PATH"]}
+DTSTUB = ('fn dt_termrun(how = "", arg = "", ...cmd) { printf "stub: %%s\\n" "${cmd[*]}" >> %s; }\n'
+          % REC)
+DTENV = {"PATH": FAKESU + ":" + os.environ["PATH"], "DTP_HOST": ""}
 sc0 = cprun(DOWN_DT, tz="Europe/London", post=DTSTUB, env=DTENV)
 chg, st = sc0.find("Change…"), sc0.find("Set…")
 sc = cprun(DOWN_DT + [press(chg[0], chg[1] + 1), b"P", b"a", b"r", b"i",
