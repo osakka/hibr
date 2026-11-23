@@ -288,7 +288,7 @@ dt_vwforget() {
 # locking it outright, since a click that silently throws away a session
 # every other shell is sharing is not a click anybody can take back.
 dt_vwbar() {
-	local t=
+	local t= DT_REGOWN=desktop
 
 	command -v dt_baritem > /dev/null || return 0
 	[ -n "$DT_VWW" ] && t=${GL[unlocked]}

@@ -62,7 +62,20 @@ dt_iconsagain() {
 }
 
 # Register an app the hibr menu can open: name, title, height, width.
+# Whether an installable may be registered here (ADR 0050): only by being
+# read -- dt_regread, dt_regload, the scans (DT_LOADING) -- or as an app
+# process's own request (DT_RTFROM); and the window manager's own windows,
+# which are the desktop, while desktop.hibr loads wm/ (DT_REGOWN). Anything
+# else is a file sourced into the desktop, which would run there: refused,
+# with a line the suites fail on. One way in, so nothing runs in-process.
+fn dt_regowned(what) {
+	[ -z "${DT_LOADING-}${DT_REGOWN-}${DT_RTFROM-}" ] || return 0
+	dt_log "refused: $what, registered by a file sourced into the desktop: read, not sourced -- put it where the scan looks, or dt_regload FILE"
+	return 1
+}
+
 fn dt_app(name, title, int h, int w, once = "", icon = "", fixed = "", hidden = "", bare = "") {
+	dt_regowned "dt_app $name" || return 1
 	# The plan and the built menus both describe the app list, so both go
 	# when the registry changes. Apps register before the first frame, so
 	# this costs nothing at run time; it is here so that one registering

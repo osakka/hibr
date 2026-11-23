@@ -65,6 +65,7 @@ fn sv_call(name, what, ...rest) {
 }
 
 fn sv_saver(name, title, int ms) {
+	dt_regowned "sv_saver $name" || return 1
 	[ -n "${SV[$name]["ms"]}" ] || SV_LIST+=("$name")
 	[ -n "$SV_SEAM" ] && dt_hookown "${name}_"
 	SV_LAST=$name

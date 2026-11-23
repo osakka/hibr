@@ -62,6 +62,7 @@ declare -gA CPSRC
 # press, exactly as if _mouse did not exist; only a press it actually
 # accepts (return 0) ever sees the drag or the release that follows it.
 fn cp_pane(pane, title, icon, group = "system") {
+	dt_regowned "cp_pane $pane" || return 1
 	CP_PANES[$pane]["title"]="$title"
 	CP_PANES[$pane]["iconsaid"]="${icon:-◆}"
 	CP_PANES[$pane]["icon"] := dt_iconof "${icon:-◆}"

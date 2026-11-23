@@ -55,12 +55,16 @@ DT_HERE=${BASH_SOURCE%/*}
 # Where the desktop's files are and its version, shared with every app
 # process (ADR 0050).
 dt_share DT_HERE DT_VER
+# The window manager's own windows -- the dialogs, Copy, Program -- are the
+# desktop, registered as wm/ loads (dt_regowned); nothing else is.
+DT_REGOWN=desktop
 for dt_part in settings session latency windows workspaces tile place frame \
 	wallpaper input keys menus bar context apps \
 	files copying fullscreen keyphase locations remote handlers filepick bus saver lock icons hold standby notify confirm ask restart recover shot clip strip ctl hud prayer vault kbd polkit machine native appmode programs rtserve rtview rtfail rtkinds rtcarry; do
 	. "$DT_HERE/wm/$dt_part.hibr"
 done
 unset dt_part
+DT_REGOWN=
 # The bar's own items: whatever has been installed in a person's scopes,
 # then the four that are the window manager's -- the application menu, the
 # clock, the notification icon and the workspace numbers (Gitea #392). The

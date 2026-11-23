@@ -219,6 +219,7 @@ fn dt_baritem(name, text = "", ...cmd) {
 		i=$((i + 1))
 	done
 	if [ "$i" = "$n" ]; then
+		dt_regowned "dt_baritem $name" || return 1
 		DT_BARIN+=("$name")
 		# Which file put it there, so a rescan that finds the file gone
 		# can take it off again (dt_barrescan).

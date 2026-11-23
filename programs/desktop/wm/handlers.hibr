@@ -272,6 +272,7 @@ fn dt_openmay(what, how, app) {
 }
 
 fn dt_opener(name, title, types, how, app = "", kind = "") {
+	dt_regowned "dt_opener $name" || return 1
 	local src
 
 	dt_openmay "the opener $name" "$how" "$app" || return 1
@@ -308,6 +309,7 @@ fn dt_opener(name, title, types, how, app = "", kind = "") {
 #     dt_openerneeds zip bsdtar unzip
 declare -gA DT_OPENNEED DT_OPENNEEDSRC DT_OPENHAVE
 fn dt_openerneeds(exts, ...progs) {
+	dt_regowned "dt_openerneeds $exts" || return 1
 	local src e
 	local -a es
 
@@ -400,6 +402,7 @@ declare -gA DT_OPENVERBS
 DT_OVN=0
 
 fn dt_openerverb(ext, label, app, call = "", test = "") {
+	dt_regowned "dt_openerverb $ext" || return 1
 	local i=0 src
 
 	case $test in
