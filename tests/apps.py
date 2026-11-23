@@ -104,7 +104,8 @@ def run(app, win, feed=(), pre="", wait=1.0, also=(), end=b"qy", extra=(),
     src = "".join(". %s/%s.hibr\n" % (appdir(a), a)
                   for a in dict.fromkeys([app] + [x[2] for x in also if x[2]]
                                          + list(extra)))
-    more = "".join('dt_new "%s" %s %s\n' % x for x in also)
+    more = "".join(("%s\n" % x[3] if len(x) > 3 else "")
+                   + 'dt_new "%s" %s %s\n' % tuple(x[:3]) for x in also)
     # term.hibr's own `need pty`/`need terminal` autoload from the
     # installed module path, not this tree's own build/mods -- the same
     # trap `need` always is. A terminal test loads both explicitly first,
@@ -3151,7 +3152,7 @@ shutil.rmtree(BADPNG, True)
 
 TW = "14 44 2 2"
 TERM = ("term", TW)
-SH = "TW_CMD=(/bin/sh -c 'PS1=\"sh> \"; export PS1; exec /bin/sh')"
+SH = "DT_OPENCMD=(/bin/sh -c 'PS1=\"sh> \"; export PS1; exec /bin/sh')"
 
 
 # A terminal printing is drawn content only (dt_contentonly, 0.99.394): its
@@ -3164,7 +3165,7 @@ SH = "TW_CMD=(/bin/sh -c 'PS1=\"sh> \"; export PS1; exec /bin/sh')"
 # file that read as no count at all.
 def contentonly():
     f = sx.scratch("contentonly")
-    pre = ("TW_CMD=(/bin/sh -c 'i=0; while :; do echo line$i; i=$((i+1)); sleep 0.05; done')\n"
+    pre = ("DT_OPENCMD=(/bin/sh -c 'i=0; while :; do echo line$i; i=$((i+1)); sleep 0.05; done')\n"
            "co_probe() { echo \"${DT_STAT[\"r:contentonly\"]:-0} frames=${DT_STAT[\"frames\"]:-0} force=$DT_FORCEONCE alone=$DT_ALONE\" > %s.part && mv -f %s.part %s; }\n"
            "dt_ticker co_probe\n" % (f, f, f))
     sc = run(*TERM, pre=pre, wait=1.0, end=None, until=lambda sc: "line20" in sc.text())
@@ -3209,7 +3210,7 @@ check("and a paste from the host terminal reaches it as well as typing does",
 # stand-in: what it holds is drawn at the program's cursor, and what it
 # commits reaches the program as typed text -- cat echoes the committed
 # word, brackets and all.
-CAT = "TW_CMD=(/bin/cat)\n" + sx.IME_STANDIN
+CAT = "DT_OPENCMD=(/bin/cat)\n" + sx.IME_STANDIN
 sc = run(*TERM, feed=[b"s", b"a"], pre=CAT, wait=1.6, end=None,
          until=lambda sc: "<sa>" in sc.text())
 check("a terminal window shows what an input method holds at the cursor",
@@ -3224,7 +3225,7 @@ check("and its program is sent what it commits",
 # way to tell which process was which window, or to end one by hand without
 # guessing (Gitea #111). The desktop gives the child HIBR_PROCTITLE and hibr
 # wears it at startup and removes it, so only a hibr child is renamed and a
-# window running something else is left alone. TW_CMD names *this* build,
+# window running something else is left alone. DT_OPENCMD names *this* build,
 # since the title is read by the shell being started and the installed one
 # may be older.
 # A job the desktop forks reports its own two names into a file, because
@@ -3234,8 +3235,9 @@ check("and its program is sent what it commits",
 PSJOB = os.path.join(S, "jobnames")
 pspath = os.path.join(S, "session.hibr")
 open(pspath, "w").write(
-    "%s. %s\n. %s\nTW_CMD=(%s)\ndt_open\n"
-    "dt_new \"Terminal\" 12 40 2 2 term\ndt_new \"Terminal\" 12 40 2 44 term\n"
+    "%s. %s\n. %s\ndt_open\n"
+    "DT_OPENCMD=(%s)\ndt_new \"Terminal\" 12 40 2 2 term\n"
+    "DT_OPENCMD=(%s)\ndt_new \"Terminal\" 12 40 2 44 term\n"
     "(\n"
     "\tdt_jobname sync dav.example.org\n"
     "\tpsc=\n\tread -r psc < /proc/self/comm\n"
@@ -3245,7 +3247,7 @@ open(pspath, "w").write(
     ") &\n"
     "dt_run\ndt_close\n"
     % (load("console", "pty", "term"), WM, appdir("term") + "/term.hibr",
-       sx.HIBR, PSJOB))
+       sx.HIBR, sx.HIBR, PSJOB))
 pst = Term(pspath, env={"DT_TICK": "60"}, settle=0.8)
 pst.collect(1.0)
 psout = subprocess.run(["ps", "-eo", "ppid=,pid=,args="], capture_output=True,
@@ -3295,7 +3297,7 @@ check("a job the desktop forks is named for the work it is doing",
 # the shell itself always is one -- it is whether the pty's foreground
 # process group is still the shell's own, which an idle prompt leaves it
 # and a running command does not.
-ASKSH = "TW_CMD=(/bin/sh -c 'PS1=\"sh> \"; export PS1; exec /bin/sh')"
+ASKSH = "DT_OPENCMD=(/bin/sh -c 'PS1=\"sh> \"; export PS1; exec /bin/sh')"
 sc = run("term", "10 40 2 2", feed=[b"s", b"l", b"e", b"e", b"p", b" ",
          b"3", b"0", b"\r", 0.6, b"\x1bw"], pre=ASKSH, wait=1.2, end=None,
          until=lambda sc: sc.find("Close it?") is not None)
@@ -3325,10 +3327,10 @@ check("Ask Before Closing off closes it with something running",
 
 # Two terminals are two sessions: each its own pty and its own shell, and a
 # key typed into one never reaches the other.
-TWO = "TW_CMD=(/bin/sh -c 'tty; PS1=\"sh> \"; export PS1; exec /bin/sh')"
+TWO = "DT_OPENCMD=(/bin/sh -c 'tty; PS1=\"sh> \"; export PS1; exec /bin/sh')"
 sc = run("term", "10 36 2 2", feed=[b"e", b"c", b"h", b"o", b" ", b"o",
          b"n", b"e", b"\r"], pre=TWO, wait=1.6,
-         also=[("Term", "10 36 2 40", "term")],
+         also=[("Term", "10 36 2 40", "term", TWO)],
          until=lambda sc: sc.row(5).count("one") == 1)
 ttys = [r for r in range(24) if "/dev/pts/" in sc.row(r)]
 check("two terminals are two sessions, each on its own pty",
@@ -3344,7 +3346,7 @@ check("and what is typed in one does not reach the other",
 # next window rather than reaching the program. Off, or with the window's own
 # "Pass Every Key", the program gets it. The program prints the bytes it is
 # sent, so "033" on its screen means the chord reached it.
-OD = ("TW_CMD=(/bin/sh -c 'stty raw -echo; dd bs=2 count=1 2>/dev/null | "
+OD = ("DT_OPENCMD=(/bin/sh -c 'stty raw -echo; dd bs=2 count=1 2>/dev/null | "
       "od -c | head -1; sleep 5')")
 CYC = '\nDT_KEYS[cycle]="alt-tab"'
 CLOCKW = [("Clock", "8 30 5 12", "clock")]
@@ -3401,7 +3403,7 @@ check("the Window menu offers Pass Every Key on a terminal",
 
 # Shift bypasses a program that has taken the mouse, so shift-right-click
 # still opens the terminal's own menu.
-GRAB = ("TW_CMD=(/bin/sh -c 'printf \"\\033[?1000h\\033[?1006h\"; "
+GRAB = ("DT_OPENCMD=(/bin/sh -c 'printf \"\\033[?1000h\\033[?1006h\"; "
         "sleep 9')")
 sc = run("term", "10 36 2 2", feed=[press(6, 12, 2 + 4), 0.3], wait=1.6,
          end=None, pre=GRAB)
@@ -3442,21 +3444,21 @@ sc = run(*TERM, feed=[b"\x1b[21~"],
 check("f10 still reaches the menu bar, not the program",
       sc.find("Screen Saver") is not None, sc)
 
-sc = run(*TERM, pre="TW_CMD=(/bin/sh -c 'exit 4')", wait=1.6)
+sc = run(*TERM, pre="DT_OPENCMD=(/bin/sh -c 'exit 4')", wait=1.6)
 check("a program that ends says so in the window",
       sc.find("exited 4") is not None, sc)
 
-sc = run(*TERM, pre="TW_CMD=(/bin/sh -c 'exit 0')", wait=1.6)
+sc = run(*TERM, pre="DT_OPENCMD=(/bin/sh -c 'exit 0')", wait=1.6)
 check("and one that ends cleanly closes the window instead of asking",
       sc.find("┤ Term ├") is None and sc.find("exited 0") is None and
       "✎" in sc.row(0), sc)
 
 # Control Panel > Terminal > Close When a Program Ends: always closes a
 # failed program's window too; never keeps even a successful one open.
-sc = run(*TERM, pre="TW_CMD=(/bin/sh -c 'exit 4')\nDT_TERMEND=always", wait=1.6)
+sc = run(*TERM, pre="DT_OPENCMD=(/bin/sh -c 'exit 4')\nDT_TERMEND=always", wait=1.6)
 check("set to always, a program that failed closes its window too",
       sc.find("┤ Term ├") is None and sc.find("exited") is None, sc)
-sc = run(*TERM, pre="TW_CMD=(/bin/sh -c 'exit 0')\nDT_TERMEND=never", wait=1.6,
+sc = run(*TERM, pre="DT_OPENCMD=(/bin/sh -c 'exit 0')\nDT_TERMEND=never", wait=1.6,
          end=None)
 check("set to never, even one that succeeded stays to say so",
       sc.find("exited 0") is not None, sc)
@@ -3470,13 +3472,13 @@ SHPROMPTS = (lambda k: lambda s: s.find("┤ Term ├") is not None and
              len(re.findall(r"\$\s", s.text())) >= k)
 sc = run(*TERM, feed=[Wait(SHPROMPTS(1), 80)] + [c.encode() for c in "nosuchcommand"]
          + [b"\r", Wait(SHPROMPTS(2)), b"\x04"],
-         pre="TW_CMD=(/bin/sh)", end=None,
+         pre="DT_OPENCMD=(/bin/sh); DT_OPENSELF=1; DT_OPENSHELL=1", end=None,
          until=lambda s: s.find("┤ Term ├") is None)
 check("ctrl-d closes a shell's window even after a command that failed",
       sc.find("┤ Term ├") is None and sc.find("exited") is None, sc)
 
 # Scrollback, and the mouse for a program that asks for it.
-LONG = "TW_CMD=(/bin/sh -c 'i=1; while [ $i -le 40 ]; do echo \"row $i\"; i=$((i+1)); done; exec cat')"
+LONG = "DT_OPENCMD=(/bin/sh -c 'i=1; while [ $i -le 40 ]; do echo \"row $i\"; i=$((i+1)); done; exec cat')"
 sc = run(*TERM, feed=[wheel(8, 10)], pre=LONG, wait=1.2, end=None)
 check("the wheel scrolls back through what went off the top",
       sc.find("↑ 3 of 29") is not None and sc.find("row 27") == (3, 3) and
@@ -3523,7 +3525,7 @@ check("but nothing draws there at all with no scrollback yet to show",
 # DT_TERMTITLE: on by default, a window's title follows the OSC 0 title a
 # program inside it reports -- a shell's own PS1 is the "settable based on
 # variables" way to choose one (\[\e]0;...\a\], see docs/interactive.md).
-OSCTITLE = ("TW_CMD=(/bin/sh -c 'printf \"\\033]0;My Shell\\007\"; "
+OSCTITLE = ("DT_OPENCMD=(/bin/sh -c 'printf \"\\033]0;My Shell\\007\"; "
             "PS1=\"sh> \"; export PS1; exec /bin/sh')")
 sc = run(*TERM, pre=OSCTITLE, wait=1.2, end=None)
 check("a program's own OSC title becomes the window's title",
@@ -3534,7 +3536,7 @@ sc = run(*TERM, pre=OSCTITLE, wait=1.2, end=None,
 check("and switching that off keeps the window's own title instead",
       sc.find("My Shell") is None and sc.find("┤ Term ├") is not None, sc)
 
-TRAP = ("TW_CMD=(/bin/sh -c 'trap \"echo caught\" INT; "
+TRAP = ("DT_OPENCMD=(/bin/sh -c 'trap \"echo caught\" INT; "
         "while :; do sleep 0.1; done')")
 sc = run(*TERM, feed=[b"\x03"], pre=TRAP, wait=1.0, end=None)
 check("ctrl-c reaches the program in a focused terminal window",
@@ -3543,7 +3545,7 @@ check("ctrl-c reaches the program in a focused terminal window",
 # SGR 4's colon sub-parameter picks an underline style, and 0 means none --
 # a modern program uses 4:0 to turn underline off, in place of 24, and a
 # parser that reads only the digits up to the colon turns it on instead.
-UNDER = "TW_CMD=(/bin/sh -c 'printf \"\\033[4:0mWORD\\033[0m\"; sleep 5')"
+UNDER = "DT_OPENCMD=(/bin/sh -c 'printf \"\\033[4:0mWORD\\033[0m\"; sleep 5')"
 sc = run(*TERM, pre=UNDER, wait=1.0, end=None)
 
 
@@ -3603,7 +3605,7 @@ check("and the next key only clears the highlight: Q never reaches the program, 
 # terminal opens it -- with no Browser in this session it is copied and said
 # so -- and a right-click on one offers Open Link and Copy Link. Switched
 # off, ctrl-click does nothing of the kind.
-LINKS = "TW_CMD=(/bin/sh -c 'echo \"see https://example.com/x?y=1 here\"; sleep 5')"
+LINKS = "DT_OPENCMD=(/bin/sh -c 'echo \"see https://example.com/x?y=1 here\"; sleep 5')"
 sc = run(*TERM, feed=[1.0, press(3, 10, 16), release(3, 10, 16), 0.4], pre=LINKS, wait=1.0,
          end=None, until="see https")
 check("ctrl and a click on an address in a terminal opens it, or copies it with nothing to open it",
@@ -3617,7 +3619,7 @@ sc = run(*TERM, feed=[1.0, press(3, 10, 16), release(3, 10, 16), 0.4],
 check("with Clickable Links off, ctrl-click opens nothing",
       b"\x1b]52;c;aHR0cHM6Ly9leGFtcGxlLmNvbS94P3k9MQ==\x07" not in sc.out, sc)
 
-CLICK = ("TW_CMD=(/bin/sh -c 'stty raw -echo; "
+CLICK = ("DT_OPENCMD=(/bin/sh -c 'stty raw -echo; "
          "printf \"\\033[?1000h\\033[?1006h\"; head -c 18 | cat -v; sleep 5')")
 sc = run(*TERM, feed=[press(6, 10), release(6, 10)], pre=CLICK, wait=1.2, end=None)
 check("a click reaches a program that asked for the mouse, where it landed",
@@ -3625,7 +3627,7 @@ check("a click reaches a program that asked for the mouse, where it landed",
 # A program that asked for pixels (1016) is told the pointer's own pixel in
 # its grid when the desktop has one (Gitea #370): screen pixel 83,101 is
 # 59,53 inside a grid whose first cell is the screen's row 3, column 3.
-PCLICK = ("TW_CMD=(/bin/sh -c 'stty raw -echo; "
+PCLICK = ("DT_OPENCMD=(/bin/sh -c 'stty raw -echo; "
           "printf \"\\033[?1000h\\033[?1006h\\033[?1016h\"; "
           "head -c 22 | cat -v; sleep 5')")
 sc = run(*TERM, feed=[1.0, b"\x1b[<0;84;102M", b"\x1b[<0;84;102m"],
@@ -3634,7 +3636,7 @@ check("and a program that asked for pixels is told the pointer's own pixel",
       sc.find("^[[<0;60;54M^[[<0;60;54m") is not None, sc)
 # The shells a terminal window starts are told the desktop's glyph set, which
 # the prompt module's PROMPT[glyphs]=auto follows (Gitea #360).
-GLYPHS = "TW_CMD=(/bin/sh -c 'echo \"glyphs=$HIBR_GLYPHS\"; sleep 5')\nDT_GLYPHSET=ascii"
+GLYPHS = "DT_OPENCMD=(/bin/sh -c 'echo \"glyphs=$HIBR_GLYPHS\"; sleep 5')\nDT_GLYPHSET=ascii"
 sc = run(*TERM, pre=GLYPHS, wait=1.0, end=None, until="glyphs=")
 check("a terminal window's program is told the desktop's glyph set",
       sc.find("glyphs=ascii") is not None, sc)
@@ -3687,7 +3689,7 @@ check("while input still rebuilds them, so the menus open and move as before",
 # Files takes text as a new file.
 NPW = "8 30 14 48"
 CB = stdir()
-run("stickies", NPW, also=[("Terminal", TW, "term")], pre=LONG, wait=1.2,
+run("stickies", NPW, also=[("Terminal", TW, "term", LONG)], wait=1.2,
     feed=[press(3, 3), drag(3, 8), release(3, 8), b"\x1bc",
           press(16, 55), release(16, 55), b"\x1bv"],
     env=stenv(CB), end=None)
@@ -3698,7 +3700,7 @@ shutil.rmtree(CB, True)
 CB = stdir()
 open(os.path.join(CB, "1.txt"), "w").write("hello note")
 open(os.path.join(CB, "notes.json"), "w").write('{"1":{"color":"yellow"}}')
-sc = run("stickies", NPW, also=[("Terminal", TW, "term")], pre=SH, wait=1.2,
+sc = run("stickies", NPW, also=[("Terminal", TW, "term", SH)], wait=1.2,
          feed=[0.5, press(15, 52), release(15, 52), b"\x1b[F", b"\x1b[1;2H",
                b"\x1bc", press(6, 10), release(6, 10), b"\x1bv", 0.5],
          env=stenv(CB), end=None)
@@ -3706,7 +3708,7 @@ check("and text selected in a sticky pastes into a terminal's program",
       sc.find("sh> hello note") is not None, sc)
 shutil.rmtree(CB, True)
 
-OSC52 = "TW_CMD=(/bin/sh -c 'printf \"\\033]52;c;aGVsbG8=\\007\"; sleep 5')"
+OSC52 = "DT_OPENCMD=(/bin/sh -c 'printf \"\\033]52;c;aGVsbG8=\\007\"; sleep 5')"
 sc = run(*TERM, pre=OSC52, wait=1.2, end=None)
 check("a program in a terminal that sets the clipboard sets it everywhere",
       b"\x1b]52;c;aGVsbG8=\x07" in sc.out, sc)
@@ -3736,13 +3738,13 @@ shutil.rmtree(CB, True)
 # A notification from a program in a terminal window is the desktop's own
 # and is sent on; a bell is sent on and marks an unfocused window's title
 # until it is clicked; a link stays a link.
-NOTE9 = "TW_CMD=(/bin/sh -c 'sleep 0.5; printf \"\\033]9;build done\\007\"; sleep 5')"
+NOTE9 = "DT_OPENCMD=(/bin/sh -c 'sleep 0.5; printf \"\\033]9;build done\\007\"; sleep 5')"
 sc = run(*TERM, pre=NOTE9, wait=1.5, end=None)
 check("a program's notification shows on the desktop",
       sc.find("build done") is not None, sc)
 check("and is sent on to the real terminal", b"\x1b]9;" in sc.out and
       b"build done\x07" in sc.out, sc)
-BELL = "TW_CMD=(/bin/sh -c 'sleep 0.5; printf \"\\007\"; sleep 5')"
+BELL = "DT_OPENCMD=(/bin/sh -c 'sleep 0.5; printf \"\\007\"; sleep 5')"
 sc = run("clock", "8 24 14 50", pre=BELL, wait=1.5, end=None,
          also=[("Term", TW, "term")])
 check("a bell from a window without focus rings the real terminal",
@@ -3754,7 +3756,7 @@ sc = run("clock", "8 24 14 50", pre=BELL, wait=1.5, end=None,
          feed=[1.2, press(5, 10), release(5, 10), 0.5])
 check("until the window is clicked", sc.find("• Term") is None and
       sc.find("Term") is not None, sc)
-LINK8 = ("TW_CMD=(/bin/sh -c 'printf \"\\033]8;;https://example.com\\007"
+LINK8 = ("DT_OPENCMD=(/bin/sh -c 'printf \"\\033]8;;https://example.com\\007"
          "LINK\\033]8;;\\007 after\"; sleep 5')")
 sc = run(*TERM, pre=LINK8, wait=1.2, end=None)
 inside = b"".join(re.findall(
