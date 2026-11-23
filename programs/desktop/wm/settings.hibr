@@ -383,12 +383,10 @@ DT_DLGBTNS=(filled brackets chalk slate)
 DT_SHADOW_PCT="${DT_SHADOW_PCT-55}"
 
 # What a double click on a title bar does -- zoom, minimise, close, or
-# nothing. DT_DBLMS is how close together the two clicks have to land, and
-# is not itself a setting: it is a threshold, not a preference.  DT_DBLID
-# and DT_DBLT track the last title-bar click, to compare the next one
-# against.
+# nothing. How close together the two clicks have to land is DT_DBLMS
+# (wm/loop.hibr, shared, since an app's process asks it too). DT_DBLID and
+# DT_DBLT track the last title-bar click, to compare the next one against.
 DT_DBLACTION="${DT_DBLACTION-zoom}"
-DT_DBLMS=400
 DT_DBLID=
 DT_DBLT=0
 

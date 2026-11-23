@@ -60,7 +60,10 @@ DT_PY=
 # asks it for a window with no chrome. A list names the row, so a press on
 # the selected row long after it was selected is a click and not an open --
 # Files kept its own untimed "pressed this row last" and opened a file on
-# any second click, however slow.
+# any second click, however slow. DT_DBLMS is how close together the two
+# presses land: a threshold, not a preference, and here rather than with
+# the settings since an app's own process asks it as well (ADR 0050).
+DT_DBLMS=400
 DT_DBLWIN=
 
 DT_DBLITEM=
