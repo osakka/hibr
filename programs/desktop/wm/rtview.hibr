@@ -619,6 +619,13 @@ fn dt_rvcells_in(int x, tok = "") {
 	console watch "$x"
 	DT_RTCELLS["$rc"]=$x
 	DT_RTCELLC["$x"]=$rc
+	# Its file is read by now: what was called of it while it started goes
+	# to it. A file whose process says what an app, pane, module or saver
+	# has is sent them then as well (dt_rvhas_in), but a file of bar items
+	# or hooks alone says no such thing, and its calls -- the Prayer Times
+	# item's bar hook, the first frame's -- waited for ever, and a test
+	# session's marker with them, 3 s a session.
+	dt_rvlazyflush "$rc" "${DT_RTC["$rc"]}"
 	# A bar item that draws itself waited for this to be bound, and the
 	# bar is drawn again only when something says so (wm/rtkinds.hibr).
 	if [ "${#DT_RVB[@]}" != 0 ]; then
