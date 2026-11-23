@@ -25,7 +25,9 @@ something that is there in every scope. Three rules, each a check here:
    nobody but the app.
 
 3. **Another installable only behind a guard in the same function** --
-   `dt_has`, `dt_needs` or `command -v` -- unless the callee is part of the
+   `dt_has`, `dt_needs` or `command -v`, or asked of the desktop by name
+   (`dt_offers`, and `dt_instcall`, which runs only what is offered: ADR
+   0050, where a guard in a process of its own sees only its file) -- unless the callee is part of the
    platform, which a file says of itself with a `# platform:` line in its
    header, or of the same entry -- an owner and its `# part:`s, which are
    installed together (the Control Panel, every pane's framework; the saver
@@ -52,7 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DESK = os.path.join(ROOT, "programs", "desktop")
 
-ARGS = ("command", "dt_has", "dt_needs", ".", "source")
+ARGS = ("command", "dt_has", "dt_needs", "dt_offers", "dt_instcall", ".", "source")
 OWNZERO = re.compile(r"\$\{0%/\*\}")
 LIBSRC = re.compile(r'"?\$DT_HERE/lib/([a-z][a-z0-9]*)\.hibr"?')
 MARK = re.compile(r"^[A-Z][A-Z0-9]*_LIBDONE=1$")
@@ -83,7 +85,7 @@ def guarded(call):
     words = [a["text"] if a["quote"] != "dynamic" else None for a in call["arguments"]]
     if call["name"] == "command":
         return words[1] if words[:1] == ["-v"] and len(words) > 1 else None
-    if call["name"] == "dt_has":
+    if call["name"] in ("dt_has", "dt_offers", "dt_instcall"):
         return words[0] if words else None
     if call["name"] == "dt_needs":
         return words[1] if len(words) > 1 else None
