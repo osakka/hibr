@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
 """What an installable declares, read and never run (ADR 0050, Decision 3:
 dt_regread in programs/desktop/wm/apps.hibr), against what the same file
-declares when the desktop sources it, for every installable in this tree.
+declares when it runs in a process of its own, for every installable in
+this tree.
 
     python3 tests/regread.py
 
-Each file is loaded twice, each in a desktop of its own with the platform's
-files as a session loads them: once sourced (DT_LOADING set, as a scan
-sources it) and once read. What each adds to the registries -- the apps,
-the Control Panel's panes, the strip's modules, the bar's items, the
-openers, the kept settings and each one's value -- must be the same, and
-reading must run nothing of the file: no function of its own defined, no
-line of its own run. A registration whose words are not written out
-cannot be read; each one is named (they are the entries' changes to make:
-tools/hostaudit.py) and must be exactly the ones the parser says.
+Each file is run once as its own process runs it -- the app runtime
+sourced, its libraries loaded, the file read with DT_LOADING set -- with
+every registration it makes written down as it makes it; and each is
+loaded twice in a desktop of its own, with the platform's files as a
+session loads them: once with those registrations made as written down,
+and once read. What each adds to the registries -- the apps, the Control
+Panel's panes, the strip's modules, the bar's items, the openers, the kept
+settings and each one's value -- must be the same, and reading must run
+nothing of the file: no function of its own defined, no line of its own
+run. A registration whose words are not written out cannot be read; each
+one is named (they are the entries' changes to make: tools/hostaudit.py)
+and must be exactly the ones the parser says.
 """
 import glob, json, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -63,6 +67,43 @@ NAMES = json.loads(_o) if _o.startswith("[") else []
 
 # One desktop, loaded as a session loads it, one file loaded the given way,
 # and what the registries gained, as JSON; and whether the file ran.
+# The file run as its own process runs it (runtime.hibr's zygote branch):
+# the runtime sourced, which runs nothing of its own when sourced, the
+# libraries the file calls loaded, then the file. Every registration the
+# desktop reads is written down as the file makes it, with the value of
+# each setting it keeps as it keeps it -- the process's own functions for
+# them replaced, by this suite's script alone, by one that writes. A
+# record not written is a file that ended its process as it was read.
+PROC = r'''
+DT_HERE=%(desk)s
+. %(desk)s/runtime.hibr
+declare -gA RR=()
+RN=0
+rr() {
+	local i=1 a
+	RR[$RN][0]=$1
+	shift
+	for a in "$@"; do RR[$RN][$i]=$a; i=$((i + 1)); done
+	if [ "${RR[$RN][0]}" = dt_keep ]; then
+		for a in "$@"; do [ -z "${!a+x}" ] || RR["v"]["$a"]=${!a}; done
+	fi
+	RN=$((RN + 1))
+	return 0
+}
+for n in %(names)s; do eval "$n() { rr $n \"\$@\"; }"; done
+unset n
+RRF=$1 RRTO=$2
+# Read with no arguments of this script's, as the runtime reads it.
+set --
+case $RRF in */lib/*) ;; *) DT_LOADING=lib dt_rtlibs "$RRF" > /dev/null 2>&1 ;; esac
+DT_LOADING=$RRF . "$RRF" > /dev/null 2>&1
+DT_LOADING=
+json emit RR > "$RRTO"
+'''
+
+# One desktop, loaded as a session loads it, one file's registrations made
+# the given way, and what the registries gained, as JSON; and whether the
+# file ran.
 BODY = r'''
 DT_HERE=%(desk)s
 . %(desk)s/desktop.hibr
@@ -76,8 +117,18 @@ fns0=$(declare -F | wc -l)
 if [ "$2" = read ]; then
 	dt_regread "$1" 2> regread.said > /dev/null
 else
-	DT_LOADING=$1 . "$1" > /dev/null 2>&1
-	DT_LOADING=
+	declare -gA RR
+	json parse RR < "$3"
+	for ((i = 0; ${#RR[$i][@]} > 0; i++)); do
+		w=()
+		for ((j = 1; j < ${#RR[$i][@]}; j++)); do w+=("${RR[$i][$j]}"); done
+		if [ "${RR[$i][0]}" = dt_keep ]; then
+			for k in "${w[@]}"; do
+				[ -n "${!k+x}" ] || [ -z "${RR["v"]["$k"]+x}" ] || declare -g "$k=${RR["v"]["$k"]}"
+			done
+		fi
+		DT_LOADING=$1 "${RR[$i][0]}" "${w[@]}" > /dev/null 2>&1
+	done
 fi
 for v in %(regs)s; do
 	if [ -n "${!v@a}" ]; then json emit "$v" 2> /dev/null; else echo null; fi
@@ -92,12 +143,19 @@ echo "@FNS $(( $(declare -F | wc -l) - fns0 ))"
 
 def load(f, how, d):
     script = BODY % {"desk": DESK, "plat": " ".join("'%s'" % p for p in PLAT), "regs": " ".join(REGS)}
-    # A file sourced may write where it keeps its things: in a folder of
-    # this file's own, the same for both loads, never the tree or the
-    # person's.
+    # A file run may write where it keeps its things: in a folder of this
+    # file's own, the same for every load, never the tree or the person's.
     env = dict(os.environ, HIBR_MODPATH=MODS, HOME=d, TMPDIR=d, XDG_CONFIG_HOME=d + "/config",
                XDG_STATE_HOME=d + "/state", XDG_DATA_HOME=d + "/data", XDG_CACHE_HOME=d + "/cache")
-    p = subprocess.run([HIBR, "-c", script, "x", f, how], capture_output=True, text=True, env=env,
+    args = [f, how]
+    if how == "process":
+        rec = os.path.join(d, "made.json")
+        p = subprocess.run([HIBR, "-c", PROC % {"desk": DESK, "names": " ".join(NAMES)}, "x", f, rec],
+                           capture_output=True, text=True, env=env, timeout=120, cwd=d)
+        if not os.path.exists(rec):
+            return ("no record: " + p.stderr[-300:], [], -1, 0)
+        args.append(rec)
+    p = subprocess.run([HIBR, "-c", script, "x"] + args, capture_output=True, text=True, env=env,
                        timeout=120, cwd=d)
     out = p.stdout
     regs, _, rest = out.partition("@KEEP\n")
@@ -133,7 +191,7 @@ def dynamic(f):
 def one(f):
     d = tempfile.mkdtemp(prefix="regread-")
     try:
-        a, b = load(f, "source", d), load(f, "read", d)
+        a, b = load(f, "process", d), load(f, "read", d)
     finally:
         shutil.rmtree(d, ignore_errors=True)
     return f, a, b, dynamic(f), running(f)
@@ -157,12 +215,12 @@ for f, a, b, dyn, run in res:
     else:
         differ.append((rel, [x for x in a[1] if x not in b[1]][:3], [x for x in b[1] if x not in a[1]][:3]))
 
-print("%d installables: %d read the same as sourced, %d not written out" % (len(FILES), len(same), len(unread)))
+print("%d installables: %d read the same as their process makes them, %d not written out" % (len(FILES), len(same), len(unread)))
 for rel in byrun:
     print("  registers from a function of its own, left to its own process: %s" % rel)
 for rel, dyn in unread:
     print("  not written out: %s %s" % (rel, ", ".join("%s line %d" % d for d in dyn)))
-check("every installable in the tree registers the same read as sourced, registries and kept values alike",
+check("every installable in the tree registers the same read as its own process makes, registries and kept values alike",
       len(same) > 50 and not differ, differ[:6])
 check("and reading runs nothing of the file -- no function of its own is defined -- while it makes "
       "every registration", not ran and len(same) > 50, (ran[:6], len(same)))
