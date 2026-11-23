@@ -170,6 +170,7 @@
   "A rule is an operator, a number and a colour: < 0 bad": "القاعدة عامل ورقم ولون: < 0 bad",
   "A terminal cannot start in a folder on a server": "لا يمكن فتح طرفية في مجلد على خادم",
   "A theme's name is letters, digits, spaces, dots and dashes": "اسم السمة حروف وأرقام ومسافات ونقاط وشُرَط",
+  "About": "حول",
   "About %s": "عن %s",
   "About %s…": "حول %s…",
   "About Me": "عنّي",

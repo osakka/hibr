@@ -120,6 +120,7 @@ A terminal cannot start in a folder on a server
 A theme's name is letters, digits, spaces, dots and dashes
 A window of its own, through Programs in Windows.
 A word is taught as one word, with no spaces
+About
 About %s
 About %s minute remaining
 About %s minutes remaining
