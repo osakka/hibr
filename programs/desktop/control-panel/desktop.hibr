@@ -8,7 +8,8 @@
 strict
 
 
-app desktop "The Control Panel pane for the bare desktop" 1.5.3
+app desktop "The Control Panel pane for the bare desktop" 1.5.4
+# part: control-panel/screenshots.hibr
 command -v cp_pane > /dev/null && cp_pane desktop "Desktop" "▣"
 
 DK_CYCLES=(workspace all)
