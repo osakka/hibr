@@ -364,6 +364,9 @@ fn dt_rvkinds_in(int c, who, p, ...kinds) {
 	DT_RVPK["$p"]=$h
 	dt_rvlazyflush "$c" "$who"
 	dt_want 0
+	# A test session's marker waits for the frame that binds its view
+	# (dt_rvsettled), whose cells it then waits for.
+	[ -z "$DT_TESTIDLE" ] || DT_RVUNSHOWN=1
 	return 0
 }
 
@@ -385,6 +388,9 @@ dt_rvpfn() {
 			return 0
 			;;
 		esac
+		# Its face is drawn meanwhile, which a test session's marker does
+		# not take for what its process draws (dt_rvsettled).
+		[ -n "${DT_RVOWE["pend:$p"]+x}" ] || dt_rvowe "pend:$p"
 		dt_rvonce "early:$p:$what" "app runtime: $k $p was given $what before its process said what it has; not sent"
 		[ "$what" = shown ]
 		return

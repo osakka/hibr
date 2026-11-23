@@ -739,6 +739,11 @@ dt_rvsettled() {
 			id=${n#w}
 			[ -n "${DT_RVC[$id]+x}" ] && [ "${DT_RVC[$id]}" != - ] && dt_iswin "$id" ||
 				{ unset DT_RVOWE["$n"]; continue; }
+		elif [[ $n == pend:* ]]; then
+			# A pane, module or saver drawn as its face while its
+			# process starts: until that process says what it has.
+			[ -n "${DT_RVP["${n#pend:}"]+x}" ] && [ -z "${DT_RVPC["${n#pend:}"]-}" ] ||
+				{ unset DT_RVOWE["$n"]; continue; }
 		elif [ -z "${DT_RVX["$n"]-}" ]; then
 			unset DT_RVOWE["$n"]
 			continue
