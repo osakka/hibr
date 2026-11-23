@@ -107,13 +107,14 @@ SHOTS = {
     # window smaller than an app's own size draws nothing at all, which
     # is what made the first render of this show two empty boxes. And a
     # terminal's program starts at its first *draw*, not at dt_new, so
-    # TW_CMD has to be set before the frame and the wait has to be long
+    # its command (DT_OPENCMD, taken into the window's
+    # record by dt_new) has to be set before the frame and the wait has to be long
     # enough for a shell to have printed its prompt.
     "desktop-apps": (
-        'TW_CMD=(/bin/sh -c \'PS1="hibr$ "; export PS1; exec /bin/sh\')\n'
         'FB_DIR=$HOME\n'
         'dt_new "Calculator" 16 24 2 2 calc\n'
         'dt_new "Files" 16 36 2 28 files\n'
+        'DT_OPENCMD=(/bin/sh -c \'PS1="hibr$ "; export PS1; exec /bin/sh\')\n'
         'dt_new "Terminal" 14 52 19 2 term\n',
         ["--apps", "calc,files,term", "--modules", "console,pty,term",
          "--rows", "35", "--cols", "96", "--until", "hibr$"]),

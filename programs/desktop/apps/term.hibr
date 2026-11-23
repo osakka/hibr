@@ -33,9 +33,9 @@ need terminal || { echo "term: no terminal module" >&2; exit 1; }
 # windows that cannot be in different directories.
 declare -gA TW
 command -v dt_keepstate > /dev/null && dt_keepstate term TW
-# What each window runs, as words rather than a string, so a command with
-# quoted arguments survives: a test sets it to a /bin/sh with a known prompt.
-[ -n "${TW_CMD[*]}" ] || TW_CMD=(hibr)
+# A plain window runs hibr. Anything else a window runs comes in its own
+# record (dt_newcmd: DT_OPENCMD, or dt_termrun), the one way a terminal is
+# given its command, which reaches whichever process draws it.
 
 # What a window opened on a file runs: hibr's own editor, handed the path.
 [ -n "${TW_EDIT[*]}" ] || TW_EDIT=(hibr -c 'mod load hvi && hvi "$1"' hvi)
@@ -248,9 +248,11 @@ fn tw_fit(int id, int h, int w) {
 				TW[$id]["t"] := HIBR_PROCTITLE="$pt" HIBR_PROCNAME="$pn" term open \
 					-r "$h" -c "$w" "${cmd[@]}" || return 1
 			else
+				# A program given no file is run as it was given, never
+				# with an empty word added after it.
+				[ -z "${TW[$id]["file"]}" ] || cmd+=("${TW[$id]["file"]}")
 				TW[$id]["t"] := HIBR_PROCTITLE="$pt" HIBR_PROCNAME="$pn" term open \
-					-r "$h" -c "$w" "${cmd[@]}" \
-					"${TW[$id]["file"]}" || return 1
+					-r "$h" -c "$w" "${cmd[@]}" || return 1
 			fi
 		elif [ -n "${TW[$id]["file"]}" ]; then
 			TW[$id]["t"] := HIBR_PROCTITLE="$pt" HIBR_PROCNAME="$pn" term open -r "$h" \
@@ -258,7 +260,7 @@ fn tw_fit(int id, int h, int w) {
 				"${TW[$id]["file"]}" || return 1
 		else
 			TW[$id]["t"] := HIBR_PROCTITLE="$pt" HIBR_PROCNAME="$pn" term open -r "$h" \
-				-c "$w" "${TW_CMD[@]}" || return 1
+				-c "$w" hibr || return 1
 		fi
 		[ -n "$DT_CURSOR" ] && term cursor "${TW[$id]["t"]}" "$DT_CURSOR"
 		TW[$id]["h"]=$h
@@ -675,21 +677,12 @@ fn term_wheel(int id, dir, int r, int c) {
 }
 
 # Whether a window runs an interactive shell rather than a program: one
-# opened as a shell (Terminal Here), or a plain terminal -- no file, no
-# command given -- whose TW_CMD is a shell on its own; TW_CMD set to
-# anything else is a program like any other.
+# opened as a shell (Terminal Here, or a command given as a shell), or a
+# plain terminal -- no file, no command given -- which runs hibr.
 fn term_isshell(int id) {
-	local c
-
 	[ "${TW[$id]["shell"]}" = 1 ] && return 0
 	[ -z "${TW[$id]["file"]}" ] && [ -z "${TW[$id]["argvn"]}" ] &&
-		[ "${TW[$id]["selfrun"]}" != 1 ] || return 1
-	[ "${#TW_CMD[@]}" = 1 ] || return 1
-	c=${TW_CMD[0]##*/}
-	case ${c#-} in
-	hibr | bash | zsh | sh | dash | ksh | mksh | fish | tcsh | csh) return 0 ;;
-	esac
-	return 1
+		[ "${TW[$id]["selfrun"]}" != 1 ]
 }
 
 # A window opened on a file edits it, and is called what it shows.  Opened
@@ -985,6 +978,6 @@ term_menus() {
 }
 
 if [ -z "$DT_ROWS" ]; then
-	echo "term: would run ${TW_CMD[*]}"
+	echo "term: would run hibr"
 	echo "term: this is a desktop app; open it from the hibr menu"
 fi

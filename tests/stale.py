@@ -132,7 +132,7 @@ PIC = scratch("stale-pic.ppm")
 open(PIC, "wb").write(b"P6\n2 2\n255\n" + bytes([200, 40, 40] * 4))
 OPEN = {
     "files": 'dt_new "Files" 10 40 2 2 files "%s"' % DIR,
-    "term": 'dt_new "Shell" 8 40 2 46 term',
+    "term": 'DT_OPENCMD=(sleep 600)\ndt_new "Shell" 8 40 2 46 term',
     "about": 'dt_new "About This Computer" 12 44 2 90 about',
     "tasks": 'dt_new "Task Manager" 12 56 2 138 tasks',
     "pdfr": 'dt_new "PDF Reader" 10 40 16 2 pdfr',
@@ -209,7 +209,6 @@ opens = "\n".join(OPEN[p] for p in sorted(OPEN))
 SESSION = r'''CS_SHOW=0
 AB_SLOWMS=600000
 TK_SCANMS=600000
-TW_CMD=(sleep 600)
 %s. %s
 DT_STATON=1
 DT_APPDIRS+=("$DT_HERE/apps")

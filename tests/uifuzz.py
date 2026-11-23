@@ -294,7 +294,7 @@ def osession(where, wall):
         "dt_open\n"
         'dt_new "Note" %d %d %d %d stickies\n'
         'dt_new "Alone" %d %d %d %d orc\n'
-        "TW_CMD=(/bin/sh -c 'stty -echo raw 2> /dev/null; exec sleep 3600')\n"
+        "DT_OPENCMD=(/bin/sh -c 'stty -echo raw 2> /dev/null; exec sleep 3600')\n"
         'dt_new "Shell" %d %d %d %d term\n'
         'dt_new "Oracle" %d %d %d %d orc\n'
         "dt_sticky 1 1\n"

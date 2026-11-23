@@ -908,8 +908,8 @@ def scrrun(caps):
     prog = scratch("hibr-desktop-scr.sh")
     open(prog, "w").write(SCRPROG)
     path = scratch("hibr-desktop-scr.hibr")
-    open(path, "w").write("%s. %s\n. %s/term.hibr\nDT_ICONS=0\nTW_CMD=(/bin/sh %s)\n"
-                          'dt_open\ndt_new "Terminal" 14 60 2 5 term\ndt_run\ndt_close\n'
+    open(path, "w").write("%s. %s\n. %s/term.hibr\nDT_ICONS=0\n"
+                          'dt_open\nDT_OPENCMD=(/bin/sh %s)\ndt_new "Terminal" 14 60 2 5 term\ndt_run\ndt_close\n'
                           % (load(MOD, "build/mods/pty.so", "build/mods/term.so"),
                              WM, tree("programs/desktop/apps"), prog))
     t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.8,
@@ -1861,7 +1861,7 @@ check("a blinking cursor asks for its own two frames a second, and no more "
 # spin never blocks, so it makes *no* voluntary wakes and would pass the
 # checks above: CPU time is what catches it.
 rate, sc = idle_wakes({"DT_CURSOR_BLINK": "1"},
-                      "TW_CMD=(false)\ndt_launch term")
+                      "DT_OPENCMD=(false)\ndt_launch term")
 check("a terminal whose program has exited leaves the desktop idle "
       "(%.0f%% of a core)" % (sc.cpu * 100),
       sc.cpu < 0.05 and sc.find("[exited 1") is not None, sc)
@@ -1869,7 +1869,7 @@ check("a terminal whose program has exited leaves the desktop idle "
 # A terminal that is not drawn -- minimised, or on another workspace --
 # while its program keeps writing: its output must still be read, or the
 # pty stays readable and the desktop spins on it.
-CHATTY = ("TW_CMD=(sh -c 'while :; do echo tick; sleep 0.2; done')\n"
+CHATTY = ("DT_OPENCMD=(sh -c 'while :; do echo tick; sleep 0.2; done')\n"
           "dt_launch term")
 
 
@@ -1907,7 +1907,7 @@ rate, sc = idle_wakes({"DT_CURSOR_BLINK": "0"}, CHATTY, away)
 check("so does one on another workspace (%.0f%% of a core)" % (sc.cpu * 100),
       sc.cpu < 0.05 and sc.find("tick") is None, sc)
 rate, sc = idle_wakes({"DT_CURSOR_BLINK": "0"},
-                      "TW_CMD=(sh -c 'sleep 0.5; exit 3')\ndt_launch term",
+                      "DT_OPENCMD=(sh -c 'sleep 0.5; exit 3')\ndt_launch term",
                       away)
 check("and one whose program ends while it is away (%.0f%% of a core)"
       % (sc.cpu * 100), sc.cpu < 0.05, sc)
@@ -7935,8 +7935,9 @@ shutil.rmtree(PAMDIR, True)
 # wakes -- a spin makes no voluntary switches.
 path = "/tmp/hibr-saverpty-%d.hibr" % os.getpid()
 open(path, "w").write(
-    "%s. %s\n. %s\nTW_CMD=(/bin/sh -c 'while :; do echo x; sleep 0.02; done')"
-    "\ndt_open\ndt_new Term 14 44 2 2 term\ndt_run\ndt_close\n"
+    "%s. %s\n. %s\ndt_open\n"
+    "DT_OPENCMD=(/bin/sh -c 'while :; do echo x; sleep 0.02; done')"
+    "\ndt_new Term 14 44 2 2 term\ndt_run\ndt_close\n"
     % (load(MOD, tree("build/mods/pty.so"), tree("build/mods/term.so")), WM,
        tree("programs/desktop/apps/term.hibr")))
 t = Term(path, env={"DT_SAVERSECS": "1", "DT_SAVER": "clock"}, rows=ROWS,
@@ -8553,7 +8554,7 @@ def wallterm(colours):
         "%s. %s\nDT_APPDIRS+=(\"%s\")\ndt_apps\n"
         "DT_IMGMODE=pixels\nDT_WALLIMG=%s\nDT_WALLMODE=stretch\n"
         "DT_TERMCOLOURS=%s\nDT_TERMTRANS=0\nDT_INK='#cbd5e0'\nDT_FACE='#101820'\n"
-        "dt_open\nTW_CMD=(/bin/sh -c '%s')\ndt_launch term\ndt_run\ndt_close\n"
+        "dt_open\nDT_OPENCMD=(/bin/sh -c '%s')\ndt_launch term\ndt_run\ndt_close\n"
         % (load(MOD, "build/mods/img.so"), WM, tree("programs/desktop/apps"),
            WALL, colours, PAINT.replace("'", "'\\''")))
     t = Term(path, env={"DT_TICK": "60", "HIBR_GFX": "kitty"}, rows=ROWS,
@@ -8785,8 +8786,10 @@ def ptree(pid, depth=0, out=None):
 
 npath = scratch("desktop-names.hibr")
 open(npath, "w").write(
-    "%s. %s\n%s\ndt_open\nTW_CMD=(\"$HIBR\")\n"
+    "%s. %s\n%s\ndt_open\n"
+    'DT_OPENCMD=("$HIBR"); DT_OPENSELF=1; DT_OPENSHELL=1\n'
     'dt_new Files 8 30 3 4 term\n'
+    'DT_OPENCMD=("$HIBR"); DT_OPENSELF=1; DT_OPENSHELL=1\n'
     'dt_new "A-very-long-window-title" 8 30 12 4 term\n'
     "dt_run\ndt_close\n" % (load(MOD), WM, APPS))
 nt = Term(npath, rows=ROWS, cols=COLS, settle=1.0)

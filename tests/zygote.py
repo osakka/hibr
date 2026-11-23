@@ -10,8 +10,8 @@ window's closing would.
     python3 tests/zygote.py
 
 The Terminal is the real one (apps/term.hibr), never sourced in the
-desktop; its program is a writer of numbered lines (TW_CMD, from the
-environment every app process inherits), so what reaches the screen can be
+desktop; its program is a writer of numbered lines (DT_OPENCMD, taken into the
+window's own record as it is made), so what reaches the screen can be
 counted and the program found by its pid.
 """
 import os, sys, time, re, signal, shutil
@@ -105,7 +105,7 @@ open(p, "w").write(SESSION.replace(
     % (load(MOD), WM, TERM, MARK, MARK, MARK))
 os.chdir(HERE)
 t = Term(p, rows=30, cols=110, settle=0.6,
-         env={"DT_BARTIME": "12:00", "TW_CMD": WRITER, "ZY_MARK": "carried",
+         env={"DT_BARTIME": "12:00", "ZY_MARK": "carried",
               "DT_RTENDSECS": "2", "DT_RTLAUNCHSECS": "5", "HIBR_MODPATH": MODPATH})
 
 
@@ -214,7 +214,7 @@ check("and each is a process of its own: a session of its own, its own $$",
       aa is not None and aa["sid"] == int(apid) and
       "app runtime: term read" in log(), (aa, apid, log()[-400:]))
 
-do("T := dt_new Terminal 14 52 3 3 term")
+do("DT_OPENCMD=(%s); T := dt_new Terminal 14 52 3 3 term" % WRITER)
 tid = result('echo "$T"')
 ppid, pcwd, pmark = program()
 ps = stat(ppid) if ppid else None
@@ -434,7 +434,7 @@ for f in (PIDF,):
         os.unlink(f)
 do("dt_rthost term")
 waitfor('[ -n "${DT_RTHOST[term]-}" ]')
-do("T2 := dt_new Terminal 14 52 3 3 term")
+do("DT_OPENCMD=(%s); T2 := dt_new Terminal 14 52 3 3 term" % WRITER)
 tid2 = result('echo "$T2"')
 ppid2 = program()[0]
 apid2 = hostpid()
@@ -499,7 +499,7 @@ for f in (PIDF,):
         os.unlink(f)
 do("dt_rthost term")
 waitfor('[ -n "${DT_RTHOST[term]-}" ]')
-do("T4 := dt_new Terminal 14 52 3 3 term")
+do("DT_OPENCMD=(%s); T4 := dt_new Terminal 14 52 3 3 term" % WRITER)
 tid4 = result('echo "$T4"')
 ppid4 = program()[0]
 apid4 = hostpid()
