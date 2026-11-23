@@ -58,8 +58,18 @@ def fixture(text):
     lines = text.split("\n")
     pfx = [re.match(r"\s*dt_app\s+\"?([A-Za-z0-9]+)", l).group(1)
            for l in lines if re.match(r"\s*dt_app\s+\"?[A-Za-z0-9]+", l)]
+    # A window of a prefix the text defines callbacks for and never
+    # registers was drawn in-process from them; the desktop refuses it now,
+    # so the fixture registers it, as its title and size say.
+    made = []
+    for m in re.finditer(r"dt_new\s+(\"[^\"$]*\"|[^\s\"$]+)\s+(\d+)\s+(\d+)\s+\S+\s+\S+\s+([a-z0-9]+)\b", text):
+        ap = m.group(4)
+        if ap not in pfx and re.search(r"(?m)^\s*(?:fn\s+)?%s_[a-z]+\s*\(" % ap, text):
+            pfx.append(ap)
+            made.append('dt_app %s %s %s %s' % (ap, m.group(1), m.group(2), m.group(3)))
     if not pfx:
         return text
+    lines = made + lines
     fnre = re.compile(r"^\s*(?:fn\s+)?(%s)_[A-Za-z0-9_]*\s*\(" % "|".join(map(re.escape, pfx)))
     fix, keep, i, at = [], [], 0, None
     while i < len(lines):
@@ -4573,8 +4583,10 @@ check("and the arrows scroll the box sideways, the pinned facts and the "
 # list of its own instead -- which is also the whole contract between a
 # module and an app, written out: a letter and how many characters it
 # covers, the line covered exactly.
+# The pens are About's own mapping, written out: the window here is an app
+# of a fixture file, in a process of its own, where About's code is not.
 tone, _ = run('fn runs_draw(id, h, w, row, col) {\n'
-              '  p := about_pens\n'
+              '  local p="else=$DT_INK a=$DT_INFO b=$DT_WARN h=$DT_INFO:bold k=$DT_INK:bold"\n'
               '  dt_putruns "$id" 1 2 "coolwarmplain" "a:4 b:4 .:5" 0 20 '
               '"$DT_FACE" "$p"\n'
               '}\n'
@@ -4609,31 +4621,41 @@ check("dt_putruns draws each run in a pen of its own: the cool tone, the "
 # every time About is left alone it says so in a file, so a run in which it
 # never was cannot pass.
 abmark = scratch("about-left.txt")
-open(abmark, "w").close()
+abdo = scratch("about-do")
+open(abmark, "w").write("0\n")
 abp = scratch("about-oracle.hibr")
+# About is the real one, in its own process (ADR 0050): the desktop's own
+# session code -- a ticker -- forces a frame or scrolls About's box through
+# the seam, as a dragged scrollbar does (dt_appfn about about_scroll), and
+# writes how many frames About was left alone (DT_STAT, by the desktop's
+# own dt_clean), so a run in which it never was cannot pass. The window
+# that takes the keys is a bare one beside it, so About keeps no focus.
 open(abp, "w").write(
-    "%s. %s\n%s\ndt_open\n" % (load(MOD), WM, APPS) +
-    'about_uptime() { ret "3 days, 4:05"; }\n'
-    'about_users() { ret "nobody"; }\n'
-    'eval "$(declare -f about_dirty | sed \'1s/^fn about_dirty(/fn abo_dirty0(/\')"\n'
-    'fn about_dirty(int id) { abo_dirty0 "$id" && return 0; '
-    'printf "left\\n" >> ' + abmark + '; return 1; }\n'
-    'abo_draw() { console put -p "w$1" 1 2 "keys"; return 0; }\n'
-    'abo_key() { case $2 in F) DT_FORCEDRAW=1 ;; '
-    'S) about_scroll "$ABOID" side 3 ;; esac; return 0; }\n'
+    "%s. %s\n%s\nDT_STATON=1\ndt_open\n" % (load(MOD), WM, APPS) +
+    'abo_tick() {\n'
+    '\tlocal d\n'
+    '\tif [ -f ' + abdo + ' ]; then\n'
+    '\t\tread -r d < ' + abdo + '; command rm -f ' + abdo + '\n'
+    '\t\tcase $d in F) DT_FORCEDRAW=1 ;; S) dt_appfn about about_scroll "$ABOID" side 3 ;; esac\n'
+    '\tfi\n'
+    '\techo "${DT_STAT["y:about:left"]:-0}" > ' + abmark + '\n'
+    '}\n'
+    'dt_ticker abo_tick\n'
     'ABOID := dt_new "About This Computer" 20 52 2 4 about\n'
-    'dt_new "Keys" 5 16 2 62 abo\n'
+    'dt_new "Keys" 5 16 2 62\n'
     "dt_run\ndt_close\n")
 abt = Term(abp, env={"DT_TICK": "60", "DT_BARTIME": "hibr",
                      "AB_SLOWMS": "600000"}, rows=ROWS, cols=COLS, settle=0.6)
 if not abt.idle:
     abt.idle = abt.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
 abt.keys([0.3])
-left0 = len(open(abmark).read().split())
-abt.keys([b"S", 0.3, b"z", 0.3, b"z"])
+left0 = int(open(abmark).read().split()[0])
+open(abdo, "w").write("S\n")
+abt.keys([b"z", 0.3, b"z", 0.3, b"z"])
 plain = orsettled(abt)
-left = len(open(abmark).read().split()) - left0
-abt.keys([b"F", 0.4, b"z", 0.4, b"z"])
+left = int(open(abmark).read().split()[0]) - left0
+open(abdo, "w").write("F\n")
+abt.keys([b"z", 0.4, b"z", 0.4, b"z"])
 forced = orsettled(abt)
 abt.quit(b"qy", 1.2)
 os.unlink(abp)
@@ -4665,20 +4687,23 @@ out = scratch("about-want.txt")
 # and this session's window is at a place of its own -- clobbering it sent
 # the wheel outside the window the next run opened, which failed the gate
 # and passed every run alone.
-want, _ = run('id := dt_new "About This Computer" 20 52 2 4 about\n'
-              "dt_draw\n"
-              "DT_WANT=\n"
-              'about_dirty "$id"; clean=$?\n'
-              'printf "%s %s\\n" "$clean" "${DT_WANT:-none}" > ' + out + "\n",
-              pre=APPS)
+# In its own process About's request for its next reading is its own
+# (ADR 0050), so it is checked from outside, as the contract it is: with
+# nothing else happening, a window About is left alone on still shows a
+# fresh reading every AB_SLOWMS -- the desktop draws it for new cells from
+# About's process, counted by the desktop's own dt_clean.
+want, _ = run('DT_STATON=1\n'
+              'id := dt_new "About This Computer" 20 52 2 4 about\n'
+              'ab_count() { echo "${DT_STAT["y:about:cells"]:-0} ${DT_STAT["y:about:left"]:-0}" > ' + out + '; }\n'
+              'dt_ticker ab_count\n', feed=[3.5], pre=APPS,
+              env={"AB_SLOWMS": "500"})
 got = open(out).read().strip() if os.path.exists(out) else "(nothing written)"
 if os.path.exists(out):
     os.unlink(out)
 bits = got.split()
 check("a frame About is skipped on still asks for its own next one, which "
       "_draw would have done",
-      len(bits) == 2 and bits[0] == "1" and bits[1].isdigit()
-      and 0 < int(bits[1]) <= 3000, got)
+      len(bits) == 2 and int(bits[0]) >= 3, got)
 # And the mouse, which is what was asked for: a wheel that tilts (buttons
 # 66 and 67), a trackpad's horizontal swipe, or shift with an ordinary
 # wheel -- reported as "the scrollable box is not scrollable using the
