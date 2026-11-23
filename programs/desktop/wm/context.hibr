@@ -76,7 +76,17 @@ dt_ctxbuild() {
 		# A window its app's own process draws has its context menu built
 		# there (wm/rtview.hibr): held open, with nothing drawn, until it
 		# comes, and closed if it does not.
-		if [ -n "$MB_CTXID" ] && [ -n "${DT_RVC[$MB_CTXID]+x}" ]; then
+		# One that is no app's -- a bar item's or a strip module's, whose
+		# file runs in a process of its own and defines its _context there
+		# (DT_REGFN) -- is built there too, the same way (dt_rvbarctx).
+		if [ -z "${DT_APPS["$who"]["src"]-}" ] && [ -n "${DT_REGFN["${who}_context"]-}" ] &&
+			! command -v "${who}_context" > /dev/null; then
+			dt_rvbarctx "$who" "${DT_REGFN["${who}_context"]}" "$MB_CTXID"
+			case $? in
+			1) dt_mclose; return 0 ;;
+			2) return 0 ;;
+			esac
+		elif [ -n "$MB_CTXID" ] && [ -n "${DT_RVC[$MB_CTXID]+x}" ]; then
 			dt_rvcontext "$who" "$MB_CTXID"
 			case $? in
 			1) dt_mclose; return 0 ;;

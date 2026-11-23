@@ -1122,9 +1122,10 @@ fn dt_rvfilehosted(f) {
 # -- its menus or a window's context menu, or, marked "list", a list of
 # choices it is about to open -- kept until it says something different,
 # and the menus built again on the next frame. Only an app its own file
-# registers.
+# registers -- or, for a context menu, a bar item's prefix whose _context
+# its file defines (dt_rvbarctx), kept as barctx:PREFIX.
 fn dt_rvpush_in(int c, verb, ap = "", j = "") {
-	local who=${DT_RTC["$c"]} key id
+	local who=${DT_RTC["$c"]} key id bar=
 	local -A g
 
 	if ! json parse g <<< "$j" 2> /dev/null; then
@@ -1132,7 +1133,11 @@ fn dt_rvpush_in(int c, verb, ap = "", j = "") {
 		return 0
 	fi
 	id=${g["id"]-}
-	if [ "$verb" = context ] && [ -n "${g["list"]-}" ] && [[ $id =~ ^[0-9]+$ ]] &&
+	if [ "$verb" = context ] && [ -z "${g["list"]-}" ] && [ -n "$ap" ] && [ -z "${DT_APPS["$ap"]["src"]-}" ] &&
+		dt_rvmine "$who" "${DT_REGFN["${ap}_context"]-}"; then
+		# A bar item's or a strip module's context menu (dt_rvbarctx).
+		bar=1
+	elif [ "$verb" = context ] && [ -n "${g["list"]-}" ] && [[ $id =~ ^[0-9]+$ ]] &&
 		[ "${DT[$id]["rtpane"]-}" = "$who" ]; then
 		# A dropdown of the pane this process draws in that window (the
 		# panel's): its choices are that process's, as the window is its
@@ -1144,6 +1149,7 @@ fn dt_rvpush_in(int c, verb, ap = "", j = "") {
 		return 0
 	fi
 	key="$verb:$ap"
+	[ -z "$bar" ] || key="barctx:$ap"
 	if [ -n "${g["list"]-}" ]; then
 		key="list:$c"
 		DT_RVLSEL["$c"]=${g["sel"]-}
@@ -1158,6 +1164,8 @@ fn dt_rvpush_in(int c, verb, ap = "", j = "") {
 	if [ "$verb" = menus ]; then
 		DT_MENUIN=
 		DT_RVQUIETM=${g["id"]-}
+	elif [ -n "$bar" ]; then
+		DT_RVQUIETC="bar:$ap"
 	elif [ -z "${g["list"]-}" ]; then
 		DT_RVQUIETC=${g["id"]-}
 	fi
@@ -1265,6 +1273,32 @@ fn dt_rvcontext(ap, int id) {
 	[ -n "$DT_RVCTXT" ] || DT_RVCTXT=$((now + DT_HOLDMS))
 	if [ "$now" -ge "$DT_RVCTXT" ]; then
 		dt_log "app runtime: $ap did not build the context menu of window $id in $DT_HOLDMS ms; it does not open"
+		DT_RVCTXT=
+		return 1
+	fi
+	dt_want $((DT_RVCTXT - now))
+	return 2
+}
+
+# A bar item's or a strip module's context menu (dt_barmenu,
+# dt_context_open), for dt_ctxbuild, its prefix who's _context defined in
+# file f (DT_REGFN) and so run in that file's process, given id: asked
+# there (dt_rtbarctx), which builds it and pushes it, and
+# built here from what came, its rows the file's, so a row chosen runs in
+# that process. The statuses are dt_rvcontext's.
+fn dt_rvbarctx(who, f, id = "") {
+	local now q=$DT_RVQUIETC
+
+	DT_RVQUIETC=
+	[ "$q" = "bar:$who" ] || dt_appfn "$f" "${who}_context" "$id"
+	if dt_rvreplay "barctx:$who" "$f" "$id"; then
+		DT_RVCTXT=
+		return 0
+	fi
+	now=$((${EPOCHREALTIME/./} / 1000))
+	[ -n "$DT_RVCTXT" ] || DT_RVCTXT=$((now + DT_HOLDMS))
+	if [ "$now" -ge "$DT_RVCTXT" ]; then
+		dt_log "app runtime: $who did not build its context menu in $DT_HOLDMS ms; it does not open"
 		DT_RVCTXT=
 		return 1
 	fi
