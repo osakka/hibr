@@ -463,7 +463,74 @@ t.close()
 for f in (VICTIM, HANGER, DECLINER, GOOD, t.mark, scratch("hostfail.hibr")):
     if os.path.exists(f):
         os.unlink(f)
-for f in (".pend", ".vpid", ".hpid", ".dpid", ".keys", ".dkeys"):
+
+# -- Restart Desktop while a hosted window's close is held: the desktop has
+# asked its app's process to close it and holds it for the answer. In its
+# own process the window is already gone once _close returns, so it is
+# neither stashed nor written down for the restarted desktop. The app's
+# file is made newer than its process, so the process is not kept and
+# nothing else is waited for: the restart writes the windows at once,
+# with the close still asked. A bare window beside it is written down and
+# comes back, so the closing one's absence is the restart's choice.
+CLOSER = scratch("hostfail-closer.hibr")
+open(CLOSER, "w").write(r'''command -v dt_app > /dev/null && dt_app closer "Closer" 6 40
+fn closer_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 1 "closer"
+	echo "$$" > %s.cpid
+}
+fn closer_close(int id) {
+	echo "$$ $id" >> %s.closed
+	return 0
+}
+''' % (SAID, SAID))
+for f in (".cpid", ".closed", ".rvc"):
     if os.path.exists(SAID + f):
         os.unlink(SAID + f)
-report(30)
+p2 = scratch("hostfail-restart.hibr")
+open(p2, "w").write(SESSION.replace(
+    "DT_LOADING=%s dt_app victim \"Victim\" 6 40\nDT_LOADING=%s dt_app hanger \"Hanger\" 6 40\n"
+    "DT_LOADING=%s dt_app decliner \"Decliner\" 6 40\nDT_LOADING=%s . %s\n",
+    "DT_LOADING=%s dt_app closer \"Closer\" 6 40\n")
+    % (load(MOD), WM, CLOSER, t.mark, t.mark, t.mark))
+t = Term(p2, rows=30, cols=100, settle=0.6, env={"DT_BARTIME": "12:00"})
+t.mark = scratch("hostfail-do")
+cpid = hosted(t, "closer", "C", 2, 2, pidfile=".cpid", text="closer")
+do(t, "B := dt_new Bare 5 20 14 50")
+t.until("Bare", tries=40, step=0.1)
+ahead = time.time() + 3600
+os.utime(CLOSER, (ahead, ahead))
+n0 = len(log(t))
+do(t, 'dt_del "$C"; echo "${DT_RVCLOSE[$C]-}" > %s.rvc; dt_restart' % SAID)
+logwait(t, "restarting into", 10)
+deadline = time.time() + 15
+while time.time() < deadline and log(t)[n0:].count("desktop: started:") < 1:
+    t.collect(0.1)
+wins = result(t, '{ dt_wins; for i in "${DT_WINS[@]}"; do printf "%s:%s," "${DT[$i]["app"]-}" "${DT[$i]["title"]-}"; done; echo; }')
+rvc = open(SAID + ".rvc").read().strip() if os.path.exists(SAID + ".rvc") else ""
+after = log(t)[n0:]
+check("a Restart Desktop while a hosted window's close is held goes on at once, "
+      "and asks the closing window's process nothing of it",
+      rvc != "" and "restarting into" in after and "waits for" not in after
+      and "whose _close has run here" not in after and "(stash)" not in after,
+      (rvc, [l for l in after.splitlines() if "restart" in l or "stash" in l or "_close" in l][-10:]))
+check("and the restarted desktop brings the closing window back nowhere, the "
+      "window beside it as ever",
+      ":Bare," in wins and "closer:" not in wins and os.path.exists(SAID + ".closed"),
+      (wins, os.path.exists(SAID + ".closed")))
+deadline = time.time() + 10
+while time.time() < deadline and cpid and not gone(cpid):
+    t.collect(0.1)
+errs = [m.group(1).decode("utf8", "replace") for m in screen.ERROR.finditer(log(t).encode())]
+errs = [e for e in errs if not any(x.search(e) for x in screen.EXPECTED)]
+check("and its app's process, not kept, ends with the desktop it belonged to, "
+      "with no shell error in that session",
+      cpid and gone(cpid) and not errs, (cpid, zombie(cpid), errs))
+t.quit(b"q", 1.5)
+t.close()
+for f in (CLOSER, p2, t.mark):
+    if os.path.exists(f):
+        os.unlink(f)
+for f in (".pend", ".vpid", ".hpid", ".dpid", ".keys", ".dkeys", ".cpid", ".closed", ".rvc"):
+    if os.path.exists(SAID + f):
+        os.unlink(SAID + f)
+report(33)
