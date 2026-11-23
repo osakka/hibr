@@ -222,11 +222,25 @@ dt_app st "Focus" 4 20
 dt_new "Focus" 4 20 16 90 st
 fn st_n(ap, why) { ret "${DT_STAT["y:$ap:$why"]:-0}"; }
 # One setting on one app's settled window: how many frames left it alone
-# before (1 of 1 settled), and after dt_set, whether it was drawn.
-fn st_one(ap, name, a, b) {
+# before (1 of 1 settled), and after dt_set, whether it was drawn. Every
+# window here is drawn by its app's own process (ADR 0050), which hears the
+# setting and draws again on its own time, so "drawn" is the desktop showing
+# that process's new cells (a draw for cells) within ST_WAITMS -- several
+# passes, never the pass the setting was made in. Put back the same way, so
+# the next case starts settled.
+ST_WAITMS=3000
+ST_STEP=
+ST_AP=
+ST_NAME=
+ST_WAS=
+ST_L=
+ST_C0=
+ST_END=0
+fn st_begin(ap, name, a, b) {
 	local -n cur=$name
-	local was=$cur val=$a l0 l1 l2 i=0
-	[ "$was" = "$a" ] && val=$b
+	local val=$a l0 l1 i=0
+	ST_WAS=$cur
+	[ "$ST_WAS" = "$a" ] && val=$b
 	while [ "$i" -lt 12 ]; do
 		l0 := st_n "$ap" left
 		dt_draw
@@ -234,15 +248,28 @@ fn st_one(ap, name, a, b) {
 		[ "$l1" != "$l0" ] && break
 		i=$((i + 1))
 	done
+	ST_AP=$ap
+	ST_NAME=$name
+	ST_L=$((l1 - l0))
+	ST_C0 := st_n "$ap" cells
+	ST_END=$((${EPOCHREALTIME/./} / 1000 + ST_WAITMS))
 	dt_set "$name" "$val"
-	dt_draw
-	l2 := st_n "$ap" left
-	echo "$ap $name $((l1 - l0)) $((l2 - l1))" >> %s
-	dt_set "$name" "$was"
-	dt_draw
-	dt_draw
+	ST_STEP=set
 }
-# One case a pass, so no pass holds the desktop: the cases, then "done".
+# A pass of the wait: status 0 once the window's new cells were shown, or
+# its time is up (ST_DREW says which).
+ST_DREW=
+fn st_waited() {
+	local c
+	c := st_n "$ST_AP" cells
+	if [ "$c" -gt "$ST_C0" ]; then
+		ST_DREW=1
+		return 0
+	fi
+	ST_DREW=0
+	[ "$((${EPOCHREALTIME/./} / 1000))" -ge "$ST_END" ]
+}
+# One step a pass, so no pass holds the desktop: the cases, then "done".
 ST_CASES=()
 st_go() {
 	local ap name a b
@@ -251,20 +278,35 @@ st_go() {
 		mapfile -t ST_CASES < %s
 		ST_CASES+=(done)
 	fi
+	dt_want 30
+	case $ST_STEP in
+	set)
+		st_waited || return 0
+		echo "$ST_AP $ST_NAME $ST_L $((1 - ST_DREW))" >> %s
+		ST_C0 := st_n "$ST_AP" cells
+		ST_END=$((${EPOCHREALTIME/./} / 1000 + ST_WAITMS))
+		dt_set "$ST_NAME" "$ST_WAS"
+		ST_STEP=back
+		return 0
+		;;
+	back)
+		st_waited || return 0
+		ST_STEP=
+		;;
+	esac
 	[ "${#ST_CASES[@]}" -gt 0 ] || { dt_want 100; return 0; }
 	if [ "${ST_CASES[0]}" = done ]; then
 		echo done >> %s
 	else
 		IFS='|' read -r ap name a b <<< "${ST_CASES[0]}"
-		st_one "$ap" "$name" "$a" "$b"
+		st_begin "$ap" "$name" "$a" "$b"
 	fi
 	ST_CASES=("${ST_CASES[@]:1}")
-	dt_want 30
 }
 dt_ticker st_go
 dt_run
 dt_close
-''' % (load("build/mods/console.so"), WM, opens, RES, MARK, MARK, CASEF, RES)
+''' % (load("build/mods/console.so"), WM, opens, MARK, MARK, CASEF, RES, RES)
 p = scratch("stale.hibr")
 open(p, "w").write(SESSION)
 if os.path.exists(RES):

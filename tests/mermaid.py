@@ -260,8 +260,11 @@ check("a node's label and an edge are drawn in different pens",
 
 # A diagram it does not understand says why, where the diagram would be,
 # rather than leaving the half blank.
-sc, t = session('id := dt_launch diagram\n'
-                'tb_set "$id" "classDiagram"')
+# Opened on such a file, as a person would: the editor's text is its app's
+# own, in its own process (ADR 0050), so the desktop's session cannot set it.
+open(scratch("mm-class.mmd"), "w").write("classDiagram\n")
+sc, t = session('dt_launch diagram "%s"' % scratch("mm-class.mmd"))
+os.unlink(scratch("mm-class.mmd"))
 # Matched on a fragment that survives the wrapping: the message is wrapped
 # to the half it is shown in, so "not understood yet" is split across two
 # rows and never appears whole.
@@ -280,12 +283,12 @@ check("Undo in the editor takes back what was typed, and Redo puts it back",
 
 # Each kind from the Diagram menu, so the language can be found by trying
 # it rather than by reading about it somewhere else.
-sc, t = session('id := dt_launch diagram\n'
-                'dia_sample "$id" sequence')
+# Chosen from that menu, by the keyboard: File, Edit, then the app's own.
+DIAMENU = [b"\x1b[21~", b"\x1b[C", b"\x1b[C", b"\x1b[C"]
+sc, t = session('dt_launch diagram', DIAMENU + [b"q"])
 check("the Diagram menu's sequence sample draws a sequence",
       sc.find("Alice") is not None and sc.find("Hello Bob") is not None, sc)
-sc, t = session('id := dt_launch diagram\n'
-                'dia_sample "$id" pie')
+sc, t = session('dt_launch diagram', DIAMENU + [b"p"])
 check("and its pie sample draws a pie, with its shares",
       sc.find("Meetings") is not None and sc.find("%") is not None, sc)
 

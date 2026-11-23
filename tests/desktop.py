@@ -3277,8 +3277,12 @@ check("a double click on home opens it in Files", intitle(sc, home), sc)
 sc, raw = run("", feed=[press(6, 70), press(6, 70)], env=env, pre=pre)
 check("and on a disk opens it there", intitle(sc, backup), sc)
 
-sc, raw = run('dt_new "Files" 10 34 2 2 files', env=env,
-              pre=pre + "FB_DIR=%s\n" % src,
+# The folder is the window's own (its open argument), never FB_DIR in the
+# session: that is Files' own global, which its process never sees, and a
+# window opened on the desktop's working folder had its first row -- this
+# tree's build/ -- dragged into a trash the test then deleted.
+sc, raw = run('dt_new "Files" 10 34 2 2 files "%s"' % src, env=env,
+              pre=pre,
               feed=[press(3, 5), drag(3, 9), drag(12, 70), release(12, 70)])
 check("a file dragged from a window onto the trash icon is thrown away",
       os.path.exists(os.path.join(d, "trash", "files", "moveme.txt")), sc)
@@ -3799,18 +3803,28 @@ appowncheck()
 # A library the catalogue installs (kind lib, 0.99.526) is read from the
 # person's own folder like any other kind, before the apps that use it; and
 # a file there named like one hibr ships is never read, which is what "a
-# library has one home" protected (ADR 0045).
+# library has one home" protected (ADR 0045). Read where an app's code runs:
+# in the app's own process, which loads the libraries its file calls into
+# (ADR 0050) -- so the app here calls one of each, and says what it found.
 def libcheck():
     """One function, so a part can copy it whole (appslice)."""
     conf = tempfile.mkdtemp(prefix="hibr-lib-")
     os.makedirs(os.path.join(conf, "hibr", "lib"))
+    os.makedirs(os.path.join(conf, "hibr", "apps"))
     open(os.path.join(conf, "hibr", "lib", "zzcore.hibr"), "w").write(
         "ZZCORE_LIBDONE=1\nzzcore_said() { ret \"ZZCORE-LOADED\"; }\n")
     open(os.path.join(conf, "hibr", "lib", "pim.hibr"), "w").write(
-        "PE_LIBDONE=1\nZZ_SHADOWED=1\n")
-    sc, _ = run('t=no; dt_has zzcore_said && t := zzcore_said\n'
-                '[ -n "${ZZ_SHADOWED-}" ] && t="$t SHADOWED"\n'
-                'dt_new "$t" 6 40 4 4\n', env={"XDG_CONFIG_HOME": conf},
+        "PE_LIBDONE=1\nZZ_SHADOWED=1\npe_servers() { :; }\n")
+    open(os.path.join(conf, "hibr", "apps", "zzlib.hibr"), "w").write(
+        'dt_app zzlib "Libs" 6 40 once "Z"\n'
+        'fn zzlib_draw(int id, int h, int w, int row, int col) {\n'
+        '\tlocal t=no\n'
+        '\tdt_has zzcore_said && t := zzcore_said\n'
+        '\t[ -n "${ZZ_SHADOWED-}" ] && t="$t SHADOWED"\n'
+        '\t[ -n "${PE_LIBDONE-}" ] || pe_servers\n'
+        '\tconsole put -p "w$id" 1 1 "$t"\n'
+        '}\n')
+    sc, _ = run('dt_launch zzlib\n', env={"XDG_CONFIG_HOME": conf},
                 pre=APPS)
     check("a library in the person's own folder is read, before the apps",
           sc.find("ZZCORE-LOADED") is not None, sc)
