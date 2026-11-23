@@ -58,6 +58,11 @@ DT_HOTWIN=
 DT_HOTTAG=
 # What each pane of rows drawn here last told the desktop it holds.
 declare -gA DT_RTROWTXT
+# Input to a pane of rows whose rows are not built here yet, by its view, as
+# the lines that carried it: the desktop sends a key it reads before the
+# frame that binds the pane's view, and rows not yet built have nothing for
+# it to move or set, so it is run once they are (dt_rtkind).
+declare -gA DT_RTROWSQ
 # A pane's title, as its file declares it: what the panel's rows name the
 # pane by when a search narrows them here ("Show all of TITLE").
 declare -gA CP_PANES
@@ -463,7 +468,7 @@ fn dt_rtcalled(line) {
 		name=${a[0]-}
 		[ -n "${DT_RTV["$name"]+x}" ] || return 0
 		console cells forget "$name"
-		unset DT_RTV["$name"] DT_RTVNEW["$name"] DT_RTVDUE["$name"] DT_RTVH["$name"] DT_RTVW["$name"] DT_RTWAITOPEN["$name"] DT_RTINAT["$name"]
+		unset DT_RTV["$name"] DT_RTVNEW["$name"] DT_RTVDUE["$name"] DT_RTVH["$name"] DT_RTVW["$name"] DT_RTWAITOPEN["$name"] DT_RTINAT["$name"] DT_RTROWSQ["$name"]
 		[ "${DT_RTFTOLD%%:*}" != "${name#w}" ] || DT_RTFTOLD=
 		;;
 	revoke)
@@ -519,6 +524,15 @@ fn dt_rtcall(seq, target, name, ...args) {
 		# A rows pane's input, worked by the panel's own rows here
 		# (widgets/rows.hibr), for the callbacks the pane does not define.
 		if ! dt_has "$fn" && [[ $fn == *_* ]] && dt_rtrows "${fn%_*}"; then
+			case ${name##*_} in
+			key | click | mouse | wheel)
+				if [ "${CP_ROWPANE[${args[0]:-x}]-}" != "${name%_*}" ]; then
+					k := dt_rtline call "$seq" "$target" "$name" "${args[@]}"
+					DT_RTROWSQ["p${args[0]-}"]+=$k$'\n'
+					return 0
+				fi
+				;;
+			esac
 			case ${name##*_} in
 			key | click) fn=cp_rows${name##*_}; args=("${args[0]-}" "${name%_*}" "${args[@]:1}"); rows=1 ;;
 			mouse | wheel) fn=cp_rows${name##*_}; rows=1 ;;
@@ -1028,6 +1042,16 @@ fn dt_rtkind(v) {
 			fi
 			cp_rowsdraw "$a" "$who" "${DT_RTVH["$v"]}" "$((DT_RTVW["$v"] - 1))" "$e"
 			dt_rtrowstold "$a" "$who"
+			# What reached these rows before they were built, now; what
+			# it changes is drawn at the next pass, asked for at once.
+			if [ -n "${DT_RTROWSQ["$v"]-}" ]; then
+				t=${DT_RTROWSQ["$v"]}
+				unset DT_RTROWSQ["$v"]
+				while IFS= read -r r; do
+					[ -z "$r" ] || dt_rtcalled "$r"
+				done <<< "$t"
+				dt_want 0
+			fi
 		fi
 		;;
 	strip)

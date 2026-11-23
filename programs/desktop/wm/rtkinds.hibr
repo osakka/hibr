@@ -104,6 +104,13 @@ fn dt_rvreadp(p) {
 	return 0
 }
 
+# Whether prefix p is hosted by a process that has not yet said what it
+# has: what it takes is not known yet, so input meant for it is sent to it
+# (dt_rvpfn keeps it until then), never declined for a callback it may have.
+fn dt_rvpending(p = "") {
+	[ -n "$p" ] && [ -n "${DT_RVP["$p"]+x}" ] && [ -z "${DT_RVPC["$p"]-}" ]
+}
+
 # Start the process of the file that registers a pane, a strip module or a
 # saver, by kind and name -- a test session's only, as dt_rthost is -- and
 # host every pane, module and saver of that file from now on. Answered with
@@ -370,6 +377,14 @@ dt_rvpfn() {
 
 	shift 3
 	if [ -z "$c" ]; then
+		# The person's input is theirs: kept with the calls its process
+		# is sent once it says what it has (dt_rvlazy), never dropped.
+		case $k:$what in
+		pane:@(click|wheel|key|mouse) | strip:click)
+			dt_rvlazy "${DT_RVPF["$p"]-}" "${p}_$what" "$@" || :
+			return 0
+			;;
+		esac
 		dt_rvonce "early:$p:$what" "app runtime: $k $p was given $what before its process said what it has; not sent"
 		[ "$what" = shown ]
 		return
