@@ -765,15 +765,29 @@ fn dt_rvowerow(own = "") {
 # times. One past its time is let go and logged once.
 dt_rvsettled() {
 	local now=$((${EPOCHREALTIME/./} / 1000)) n id end t0 kind soon= s
+	local -A lau
 
 	# Taken since the last frame for something owed: the next frame shows
 	# it, which the take has already asked for (dt_rvtake).
 	[ -z "$DT_RVUNSHOWN" ] || return 1
+	# What is being launched, by app and by file: a window of one owes its
+	# frame from a process that has not said hello yet, so its own time
+	# starts once the launch is done, and until then it is waited for as
+	# long as the launch is (below).
+	for s in "${!DT_RTLAUNCH[@]}"; do
+		lau["a:${DT_RTLAUNCH["$s"]}"]=1
+		[ -z "${DT_RTLFILE["$s"]-}" ] || lau["f:${DT_RTLFILE["$s"]}"]=1
+	done
 	for n in "${!DT_RVOWE[@]}"; do
 		if [[ $n == w+([0-9]) ]]; then
 			id=${n#w}
 			[ -n "${DT_RVC[$id]+x}" ] && [ "${DT_RVC[$id]}" != - ] && dt_iswin "$id" ||
 				{ unset DT_RVOWE["$n"]; continue; }
+			s=${DT[$id]["app"]-}
+			if [ -n "${lau["a:$s"]+x}${lau["f:${DT_APPS["$s"]["src"]-}"]+x}" ]; then
+				DT_RVOWE["$n"]=$((now + DT_TESTSETTLEMS))
+				continue
+			fi
 		elif [[ $n == pend:* ]]; then
 			# A pane, module or saver drawn as its face while its
 			# process starts: until that process says what it has.
