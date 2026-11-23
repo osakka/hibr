@@ -111,13 +111,16 @@ def run(app, win, feed=(), pre="", wait=1.0, also=(), end=b"qy", extra=(),
                   for a in dict.fromkeys([app] + [x[2] for x in also if x[2]]
                                          + list(extra)))
     arg = ""
-    if app == "files":
-        m = re.search(r"^FB_DIR=(\S+)$", pre, re.M)
-        if m:
-            arg = ' "%s"' % m.group(1)
-            pre = pre[:m.start()] + pre[m.end():]
+    m = re.search(r"^FB_DIR=(\S+)$", pre, re.M)
+    if m and (app == "files" or any(x[2] == "files" for x in also)):
+        arg = ' "%s"' % m.group(1)
+        pre = pre[:m.start()] + pre[m.end():]
+    # Every Files window the session opens is on that folder, as FB_DIR,
+    # Files' one global, put them all there when Files ran in the desktop.
     more = "".join(("%s\n" % x[3] if len(x) > 3 else "")
-                   + 'dt_new "%s" %s %s\n' % tuple(x[:3]) for x in also)
+                   + 'dt_new "%s" %s %s%s\n' % (tuple(x[:3]) + (arg if x[2] == "files" else "",))
+                   for x in also)
+    arg = arg if app == "files" else ""
     # term.hibr's own `need pty`/`need terminal` autoload from the
     # installed module path, not this tree's own build/mods -- the same
     # trap `need` always is. A terminal test loads both explicitly first,
@@ -518,27 +521,54 @@ CPREAD = ('. %s\ndt_regload %s/panel.hibr\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_
 # is hosted so its calls run here. The list the read made stays the list.
 CPCODE = r'''dt_libs
 CPKEEP=("${CP_PANE_LIST[@]}")
-for d in "${DT_BARDIRS[@]}"; do
-	for f in "$d"/*.hibr; do
-		[ "${DT_BARSRC["${f##*/}"]-}" = "$f" ] && [ -n "${DT_RTREAD["$f"]+x}" ] || continue
-		unset DT_RTHOST["$f"] DT_RTREAD["$f"]
-		DT_LOADING=$f
-		. "$f"
+cp_srcf() {
+	unset DT_RTHOST["$1"] DT_RTREAD["$1"]
+	DT_LOADING=$1
+	. "$1"
+	DT_LOADING=
+}
+cp_loadall() {
+	local d f
+	for d in "${DT_BARDIRS[@]}"; do
+		for f in "$d"/*.hibr; do
+			[ "${DT_BARSRC["${f##*/}"]-}" = "$f" ] && [ -n "${DT_RTREAD["$f"]+x}" ] || continue
+			cp_srcf "$f"
+		done
 	done
-done
-for d in "${CP_PANEDIRS[@]}"; do
-	for f in "$d"/*.hibr; do
-		[ "${CPSRC["${f##*/}"]-}" = "$f" ] || continue
-		unset DT_RTHOST["$f"] DT_RTREAD["$f"]
-		DT_LOADING=$f
-		. "$f"
+	for d in "${CP_PANEDIRS[@]}"; do
+		for f in "$d"/*.hibr; do
+			[ "${CPSRC["${f##*/}"]-}" = "$f" ] || continue
+			cp_srcf "$f"
+		done
 	done
-done
-DT_LOADING=
-CP_PANE_LIST=("${CPKEEP[@]}")
+	CP_PANE_LIST=("${CPKEEP[@]}")
+}
+cp_loadpane() {
+	local f=${CP_PANES[$1]["src"]-} x= m
+	[ -n "$f" ] || return 0
+	x := dt_rtpartfiles "$f" || x=
+	# What the desktop read of every installable's functions is the
+	# desktop's alone: a pane's own process knows its own.
+	DT_REGFN=()
+	cp_srcf "$f"
+	while IFS= read -r m; do
+		[ -n "$m" ] && cp_srcf "$m"
+	done <<< "$x"
+	CP_PANE_LIST=("${CPKEEP[@]}")
+}
 cp_must() { command -v "$1_rows" > /dev/null || command -v "$1_draw" > /dev/null && return 0; echo "apps.py: no $1_rows or $1_draw in the helper's process" >&2; exit 97; }
 '''
-CPLOAD = CPREAD + CPCODE
+# Every pane's and bar item's code at once, for a helper that asks several
+# (Appearance's themes and colours, the panes' own functions).
+CPLOAD = CPREAD + CPCODE + "cp_loadall\n"
+
+
+def cppane(pane):
+    """The code one pane's own process has: its file and the files its
+    process joins (dt_rtpartfiles: its parts, what it needs), and nothing
+    of any other pane's -- a pane that asks whether another installable is
+    there (dt_has) gets the answer its own process gets."""
+    return CPREAD + CPCODE + "cp_loadpane %s\n" % pane
 
 
 def cpextra(extra):
@@ -643,7 +673,7 @@ def panerows(pane, extra=()):
     same apps loaded that cprun's extra would load."""
     src = cpextra(extra)
     out = cpsub(
-        [sx.HIBR, "-c", CPLOAD + src +
+        [sx.HIBR, "-c", cppane(pane) + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
          'echo "${CP[1][$i]["kind"]}|${CP[1][$i]["text"]}"; i=$((i + 1)); done'
          % pane], capture_output=True, text=True).stdout
@@ -809,7 +839,7 @@ def panefull(pane, extra=()):
     that the session it is compared with does not have."""
     src = cpextra(extra)
     out = cpsub(
-        [sx.HIBR, "-c", CPLOAD + src +
+        [sx.HIBR, "-c", cppane(pane) + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
          'echo "${CP[1][$i]["kind"]}|${CP[1][$i]["text"]}|'
          '${CP[1][$i]["key"]}|${CP[1][$i]["val"]}"; i=$((i + 1)); done'
@@ -826,7 +856,7 @@ def dropdecl(pane, extra=()):
     slider and has a list (Gitea #558)."""
     src = cpextra(extra)
     out = cpsub(
-        [sx.HIBR, "-c", CPLOAD + src +
+        [sx.HIBR, "-c", cppane(pane) + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
          'if cp_isdrop 1 "$i" %s; then v := cp_rowval 1 "$i"; '
          'echo "$i|${CP[1][$i]["text"]}|${CP[1][$i]["key"]}|$v|${CP[1][$i]["menu"]-}"; fi; '
@@ -890,7 +920,7 @@ def dropcheck(pane, extra=()):
     src = cpextra(extra)
     conf = tempfile.mkdtemp(prefix="hibr-dropconf-")
     out = cpsub(
-        [sx.HIBR, "-c", CPLOAD + src + 'PW[1]["pane"]=%d; DR_P=%s; cp_must "$DR_P"\n' % (ORDER.index(pane), pane) + DROPRUN],
+        [sx.HIBR, "-c", cppane(pane) + src + 'PW[1]["pane"]=%d; DR_P=%s; cp_must "$DR_P"\n' % (ORDER.index(pane), pane) + DROPRUN],
         capture_output=True, text=True,
         env=dict(os.environ, XDG_CONFIG_HOME=conf, XDG_STATE_HOME=conf, HOME=conf,
                  HIBR_DAV_CONF=os.path.join(conf, "dav"), DBUS_SESSION_BUS_ADDRESS="",
@@ -1071,7 +1101,7 @@ def panerow(pane, key, extra=()):
     since a row's index is what a click has to be aimed at."""
     src = cpextra(extra)
     out = cpsub(
-        [sx.HIBR, "-c", CPLOAD + src +
+        [sx.HIBR, "-c", cppane(pane) + src +
          'p=%s; cp_must "$p"; n := ${p}_rows 1; i=0; while [ "$i" -lt "$n" ]; do '
          'echo "${CP[1][$i]["key"]}|${CP[1][$i]["wtype"]}|${CP[1][$i]["min"]}|'
          '${CP[1][$i]["max"]}|${CP[1][$i]["after"]}|$i"; i=$((i + 1)); done'
