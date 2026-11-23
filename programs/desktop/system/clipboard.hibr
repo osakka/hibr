@@ -9,7 +9,7 @@
 
 strict
 
-app clipboard "The clipboard's history: copy something back, pin it, keep it" 1.2.3
+app clipboard "The clipboard's history: copy something back, pin it, keep it" 1.2.4
 # part: control-panel/cliphist.hibr
 
 command -v dt_app > /dev/null && dt_app clipboard "Clipboard" 16 52 once "⎘"
@@ -68,7 +68,7 @@ fn clipboard_draw(int id, int h, int w, int row, int col) {
 		printf -v t "%(%H:%M)T" "$at"
 		mark=" "
 		[ "${DT_CH[$hid]["pin"]}" = 1 ] && mark=${GL[pin]}
-		[ "${DT_CH[$hid]["text"]}" = "$DT_CLIP" ] && mark="$mark${GL[bullet]}" ||
+		[ "$hid" = "$DT_CHCUR" ] && mark="$mark${GL[bullet]}" ||
 			mark="$mark "
 		line=${DT_CH[$hid]["text"]}
 		line=${line//$'\n'/ ${GL[newline]} }

@@ -25,6 +25,10 @@ DT_CHNEXT=0
 # edit answered by an app's own process is checked against, so it never
 # replaces a newer clipboard (wm/rtcarry.hibr).
 DT_CLIPN=0
+# Which entry of the history is the clipboard now, by its id: none for a
+# secret, which is never kept. What the Clipboard window marks; the
+# clipboard's own text is handed only to what it is pasted into.
+DT_CHCUR=
 
 # Make text the clipboard, the desktop's and, unless it came from there,
 # the real terminal's, and keep it in the history -- unless it is a
@@ -38,8 +42,11 @@ fn dt_clipset(text, op = copy, kind = text, send = 1) {
 	# And programs in windows of their own (Gitea #496), a secret marked
 	# as one so none of them keeps it either.
 	dt_has dt_natclipoffer && dt_natclipoffer "$text" "$kind"
+	DT_CHCUR=
 	[ "$kind" = secret ] && return 0
 	dt_clipkeep "$text" "$kind"
+	[ -z "$text" ] || [ "${#DT_CHORDER[@]}" = 0 ] || DT_CHCUR=${DT_CHORDER[-1]}
+	return 0
 }
 
 # Add text to the history as its newest entry; the same text as the newest
@@ -174,4 +181,4 @@ dt_clipload() {
 
 # What of this file's state every app process that reads it is sent (ADR
 # 0050, wm/rtwire.hibr).
-dt_share DT_CH DT_CHORDER
+dt_share DT_CH DT_CHORDER DT_CHCUR

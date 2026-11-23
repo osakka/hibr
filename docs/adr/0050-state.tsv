@@ -39,7 +39,6 @@ DT_WRAPLINES	6	2	widgets/textfit.hibr	local
 DT_LANG	7	0	wm/lang.hibr	shared
 DT_POPNAMENEXT	0	7	widgets/dropdown.hibr	local
 DT_BARI	6	0	wm/bar.hibr	shared
-DT_CLIP	4	2	wm/state.hibr	arg
 DT_CURSOR	6	0	wm/settings.hibr	shared
 DT_GLYPH	6	0	wm/settings.hibr	shared
 DT_IMEPRE	5	1	wm/ime.hibr	local
@@ -53,6 +52,7 @@ DT_WLINES	6	0	wm/state.hibr	local
 DT_WPTY	6	0	wm/state.hibr	local
 DT_WSN	6	0	wm/workspaces.hibr	shared
 CS_MODS	5	0	wm/strip.hibr	shared
+DT_CLIP	3	2	wm/state.hibr	arg
 DT_COLS	5	0	wm/bar.hibr	shared
 DT_TERMKEEP	5	0	wm/settings.hibr	shared
 DT_WALLMODE	5	0	wm/settings.hibr	shared
@@ -319,6 +319,7 @@ DTW_C	1	0	wm/winfacts.hibr	local
 DTW_H	1	0	wm/winfacts.hibr	local
 DTW_R	1	0	wm/winfacts.hibr	local
 DTW_W	1	0	wm/winfacts.hibr	local
+DT_CHCUR	1	0	wm/clip.hibr	shared
 DT_FITLINES	1	0	widgets/textfit.hibr	local
 DT_FORCEONCE	0	1	wm/draw.hibr	gone
 DT_IMEAT	1	0	wm/ime.hibr	local
