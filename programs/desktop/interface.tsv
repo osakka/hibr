@@ -261,7 +261,7 @@ request	dt_retitle	wm/windows.hibr	64	25	waited	-	dt_retitle(int id, title)	-	-
 request	dt_new	wm/windows.hibr	64	41	asked	-	dt_new(title, int h, int w, int row, int col, ap = "", arg = "")	-	-
 request	dt_filepick	wm/filepick.hibr	57	24	told	-	dt_filepick(mode, title, types, dir, name, callback, for, oncancel = "")	-	-
 request	dt_close_focused	wm/windows.hibr	56	53	told	-	dt_close_focused()	-	-
-request	dt_baritem	wm/bar.hibr	55	17	told	-	dt_baritem(name, text = "", ...cmd)	-	-
+request	dt_baritem	wm/bar.hibr	56	17	told	-	dt_baritem(name, text = "", ...cmd)	-	-
 request	dt_confirm	wm/confirm.hibr	47	36	told	-	dt_confirm(msg, cmd, owner = "")	-	-
 request	dt_save	wm/settings.hibr	46	10	told	-	dt_save()	-	-
 request	dt_ask	wm/ask.hibr	43	13	asked	-	dt_ask(title, label, value, then, hint = "", masked = "", int width = 54, cancelled = "")	-	-

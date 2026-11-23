@@ -1,7 +1,7 @@
 # file	line	function	seam	callback	kind	use	how	met -- tools/seamcalls.py --write (ADR 0050)
-runtime.hibr	706	dt_rtbuild	dt_appfn	"${ap}_menus"	_menus	none	-	push
-runtime.hibr	708	dt_rtbuild	dt_appfn	"${ap}_context"	_context	none	-	push
-runtime.hibr	921	dt_rtidle	dt_appfn	"${ap}_idle"	_idle	none	-	tell
+runtime.hibr	722	dt_rtbuild	dt_appfn	"${ap}_menus"	_menus	none	-	push
+runtime.hibr	724	dt_rtbuild	dt_appfn	"${ap}_context"	_context	none	-	push
+runtime.hibr	937	dt_rtidle	dt_appfn	"${ap}_idle"	_idle	none	-	tell
 savers/saver.hibr	143	sv_begin	sv_call	_start	saver_start	none	-	push
 savers/saver.hibr	169	sv_frame	sv_call	_frame	saver_frame	none	-	push
 system/panel.hibr	284	panel_filter	dt_prefixfn	_rows	pane_rows	value	:=	push
@@ -39,25 +39,27 @@ widgets/text.hibr	986	dt_editwin	dt_wincall	"$cb"	_edit	status	tested	ask
 wm/appmode.hibr	44	dt_modehook	dt_hookfn	"$fn"	hook:DT_MODEHOOKS	none	-	tell
 wm/appmode.hibr	67	dt_modetick	dt_hookfn	"$f"	hook:DT_MODEHOOKS	none	-	tell
 wm/apps.hibr	34	dt_runatstart	dt_hookfn	"$f"	hook:DT_ATSTART	none	-	tell
-wm/apps.hibr	661	dt_unload	dt_hookfn	"${DT_UNLOADFN["$f"]}"	hook:DT_UNLOADFN	none	-	ask
-wm/apps.hibr	679	dt_reinstate	dt_hookfn	"${DT_RELOADFN["$f"]}"	hook:DT_RELOADFN	none	-	tell
-wm/apps.hibr	786	dt_rescan	dt_instfn	cp_themes	inst	none	-	tell
-wm/apps.hibr	787	dt_rescan	dt_instfn	cp_colourlist	inst	none	-	tell
-wm/apps.hibr	928	dt_openlink	dt_instfn	mlc_new	inst	none	-	tell
-wm/apps.hibr	972	dt_launch	dt_appfn	"${DT_APPS[$n]["via"]}_launch"	_launch	none	-	tell
-wm/apps.hibr	986	dt_launch	dt_appfn	"${n}_launch"	_launch	none	-	tell
-wm/apps.hibr	1001	dt_launch	dt_appfn	"${n}_size"	_size	value	:=	push
+wm/apps.hibr	453	dt_instcall	dt_instfn	"$fn"	inst	none	tail-unread	tell
+wm/apps.hibr	679	dt_unload	dt_hookfn	"${DT_UNLOADFN["$f"]}"	hook:DT_UNLOADFN	none	-	ask
+wm/apps.hibr	697	dt_reinstate	dt_hookfn	"${DT_RELOADFN["$f"]}"	hook:DT_RELOADFN	none	-	tell
+wm/apps.hibr	804	dt_rescan	dt_instfn	cp_themes	inst	none	-	tell
+wm/apps.hibr	805	dt_rescan	dt_instfn	cp_colourlist	inst	none	-	tell
+wm/apps.hibr	946	dt_openlink	dt_instfn	mlc_new	inst	none	-	tell
+wm/apps.hibr	990	dt_launch	dt_appfn	"${DT_APPS[$n]["via"]}_launch"	_launch	none	-	tell
+wm/apps.hibr	1004	dt_launch	dt_appfn	"${n}_launch"	_launch	none	-	tell
+wm/apps.hibr	1019	dt_launch	dt_appfn	"${n}_size"	_size	value	:=	push
 wm/ask.hibr	97	dt_askok	dt_appfn	"${DTA[$id]["then"]}"	handed	status	tested	ask
 wm/ask.hibr	153	dtask_close	dt_appfn	"$c"	handed	none	-	ask
 wm/bar.hibr	104	dt_barrescan	dt_appfn	"$h"	bar:stop	none	-	tell
-wm/bar.hibr	304	dt_baritoggle	dt_appfn	"$f"	bar:sfn	none	-	tell
-wm/bar.hibr	452	dt_barikey	dt_appfn	"$b"	bar:press	status	tested	ask
-wm/bar.hibr	507	dt_popmouse	dt_appfn	"${DT_POP}_popmouse"	bar:popmouse	none	-	tell
-wm/bar.hibr	524	dt_popdraw	dt_appfn	"${DT_POP}_popdraw"	bar:popdraw	none	tail-unread	push
-wm/bar.hibr	560	dt_barido	dt_appfn	"${a[@]}"	bar:do	none	tail-unread	tell
-wm/bar.hibr	669	dt_barilay	dt_appfn	"$d"	bar:draw	none	-	push
-wm/bar.hibr	791	dt_bar	dt_hookfn	"$hk"	hook:DT_BARHOOKS	none	-	push
-wm/bar.hibr	956	dt_appname	dt_appfn	"${MB_APP}_appname"	_appname	value	:=	push
+wm/bar.hibr	281	dt_barswitched	dt_appfn	"$f"	bar:sfn	none	-	tell
+wm/bar.hibr	327	dt_baritoggle	dt_appfn	"$f"	bar:sfn	none	-	tell
+wm/bar.hibr	475	dt_barikey	dt_appfn	"$b"	bar:press	status	tested	ask
+wm/bar.hibr	530	dt_popmouse	dt_appfn	"${DT_POP}_popmouse"	bar:popmouse	none	-	tell
+wm/bar.hibr	547	dt_popdraw	dt_appfn	"${DT_POP}_popdraw"	bar:popdraw	none	tail-unread	push
+wm/bar.hibr	583	dt_barido	dt_appfn	"${a[@]}"	bar:do	none	tail-unread	tell
+wm/bar.hibr	692	dt_barilay	dt_appfn	"$d"	bar:draw	none	-	push
+wm/bar.hibr	814	dt_bar	dt_hookfn	"$hk"	hook:DT_BARHOOKS	none	-	push
+wm/bar.hibr	979	dt_appname	dt_appfn	"${MB_APP}_appname"	_appname	value	:=	push
 wm/bus.hibr	30	dt_buson	dt_hookfn	"$fn"	hook:DT_BUS	none	-	tell
 wm/bus.hibr	120	dt_busgive	dt_hookfn	"$f"	hook:DT_BUS	none	-	tell
 wm/confirm.hibr	127	dt_confirm_key	dt_appfn	$cmd	handed	none	-	ask
@@ -117,14 +119,14 @@ wm/menus.hibr	342	dt_finderfind	dt_instfn	files_search	inst	none	-	tell
 wm/menus.hibr	484	dt_aboutapp	dt_appfn	"${own}_about"	_about	none	-	tell
 wm/menus.hibr	653	dt_editmenu	dt_appfn	"${DT[$who]["signin"]}"	_signin	value	:=	ask
 wm/menus.hibr	1525	dt_mdo	dt_appfn	"${argv[@]}"	handed	none	-	ask
-wm/notify.hibr	634	dt_note_act	dt_appfn	"${args[@]}"	handed	none	tail-unread	ask
-wm/notify.hibr	667	dt_notehist_run	dt_appfn	"${args[@]}"	handed	none	-	ask
+wm/notify.hibr	659	dt_note_act	dt_appfn	"${args[@]}"	handed	none	tail-unread	ask
+wm/notify.hibr	692	dt_notehist_run	dt_appfn	"${args[@]}"	handed	none	-	ask
 wm/remote.hibr	165	dt_davdone	dt_appfn	"${DTJ[$n]["dthen"]}"	handed	status	tail	ask
-wm/restart.hibr	300	dt_rswrite	dt_appfn	"${ap}_stash"	_stash	none	-	ask
-wm/restart.hibr	493	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
-wm/restart.hibr	501	dt_restore	dt_appfn	"${ap}_resume"	_resume	none	-	tell
-wm/restart.hibr	503	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
-wm/rtview.hibr	1346	dt_rvbarctx	dt_appfn	"${who}_context"	_context	none	-	push
+wm/restart.hibr	304	dt_rswrite	dt_appfn	"${ap}_stash"	_stash	none	-	ask
+wm/restart.hibr	497	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
+wm/restart.hibr	505	dt_restore	dt_appfn	"${ap}_resume"	_resume	none	-	tell
+wm/restart.hibr	507	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
+wm/rtview.hibr	1348	dt_rvbarctx	dt_appfn	"${who}_context"	_context	none	-	push
 wm/saver.hibr	210	dt_saverawake	dt_appfn	"${ap}_awake"	_awake	status	tested	push
 wm/session.hibr	407	dt_hwstop	dt_instfn	dt_sndstop	inst	none	-	tell
 wm/session.hibr	408	dt_hwstop	dt_instfn	dt_netstop	inst	none	-	tell
@@ -142,7 +144,7 @@ wm/vault.hibr	531	dt_vwfill	dt_appfn	"$cb"	_signin	value	:=	ask
 wm/vault.hibr	558	dt_vwfilled	dt_appfn	"$cb"	_signfill	none	-	tell
 wm/windows.hibr	56	dt_new	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
 wm/windows.hibr	170	dt_del	dt_appfn	${DT[$id]["close"]}	_close	none	-	ask
-wm/windows.hibr	1160	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
+wm/windows.hibr	1164	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
 #kind	_about	tell	-
 #kind	_appname	push	its registered name
 #kind	_awake	push	asleep: the saver may start
