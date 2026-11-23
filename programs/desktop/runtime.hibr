@@ -52,6 +52,10 @@ declare -gA DT_RTKP
 DT_RTBARD=
 DT_RTBARS=
 DT_RTHOOKS=()
+# The size of the pop-up drawn here, from its view (dt_rtview): what an
+# item's _popmouse reads, the desktop's own names for it (wm/bar.hibr).
+DT_POPH=0
+DT_POPW=0
 # What the pointer is over, which a pane of rows drawn here lights
 # (dt_hotpen): the desktop's own, told (dt_rtrowshover).
 DT_HOTWIN=
@@ -541,7 +545,13 @@ fn dt_rtcall(seq, target, name, ...args) {
 		fi
 		return 0
 	fi
-	if [ "$target" = - ]; then
+	if [ "$target" = - ] && [[ $name == *_context ]] && [ -z "${DT_RTIFACE["$name"]+x}" ] && dt_has "$name"; then
+		# A bar item's or a strip module's context menu (dt_rvbarctx):
+		# built here and pushed, never answered as a call.
+		dt_rtbarctx "${name%_context}" "${args[0]-}"
+		[ "$seq" = 0 ] || dt_log "app runtime: the desktop asked for $name, which is pushed; not answered"
+		return 0
+	elif [ "$target" = - ]; then
 		fn=$name
 		# A rows pane's input, worked by the panel's own rows here
 		# (widgets/rows.hibr), as the panel works it in the desktop: a key
@@ -673,6 +683,20 @@ fn dt_rtbuild(kind, int id) {
 	fi
 	dt_spent "$kind:$ap" "$((${EPOCHREALTIME/./} - t0))" "$ap"
 	dt_rtmbpush "$kind" "$ap" "$id"
+}
+
+# What a bar item's or a strip module's _context builds here, prefix who's,
+# for id (the tray's icon, or nothing): pushed as `context WHO JSON` when it
+# differs from the last, as a window's is (dt_rtbuild); the desktop keeps it
+# as barctx:WHO (wm/rtview.hibr, dt_rvbarctx).
+fn dt_rtbarctx(who, id = "") {
+	local t0
+
+	dt_rtmbreset
+	t0=${EPOCHREALTIME/./}
+	"${who}_context" "$id"
+	dt_spent "context:$who" "$((${EPOCHREALTIME/./} - t0))" "$who"
+	dt_rtmbpush context "$who" "$id"
 }
 
 # Whether the focused window id's field is live, and has typing to take
@@ -938,6 +962,12 @@ fn dt_rtview(name, gen, h, w, kind = "", ...args) {
 	DT_RTV["$name"]="$kind ${args[*]}"
 	DT_RTVH["$name"]=$h
 	DT_RTVW["$name"]=$w
+	# A pop-up's view is its rectangle: its size is the one its _popmouse
+	# reads, as it reads the desktop's DT_POPH where the desktop runs it.
+	if [ "$kind" = pop ]; then
+		DT_POPH=$h
+		DT_POPW=$w
+	fi
 	DT_RTVNEW["$name"]=1
 	unset DT_RTVDUE["$name"]
 	DT_RTHADV=1
@@ -1482,6 +1512,11 @@ dt_rtrun() {
 	# As input: a quiet wait (a held frame's) still ends on what the
 	# desktop says.
 	console watch -i "$DT_RTFD" || return 1
+	# The tickers' first pass before the first wait, as the desktop's
+	# first frame runs them: a bar item's ticker is what starts its
+	# watcher and reads what it shows, and a process nothing has woken yet
+	# would otherwise sleep with its item empty until something did.
+	[ -n "$DT_RTFROZEN" ] || dt_tickers
 	while :; do
 		# Its bar hooks, each pass, as the desktop runs them each frame:
 		# after what the desktop said, so a setting it pushed is read, and
