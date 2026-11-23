@@ -342,7 +342,7 @@ request	dt_rescan	wm/apps.hibr	4	2	told	-	dt_rescan()	-	-
 request	dt_clippin	wm/clip.hibr	4	2	told	-	dt_clippin(int id)	-	-
 request	dt_notehist_del	wm/notify.hibr	4	2	told	-	dt_notehist_del(int hid)	-	-
 request	dt_shot	wm/shot.hibr	4	2	told	-	dt_shot()	-	-
-request	dt_vwget	wm/vault.hibr	3	1	waited	-	dt_vwget(field, id)	-	-
+request	dt_vwget	wm/vault.hibr	3	1	asked	-	dt_vwget(field, id)	-	-
 request	dt_vwfill	wm/vault.hibr	3	1	told	-	dt_vwfill(win = "")	-	-
 request	cs_modwidth	wm/strip.hibr	3	3	told	-	cs_modwidth(name, int w)	0.99.555	-
 request	fp_go	wm/filepick.hibr	3	1	waited	-	fp_go(int id, d)	-	-

@@ -712,7 +712,7 @@ fn dt_vwfill(win = "") {
 
 # Asked of the desktop, wm/vault.hibr.
 fn dt_vwget(field, id) {
-	dt_rtsend ask dt_vwget "$field" "$id"
+	dt_rtsend ask dt_vwget "$field" "$id" && ret -k
 }
 
 # Told to the desktop, wm/vault.hibr.

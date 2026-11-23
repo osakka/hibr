@@ -352,7 +352,11 @@ fn dt_vwget(field, id) {
 	DT_VWOUT=$(VW_STDIN=1 "$HIBR" "$DT_VWCMD" get "$field" "$id" 2> "$ef" < /dev/null) # fork: a password reaches the clipboard through a pipe, never a job's file; one vw reading one item, on a click
 	st=$?
 	dt_vwerrs "$st" "$ef"
-	return "$st"
+	[ "$st" = 0 ] || return "$st"
+	# Answered with ret as well: an app in a process of its own takes the
+	# value (`v := dt_vwget FIELD ID`), never DT_VWOUT, which is the
+	# desktop's own (ADR 0050); the secret crosses its socket as the answer.
+	ret "$DT_VWOUT"
 }
 
 # The unlocked vault's logins for a site, "name TAB id TAB user" a line, the

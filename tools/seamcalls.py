@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 from inspectlib import records
 
 OUT = os.path.join(DESK, "seamcalls.tsv")
-SEAMS = ("dt_appfn", "dt_wincall", "dt_winget", "dt_hookfn", "dt_prefixfn", "sv_call")
+SEAMS = ("dt_appfn", "dt_wincall", "dt_winget", "dt_hookfn", "dt_prefixfn", "sv_call", "dt_instfn")
 
 # How each kind of call is met once its code runs in another process, and
 # what the desktop does when no answer comes: the decision is per kind,
@@ -116,6 +116,10 @@ KINDS = {
     "hook:DT_BARHOOKS": ("push", "what it last set"),
     "hook:DT_UNLOADFN": ("ask", "after DT_HOLDMS the code goes anyway"),
     "hook:DT_RELOADFN": ("tell", "-"), "hook:DT_ATSTART": ("tell", "-"), "hook:DT_BUS": ("tell", "-"),
+    # A function of an installable's own the desktop calls by its name
+    # (dt_instfn: the Sound item's volume keys, Files' Find, Appearance's
+    # lists): told to that installable's process, which runs it.
+    "inst": ("tell", "-"),
     "hook:DT_MODEHOOKS": ("tell", "-"), "hook:DT_TICKERS": ("tell", "-"),
 }
 
@@ -177,7 +181,7 @@ def words(s):
 def callback(seam, args):
     if seam in ("dt_prefixfn", "sv_call"):
         return "_" + args[1] if len(args) > 1 else "?"
-    if seam == "dt_hookfn":
+    if seam in ("dt_hookfn", "dt_instfn"):
         return args[0] if args else "?"
     return args[1] if len(args) > 1 else "?"
 
@@ -318,6 +322,8 @@ HOOKOWNER = {"dt_modehook": "DT_MODEHOOKS", "dt_busgive": "DT_BUS", "dt_bar": "D
 
 
 def kind(rel, owner, seam, cb, lines, i):
+    if seam == "dt_instfn":
+        return "inst"
     if seam in ("dt_prefixfn", "sv_call"):
         return PREFIXKIND.get(rel, "?prefix") + cb
     if owner == "dt_barido":

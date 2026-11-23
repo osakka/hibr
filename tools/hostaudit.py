@@ -646,7 +646,10 @@ def main():
             print("== %s (%s %s): %s" % (e["entry"], e["where"], e["version"], v))
             print("   files: %s" % ", ".join(os.path.relpath(f, os.path.dirname(os.path.dirname(f))) for f in e["files"]))
             for n, c in sorted(d.get("calls", {}).items()):
-                r = a.table.get(n, ("?", "", "-"))
+                # What the runtime itself defines for a pane, a saver or the
+                # panel (cp_pane, sv_saver, panel_goto) has no row: it is
+                # the view kind's contract, met in the app's own process.
+                r = a.table.get(n, ("runtime" if n in a.carried.get("rtdefs", ()) else "?", "", "-"))
                 ans = [l.split("\t")[5] for l in open(appcalls.OUT) if l.split("\t")[1:2] == [n]]
                 print("   call  %-22s %4d  %-8s %-7s %s" % (n, c, r[0], ans[0] if ans else "-", a.where.get(n, "?")))
             for k in sorted(d.get("callbacks", ())):
