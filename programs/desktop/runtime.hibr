@@ -1341,8 +1341,8 @@ fn dt_rtpophas(who = "") {
 }
 
 # This process's cells channel: a second connection to the desktop, named
-# by the token the hello's ok gave, opened only when one of its apps draws
-# or its file registers a pane, a strip module or a saver; then which
+# by the token the hello's ok gave, opened only when its file registers an
+# app, a pane, a strip module or a saver, or puts an item on the bar; then which
 # callbacks each of its prefixes has, a line each (`has PREFIX KIND...`),
 # which is how the desktop calls a window or a view of it. Status 1 when
 # the desktop refused or did not answer within two seconds.
@@ -1351,9 +1351,10 @@ dt_rtcells() {
 	local -a w kinds
 	local -A got
 
-	for q in "${DT_RTPFX[@]}"; do
-		dt_has "${q}_draw" && { p=$q; break; }
-	done
+	# An app its file registers has a window when it is opened, whether or
+	# not it draws one (Archives' draws nothing and is its blank face), so
+	# any app is a reason to have a channel.
+	[ "${#DT_RTPFX[@]}" = 0 ] || p=1
 	[ "${#DT_RTKP[@]}" = 0 ] && [ -z "$DT_RTBARD" ] || p=1
 	[ -n "$p" ] || return 0
 	[ -n "$DT_RTCTOK" ] || { dt_log "app runtime: the desktop gave no cells token"; return 1; }
