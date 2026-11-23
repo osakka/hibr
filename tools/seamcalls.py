@@ -317,7 +317,7 @@ PREFIXKIND = {"system/panel.hibr": "pane", "widgets/rows.hibr": "pane", "wm/stri
               "wm/copying.hibr": "location",
               "savers/saver.hibr": "saver"}
 # Hooks whose list is not named at the call: by the function that calls them.
-HOOKOWNER = {"dt_modehook": "DT_MODEHOOKS", "dt_busgive": "DT_BUS", "dt_bar": "DT_BARHOOKS",
+HOOKOWNER = {"dt_modehook": "DT_MODEHOOKS", "dt_busgive": "DT_BUS", "dt_buson": "DT_BUS", "dt_bar": "DT_BARHOOKS",
              "dt_unload": "DT_UNLOADFN", "dt_reinstate": "DT_RELOADFN"}
 
 

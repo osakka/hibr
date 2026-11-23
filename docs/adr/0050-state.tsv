@@ -328,6 +328,7 @@ DT_KEYMODS	1	0	wm/keyphase.hibr	call
 DT_KEYPHASE	1	0	wm/keyphase.hibr	call
 DT_LCD	1	0	wm/settings.hibr	shared
 DT_LCDINK	1	0	wm/settings.hibr	shared
+DT_MOUSEWANT	1	0	wm/session.hibr	shared
 DT_PHASEWIN	1	0	wm/keyphase.hibr	call
 DT_SLIDERSTYLE	1	0	wm/glyphs.hibr	shared
 DT_SLIDERSTYLES	1	0	wm/glyphs.hibr	local
