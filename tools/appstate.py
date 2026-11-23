@@ -320,6 +320,16 @@ def owners():
             m = re.match(r"^# part:\s*(\S+)", line)
             if m:
                 out[m.group(1)].add(kindrel(f))
+            # `# needs:` joins installables into one process too, whichever
+            # of them it is launched from: each is sent what the other reads.
+            m = re.match(r"^#\s*needs:\s*(.+)$", line)
+            if m:
+                for n in re.split(r"[,\s]+", m.group(1)):
+                    if not n:
+                        continue
+                    n = n if n.endswith(".hibr") else n + ".hibr"
+                    out[kindrel(f)].add(n)
+                    out[n].add(kindrel(f))
     return out
 
 
