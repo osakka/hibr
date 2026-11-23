@@ -627,6 +627,51 @@ for _v, _d in (("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "state"),
 # #502): every menu a suite reads would hold whatever this box has. A suite
 # about them sets DT_PROGAUTO=1 and XDG_DATA_DIRS of its own.
 os.environ["DT_PROGAUTO"] = "0"
+# Where every hibr a suite starts runs: never the folder the suite was
+# started from, which is the source tree or somebody's home -- an app's
+# default folder is its process's working one, and a test that sets an
+# app's folder in its session, where the app's own process never sees it,
+# would otherwise act on real files (a drag to the trash once threw this
+# tree's build/ away). A test that chose a folder itself, by chdir or cwd=,
+# keeps it. Term and subprocess both come here.
+STARTCWD = os.getcwd()
+
+
+def sandbox(argv, own):
+    """In a child about to run hibr: move to a working folder of its own
+    under own, unless the suite chose one, with every argument that names
+    an existing path relative to the old one made whole first."""
+    if os.getcwd() != STARTCWD:
+        return list(argv)
+    argv = [os.path.abspath(a) if isinstance(a, str) and not os.path.isabs(a)
+            and os.path.exists(a) else a for a in argv]
+    cwd = os.path.join(own, "cwd")
+    os.makedirs(cwd, exist_ok=True)
+    os.chdir(cwd)
+    os.environ["PWD"] = cwd
+    return argv
+
+
+import subprocess as _sp
+_Popen_init = _sp.Popen.__init__
+
+
+def _popen_init(self, args, *a, **k):
+    """subprocess for a hibr, given no cwd: in a folder of its own, as Term."""
+    a0 = args[0] if isinstance(args, (list, tuple)) and args else None
+    if (k.get("cwd") is None and isinstance(a0, str)
+            and os.path.basename(a0).startswith("hibr")
+            and os.getcwd() == STARTCWD):
+        own = os.path.join(HOME, "sub", "cwd")
+        os.makedirs(own, exist_ok=True)
+        args = [args[0]] + [os.path.abspath(x) if isinstance(x, str) and
+                            not os.path.isabs(x) and not x.startswith("-")
+                            and os.path.exists(x) else x for x in args[1:]]
+        k["cwd"] = own
+    _Popen_init(self, args, *a, **k)
+
+
+_sp.Popen.__init__ = _popen_init
 # Nor the machine's own locale (Gitea #526): the desktop reads the system's
 # from /etc, and would give it to everything it starts and take its own
 # language from it. A suite about it gives a file of its own.
@@ -839,7 +884,18 @@ class Term:
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
-            os.execv(HIBR, ["hibr"] + [str(a) for a in argv])
+            # And never in the folder the suite was started from -- the
+            # source tree, or anybody's home. An app's default folder is its
+            # process's working one (Files opens $PWD), and a test that
+            # gives the folder through an app's global in the session --
+            # which never reaches the app's own process (ADR 0050) -- got a
+            # window on this tree: a drag to the trash threw build/ away.
+            # A folder of the session's own is the guard for every test
+            # that forgets; one that chose a folder itself (media.py,
+            # zygote.py chdir first) keeps it.
+            hb = os.path.abspath(HIBR)
+            argv = sandbox(argv, own)
+            os.execv(hb, ["hibr"] + [str(a) for a in argv])
         if size:
             self.resize(rows, cols, cellw, cellh)
         if settle:
