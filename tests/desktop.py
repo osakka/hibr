@@ -730,10 +730,10 @@ check("and no colour of its own either", gonep == full.p, full)
 # with the skipping on, then the same frame with it off.
 barepath = scratch("desktop-bare.hibr")
 open(barepath, "w").write(
-    "%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+    fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
     % (load(MOD), WM, ORCFN.replace("orc_", "orb_")
        + 'dt_app orb "Bare" 8 24 "" "" "" "" bare\n'
-         'dt_new "Bare" 8 24 3 50 orb\ndt_new "Away" 8 24 14 4 orb\n'))
+         'dt_new "Bare" 8 24 3 50 orb\ndt_new "Away" 8 24 14 4 orb\n')))
 bt = Term(barepath, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
 bt.keys([b"x", b"x", 0.6])
 left = orsettled(bt)
@@ -961,7 +961,7 @@ def scrrun(caps):
     prog = scratch("hibr-desktop-scr.sh")
     open(prog, "w").write(SCRPROG)
     path = scratch("hibr-desktop-scr.hibr")
-    open(path, "w").write("%s. %s\n. %s/term.hibr\nDT_ICONS=0\n"
+    open(path, "w").write("%s. %s\ndt_regload %s/term.hibr\nDT_ICONS=0\n"
                           'dt_open\nDT_OPENCMD=(/bin/sh %s)\ndt_new "Terminal" 14 60 2 5 term\ndt_run\ndt_close\n'
                           % (load(MOD, "build/mods/pty.so", "build/mods/term.so"),
                              WM, tree("programs/desktop/apps"), prog))
@@ -1768,7 +1768,7 @@ NOTECUT = tempfile.mkdtemp(prefix="hibr-notecut-")
 p = os.path.join(NOTECUT, "session.hibr")
 LONGNOTE = "This note is longer than a note may be. " + "word " * 60 + "THE-END"
 open(p, "w").write(
-    "%s. %s\n. %s\ndt_open\ndt_note \"%s\"\ndt_note \"Short one\"\ndt_run\n"
+    "%s. %s\ndt_regload %s\ndt_open\ndt_note \"%s\"\ndt_note \"Short one\"\ndt_run\n"
     "dt_close\n" % (load(MOD), WM, tree("programs/desktop/system/notifications.hibr"),
                     LONGNOTE))
 t = Term(p, env={"DT_TICK": "300", "DT_NOTEMS": "700"}, rows=ROWS, cols=COLS,
@@ -2778,8 +2778,8 @@ check("and so does a click anywhere",
 # nothing -- scanning from the top left, below the bar, room left for each
 # window's shadow -- and where there is none, to the spot of least overlap.
 ACC = tree("programs/desktop/apps/Accessories")
-PLACEAPPS = (". %s/calc.hibr\n. %s/clock.hibr\n. %s/imgview.hibr\n"
-             ". %s/puzzle.hibr\nDT_ICONS=0" % (ACC, ACC, ACC, ACC))
+PLACEAPPS = ("dt_regload %s/calc.hibr\ndt_regload %s/clock.hibr\ndt_regload %s/imgview.hibr\n"
+             "dt_regload %s/puzzle.hibr\nDT_ICONS=0" % (ACC, ACC, ACC, ACC))
 sc, _ = run("dt_launch calc\ndt_launch clock\ndt_launch imgview", pre=PLACEAPPS)
 check("two launched windows land side by side, and a third covers least",
       sc.find("┤ Calculator ├") == (2, 2) and sc.find("┤ Clock ├") == (2, 28)
@@ -2803,7 +2803,7 @@ check("Placement center puts it in the middle of the display",
 sc, _ = run("dt_launch clock\ndt_launch clock", pre=PLACEAPPS)
 check("and a once-app launched again is brought forward, not placed twice",
       len([r for r in range(24) if "┤ Clock ├" in sc.row(r)]) == 1, sc)
-TERMLOAD = ("mod load %s\nmod load %s\n. %s/term.hibr\nDT_ICONS=0"
+TERMLOAD = ("mod load %s\nmod load %s\ndt_regload %s/term.hibr\nDT_ICONS=0"
             % (tree("build/mods/pty.so"), tree("build/mods/term.so"),
                tree("programs/desktop/apps")))
 sc, _ = run("dt_launch term", pre=TERMLOAD)
@@ -2989,11 +2989,11 @@ prog = os.path.join(FOLD, "prog")
 open(prog, "w").write("#!/bin/sh\ntouch %s\n" % RAN)
 os.chmod(prog, 0o755)
 cpath = os.path.join(CTD, "s.hibr")
-open(cpath, "w").write("%s. %s\nDT_CTL=1\nDT_CTLPATH=%s\n"
+open(cpath, "w").write(fixture("%s. %s\nDT_CTL=1\nDT_CTLPATH=%s\n"
                        "dt_app files Files 8 30\n"
                        "files_open() { printf '%%s\\n' \"$2\" >> %s; }\nfiles_draw() { :; }\n"
                        "dt_open\nsh -c 'printf %%s \"$XDG_CURRENT_DESKTOP\"' > %s.env\ndt_run\ndt_close\n"
-                       % (load(MOD), WM, CTS, OPENED, OPENED))
+                       % (load(MOD), WM, CTS, OPENED, OPENED)))
 tc = Term(cpath, rows=ROWS, cols=COLS, settle=1.0)
 check("programs the desktop starts are told it is hibr (XDG_CURRENT_DESKTOP)",
       open(OPENED + ".env").read() == "hibr" if os.path.exists(OPENED + ".env") else False,
@@ -4946,7 +4946,7 @@ def stripdrop(col, pick):
     sc, _ = run("", feed=[press(striprow(), col), 0.3,
                           lambda s: press(*s.find_from(pick, 1)) + release(*s.find_from(pick, 1))],
                 env={"XDG_CONFIG_HOME": d},
-                pre=CSSRC + "\n. %s\n" % tree(
+                pre=CSSRC + "\ndt_regload %s\n" % tree(
                     "programs/desktop/control-panel/appearance.hibr"))
     saved = os.path.join(d, "hibr", "desktop.json")
     text = screen.conftext(saved)
@@ -5005,7 +5005,7 @@ shutil.rmtree(d, True)
 # tests/apps.py verifies this order directly against cp_panes; ORDER here
 # just names it, so a real change to it breaks an assertion instead of a
 # silent miscount.
-PANEL = ('. %s/panel.hibr\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\nCP_PANEDIRS+=("%s")\ncp_panes'
+PANEL = ('dt_regload %s/panel.hibr\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\nCP_PANEDIRS+=("%s")\ncp_panes'
          % (tree("programs/desktop/system"), tree("programs/desktop/control-panel")))
 # Hardware, then the desktop's own, then the apps', each group sorted by its
 # own title -- read out of cp_panes itself rather than hand-sorted, which is
@@ -5378,7 +5378,7 @@ shutil.rmtree(CONF2, True)
 # names, read from wm/keys.hibr rather than counted here -- Calculator is the
 # first app, since it sorts before Control Panel.
 
-CALCSRC = '. %s/calc.hibr' % tree("programs/desktop/apps/Accessories")
+CALCSRC = 'dt_regload %s/calc.hibr' % tree("programs/desktop/apps/Accessories")
 CONF3 = tempfile.mkdtemp(prefix="hibr-conf3-")
 sc, _ = run('dt_new "Control Panel" 22 58 2 2 panel',
             feed=DOWN_KB + [b"\r"] + [b"\x1b[B"] * (NKEYS + 1 + SCSKIP),
@@ -5454,7 +5454,7 @@ check("dt_keynorm treats either modifier order as the same shortcut",
 TERMKEY = tempfile.mkdtemp(prefix="hibr-termkey-")
 p = os.path.join(TERMKEY, "session.hibr")
 open(p, "w").write(
-    "%s. %s\n. %s/term.hibr\n"
+    "%s. %s\ndt_regload %s/term.hibr\n"
     'DT_APPKEY[term]="ctrl-alt-t"\n'
     "dt_open\ndt_run\ndt_close\n"
     % (load(MOD, "build/mods/pty.so", "build/mods/term.so"), WM,
@@ -7382,7 +7382,7 @@ if os.path.exists(DRMARK):
     os.unlink(DRMARK)
 drp = scratch("desktop-drop.hibr")
 open(drp, "w").write(
-    "%s. %s\ndt_open\n"
+    fixture("%s. %s\ndt_open\n"
     "fn dra_draw(int id, int h, int w, int row, int col) { console put -p \"w$id\" 1 1 A; }\n"
     "fn drb_draw(int id, int h, int w, int row, int col) { console put -p \"w$id\" 1 1 B; }\n"
     "dt_app dra \"Takes\" 6 20\ndt_app drb \"Refuses\" 6 20\n"
@@ -7390,7 +7390,7 @@ open(drp, "w").write(
     "fn dra_drop(int id, int r, int c, op, ...paths) { printf '%%s %%s\\n' \"$op\" \"${paths[*]}\" > %s; }\n"
     "DT_DNDS=(/tmp/a-file.txt); dt_ondrop 5 8 \"\"\n"
     "DT_DNDS=(/tmp/b-file.txt); dt_ondrop 5 46 \"\"\n"
-    "dt_run\ndt_close\n" % (load(MOD), WM, DRMARK))
+    "dt_run\ndt_close\n" % (load(MOD), WM, DRMARK)))
 drt = Term(drp, rows=ROWS, cols=COLS, settle=0.8)
 drt.collect(0.5)
 got = open(DRMARK).read().strip() if os.path.exists(DRMARK) else ""
@@ -7412,7 +7412,7 @@ if os.path.exists(DCM):
     os.unlink(DCM)
 dcp = scratch("desktop-dropcol.hibr")
 open(dcp, "w").write(
-    "%s. %s\ndt_open\n"
+    fixture("%s. %s\ndt_open\n"
     "fn dcl_draw(int id, int h, int w, int row, int col) { console put -p \"w$id\" 1 1 C; }\n"
     "fn dcl_click(int id, int r, int c, ...rest) { echo \"click $r $c\" >> %s; }\n"
     "fn dcl_drop(int id, int r, int c, op, ...paths) { echo \"drop $r $c\" >> %s; }\n"
@@ -7420,7 +7420,7 @@ open(dcp, "w").write(
     "dt_draw\n"
     "dt_event \"mouse press left 5 9\"; dt_event \"mouse release left 5 9\"\n"
     "DT_DNDS=(/tmp/c-file.txt); dt_ondrop 5 9 \"\"\n"
-    "dt_run\ndt_close\n" % (load(MOD), WM, DCM, DCM))
+    "dt_run\ndt_close\n" % (load(MOD), WM, DCM, DCM)))
 dct = Term(dcp, rows=ROWS, cols=COLS, settle=0.8, env={"DT_FRAME": "none"})
 dct.collect(0.5)
 said = open(DCM).read().split("\n") if os.path.exists(DCM) else []
@@ -7451,13 +7451,13 @@ built = sys.platform.startswith("linux") and subprocess.run(
 NOSLOW = not sys.platform.startswith("linux")
 slp = os.path.join(SLD, "session.hibr")
 open(slp, "w").write(
-    "%s. %s\ndt_open\n"
+    fixture("%s. %s\ndt_open\n"
     "declare -gA SLW\n"
     "fn slw_draw(int id, int h, int w, int row, int col) { console put -p \"w$id\" 1 1 \"got: ${SLW[$id]:-none}\"; }\n"
     "fn slw_key(int id, key) { SLW[$id]=$key; [ \"$key\" = s ] && dt_save\n"
     "  if [ \"$key\" = k ]; then dt_clipset kept-text copy; DT_CLIPKEEP=0; dt_clipsave; fi; return 0; }\n"
     "dt_app slw \"Slow Disk\" 6 30\ndt_new \"Slow Disk\" 6 30 3 4 slw\n"
-    "dt_run\ndt_close\n" % (load(MOD), WM))
+    "dt_run\ndt_close\n" % (load(MOD), WM)))
 # Under the sanitizers the preload comes before ASan's runtime, which ASan
 # refuses at startup, so this desktop never ran there and every wait read
 # None (found 2026-11-18); and a key takes longer there to be drawn.
@@ -7650,7 +7650,7 @@ check("Prayer Times lists the day's six times in order, the next with how long u
       re.search(r"(Fajr|Dhuhr|Asr|Maghrib|Isha) in \d", sc.text()) is not None, sc)
 # An item of its own since 0.99.361 (it rode in the clock's text before), a
 # part of Prayer Times; its one switch is the pane's, DT_PBAR.
-PBAR = ". %s\n" % tree("programs/desktop/menubar/prayer.hibr")
+PBAR = "dt_regload %s\n" % tree("programs/desktop/menubar/prayer.hibr")
 sc, _ = run(ONE, env=dict(LDN, DT_PBAR="on"), pre=PBAR)
 check("Next Prayer in the Menu Bar puts the next one on the bar",
       re.search(r"(Fajr|Dhuhr|Asr|Maghrib|Isha) \d\d:\d\d .*\d\d:\d\d", sc.row(0)) is not None, sc.row(0))
@@ -8002,7 +8002,7 @@ shutil.rmtree(PAMDIR, True)
 # wakes -- a spin makes no voluntary switches.
 path = "/tmp/hibr-saverpty-%d.hibr" % os.getpid()
 open(path, "w").write(
-    "%s. %s\n. %s\ndt_open\n"
+    "%s. %s\ndt_regload %s\ndt_open\n"
     "DT_OPENCMD=(/bin/sh -c 'while :; do echo x; sleep 0.02; done')"
     "\ndt_new Term 14 44 2 2 term\ndt_run\ndt_close\n"
     % (load(MOD, tree("build/mods/pty.so"), tree("build/mods/term.so")), WM,
@@ -8520,8 +8520,8 @@ t.quit(b"qy", 3)
 # keepgoing option, which dt_open turns on.
 expect(r"arithmetic: syntax error")
 path = os.path.join(RD, "slip.hibr")
-open(path, "w").write("%s. %s\ndt_open\nslip_key() { [ \"$2\" = x ] || return 1; echo $(( 1 + )); return 0; }\n"
-                      "dt_app slip Slip 8 30\ndt_new Slip 8 30 6 10 slip\ndt_run\ndt_close\n" % (load(MOD), WM))
+open(path, "w").write(fixture("%s. %s\ndt_open\nslip_key() { [ \"$2\" = x ] || return 1; echo $(( 1 + )); return 0; }\n"
+                      "dt_app slip Slip 8 30\ndt_new Slip 8 30 6 10 slip\ndt_run\ndt_close\n" % (load(MOD), WM)))
 t = Term(path, rows=ROWS, cols=COLS, settle=1.5)
 t.collect(1.5)
 t.keys([b"x", 0.5])
@@ -8618,12 +8618,12 @@ PAINT = (r"""printf '\033[48;2;0;0;200m\033[2J\033[H'; printf 'PAINTED\r\n';"""
 def wallterm(colours):
     path = os.path.join(WPD, "t.hibr")
     open(path, "w").write(
-        "%s. %s\nDT_APPDIRS+=(\"%s\")\ndt_apps\n"
+        fixture("%s. %s\nDT_APPDIRS+=(\"%s\")\ndt_apps\n"
         "DT_IMGMODE=pixels\nDT_WALLIMG=%s\nDT_WALLMODE=stretch\n"
         "DT_TERMCOLOURS=%s\nDT_TERMTRANS=0\nDT_INK='#cbd5e0'\nDT_FACE='#101820'\n"
         "dt_open\nDT_OPENCMD=(/bin/sh -c '%s')\ndt_launch term\ndt_run\ndt_close\n"
         % (load(MOD, "build/mods/img.so"), WM, tree("programs/desktop/apps"),
-           WALL, colours, PAINT.replace("'", "'\\''")))
+           WALL, colours, PAINT.replace("'", "'\\''"))))
     t = Term(path, env={"DT_TICK": "60", "HIBR_GFX": "kitty"}, rows=ROWS,
              cols=COLS, settle=1.0, cellw=8, cellh=16)
     t.until(lambda s: s.find("PLAINBG") is not None, tries=60)
@@ -9197,15 +9197,16 @@ check("launching an app that is not installed says which one and where "
 mark = scratch("desktop-hkeys.mark")
 path = scratch("desktop-hkeys.hibr")
 open(path, "w").write(
-    "%s. %s\n" % (load(MOD), WM)
-    + "for a in squash:Squash lockpick:Lockpick rally:Rally quoits:Quoits "
-      "abacus:Abacus darts:Darts pinball:Pinball; do "
-      "dt_app \"${a%%:*}\" \"${a#*:}\" 8 30; done\n"
+    fixture("%s. %s\n" % (load(MOD), WM)
+    + "".join('dt_app %s "%s" 8 30\n' % (a.split(":")[0], a.split(":")[1])
+              for a in "squash:Squash lockpick:Lockpick rally:Rally "
+                       "quoits:Quoits abacus:Abacus darts:Darts "
+                       "pinball:Pinball".split())
     + "f=$(declare -f dt_hibrtail)\neval \"${f%\\}} dt_item 'Power Off' p :; }\"\n"
     + "dt_open\ndt_menus\nk=\nl=\ni=0\n"
       "while [ $i -lt ${MB[0][\"n\"]} ]; do k+=\"${MI[0][$i][\"key\"]}\"; "
       "l+=\"${MI[0][$i][\"label\"]}=${MI[0][$i][\"key\"]};\"; i=$((i + 1)); done\n"
-      "printf '%%s\\n%%s\\n' \"$k\" \"$l\" > %s\ndt_close\n" % mark)
+      "printf '%%s\\n%%s\\n' \"$k\" \"$l\" > %s\ndt_close\n" % mark))
 t = Term(path, rows=ROWS, cols=COLS, settle=1.0)
 t.close()
 os.unlink(path)
@@ -9531,7 +9532,7 @@ PWENV = {"DT_POWERDIR": os.path.join(PWD_, "sys"), "DT_PWCTL": PWCTL,
 # The battery is the Power entry's, from the catalogue (Gitea #388), so a
 # session that wants it loads its watcher; Sleep, Restart and Shut Down are
 # the platform's, and the checks of them below run without it.
-PWPRE = ". %s\n" % tree("programs/desktop/menubar/power.hibr")
+PWPRE = "dt_regload %s\n" % tree("programs/desktop/menubar/power.hibr")
 
 pwsupply(62, "Discharging")
 sc, _ = run("", env=PWENV, pre=PWPRE)
@@ -10316,13 +10317,13 @@ def fsrun(body, feed, rows=20, cols=50, pre="", resize=None):
         os.unlink(FSTOLD)
     f = scratch("fs.hibr")
     open(f, "w").write(
-        "%s. %s\n"
+        fixture("%s. %s\n"
         "fsw_draw() { console pen \"$DT_INK\" \"$DT_FACE\"; "
         "console fill -p \"w$1\" 0 0 \"$2\" \"$3\" '#'; }\n"
         "fsw_fullscreen() { echo \"told $2\" >> %s; }\n%s\n"
         "dt_app fsw \"Game\" 8 20\ndt_open\nFSID := dt_new Game 8 20 5 10 fsw\n"
         "dt_fullscreen \"$FSID\" on\n%s\ndt_run\ndt_close\n"
-        % (load(MOD), WM, FSTOLD, pre, body))
+        % (load(MOD), WM, FSTOLD, pre, body)))
     t = Term(f, rows=rows, cols=cols, settle=1.0)
     t.collect(0.8)
     a = t.screen()
@@ -10438,13 +10439,13 @@ def kprun(feed, opt=True, caps=("kbd",), body="", app="kp"):
         os.unlink(KPLOG)
     f = scratch("kp.hibr")
     open(f, "w").write(
-        "%s. %s\n"
+        fixture("%s. %s\n"
         "kp_draw() { console put -p \"w$1\" 1 1 here; }\n"
         "kp_key() { echo \"$DT_KEYPHASE $DT_KEYCODE $DT_KEYBASE $2\" >> %s; }\n"
         "dt_app kp \"Game\" 8 20\ndt_open\nKP := dt_new Game 8 20 5 10 kp\n"
         "KPF=%s\nKPT=\n%s\n%s\ndt_run\ndt_close\n"
         % (load(MOD), WM, KPLOG, KPLOG,
-           'dt_keyphases "$KP" on' if opt else "", body))
+           'dt_keyphases "$KP" on' if opt else "", body)))
     t = Term(f, rows=20, cols=50, settle=1.0, caps=list(caps) if caps else None)
     t.collect(0.8)
     t.keys(feed)
@@ -10492,7 +10493,7 @@ def fsboth(body, feed):
         os.unlink(FSTOLD)
     f = scratch("fs2.hibr")
     open(f, "w").write(
-        "%s. %s\n"
+        fixture("%s. %s\n"
         "fsw_draw() { console pen \"$DT_INK\" \"$DT_FACE\"; "
         "console fill -p \"w$1\" 0 0 \"$2\" \"$3\" \"${FSG[$1]:-#}\"; }\n"
         "fsw_fullscreen() { echo \"told $1 $2\" >> %s; }\n"
@@ -10503,7 +10504,7 @@ def fsboth(body, feed):
         "declare -gA FSG\n"
         "L := dt_new Left 6 20 5 5 fsw\nR := dt_new Right 6 20 5 50 fsw\n"
         "FSG[$L]=L\nFSG[$R]=R\n%s\ndt_run\ndt_close\n"
-        % (load(MOD), WM, FSTOLD, body))
+        % (load(MOD), WM, FSTOLD, body)))
     t = Term(f, rows=24, cols=80, settle=1.0)
     t.collect(0.8)
     t.keys(feed)
@@ -10576,12 +10577,12 @@ check("and a click on the other display is what moves it there",
 # the Window menu, with the key beside it.
 def fskey(apps, feed, rows=20, cols=50):
     f = scratch("fsk.hibr")
-    open(f, "w").write(
+    open(f, "w").write(fixture(
         "%s. %s\n"
         "fsw_draw() { console pen \"$DT_INK\" \"$DT_FACE\"; "
         "console fill -p \"w$1\" 0 0 \"$2\" \"$3\" '#'; }\n"
         "%s\ndt_open\nFSID := dt_new Game 8 20 5 10 fsw\ndt_run\ndt_close\n"
-        % (load(MOD), WM, apps))
+        % (load(MOD), WM, apps)))
     t = Term(f, rows=rows, cols=cols, settle=1.0)
     t.collect(0.6)
     shots = []
@@ -10607,8 +10608,8 @@ s1, = fskey('dt_app fsw "Game" 8 20\nfsw_key() { [ "$2" = alt-enter ] || return 
 check("and an app that takes alt-enter itself keeps it, the key being its own first",
       s1.find("┤ Game ├") is not None and s1.row(0) != "#" * 50, s1)
 f2 = scratch("fsm.hibr")
-open(f2, "w").write("%s. %s\ndt_app fsw \"Game\" 8 20\ndt_open\n"
-                    "dt_new Game 8 20 5 10 fsw\ndt_run\ndt_close\n" % (load(MOD), WM))
+open(f2, "w").write(fixture("%s. %s\ndt_app fsw \"Game\" 8 20\ndt_open\n"
+                    "dt_new Game 8 20 5 10 fsw\ndt_run\ndt_close\n" % (load(MOD), WM)))
 t = Term(f2, rows=20, cols=50, settle=1.0)
 t.collect(0.6)
 wcol = t.screen().row(0).find("Window")

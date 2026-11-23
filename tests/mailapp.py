@@ -49,7 +49,7 @@ def account(conf, name, port, smtp, extra=""):
 def session(conf, tag, extra=None):
     data = os.path.join(D, tag)
     sess = os.path.join(D, tag + ".hibr")
-    open(sess, "w").write("%s. %s\n. %s\ndt_open\ndt_new Mail 26 100 1 2 mail\ndt_run\ndt_close\n" % (
+    open(sess, "w").write("%s. %s\ndt_regload %s\ndt_open\ndt_new Mail 26 100 1 2 mail\ndt_run\ndt_close\n" % (
         load("console", "email", "db", "html", "img"), tree("programs/desktop/desktop.hibr"),
         tree("programs/desktop/apps/Internet/mail.hibr")))
     return Term(sess, rows=30, cols=104, settle=1.5,
@@ -282,7 +282,7 @@ t.quit(b"qy", 1.5)
 
 conf4 = os.path.join(D, "dialog.conf")
 sess = os.path.join(D, "dialog.hibr")
-open(sess, "w").write("%s. %s\n. %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\ndt_instfn mlad_show\ndt_run\ndt_close\n" % (
+open(sess, "w").write("%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\ndt_instfn mlad_show\ndt_run\ndt_close\n" % (
     load("console", "email", "db"), tree("programs/desktop/desktop.hibr"),
     tree("programs/desktop/system/panel.hibr"), tree("programs/desktop/control-panel")))
 t = Term(sess, rows=30, cols=100, settle=1.5, env={"HIBR_MAIL_CONF": conf4, "XDG_DATA_HOME": D})
@@ -323,7 +323,7 @@ t.quit(b"qy", 1.5)
 # to the address when it writes the account, so reading it back without that
 # rule would put the address in the field and make it look typed.
 sess5 = os.path.join(D, "dialog2.hibr")
-open(sess5, "w").write("%s. %s\n. %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\n"
+open(sess5, "w").write("%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\n"
                        "dt_instfn mlad_show 'Home Email'\ndt_run\ndt_close\n" % (
     load("console", "email", "db"), tree("programs/desktop/desktop.hibr"),
     tree("programs/desktop/system/panel.hibr"), tree("programs/desktop/control-panel")))
@@ -341,7 +341,7 @@ subprocess.run([sx.HIBR, "-c", "need email; email account set plain -h h.example
                env=dict(os.environ, HIBR_MAIL_CONF=conf5,
                         HIBR_MODPATH=tree("build/mods")))
 sess6 = os.path.join(D, "dialog3.hibr")
-open(sess6, "w").write("%s. %s\n. %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\n"
+open(sess6, "w").write("%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\n"
                        "dt_instfn mlad_show plain\ndt_run\ndt_close\n" % (
     load("console", "email", "db"), tree("programs/desktop/desktop.hibr"),
     tree("programs/desktop/system/panel.hibr"), tree("programs/desktop/control-panel")))
@@ -353,7 +353,7 @@ check("an account that never had one still reads as following the address",
       lg is not None and "(from the address)" in sc.row(lg[0])
       and "sam@example.com" not in sc.row(lg[0]), sc)
 t.quit(b"qy", 1.5)
-out = subprocess.run([sx.HIBR, "-c", "%s. %s\n. %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\n. %s/mailset.hibr\n"
+out = subprocess.run([sx.HIBR, "-c", "%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\n. %s/mailset.hibr\n"
                       "n := mailset_rows 1; i=0; while [ $i -lt $n ]; do echo \"${CP[1][$i][\"text\"]}|${CP[1][$i][\"val\"]}\"; i=$((i + 1)); done"
                       % (load("email"), tree("programs/desktop/desktop.hibr"), tree("programs/desktop/system/panel.hibr"),
                          tree("programs/desktop/control-panel"), tree("programs/desktop/control-panel"))],
@@ -511,7 +511,7 @@ subprocess.run([sx.HIBR, "-c", "need email; email account set 'Home Email' -h 12
                         HIBR_MODPATH=tree("build/mods")), check=True)
 sess8 = os.path.join(D, "mstest.hibr")
 open(sess8, "w").write(
-    "%s. %s\n. %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\n"
+    "%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\n"
     "dt_instfn ms_testshow \"Home Email\"\ndt_run\ndt_close\n"
     % (load("console", "email", "db", "html", "img"),
        tree("programs/desktop/desktop.hibr"),
@@ -555,7 +555,7 @@ t.quit(b"qy", 1.5)
 # clear of the tab-order trap that cost #157 seven checks.
 sessd = os.path.join(D, "mdet.hibr")
 open(sessd, "w").write(
-    "%s. %s\n. %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\ndt_instfn mlad_show\ndt_run\ndt_close\n"
+    "%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\ndt_open\ndt_instfn mlad_show\ndt_run\ndt_close\n"
     % (load("console", "email", "db", "html", "img"),
        tree("programs/desktop/desktop.hibr"),
        tree("programs/desktop/system/panel.hibr"),

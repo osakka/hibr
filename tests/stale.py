@@ -206,6 +206,10 @@ with open(CASEF, "w") as fh:
     for c in CASES:
         fh.write("|".join(c) + "\n")
 opens = "\n".join(OPEN[p] for p in sorted(OPEN))
+# The window that holds the focus is an app of a file of its own, read as
+# every app is (ADR 0050): a registration sourced into the desktop is refused.
+FOCUSAPP = scratch("stale-focus.hibr")
+open(FOCUSAPP, "w").write('dt_app st "Focus" 4 20\nfn st_draw(id, h, w, row, col) { :; }\n')
 SESSION = r'''CS_SHOW=0
 AB_SLOWMS=600000
 TK_SCANMS=600000
@@ -216,8 +220,7 @@ dt_apps
 DT_SYSDIRS+=("$DT_HERE/system")
 dt_sysapps
 dt_open
-fn st_draw(id, h, w, row, col) { :; }
-dt_app st "Focus" 4 20
+dt_regload %s
 %s
 dt_new "Focus" 4 20 16 90 st
 fn st_n(ap, why) { ret "${DT_STAT["y:$ap:$why"]:-0}"; }
@@ -306,7 +309,7 @@ st_go() {
 dt_ticker st_go
 dt_run
 dt_close
-''' % (load("build/mods/console.so"), WM, opens, MARK, MARK, CASEF, RES, RES)
+''' % (load("build/mods/console.so"), WM, FOCUSAPP, opens, MARK, MARK, CASEF, RES, RES)
 p = scratch("stale.hibr")
 open(p, "w").write(SESSION)
 if os.path.exists(RES):
