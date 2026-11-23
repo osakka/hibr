@@ -117,13 +117,14 @@ SUITE_MODS = {
     "hostedit": ["zygote", "pty", "fdmsg", "term", "console"],
     "hostconv": ["zygote", "pty", "fdmsg", "console"],
     "hostfield": ["zygote", "pty", "fdmsg", "console"],
+    "isolation": ["zygote", "pty", "fdmsg", "console"],
 }
 APPS = ("apps_panel", "apps_reach", "apps_office", "apps_write", "apps_core", "apps_more")
 DESK = ("desktop_basics", "desktop_windows", "desktop_pictures", "desktop_session")
 DESKTOP = DESK + ("vault",) + APPS + ("uifuzz", "strictvars", "mailapp", "contacts", "calapp",
                                          "sound", "net", "bt", "archives", "holdrenew", "native",
                                          "traymod", "rtchan", "onset", "stale", "audience", "appseam", "inputlat", "saverload", "superdrag", "hoverwant", "hosted", "hostfail", "hostmenus", "hostkinds", "hostparts", "hostedit", "hostconv", "hostfield", "regread", "zygote",
-                                         "keepawake", "natscale", "widgetroles", "hostpix")
+                                         "isolation", "keepawake", "natscale", "widgetroles", "hostpix")
 EVERYTHING = ("src/", "include/", "Makefile", "tests/screen.py",
               "tests/all.py", "deploy.sh")
 

@@ -4,10 +4,11 @@
 The owner, 2026-11-17: "nothing should be able to ever affect the stability
 of the desktop". Every installable runs inside the desktop's one process
 today, so an app that waits stops every window -- the Video Player held the
-owner's desktop 8 s on an engine call, the Browser 22 s. This suite is the
-target that isolation is built against, and it FAILS until then, by design:
-it is not in tests/all.py's list, and goes there in the release that makes
-it pass.
+owner's desktop 8 s on an engine call, the Browser 22 s. This suite was the
+target isolation was built against, and failed by design until the release
+that runs every installable in a process of its own (ADR 0050, Decision 8):
+both apps here are installed in a folder the desktop scans, so each is read
+by the desktop and run in a process of its own, with no switch.
 
 Each case opens a good app beside a bad one. The good one shows the last key
 it was given; the case focuses it and types, and the key must be on screen
@@ -67,14 +68,18 @@ def case(name):
         os.mkfifo(fifo)
     body = BAD[name] % fifo if name == "block" else BAD[name]
     p = scratch("isolation-%s.hibr" % name)
-    # The bad app is a file of its own, so that it can be run in a process
-    # of its own once the spine hosts installed apps (ADR 0050, Decision 8):
-    # the same app, the same checks. Today it runs in the desktop.
-    bf = scratch("isolation-bad-%s.hibr" % name)
+    # Both apps are installed, in a folder the desktop scans, so each runs
+    # in a process of its own as every installable does (ADR 0050,
+    # Decision 8): read by the desktop, never run in it.
+    d = scratch("isolation-apps-%s" % name)
+    os.makedirs(d, exist_ok=True)
+    bf = os.path.join(d, "bad.hibr")
+    gf = os.path.join(d, "good.hibr")
     open(bf, "w").write("%sdt_app bd \"Bad\" 6 30\n" % body)
-    opener = ". %s\ndt_new \"Bad\" 6 30 2 2 bd\n" % bf
-    open(p, "w").write("%s. %s\ndt_open\n%s%sdt_new \"Good\" 6 30 2 40 gd\n"
-                       "dt_run\ndt_close\n" % (load(MOD), WM, GOOD, opener))
+    open(gf, "w").write(GOOD)
+    open(p, "w").write("%s. %s\nDT_APPDIRS+=(%s)\ndt_apps\ndt_open\n"
+                       "dt_new \"Bad\" 6 30 2 2 bd\ndt_new \"Good\" 6 30 2 40 gd\n"
+                       "dt_run\ndt_close\n" % (load(MOD), WM, d))
     expect(r"(held|slow): (win|input):bd")
     t = Term(p, env={"DT_HOLDMS": "150", "DT_HOLDBY": "wall"}, rows=24, cols=80, settle=1.0)
     if name == "spin":
@@ -87,7 +92,9 @@ def case(name):
         if bad:
             t.send(press(bad[0], bad[1]) + release(bad[0], bad[1]), settle=0, collect=0)
         t.send(b"s", settle=0, collect=0)
-    good = t.screen().find("got:")
+    # Waited for, as the bad one is: each app's own process takes a moment
+    # to start and draw.
+    good = t.until("got:", tries=60, step=0.1).find("got:")
     sent = time.time()
     if good:
         t.send(press(good[0], good[1]) + release(good[0], good[1]) + b"x",
@@ -102,13 +109,14 @@ def case(name):
     # nobody (the ADR 0050 prototype's first run was exactly that).
     drew = t.screen().find("bad") is not None
     if os.environ.get("DUMPLOG"):
-        print("".join(l for l in open(t.log, errors="replace") if "bd" in l or "held" in l or "slow" in l))
+        print("".join(l for l in open(t.log, errors="replace") if os.environ["DUMPLOG"] == "all" or "bd" in l or "held" in l or "slow" in l))
     named = [l for l in open(t.log, errors="replace")
              if ":bd" in l and ("held:" in l or "slow:" in l)]
     t.quit(b"q", 1.0)
-    for f in (p, fifo, bf):
+    for f in (p, fifo, bf, gf):
         if os.path.exists(f):
             os.unlink(f)
+    os.rmdir(d)
     check("%s: beside an app that %s, another window answers a key within "
           "half a second" % (name, {"sleep": "sleeps in its draw",
                                     "spin": "spins in its key handler",
