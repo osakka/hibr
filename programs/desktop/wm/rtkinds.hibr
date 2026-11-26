@@ -35,7 +35,7 @@ declare -gA DT_RVX DT_RVXGEN DT_RVXARGS DT_RVXDIRTY DT_RVXP
 # pane's body is drawn, clicked, scrolled, typed into and pressed in; a
 # strip module drawn and clicked; a saver begun and stepped. A pane's rows,
 # a module's _shown and the rest are asks or another track's.
-declare -gA DT_RVCARRY=([pane]=" draw click wheel key mouse rows " [strip]=" draw click " [saver]=" start frame ")
+declare -gA DT_RVKINDCALLS=([pane]=" draw click wheel key mouse rows " [strip]=" draw click " [saver]=" start frame ")
 
 # The file who stands for: an app's, or who itself when it is a file -- a
 # pane, a strip module or a saver started by its file. Answered with ret.
@@ -458,7 +458,7 @@ fn dt_rvkinds_in(int c, who, p, ...kinds) {
 			# panel's own rows (widgets/rows.hibr): said so it is given
 			# the scrollbar's column too, and never called for its rows.
 			h+="$f "
-		elif [[ ${DT_RVCARRY["$k"]} == *" $f "* ]]; then
+		elif [[ ${DT_RVKINDCALLS["$k"]} == *" $f "* ]]; then
 			DT_RVFN["${p}_$f"]=1
 			h+="$f "
 		else

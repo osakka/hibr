@@ -448,7 +448,7 @@ dt_rvpids() {
 # child by its pid -- a pid alone may since be somebody else's -- is
 # watched until it has ended, its status read and logged, and one still
 # there after DT_RTENDSECS is ended, as one left with no window is.
-declare -gA DT_RVCARRY
+declare -gA DT_RVCARRIEDPIDS
 fn dt_rvcarried(...pids) {
 	local p k v
 
@@ -468,9 +468,9 @@ fn dt_rvcarried(...pids) {
 			dt_log "app runtime: process $p, carried across the restart, is not this desktop's child; left alone"
 			continue
 		fi
-		DT_RVCARRY["$p"]=$((EPOCHSECONDS + DT_RTENDSECS))
+		DT_RVCARRIEDPIDS["$p"]=$((EPOCHSECONDS + DT_RTENDSECS))
 	done
-	[ "${#DT_RVCARRY[@]}" = 0 ] || dt_ticker dt_rvcarrytick
+	[ "${#DT_RVCARRIEDPIDS[@]}" = 0 ] || dt_ticker dt_rvcarrytick
 	return 0
 }
 
@@ -480,11 +480,11 @@ fn dt_rvcarried(...pids) {
 dt_rvcarrytick() {
 	local p l st
 
-	for p in "${!DT_RVCARRY[@]}"; do
+	for p in "${!DT_RVCARRIEDPIDS[@]}"; do
 		l=
 		read -r l 2> /dev/null < "/proc/$p/stat"
 		if [ -z "$l" ]; then
-			unset DT_RVCARRY["$p"]
+			unset DT_RVCARRIEDPIDS["$p"]
 			continue
 		fi
 		l=${l##*) }
@@ -492,13 +492,13 @@ dt_rvcarrytick() {
 			wait "$p" 2> /dev/null
 			st=$?
 			dt_log "app runtime: process $p, carried across the restart, ended with status $st"
-			unset DT_RVCARRY["$p"]
-		elif [ "$EPOCHSECONDS" -ge "${DT_RVCARRY["$p"]}" ]; then
+			unset DT_RVCARRIEDPIDS["$p"]
+		elif [ "$EPOCHSECONDS" -ge "${DT_RVCARRIEDPIDS["$p"]}" ]; then
 			dt_log "app runtime: process $p, carried across the restart, had not ended in $DT_RTENDSECS s; ended"
 			kill "$p" 2> /dev/null
-			kill -0 "$p" 2> /dev/null && DT_RVCARRY["$p"]=$((EPOCHSECONDS + DT_RTENDSECS))
+			kill -0 "$p" 2> /dev/null && DT_RVCARRIEDPIDS["$p"]=$((EPOCHSECONDS + DT_RTENDSECS))
 		fi
 	done
-	[ "${#DT_RVCARRY[@]}" = 0 ] || dt_want 100
+	[ "${#DT_RVCARRIEDPIDS[@]}" = 0 ] || dt_want 100
 	return 0
 }
