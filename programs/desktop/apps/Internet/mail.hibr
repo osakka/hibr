@@ -21,7 +21,7 @@
 
 strict
 
-app mail "Email, offline, labels and conversations as Gmail has them" 2.5.6
+app mail "Email, offline, labels and conversations as Gmail has them" 2.5.7
 # part: control-panel/mailset.hibr
 # modules: db email html img
 
@@ -1558,11 +1558,13 @@ fn ml_addsender(int id) {
 	local acct=${MW[$id]["acct"]} i
 
 	i := ml_latest "$id" "${MLME["$acct"]}" || return 0
-	if dt_has pe_add; then
-		pe_add "${ML["$acct"][$i]["fname"]}" "${ML["$acct"][$i]["faddr"]}"
+	# Contacts is another installable, in a process of its own (ADR 0050).
+	if dt_offers pe_add; then
+		dt_instcall pe_add "${ML["$acct"][$i]["fname"]}" "${ML["$acct"][$i]["faddr"]}"
 	else
 		dt_notep high "Contacts is not here to add to"
 	fi
+	return 0
 }
 
 # The part of an address field being typed: what follows its last comma.

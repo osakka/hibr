@@ -16,7 +16,7 @@
 
 strict
 
-app contacts "The people in your address books, kept offline from CardDAV" 1.8.3
+app contacts "The people in your address books, kept offline from CardDAV" 1.8.4
 # part: control-panel/pimset.hibr
 # modules: dav db pim
 
@@ -441,11 +441,14 @@ fn pe_mail(int i, int k) {
 	nm := pe_f "$i" fn
 	IFS=$'\t' read -ra ems <<< "$v"
 	[ -n "${ems[$k]}" ] || return 0
-	if dt_has mlc_to; then
-		mlc_to "${nm:+$nm <}${ems[$k]}${nm:+>}"
+	# Mail is another installable, in a process of its own (ADR 0050): the
+	# desktop is asked whether it is there and hands it the address.
+	if dt_offers mlc_to; then
+		dt_instcall mlc_to "${nm:+$nm <}${ems[$k]}${nm:+>}"
 	else
 		dt_notep high "Mail is not here to write with"
 	fi
+	return 0
 }
 
 fn contacts_find(int id) {
