@@ -392,6 +392,7 @@ dt_wall() {
 	# or not, since 0.99.413 (see DT_NOOVERLAP in draw.hibr). Painted at
 	# least once a second regardless, so anything the signature does not
 	# know about cannot be seen for longer than that.
+	DT_WALLNOW=
 	sig := dt_wallsig
 	ms := dt_ms
 	if [ "$sig" = "$DT_WALLFOR" ] && [ "$DT_FORCEDRAW" != 1 ] &&
@@ -402,6 +403,7 @@ dt_wall() {
 	fi
 	DT_WALLFOR=$sig
 	DT_WALLMS=$ms
+	DT_WALLNOW=1
 	DT_WALLONCE=
 	dt_wallmark start
 
@@ -566,6 +568,9 @@ DT_WALLGLYPHS=("·" "░" "▒" "⋅" "+")
 # frame since 0.99.97 and nothing else ever read it, so it is gone.
 DT_WALLFOR=
 DT_WALLMS=0
+# Whether this frame's wallpaper painted, which takes every shadow cast on
+# it: a window drawn content only casts its own again only then (dt_win).
+DT_WALLNOW=
 
 dt_wallnext() {
 	local i=0 g

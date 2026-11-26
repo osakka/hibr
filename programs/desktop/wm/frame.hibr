@@ -954,17 +954,25 @@ fn dt_win(int id) {
 		return 0
 	fi
 	if dt_contentonly "$id"; then
-		# One its app's own process draws, whose cells alone changed: they
-		# are shown, and nothing of its frame, shadow, regions or field is
-		# the desktop's to do again -- its regions and its field are its
-		# process's, and its title moves by a request that draws the frame.
-		# The shell work around the show was 470 us a window a frame.
+		# One its app's own process draws, whose cells alone changed: its
+		# regions and its field are its process's, so they are not cleared,
+		# and showing cells cannot change its frame, so the frame is not
+		# asked about again. What the desktop draws around and through the
+		# cells is drawn as for any window: the hover mark's record, the
+		# see-through over what is under it, and the shadow when this
+		# frame's wallpaper painted -- the one thing that takes it here,
+		# since nothing under the window drew (dt_contentonly).
 		if [ -n "$hv" ]; then
-			[ -z "$dr" ] || dt_rvshow "$id"
+			dt_hotmark "$id"
+			[ -z "$DT_WALLNOW" ] || dt_shadow "$id"
+			if [ -n "$dr" ]; then
+				[ "${DT_WINTRANS:-0}" != 0 ] &&
+					console translucent "$DT_WINTRANS" "$DT_FACE" "$DT_FACE"
+				dt_rvshow "$id"
+				[ "${DT_WINTRANS:-0}" != 0 ] && console translucent off
+			fi
 			DT_STAT["r:contentonly"]=$((${DT_STAT["r:contentonly"]:-0} + 1))
-			local now
-			now := dt_chromesig "$id"
-			[ "$now" = "${DT[$id]["csig"]}" ] && return 0
+			return 0
 		fi
 		dt_hotmark "$id"
 		unset WH["$id"]
