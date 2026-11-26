@@ -3,6 +3,7 @@ local	savers/saver.hibr	70	sv_call	"${name}_$what" "${rest[@]}"
 local	widgets/bidi.hibr	113	bd_put	"$pen" "$y"
 local	widgets/omnibox.hibr	78	dt_omniask	out := "$cb" "$id" "$text" || out=
 desktop	wm/apps.hibr	361	dt_regread	DT_LOADING=$file "$n" "${w[@]}" ||
+desktop	wm/apps.hibr	469	dt_instcall	"$fn" "${args[@]}" && ret -k
 local	wm/budget.hibr	232	dt_appcall	"$cb" "$id" "${args[@]}"
 local	wm/budget.hibr	259	dt_appget	"$cb" "$id" "${args[@]}"
 desktop	wm/handlers.hibr	136	dt_runhandler	( "${DT_OPENCMD[@]}" "$path" >> "$DT_LOG" 2>&1 & )

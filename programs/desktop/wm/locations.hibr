@@ -59,6 +59,18 @@ fn dt_location(scheme, prefix, app = "") {
 	return 0
 }
 
+# Whether fn is one of a registered location's own functions (its prefix,
+# an underscore, a word): what an app's process may ask of the desktop's
+# own locations by name (dt_instcall).
+fn dt_locfn(fn) {
+	local x
+
+	for x in "${DT_LOCS[@]}"; do
+		[[ $fn == "${x}_"+([a-z]) ]] && return 0
+	done
+	return 1
+}
+
 # Take a location away, as an extension does when it is removed.
 fn dt_unlocation(scheme) {
 	unset DT_LOCS["$scheme"]

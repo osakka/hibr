@@ -16,7 +16,7 @@ declare	dt_barhook	wm/bar.hibr	3	3	told	-	dt_barhook(fn)	-	-
 declare	dt_swflip	wm/bar.hibr	1	1	told	-	dt_swflip(var)	-	-
 local	dt_item	wm/menubuild.hibr	694	80	told	-	dt_item()	-	-
 local	dt_tr	lib/tr.hibr	541	82	asked	-	dt_tr(key, ...rest)	-	-
-local	dt_has	wm/names.hibr	383	97	waited	-	dt_has(name)	-	-
+local	dt_has	wm/names.hibr	374	97	waited	-	dt_has(name)	-	-
 local	dt_tput	wm/lang.hibr	321	52	told	-	dt_tput(int id, int r, int c, text, ...rest)	-	-
 local	cp_choice	widgets/rows.hibr	300	73	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
 local	dt_want	wm/loop.hibr	258	75	waited	-	dt_want(int ms)	-	-
@@ -265,12 +265,13 @@ request	dt_save	wm/settings.hibr	46	10	told	-	dt_save()	-	-
 request	dt_ask	wm/ask.hibr	43	13	asked	-	dt_ask(title, label, value, then, hint = "", masked = "", int width = 54, cancelled = "")	-	-
 request	dt_note	wm/notify.hibr	42	19	told	-	dt_note(text, ...rest)	-	-
 request	dt_changed	wm/files.hibr	36	8	told	-	dt_changed()	-	-
-request	dt_locof	wm/locations.hibr	34	2	asked	-	dt_locof(p)	-	-
+request	dt_locof	wm/locations.hibr	35	2	asked	-	dt_locof(p)	-	-
 request	dt_wantclose	wm/windows.hibr	26	17	waited	-	dt_wantclose(int id)	-	-
 request	dt_panelpane	wm/context.hibr	24	17	told	-	dt_panelpane(pane)	-	-
 request	dt_opener	wm/handlers.hibr	20	11	told	-	dt_opener(name, title, types, how, app = "", kind = "")	-	-
 request	dt_barmenu	wm/bar.hibr	19	15	told	-	dt_barmenu(name, who, id = "")	-	-
 request	dt_bus	wm/bus.hibr	19	2	told	-	dt_bus(verb, ...args)	0.99.560	-
+request	dt_offers	wm/apps.hibr	18	8	waited	-	dt_offers(fn)	0.99.560	-
 request	dt_notify	wm/notify.hibr	17	8	told	-	dt_notify(text, ...rest)	-	-
 request	dt_barilabel	wm/bar.hibr	17	17	told	-	dt_barilabel(name, label)	-	-
 request	dt_popclose	wm/bar.hibr	16	6	told	-	dt_popclose()	-	-
@@ -281,20 +282,18 @@ request	dt_bariright	wm/bar.hibr	14	12	told	-	dt_bariright(name, ...cmd)	-	-
 request	dt_raise	wm/windows.hibr	13	10	told	-	dt_raise(int id)	-	-
 request	dt_pointer	wm/input.hibr	13	3	told	-	dt_pointer(int id, shape = "")	-	-
 request	dt_bariswitch	wm/bar.hibr	13	13	told	-	dt_bariswitch(name, var, fn = "")	-	-
-request	dt_offers	wm/apps.hibr	13	8	waited	-	dt_offers(fn)	0.99.560	-
 request	dt_sticky	wm/workspaces.hibr	12	3	waited	-	dt_sticky(int id, on = "")	-	-
 request	dt_openerverb	wm/handlers.hibr	12	3	told	-	dt_openerverb(ext, label, app, call = "", test = "")	-	-
 request	dt_ids	wm/windows.hibr	12	8	asked	-	dt_ids()	-	-
 request	dt_buson	wm/bus.hibr	12	4	told	-	dt_buson(w, fn)	-	-
 request	dt_barikbd	wm/bar.hibr	12	6	told	-	dt_barikbd(name)	-	-
+request	dt_instcall	wm/apps.hibr	11	7	asked	-	dt_instcall(fn, ...args)	0.99.560	-
 request	dt_vwstate	wm/vault.hibr	10	5	asked	-	dt_vwstate()	-	-
 request	dt_openfile	wm/handlers.hibr	10	6	told	-	dt_openfile(path)	-	-
 request	dt_noteapp	wm/notify.hibr	10	2	told	-	dt_noteapp(from, pop, list, count)	0.99.555	-
-request	dt_instcall	wm/apps.hibr	10	6	asked	-	dt_instcall(fn, ...args)	0.99.560	-
 request	dt_clipset	wm/clip.hibr	9	4	told	-	dt_clipset(text, op = copy, kind = text, send = 1)	-	-
 request	dt_openwith	wm/handlers.hibr	8	4	told	-	dt_openwith(name, path)	-	-
 request	dt_openerneeds	wm/handlers.hibr	8	2	told	-	dt_openerneeds(exts, ...progs)	0.99.558	-
-request	dt_loccan	wm/locations.hibr	8	2	waited	-	dt_loccan(p, op)	-	-
 request	dt_fopsave	wm/files.hibr	8	2	told	-	dt_fopsave(kind, ...rest)	-	-
 request	dt_fopundo	wm/files.hibr	8	2	told	-	dt_fopundo(op)	-	-
 request	dt_busoff	wm/bus.hibr	8	4	told	-	dt_busoff(w, fn)	-	-
@@ -318,6 +317,7 @@ request	dt_baripress	wm/bar.hibr	5	5	told	-	dt_baripress(name, fn)	-	-
 request	dt_bariwheel	wm/bar.hibr	5	5	told	-	dt_bariwheel(name, fn)	-	-
 request	dt_busget	wm/bus.hibr	5	2	asked	-	dt_busget(verb, ...args)	0.99.560	-
 request	dt_location	wm/locations.hibr	4	2	told	-	dt_location(scheme, prefix, app = "")	-	-
+request	dt_loccan	wm/locations.hibr	4	1	waited	-	dt_loccan(p, op)	-	-
 request	dt_setgeom	wm/windows.hibr	4	2	told	-	dt_setgeom(int id, int r, int c, int h, int w)	-	-
 request	dt_trash	wm/files.hibr	4	2	told	-	dt_trash()	-	-
 request	dt_dnd	wm/files.hibr	4	2	told	-	dt_dnd()	-	-

@@ -342,7 +342,9 @@ dt_regnames() {
 	local -a ns
 
 	[ -z "$DT_REGNAMES" ] || return 0
-	read -ra ns <<< "$DT_REGINST dt_baripin"
+	# A location (dt_location) is read too, so its scheme is one before
+	# the process that defines it has run (Files opening an archive).
+	read -ra ns <<< "$DT_REGINST dt_baripin dt_location"
 	for n in "${ns[@]}"; do
 		x+=",\"$n\""
 	done
@@ -521,14 +523,24 @@ fn dt_instcall(fn, ...args) {
 	# go there -- refused, or the desktop's own -- is answered now, with
 	# what it left, nothing when refused.
 	if [[ ${DT_RTASKING-} == *" dt_instcall" ]]; then
+		# A location of the desktop's own (WebDAV, wm/remote.hibr) is
+		# answered here, with its status: a location is a prefix's
+		# functions wherever they are defined (wm/locations.hibr).
+		if [ -z "${DT_REGFN["$fn"]-}" ]; then
+			if ! dt_locfn "$fn"; then
+				dt_log "app runtime: ${DT_CALLER:-an app} asked for $fn, the desktop's own and no location's; refused"
+				return 1
+			fi
+			"$fn" "${args[@]}" && ret -k
+			return
+		fi
 		local DT_RVTHEN="dt_rtlater ${DT_RTASKING% *}"
-		RET=
 		dt_instfn "$fn" "${args[@]}"
 		if [ -z "$DT_RVTHEN" ]; then
 			DT_RTDEFER=1
 			return 0
 		fi
-		ret -k
+		return 1
 	fi
 	dt_instfn "$fn" "${args[@]}"
 	return 0
