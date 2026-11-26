@@ -65,10 +65,16 @@ ENV = {"XDG_DATA_HOME": DATA, "XDG_DATA_DIRS": SYS, "DT_PROGAUTO": "1"}
 MENU = os.path.join(DATA, "hibr", "menu.json")
 DUMP = os.path.join(D, "dump")
 # What the menu holds: each program's entry, its title and folder.
-PANE = ". %s\n" % tree("programs/desktop/control-panel/menuedit.hibr")
-SHOW = PANE + ('dt_dump() { local k; for k in "${!DT_APPS[@]}"; do case $k in prog:*) '
+# The pane is read, as a scan reads it, and its functions run in its own
+# process (ADR 0050). A plain script with no desktop to start one stands in
+# for that process as well, so it loads the pane the way the desktop's own
+# loaders do (builtin .); a desktop session reads it and asks it through
+# the seam.
+PANEF = tree("programs/desktop/control-panel/menuedit.hibr")
+DUMPFN = ('dt_dump() { local k; for k in "${!DT_APPS[@]}"; do case $k in prog:*) '
         'printf "%%s|%%s|%%s\\n" "$k" "${DT_APPS[$k]["title"]}" "${DT_APPS[$k]["dir"]}";; '
         'esac; done > %s; }\n' % DUMP)
+SHOW = "builtin . %s\n" % PANEF + DUMPFN
 
 
 def hibr(body, env=None):
@@ -143,9 +149,9 @@ check("with Show Installed Programs off only the person's own are listed",
 
 # The dialog, typed into in a desktop.
 p = sx.scratch("menuedit-d.hibr")
-open(p, "w").write("%s. %s\nDT_APPDIRS=()\ndt_apps\n%sdt_open\npme_dialog \"\"\n"
+open(p, "w").write("%s. %s\nDT_APPDIRS=()\ndt_apps\ndt_regload %s\n%sdt_open\ndt_instfn pme_dialog \"\"\n"
                    "dt_run\ndt_dump\ndt_close\n"
-                   % (load("console"), tree("programs/desktop/desktop.hibr"), SHOW))
+                   % (load("console"), tree("programs/desktop/desktop.hibr"), PANEF, DUMPFN))
 t = Term(p, env=ENV, settle=1.0)
 t.keys([b"Clock", b"\t", b"myclock --face", b"\t", b"\x7f" * 5 + b"Tools/Time/", b"\t",
         b"\x1b[C", b"\t", b"\r"])

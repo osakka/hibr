@@ -425,9 +425,12 @@ try:
     # The Contacts app reads what the command wrote.
     sess = os.path.join(D, "s.hibr")
     open(sess, "w").write(
-        "%s. %s\n. %s\nneed dav\ndt_open\ndt_new Contacts 24 92 1 2 contacts\n"
+        "%s. %s\n. %s\n. %s\nneed dav\ndt_open\ndt_new Contacts 24 92 1 2 contacts\n"
         "dt_run\ndt_close\n" % (load("console", "db", "pim", "dav"), tree("programs/desktop/desktop.hibr"),
-                                 tree("programs/desktop/apps/contacts.hibr")))
+                                 tree("programs/desktop/apps/contacts.hibr"),
+                                 # Its part, which keeps the servers chosen: the
+                                 # desktop reads the setting for what reads it.
+                                 tree("programs/desktop/control-panel/pimset.hibr")))
     t = Term(sess, rows=30, cols=104, settle=1.5,
              env={"XDG_DATA_HOME": DATA, "XDG_CONFIG_HOME": CFG})
     sc = t.until("Cy New", int(100 * SLOW))
