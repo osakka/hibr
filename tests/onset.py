@@ -48,7 +48,13 @@ TST_DRAWN=0
 fn tst_draw(id, h, w, row, col) {
 	TST_DRAWN=$((TST_DRAWN + 1))
 	echo "$$" >> %s.drawn
-	console put -p "w$id" 1 1 "clean"
+	local r t
+	for ((r = 1; r <= h; r++)); do
+		t=""
+		[ "$r" = 1 ] && t=clean
+		t := str pad "$t" "$w"
+		console put -p "w$id" "$r" 1 "$t"
+	done
 }
 fn tst_dirty(id) { [ "$TST_DRAWN" = 0 ]; }
 ''' % SAID)

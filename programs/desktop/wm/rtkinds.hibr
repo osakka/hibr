@@ -129,9 +129,13 @@ fn dt_rthostk(kind, name) {
 
 # Start the process of file f, or of the app or file whose process has f
 # (a bundle is one process, dt_rvpartof): every pane, module, saver and bar
-# item of it hosted from now on. Answered with the launch.
+# item of it hosted from now on. Answered with the launch. A file whose
+# process is up or on its way already -- one the desktop started the first
+# time something of it was called (dt_rvlazy) -- is not started again: two
+# processes of one file would each claim its views, and the second is
+# refused every one. Answered with the launch it has.
 fn dt_rthostf(f) {
-	local a t p
+	local a t p c
 
 	if a := dt_rvpartof "$f"; then
 		if [[ $a != */* ]]; then
@@ -141,6 +145,12 @@ fn dt_rthostf(f) {
 		fi
 		f=$a
 	fi
+	for t in "${!DT_RTLAUNCH[@]}"; do
+		[ "${DT_RTLAUNCH["$t"]}" = "$f" ] && { ret "$t"; return 0; }
+	done
+	for c in "${!DT_RTC[@]}"; do
+		[ "${DT_RTC["$c"]}" = "$f" ] && { ret "${DT_RTCTOK["$c"]-}"; return 0; }
+	done
 	dt_rtlisten || return 1
 	dt_rvpendfile "$f"
 	if p := dt_rtpartfiles "$f"; then
