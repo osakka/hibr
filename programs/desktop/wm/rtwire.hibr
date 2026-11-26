@@ -116,12 +116,20 @@ fn dt_rtlines(int fd) {
 	return 0
 }
 
-# A message's words, every one encoded, as the line that carries them.
+# A message's words, every one encoded, as the line that carries them. A
+# word with nothing to encode -- most are numbers and names -- is taken as
+# it is: one pattern test against five substitutions and a call, which made
+# a five-word line cost 300,000 instructions (a pointer report's `with`,
+# every call and view the desktop sends).
 fn dt_rtline(...w) {
 	local x e line=
 
 	for x in "${w[@]}"; do
-		e := dt_rtenc "$x"
+		if [[ $x == *[%$' \t\n\r']* ]]; then
+			e := dt_rtenc "$x"
+		else
+			e=$x
+		fi
 		line+="${line:+ }${e:-%}"
 	done
 	ret "$line"

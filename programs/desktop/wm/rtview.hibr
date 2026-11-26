@@ -519,9 +519,16 @@ fn dt_rvcall(int id, cb, ...args) {
 	# opens is waited for as the press's answer.
 	click | mouse | wheel | paste | drop | titlemenu)
 		# Where the pointer was in pixels, which the app reads beside the
-		# cell it is told (DT_PX, DT_PY: dt_cellpx), sent with the input.
-		x := dt_rtline with DT_PX "$DT_PX" DT_PY "$DT_PY"
-		dt_rtsay "${DT_RVC[$id]}" "$x"
+		# cell it is told (DT_PX, DT_PY: dt_cellpx), sent with the input
+		# when it is not what that process was last told: its process
+		# keeps what it was told, and a drag on a terminal that reports
+		# no pixel would send the same empty pair with every step.
+		x="$DT_PX $DT_PY"
+		if [ "${DT_RVWITH["${DT_RVC[$id]}"]-}" != "$x" ]; then
+			DT_RVWITH["${DT_RVC[$id]}"]=$x
+			x := dt_rtline with DT_PX "$DT_PX" DT_PY "$DT_PY"
+			dt_rtsay "${DT_RVC[$id]}" "$x"
+		fi
 		if [ "$kind" != mouse ]; then
 			seq := dt_rvinput "$id" "$kind"
 		else
@@ -571,6 +578,10 @@ fn dt_rvclose(int id) {
 	dt_rvforget "$id"
 	return 0
 }
+
+# The pixel pair each connection was last told with a pointer report
+# (`with DT_PX DT_PY`), by connection, gone with the connection.
+declare -gA DT_RVWITH
 
 # The window and cell the pointer was last told over (dt_rvhot), "ID R C".
 DT_RVHOT=
@@ -765,7 +776,7 @@ fn dt_rvcells_in(int x, tok = "") {
 	fi
 	dt_rtsay "$x" ok
 	console unwatch "$x" 2> /dev/null
-	unset DT_RTC["$x"] DT_RTBUF["$x"] DT_RTMORE["$x"]
+	unset DT_RTC["$x"] DT_RTBUF["$x"] DT_RTMORE["$x"] DT_RVWITH["$x"]
 	console watch "$x"
 	DT_RTCELLS["$rc"]=$x
 	DT_RTCELLC["$x"]=$rc

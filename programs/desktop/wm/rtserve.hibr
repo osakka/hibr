@@ -885,7 +885,7 @@ fn dt_rtdrop(int c, why = "") {
 	# stamp the desktop after the exec takes over.
 	[ -z "${DT_RTCSTAMP["$c"]-}" ] || [ -n "${DT_RSKEEPC["$c"]+x}" ] || command rm -f -- "${DT_RTCSTAMP["$c"]}"
 	unset DT_RTCSTAMP["$c"]
-	unset DT_RTC["$c"] DT_RTBUF["$c"] DT_RTMORE["$c"] DT_RTPEND["$c"] DT_RTCTOK["$c"] DT_RTCFILE["$c"] DT_RTCAPPS["$c"]
+	unset DT_RTC["$c"] DT_RTBUF["$c"] DT_RTMORE["$c"] DT_RTPEND["$c"] DT_RTCTOK["$c"] DT_RTCFILE["$c"] DT_RTCAPPS["$c"] DT_RVWITH["$c"]
 	unset DT_RTPENDB["$c"] DT_RTPENDT["$c"] DT_RTCPID["$c"]
 	# Gone first, so nothing below says anything more to it: then its
 	# cells channel and its windows.
@@ -1150,6 +1150,7 @@ fn dt_rtmsg(int c, line) {
 		dt_rtpass force
 		DT_RTC["$c"]=$who
 		DT_RTCAPPS["$c"]=$'\t'"$who"$'\t'
+		unset DT_RVWITH["$c"]
 		DT_RTCTOK["$c"]=${a[4]}
 		DT_RTTOKC["${a[4]}"]=$c
 		DT_RTAPPS["$who"]=$((${DT_RTAPPS["$who"]:-0} + 1))
