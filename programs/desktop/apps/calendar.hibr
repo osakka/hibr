@@ -1235,26 +1235,30 @@ fn cv_parse(date, hm = "00:00") {
 	ret "$t"
 }
 
-# The mail accounts, asked of Mail's own process (ADR 0050: it is another
-# installable): their names in Mail's order into CVACCTS, and the address
-# each writes from into CVME. Fails when Mail is not there or has none.
+# The mail accounts, read from where they are kept -- the email module's
+# account file, which Mail reads the same way -- never asked of Mail's
+# process: Mail asks Calendar to act on an invitation, and an app answering
+# an ask must not ask back (ADR 0050). Their names in that file's order into
+# CVACCTS, and the address each writes from into CVME. Fails when there are
+# none.
 declare -ga CVACCTS=()
 declare -gA CVME
 fn cv_accts() {
-	local a m
+	local a
+	local -A m
 
 	CVACCTS=()
 	CVME=()
-	dt_offers ml_accountmap || return 1
-	m := dt_instcall ml_accountmap || return 1
+	need email 2> /dev/null || return 1
+	m := email accounts 2> /dev/null || return 1
 	for a in "${!m[@]}"; do
 		CVACCTS+=("$a")
-		CVME["$a"]=${m["$a"]}
+		CVME["$a"]=${m["$a"]["email"]}
 	done
 	[ "${#CVACCTS[@]}" -gt 0 ]
 }
 
-# The address an account writes from, asking Mail once for the accounts.
+# The address an account writes from, reading the accounts once.
 fn cv_addr(acct) {
 	[ -n "${CVME["$acct"]+x}" ] || cv_accts || :
 	ret "${CVME["$acct"]-}"

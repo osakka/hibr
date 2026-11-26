@@ -15,7 +15,7 @@ declare	dt_mclose	wm/menus.hibr	4	3	told	-	dt_mclose()	-	-
 declare	dt_barhook	wm/bar.hibr	3	3	told	-	dt_barhook(fn)	-	-
 declare	dt_swflip	wm/bar.hibr	1	1	told	-	dt_swflip(var)	-	-
 local	dt_item	wm/menubuild.hibr	694	80	told	-	dt_item()	-	-
-local	dt_tr	lib/tr.hibr	541	82	asked	-	dt_tr(key, ...rest)	-	-
+local	dt_tr	lib/tr.hibr	542	82	asked	-	dt_tr(key, ...rest)	-	-
 local	dt_has	wm/names.hibr	374	97	waited	-	dt_has(name)	-	-
 local	dt_tput	wm/lang.hibr	321	52	told	-	dt_tput(int id, int r, int c, text, ...rest)	-	-
 local	cp_choice	widgets/rows.hibr	300	73	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
@@ -32,11 +32,11 @@ local	dt_textdraw	widgets/text.hibr	68	42	told	-	dt_textdraw(int id, int r, int 
 local	dt_rowaccel	wm/menubuild.hibr	67	11	told	-	dt_rowaccel(text)	-	-
 local	dt_button	widgets/button.hibr	60	9	told	-	dt_button(id, int r, int c, label, int on, tag, int? w = "", state = "")	-	7@0.99.556;8@0.99.556
 local	cp_save	widgets/rows.hibr	60	28	told	cp_save > dt_save	cp_save()	-	-
-local	dt_jobfile	wm/jobs.hibr	56	27	asked	-	dt_jobfile(int n, which = "out")	-	-
+local	dt_jobfile	wm/jobs.hibr	57	27	asked	-	dt_jobfile(int n, which = "out")	-	-
 local	dt_focus	widgets/button.hibr	56	33	asked	-	dt_focus(cur, int dir, ...tags)	-	-
 local	dt_textkey	widgets/text.hibr	56	42	asked	-	dt_textkey(text, int cur, key)	-	-
+local	dt_job	wm/jobs.hibr	55	27	asked	-	dt_job(kind, tag, then, ...cmd)	-	-
 local	dt_dlgat	wm/winfacts.hibr	55	38	told	-	dt_dlgat(int h, int w, int? m = "")	-	-
-local	dt_job	wm/jobs.hibr	54	27	asked	-	dt_job(kind, tag, then, ...cmd)	-	-
 local	pe_f	lib/pim.hibr	52	2	asked	-	pe_f(int i, f)	-	-
 local	dt_droplist	widgets/dropdown.hibr	49	19	told	dt_droplist > dt_dropat > dt_context_open	dt_droplist(int id, int r, int c, cb, ...rest)	-	-
 local	cp_toggle	widgets/rows.hibr	49	39	told	cp_toggle > dt_set	cp_toggle(var)	-	-
@@ -76,9 +76,9 @@ local	dt_buttons	widgets/button.hibr	16	4	told	-	dt_buttons(id, int r, int c, fo
 local	dt_searchshut	widgets/search.hibr	16	10	told	-	dt_searchshut(int id)	-	-
 local	tb_insert	widgets/textarea.hibr	16	8	told	-	tb_insert(int id, text)	-	-
 local	dt_clocktext	wm/lang.hibr	16	6	asked	-	dt_clocktext(fmt, int when)	-	-
+local	dt_imggfx	wm/picmode.hibr	15	13	asked	-	dt_imggfx()	-	-
 local	dt_searchkey	widgets/search.hibr	15	14	waited	-	dt_searchkey(int id, key)	-	-
 local	dt_ptyjob	wm/jobs.hibr	15	4	asked	-	dt_ptyjob(kind, tag, then, prompt, ...cmd)	-	-
-local	dt_imggfx	wm/picmode.hibr	14	12	asked	-	dt_imggfx()	-	-
 local	dt_digits	wm/lang.hibr	14	6	asked	-	dt_digits(t)	-	-
 local	dt_searchdraw	widgets/search.hibr	14	14	told	-	dt_searchdraw(int id, int r, int w)	-	-
 local	dt_scrollview	widgets/scrollbar.hibr	14	13	asked	-	dt_scrollview(int top, int total, int vis, int sel, seen = "")	-	-
@@ -117,7 +117,7 @@ local	dt_split	widgets/split.hibr	8	4	asked	-	dt_split(var, int w, int min = 8, 
 local	bd_row	widgets/bidi.hibr	8	2	waited	-	bd_row(line, int a, int b)	-	-
 local	dt_davok	wm/servers.hibr	8	4	waited	-	dt_davok()	-	-
 local	dt_openers	wm/openfacts.hibr	8	4	told	-	dt_openers(path, kind = "", all = "")	-	3@0.99.555
-local	dt_davserver	wm/servers.hibr	8	4	told	dt_davserver > dt_new	dt_davserver(name = "")	-	-
+local	dt_davserver	wm/servers.hibr	8	4	told	dt_davserver > dt_new; dt_davserver > dt_notep	dt_davserver(name = "")	-	-
 local	dt_pwlocal	wm/powerlist.hibr	8	6	waited	-	dt_pwlocal()	-	-
 local	dt_watchstart	wm/state.hibr	8	6	told	-	dt_watchstart(...cmd)	-	-
 local	dt_barput	wm/draw.hibr	8	2	told	-	dt_barput(int col, t)	-	-
@@ -146,7 +146,7 @@ local	dt_searchset	widgets/search.hibr	5	3	told	-	dt_searchset(int id, q)	-	-
 local	dt_imgwill	wm/picmode.hibr	5	3	waited	-	dt_imgwill(mode = "")	-	-
 local	dt_wwhere	widgets/hit.hibr	5	5	asked	-	dt_wwhere(int id, tag)	-	-
 local	dt_scrollsel	widgets/scrollbar.hibr	5	5	asked	-	dt_scrollsel(int sel, int n)	-	-
-local	pk_run	lib/pkrun.hibr	5	3	told	pk_run > dt_notep	pk_run(kind, title, says, then, ...cmd)	-	-
+local	pk_run	lib/pkrun.hibr	5	3	told	pk_run > dt_notep; pk_run > pk_prompt > dt_ask	pk_run(kind, title, says, then, ...cmd)	-	-
 local	dt_bg	wm/glyphs.hibr	5	1	told	-	dt_bg(name, ...ids)	-	-
 local	dt_pnext	wm/prayertimes.hibr	4	4	asked	-	dt_pnext()	-	-
 local	dt_ptime	wm/prayertimes.hibr	4	4	asked	-	dt_ptime(int t)	-	-
@@ -175,7 +175,7 @@ local	dt_jobtick	wm/jobs.hibr	4	2	told	-	dt_jobtick()	-	-
 local	cs_ordered	wm/orders.hibr	4	2	told	-	cs_ordered()	-	-
 local	dt_progscale	wm/winfacts.hibr	4	2	asked	-	dt_progscale(nm)	0.99.556	-
 local	dt_locinfostart	wm/locale.hibr	4	2	told	-	dt_locinfostart()	-	-
-local	dt_locinstall	wm/locale.hibr	4	2	told	dt_locinstall > dt_notep	dt_locinstall(name)	-	-
+local	dt_locinstall	wm/locale.hibr	4	2	told	dt_locinstall > dt_notep; dt_locinstall > dt_locrun > dt_termrun	dt_locinstall(name)	-	-
 local	dt_signmark	wm/vaultfacts.hibr	4	2	waited	-	dt_signmark(int id, int r, int c)	-	-
 local	dt_barreading	wm/orders.hibr	4	2	told	-	dt_barreading()	-	-
 local	dt_keynorm	wm/keymatch.hibr	4	2	asked	-	dt_keynorm(k)	-	-
@@ -202,7 +202,7 @@ local	dt_omnisig	widgets/omnibox.hibr	2	1	asked	-	dt_omnisig(int id)	-	-
 local	dt_omnidraw	widgets/omnibox.hibr	2	1	told	-	dt_omnidraw(int id, int r, int c, int w, text, int cur, int focused, paste = "")	-	-
 local	dt_omnikey	widgets/omnibox.hibr	2	1	asked	-	dt_omnikey(int id, cb, text, int cur, key)	-	-
 local	dt_omnihit	widgets/omnibox.hibr	2	1	asked	-	dt_omnihit(int id, int r, int c)	-	-
-local	dt_fieldedit	widgets/text.hibr	2	2	told	dt_fieldedit > dt_editsay > dt_clipset	dt_fieldedit(op)	-	-
+local	dt_fieldedit	widgets/text.hibr	2	2	told	dt_fieldedit > dt_editsay > dt_clipset; dt_fieldedit > dt_editsay > dt_notep	dt_fieldedit(op)	-	-
 local	tb_clampc	widgets/textarea.hibr	2	2	told	-	tb_clampc(int id)	-	-
 local	tb_wrap	widgets/textarea.hibr	2	2	asked	-	tb_wrap(line, int w)	-	-
 local	tb_layout	widgets/textarea.hibr	2	2	told	-	tb_layout(int id, int w)	-	-
@@ -278,7 +278,6 @@ request	dt_context_open	wm/context.hibr	15	11	told	-	dt_context_open(who, id, in
 request	dt_edit	wm/files.hibr	14	6	told	-	dt_edit(op)	-	-
 request	dt_vwdialog	wm/vault.hibr	14	4	told	-	dt_vwdialog(mode)	-	-
 request	dt_bariright	wm/bar.hibr	14	12	told	-	dt_bariright(name, ...cmd)	-	-
-request	dt_offers	wm/apps.hibr	14	9	waited	-	dt_offers(fn)	0.99.560	-
 request	dt_raise	wm/windows.hibr	13	10	told	-	dt_raise(int id)	-	-
 request	dt_pointer	wm/input.hibr	13	3	told	-	dt_pointer(int id, shape = "")	-	-
 request	dt_bariswitch	wm/bar.hibr	13	13	told	-	dt_bariswitch(name, var, fn = "")	-	-
@@ -287,12 +286,13 @@ request	dt_openerverb	wm/handlers.hibr	12	3	told	-	dt_openerverb(ext, label, app
 request	dt_ids	wm/windows.hibr	12	8	asked	-	dt_ids()	-	-
 request	dt_buson	wm/bus.hibr	12	4	told	-	dt_buson(w, fn)	-	-
 request	dt_barikbd	wm/bar.hibr	12	6	told	-	dt_barikbd(name)	-	-
-request	dt_instcall	wm/apps.hibr	11	7	asked	-	dt_instcall(fn, ...args)	0.99.560	-
+request	dt_offers	wm/apps.hibr	12	7	waited	-	dt_offers(fn)	0.99.560	-
 request	dt_vwstate	wm/vault.hibr	10	5	asked	-	dt_vwstate()	-	-
 request	dt_openfile	wm/handlers.hibr	10	6	told	-	dt_openfile(path)	-	-
 request	dt_noteapp	wm/notify.hibr	10	2	told	-	dt_noteapp(from, pop, list, count)	0.99.555	-
 request	dt_locdo	wm/locations.hibr	10	1	asked	-	dt_locdo(p, what, ...args)	0.99.560	-
 request	dt_clipset	wm/clip.hibr	9	4	told	-	dt_clipset(text, op = copy, kind = text, send = 1)	-	-
+request	dt_instcall	wm/apps.hibr	9	5	asked	-	dt_instcall(fn, ...args)	0.99.560	-
 request	dt_openwith	wm/handlers.hibr	8	4	told	-	dt_openwith(name, path)	-	-
 request	dt_openerneeds	wm/handlers.hibr	8	2	told	-	dt_openerneeds(exts, ...progs)	0.99.558	-
 request	dt_loccan	wm/locations.hibr	8	2	waited	-	dt_loccan(p, op)	-	-

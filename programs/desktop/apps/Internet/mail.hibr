@@ -1563,19 +1563,6 @@ ml_people() {
 	return 0
 }
 
-# The accounts and the address each writes from, as a map in their order:
-# what Calendar asks for, from its own process (ADR 0050).
-fn ml_accountmap() {
-	local a
-
-	ml_accounts || return 1
-	unset RET
-	for a in "${ML_ACCTS[@]}"; do
-		RET["$a"]=${MLME["$a"]}
-	done
-	ret -k
-}
-
 # The selected conversation's sender, added to Contacts.
 fn ml_addsender(int id) {
 	local acct=${MW[$id]["acct"]} i
