@@ -54,10 +54,12 @@ N = 40
 # a pass with this tree's installables; with half the 100 us slowdown in
 # MUTATE (37 turns, 0.5 M to 0.8 M), 12.6 M. PER is what each resident process
 # adds to the desktop's own pass since the flip: this tree at the flip
-# (caa5cb90 and fam-perf's fixes) counts 16,567,649, 16,733,819 and
-# 16,721,664 with 8 resident processes, a median 4.4 M over 0.99.559, 0.55 M
-# each -- so the bound here is 17.0 M, the 100 us slowdown counts 17.50 M
-# and fails. Scratch residents whose only work is a once-a-second timer add
+# (3fc14a40 and fam-perf's fixes) counts 16,325,437, 16,093,961 and
+# 16,099,282 with 8 resident processes, a median 3.8 M over 0.99.559; the
+# 100 us slowdown (IP_SLOW=37) counts 16,600,376. PER puts the bound half
+# that slowdown over the median, as BASE is: 0.47 M a resident, 16.36 M
+# here, which the slowdown fails
+# by 0.24 M. Scratch residents whose only work is a once-a-second timer add
 # less -- 7.41 M with none, 7.98 M with one, 7.98 M with two, 8.20 M with
 # three: most of a resident's share is the view it draws in (a strip
 # module's: 4.6 M of the tree's pass is the strip, against 3.05 M
@@ -65,7 +67,7 @@ N = 40
 # time over the window read under 0.2% of a core (one clock tick). A
 # deliberate rise raises them in the commit that adds the cost, said there.
 BASE = int(os.environ.get("IP_BASE") or 12600000)
-PER = int(os.environ.get("IP_PER") or 550000)
+PER = int(os.environ.get("IP_PER") or 470000)
 TICK = os.sysconf("SC_CLK_TCK")
 MUTATE = 'local ip_mut=0; while [ "$ip_mut" -lt "${IP_SLOW:-0}" ]; do ip_mut=$((ip_mut + 1)); done'
 

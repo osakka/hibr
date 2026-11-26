@@ -1818,21 +1818,21 @@ gate can run rather than a list somebody keeps.
   the owner's to say.
 - **Updates**: measured, not decided -- the owner's (see the write-up).
 - **After the flip, against 0.99.559 (2026-11-26, fam-perf, under the
-  suites' lock, caa5cb90 with its fixes).** The idle pass is counted from a
+  suites' lock, 3fc14a40 with its fixes).** The idle pass is counted from a
   settled desktop now (`tests/idlepass.py`): 0.99.559 12.32 M, the flip
-  16.57-16.73 M with 8 resident processes, held under the owner's
-  per-resident bound, 12.6 M plus 0.55 M a resident (17.0 M here; the
-  100 us slowdown counts 17.50 M and fails). Each resident's own processor
+  16.09-16.33 M with 8 resident processes, held under the owner's
+  per-resident bound, 12.6 M plus 0.47 M a resident (16.36 M here; the
+  100 us slowdown counts 16.60 M and fails). Each resident's own processor
   time at rest read under one clock tick. `tools/budgets.py --compare`, three
   alternated runs each, desktop / app processes / programs, % of a core:
 
   | case | 0.99.559 | the flip |
   |---|---|---|
   | idle, two windows | 0.30 | 0.20, apps 0.00 |
-  | a key's echo | 11.6 ms median, worst 46.6 | 17.1 ms median, worst 53.7 |
+  | a key's echo | 11.6 ms median, worst 46.6 (10.1, 32.6 on 3fc14a40's run) | 17.1 ms median, worst 53.7 (17.8, 42.7 on 3fc14a40) |
   | a window redrawn 10/s | 2.60 at 7.7 frames/s | 3.10 + apps 1.00 at 9.9 frames/s |
   | three writers | 7.10, programs 0.70, 11.3 frames/s | 7.60 + apps 5.90, programs 1.20, 13.9 frames/s |
-  | programs at rest (a shell, top, vmstat) | 0.40, programs 0.40, 0.4 frames/s | 1.00 + apps 0.30, programs 0.40, 2.0 frames/s |
+  | programs at rest (a shell, top, vmstat) | 0.40, programs 0.40, 0.4 frames/s | 1.00 + apps 0.30, programs 0.40, 2.0 frames/s (0.90 + 0.50 + 0.40 on 3fc14a40) |
 
   The last is the 1%-of-a-core case and the flip is over it: 1.7% against
   0.8%, at five times the frames. Why it draws five times the frames is not
