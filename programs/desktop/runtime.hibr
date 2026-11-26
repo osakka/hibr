@@ -1663,6 +1663,15 @@ dt_rtrun() {
 		if [ -n "$DT_RTFROZEN" ]; then
 			DT_WANT=
 		fi
+		# What came while this pass's own drawing or hooks asked the
+		# desktop something -- a click on the rows that asked whether
+		# another installable is there -- was kept for after the ask, and
+		# runs now: left to the wait, the desktop had already said it, so
+		# nothing woke this process for it until something else did.
+		if [ "${#DT_RTQ[@]}" -gt 0 ]; then
+			DT_WANT=
+			continue
+		fi
 		if [ -n "$DT_RTQUIET" ]; then
 			DT_RTQUIET=
 			console key -q ${DT_WANT:+"$DT_WANT"}
