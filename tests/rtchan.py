@@ -64,6 +64,9 @@ dt_rtsend tell dt_quit
 dt_instcall dt_quit || :
 dt_location evil dt
 dt_instcall dt_quit || :
+fn demo_ls(...a) { return 0; }
+dt_location sneak rdav
+dt_location dav demo
 dt_notep low "second note"
 ''' % (HERE, SAID, SAID))
 # An app with a loop of its own (dt_rtrun): it says hello, records its pid,
@@ -194,6 +197,21 @@ check("a desktop function asked for by name through dt_instcall is refused, neve
 check("nor through a location it registered whose prefix spells a desktop function",
       log().count("called dt_quit, which no installable defines and offers; not run") == 2
       and sc.find("second note") is not None, log()[-600:])
+
+# Nor by naming another's prefix, which would hand it every call made of
+# that location -- the desktop's own WebDAV, here -- or another's scheme,
+# which would hand it every path in it: both refused and said, and the
+# desktop's own location left as it was.
+LOCS = scratch("rtchan-locs")
+do('printf "%%s\\t%%s\\t%%s\\n" "${DT_LOCS["dav"]-}" "${DT_HOOKOWNER["rdav_"]-}" "${DT_LOCS["sneak"]-}${DT_LOCS["evil"]-}" > %s' % LOCS)
+deadline = time.time() + 5
+while time.time() < deadline and not os.path.exists(LOCS):
+    time.sleep(0.1)
+locs = open(LOCS).read() if os.path.exists(LOCS) else ""
+check("a location naming another's prefix or scheme is refused, and the desktop's own kept",
+      locs == "rdav\t\t\n" and "registered sneak:// as rdav, whose functions are not its own; refused" in log()
+      and "registered evil:// as dt, whose functions are not its own; refused" in log()
+      and "registered dav:// as demo, which is rdav's; refused" in log(), (locs, log()[-900:]))
 
 do('dt_rtspawn olddemo %s %s' % (BAD, BAD))
 sc = t.until("hibr was updated", tries=80, step=0.1)
@@ -1146,4 +1164,4 @@ for f in (GOOD, BAD, ZMOD, p, MARK, SAID, SAID + ".bad", SAID + ".path", SAID + 
 check("every launch token issued is 32 or more hex digits and nothing else",
       TOKENS and all(re.fullmatch(rb"[0-9a-f]{32,}", x) for x in TOKENS),
       [x for x in TOKENS if not re.fullmatch(rb"[0-9a-f]{32,}", x)][:5])
-report(79)
+report(80)
