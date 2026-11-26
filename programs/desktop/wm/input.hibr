@@ -248,14 +248,16 @@ dt_mouse() {
 					"$mr" "$mc"
 				return 0
 			fi
-			# A key named in a hint is a button for it (dt_khint). A
-			# window drawn by its own process keeps its regions there, so
-			# its press goes there whole and is resolved there (runtime's
+			# A key named in a hint is a button for it (dt_khint), and a
+			# scrollbar the window drew is its own (dt_sbpress). A window
+			# drawn by its own process keeps its regions there, so its
+			# press goes there whole and is resolved there (runtime's
 			# dt_rtcall), even for a window with no _click of its own.
-			if [ "$1" = left ] && [ -n "${DT[$id]["key"]-}" ]; then
-				if [ -n "${DT_RVC[$id]+x}" ]; then
-					[ -n "$ap" ] || dt_wincall "$id" "${DT[$id]["app"]}_click" $((mr - wr)) $((mc - wa)) "$1"
-				elif kt := dt_hit "$id" $((mr - wr)) $((mc - wa)) && [[ $kt == key:* ]]; then
+			if [ "$1" = left ] && [ -n "${DT_RVC[$id]+x}" ] &&
+			   { [ -n "${DT[$id]["key"]-}" ] || dt_winhas "$id" scroll; }; then
+				[ -n "$ap" ] || dt_wincall "$id" "${DT[$id]["app"]}_click" $((mr - wr)) $((mc - wa)) "$1"
+			elif [ "$1" = left ] && [ -n "${DT[$id]["key"]-}" ]; then
+				if kt := dt_hit "$id" $((mr - wr)) $((mc - wa)) && [[ $kt == key:* ]]; then
 					dt_wincall "$id" "${DT[$id]["key"]}" "${kt#key:}"
 					return 0
 				fi

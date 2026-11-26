@@ -300,12 +300,21 @@ fn dt_rvrowsfound(pane, text = "") {
 # not drawn it this session -- asked to, once a session, when a search
 # reaches it: its process is started if it has none, builds its rows there
 # and tells them (runtime.hibr's dt_rtrowtext), and the search finds it
-# then. Never waited for; a pane that draws itself has no rows to tell.
+# then. Never waited for; a pane that draws itself has no rows to tell. A
+# pane whose process has said what it has is a pane of rows by its saying
+# so (DT_RVPK's rows): its process draws a rows pane, so it is said to
+# have a _draw too, and asking that left a rows pane whose process was
+# up for another reason -- a ticker, a part of its file -- never asked,
+# and the search never found it.
 declare -gA DT_RVROWASK
 fn dt_rvrowsask(pane) {
 	[ -z "${DT_RVROWASK["$pane"]+x}" ] || return 0
 	DT_RVROWASK["$pane"]=1
-	dt_has "${pane}_rows" && ! dt_has "${pane}_draw" || return 0
+	if [ -n "${DT_RVP["$pane"]+x}" ]; then
+		[[ ${DT_RVPK["$pane"]-} == *" rows "* ]] || return 0
+	else
+		dt_has "${pane}_rows" && ! dt_has "${pane}_draw" || return 0
+	fi
 	dt_appfn "${DT_HOOKOWNER["${pane}_"]-}" "${pane}_rowtext"
 	return 0
 }

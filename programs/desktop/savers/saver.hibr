@@ -78,6 +78,11 @@ fn sv_saver(name, title, int ms) {
 	SV_LAST=$name
 	SV[$name]["title"]=$title
 	SV[$name]["ms"]=$ms
+	# The file that registered it, read wherever it lives (dt_regload sets
+	# DT_LOADING), as a pane's and a strip module's are: without it a
+	# saver read from outside the saver folders had no process to start
+	# it in, and its _start was never sent.
+	[ -z "${DT_LOADING-}" ] || SV[$name]["src"]=$DT_LOADING
 }
 
 # Load every saver beside this file and in SV_DIRS, each file once: called

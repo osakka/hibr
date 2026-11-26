@@ -668,12 +668,18 @@ fn dt_rtcall(seq, target, name, ...args) {
 			return 0
 			;;
 		click)
-			# A key named in a hint is a button for it (dt_khint): its
-			# regions are this process's, so a press is resolved here,
-			# as the desktop resolves one in a window of its own -- the
-			# key, to the window's _key. Anything else is the window's
-			# _click, and a window with none has nothing to do with it.
-			if [ "${args[2]-}" = left ] && k := dt_hit "$target" "${args[0]-}" "${args[1]-}" &&
+			# A scrollbar the window drew (dt_sbpress), and a key named in
+			# a hint, which is a button for it (dt_khint): its regions are
+			# this process's, so a press is resolved here, as the desktop
+			# resolves one in a window of its own -- the bar's top told
+			# to the window's _scroll, the key to its _key. Anything else
+			# is the window's _click, and a window with none has nothing
+			# to do with it.
+			if [ "${args[2]-}" = left ] && dt_sbpress "$target" "${args[0]-}" "${args[1]-}"; then
+				name=
+				st=0
+				DT_RTVNEW["w$target"]=1
+			elif [ "${args[2]-}" = left ] && k := dt_hit "$target" "${args[0]-}" "${args[1]-}" &&
 			   [[ $k == key:* ]] && dt_has "${DT[$target]["app"]-}_key"; then
 				name=key
 				args=("${k#key:}")
