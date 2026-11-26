@@ -954,6 +954,18 @@ fn dt_win(int id) {
 		return 0
 	fi
 	if dt_contentonly "$id"; then
+		# One its app's own process draws, whose cells alone changed: they
+		# are shown, and nothing of its frame, shadow, regions or field is
+		# the desktop's to do again -- its regions and its field are its
+		# process's, and its title moves by a request that draws the frame.
+		# The shell work around the show was 470 us a window a frame.
+		if [ -n "$hv" ]; then
+			[ -z "$dr" ] || dt_rvshow "$id"
+			DT_STAT["r:contentonly"]=$((${DT_STAT["r:contentonly"]:-0} + 1))
+			local now
+			now := dt_chromesig "$id"
+			[ "$now" = "${DT[$id]["csig"]}" ] && return 0
+		fi
 		dt_hotmark "$id"
 		unset WH["$id"]
 		dt_shadow "$id"
