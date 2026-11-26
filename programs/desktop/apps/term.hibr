@@ -13,7 +13,7 @@
 
 strict
 
-app term "A shell in a window" 1.8.10
+app term "A shell in a window" 1.8.11
 # part: control-panel/terminal.hibr
 # modules: pty term
 
@@ -391,7 +391,7 @@ fn term_draw(int id, int h, int w, int row, int col) {
 	# -- clicking it brings the window up -- and is sent on to the real
 	# terminal as well.
 	if term bell "$t"; then
-		console bell
+		dt_ringbell
 		if [ "$DT_FOCUS" != "$id" ] && [ "${TW[$id]["rang"]}" != 1 ]; then
 			TW[$id]["rang"]=1
 			dt_retitle "$id" "${GL[bullet]} ${DT[$id]["title"]}"
@@ -406,7 +406,7 @@ fn term_draw(int id, int h, int w, int row, int col) {
 		note=${note#*$'\t'}
 		[ -n "$ttl" ] || ttl=${DT[$id]["title"]#${GL[bullet]} }
 		dt_notifyfrom "$ttl" "$note" dt_raise "$id"
-		console notify "$ttl: $note"
+		dt_sendnote "$ttl: $note"
 	done
 	[ "$DT_FOCUS" = "$id" ] && cur=1
 	# A program that asked for focus reports (mode 1004) hears when its

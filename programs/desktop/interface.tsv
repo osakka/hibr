@@ -389,7 +389,9 @@ request	dt_noteseen	wm/notify.hibr	2	2	told	-	dt_noteseen()	0.99.555	-
 request	dt_notehist_run	wm/notify.hibr	2	2	waited	-	dt_notehist_run(int hid)	-	-
 request	dt_appunvia	wm/apps.hibr	1	1	told	-	dt_appunvia(via)	-	-
 request	dt_noteq	wm/notify.hibr	1	1	asked	-	dt_noteq()	-	-
+request	dt_ringbell	wm/notify.hibr	1	1	told	-	dt_ringbell()	0.99.560	-
 request	dt_notifyfrom	wm/notify.hibr	1	1	told	-	dt_notifyfrom(from, text, ...rest)	0.99.560	-
+request	dt_sendnote	wm/notify.hibr	1	1	told	-	dt_sendnote(text)	0.99.560	-
 request	cs_modtoggle	wm/strip.hibr	1	1	told	-	cs_modtoggle(name)	0.99.560	-
 request	dt_noteqfrom	wm/notify.hibr	1	1	asked	-	dt_noteqfrom(from, prio, text, ...rest)	0.99.560	-
 request	fp_drop	wm/filepick.hibr	1	1	told	-	fp_drop(int id)	0.99.555	-

@@ -605,6 +605,11 @@ fn dt_retitle(int id, title) {
 	dt_rtsend ask dt_retitle "$id" "$title"
 }
 
+# Told to the desktop, wm/notify.hibr.
+dt_ringbell() {
+	dt_rtsend tell dt_ringbell "$@"
+}
+
 # Told to the desktop, wm/restart.hibr.
 fn dt_rscarry(int fd, int pid) {
 	dt_rtsend tell dt_rscarry "$fd" "$pid"
@@ -653,6 +658,11 @@ fn dt_sbcall(nm) {
 # Asked of the desktop, wm/standby.hibr.
 dt_sbscan() {
 	dt_rtsend ask dt_sbscan "$@"
+}
+
+# Told to the desktop, wm/notify.hibr.
+fn dt_sendnote(text) {
+	dt_rtsend tell dt_sendnote "$text"
 }
 
 # Asked of the desktop, wm/settings.hibr.

@@ -261,6 +261,20 @@ fn dt_notify(text, ...rest) {
 	dt_noteq normal "$text" "${rest[@]}"
 }
 
+# The real terminal's bell, rung for a program in a terminal window: the
+# desktop's console is the one on the real terminal, where an app's own
+# process draws into its cells alone (ADR 0050). A request, so it rings
+# from there.
+dt_ringbell() {
+	console bell
+}
+
+# A notification sent on to the real terminal, as its program sent it, for
+# the same reason.
+fn dt_sendnote(text) {
+	console notify "$text"
+}
+
 # A note whose sender is not the app making it, named in the one call: a
 # program's notification relayed (Program Notifications), a terminal's
 # program by its title. Requests, so an installable in a process of its own
