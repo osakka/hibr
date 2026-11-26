@@ -6973,6 +6973,39 @@ sc, _ = run(XYPANEL, feed=[press(disp[0], disp[1]), release(disp[0], disp[1])],
 check("and a click on a pane in it opens that pane",
       sc.find("Displays") is not None and
       re.search(r"\d\d:\d\d:\d\d", sc.row(2)) is None, sc)
+def barrun(env, want, after=(), pre="", session=""):
+    """The screen once want is on it, and after that whatever after sends.
+    An item on the bar or the strip is its own process's (ADR 0050), which
+    starts beside the desktop and says what it shows once it has read what
+    it reads, so the screen is read when that has come, never at a guess."""
+    path = scratch("desktop-barrun.hibr")
+    open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, fixture(pre), fixture(session)))
+    t = Term(path, env=dict({"DT_TICK": "60"}, **env), rows=ROWS, cols=COLS,
+             settle=0.5)
+    sc = t.until(want, 50)
+    if after:
+        t.keys(after)
+        sc = t.screen()
+    t.quit(b"qy", 1.0)
+    os.unlink(path)
+    return sc
+
+
+def onbar(text):
+    """Whether text is on the bar."""
+    return lambda s: text in s.row(0)
+
+
+def atglyph(text, off, act):
+    """A press or a release on the first cell text is drawn at, off cells
+    into it, wherever that is on the screen as it stands."""
+    def at(s):
+        r, c = s.find(text) or (0, 0)
+        return act(r, c + off)
+    return at
+
+
 # The language row shows the system's (Gitea #526): a system of its own
 # here, with tests/locfake standing in for localectl and locale(1).
 XYLOCD = tempfile.mkdtemp(prefix="hibr-xyloc-")
@@ -6980,14 +7013,17 @@ XYLOCF = os.path.join(XYLOCD, "locale.conf")
 open(XYLOCF, "w").write("LANG=en_GB.UTF-8\n")
 XYLOC = dict(XY, PATH=tree("tests/locfake") + ":" + os.environ["PATH"],
              DT_LOCFILES=XYLOCF, LOCFAKE_FILE=XYLOCF)
-sc, _ = run(XYPANEL + " language", feed=[2.0], env=XYLOC, pre=CPAN)
+# The pane's rows come once its process has read the system's languages,
+# so the screen is read when the row's dropdown is there.
+DROPAT = lambda s: "\u25be" in s.row(2)
+sc = barrun(XYLOC, DROPAT, pre=CPAN, session=XYPANEL + " language")
 row = sc.row(2)
 check("a pane's rows put the value at the left and the label at the right",
       re.match(r"\S*\u2502 .*English.* +\u25be +\S", row) is not None and
       row.rstrip().find("Language") > row.find("\u25be"), row)
 drop = row.index("\u25be") if "\u25be" in row else 0
-sc, _ = run(XYPANEL + " language", env=XYLOC, pre=CPAN,
-            feed=[2.0, press(2, drop), release(2, drop)])
+sc = barrun(XYLOC, DROPAT, [press(2, drop), release(2, drop), 0.4], pre=CPAN,
+            session=XYPANEL + " language")
 check("and its dropdown opens from where it is drawn",
       sc.find("Arabic (Saudi Arabia)") is not None, sc)
 shutil.rmtree(XYLOCD, True)
@@ -7237,39 +7273,6 @@ check("the textarea's cursor on a letter with a mark draws the mark with it",
 sc, _ = run(TBX, feed=[RIGHT, RIGHT, b"Z"])
 check("and its arrow steps over the letter and its mark at once",
       "xe\u0301Zy" in "".join(sc.g[3]), [sc.g[3][4:9]])
-def barrun(env, want, after=(), pre="", session=""):
-    """The screen once want is on it, and after that whatever after sends.
-    An item on the bar or the strip is its own process's (ADR 0050), which
-    starts beside the desktop and says what it shows once it has read what
-    it reads, so the screen is read when that has come, never at a guess."""
-    path = scratch("desktop-barrun.hibr")
-    open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, fixture(pre), fixture(session)))
-    t = Term(path, env=dict({"DT_TICK": "60"}, **env), rows=ROWS, cols=COLS,
-             settle=0.5)
-    sc = t.until(want, 50)
-    if after:
-        t.keys(after)
-        sc = t.screen()
-    t.quit(b"qy", 1.0)
-    os.unlink(path)
-    return sc
-
-
-def onbar(text):
-    """Whether text is on the bar."""
-    return lambda s: text in s.row(0)
-
-
-def atglyph(text, off, act):
-    """A press or a release on the first cell text is drawn at, off cells
-    into it, wherever that is on the screen as it stands."""
-    def at(s):
-        r, c = s.find(text) or (0, 0)
-        return act(r, c + off)
-    return at
-
-
 # An input method types in the desktop's own text (Gitea #543), through the
 # harness's stand-in for hibr-ime: a field shows what it holds at the
 # cursor, underlined, and the field's own text is untouched until it is

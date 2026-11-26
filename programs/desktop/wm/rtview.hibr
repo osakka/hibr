@@ -1221,6 +1221,9 @@ fn dt_rvlazy(own, f = "", ...args) {
 		[ -n "$f" ] || return 1
 		# What comes with a view is never a call of its own (below).
 		[[ $f != *_@(draw|dirty|rows|shown|frame|start|idle) ]] || return 1
+		# What the desktop changed goes first, as before every call: the
+		# keyboard's item, called as the keyboard moves, read the old one.
+		dt_rtpass force
 		x := dt_rtline call 0 - "$f" "${args[@]}"
 		dt_rtsay "$c" "$x"
 		return 0
