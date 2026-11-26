@@ -86,11 +86,13 @@ fn dt_job(kind, tag, then, ...cmd) {
 	# job's files from before can be waiting under this number -- read as
 	# this job's at once, and evaluated by dt_jobvarsread.
 	rm -f "$d/$n.out" "$d/$n.err" "$d/$n.st" 2> /dev/null
-	if [ -n "${DT_REGFN["${cmd[0]-}"]-}" ]; then
+	if [ -n "${DT_REGFN["${cmd[0]-}"]-}" ] && [ -n "${DT_RTHOST["${DT_REGFN["${cmd[0]}"]}"]+x}" ]; then
 		# An installable's own function -- a location's copy, Archives'
 		# (wm/copying.hibr) -- runs in that installable's process, which
 		# writes this job's files (runtime.hibr's dt_rtjobrun): the tick
 		# below reads them as any job's. Read, never run, here (ADR 0050).
+		# Whose a function is decides as the seam's does (DT_RTHOST): a
+		# file read and then sourced in this process is this process's.
 		dt_appfn "${DT_REGFN["${cmd[0]}"]}" dt_rtjobrun "$d" "$n" "$kind" "$tag" "${cmd[@]}"
 		DTJ[$n]["pid"]=
 	else
