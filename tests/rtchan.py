@@ -61,6 +61,7 @@ printf 'ok: %%s\n' "$DT_RTSAID" > %s
 demo_bye() { dt_del "$1"; }
 dt_notep low "from the app: %%s %%s [%%s] done" "50%%25 off" "two  blanks" ""
 dt_rtsend tell dt_quit
+dt_instcall dt_quit || :
 dt_notep low "second note"
 ''' % (HERE, SAID, SAID))
 # An app with a loop of its own (dt_rtrun): it says hello, records its pid,
@@ -180,6 +181,12 @@ check("a note it tells the desktop to show is shown, its words whole",
 check("and the next one after it, in order", sc.find("second note") is not None, sc.text())
 check("a name that is no told request is refused by name, and the desktop runs on",
       "dt_quit, which is not a told request" in log() and sc.find("second note") is not None, log()[-600:])
+# Nor through dt_instcall, which reaches only a function an installable
+# defines and offers, in its own process: a desktop function by name is
+# refused and never run (the desktop is still there for the next note).
+check("a desktop function asked for by name through dt_instcall is refused, never run",
+      "called dt_quit, which no installable defines and offers; not run" in log()
+      and sc.find("second note") is not None, log()[-600:])
 
 do('dt_rtspawn olddemo %s %s' % (BAD, BAD))
 sc = t.until("hibr was updated", tries=80, step=0.1)
@@ -1119,4 +1126,4 @@ for f in (GOOD, BAD, ZMOD, p, MARK, SAID, SAID + ".bad", SAID + ".path", SAID + 
           SAID + ".pid", SAID + ".pings", SAID + ".end", SAID + ".tok", SAID + ".tokenv", SAID + ".show", SAID + ".win", SAID + ".gl", SAID + ".list", SAID + ".app", SAID + ".attr", SAID + ".notes", SAID + ".wrote", SAID + ".new", SAID + ".slow", LOOP, FIFO, FRESH, scratch("rtchan-quitter.hibr")):
     if os.path.exists(f):
         os.unlink(f)
-report(76)
+report(77)

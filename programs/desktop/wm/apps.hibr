@@ -513,27 +513,25 @@ fn dt_offers(fn) {
 	[ -n "${DT_REGFN["$fn"]+x}" ] || command -v "$fn" > /dev/null
 }
 fn dt_instcall(fn, ...args) {
-	if ! dt_offers "$fn"; then
-		dt_log "app runtime: ${DT_CALLER:-the desktop} called $fn, which no installable defines; not run"
+	# Only a function an installable defines and offers, run in that
+	# installable's process -- or, asked, one of a location the desktop
+	# itself defines (WebDAV, wm/remote.hibr; a location is a prefix's
+	# functions wherever they are). Never any other desktop function by
+	# name, told or asked: an installable reaches the desktop only through
+	# its requests.
+	if [ -z "${DT_REGFN["$fn"]-}" ]; then
+		if [[ ${DT_RTASKING-} == *" dt_instcall" ]] && dt_locfn "$fn"; then
+			"$fn" "${args[@]}" && ret -k
+			return
+		fi
+		dt_log "app runtime: ${DT_CALLER:-the desktop} called $fn, which no installable defines and offers; not run"
 		return 1
 	fi
 	# Asked from an app's process, what fn answers is the answer: it goes
 	# to fn's own process as an ask, and the asking app is answered when
-	# that one is (dt_rtlater) -- never waited for here. One that did not
-	# go there -- refused, or the desktop's own -- is answered now, with
-	# what it left, nothing when refused.
+	# that one is (dt_rtlater) -- never waited for here. One refused there
+	# is answered now, as a no.
 	if [[ ${DT_RTASKING-} == *" dt_instcall" ]]; then
-		# A location of the desktop's own (WebDAV, wm/remote.hibr) is
-		# answered here, with its status: a location is a prefix's
-		# functions wherever they are defined (wm/locations.hibr).
-		if [ -z "${DT_REGFN["$fn"]-}" ]; then
-			if ! dt_locfn "$fn"; then
-				dt_log "app runtime: ${DT_CALLER:-an app} asked for $fn, the desktop's own and no location's; refused"
-				return 1
-			fi
-			"$fn" "${args[@]}" && ret -k
-			return
-		fi
 		local DT_RVTHEN="dt_rtlater ${DT_RTASKING% *}"
 		dt_instfn "$fn" "${args[@]}"
 		# Answered later: nothing to bind now, and none sent (DT_RTDEFER).
