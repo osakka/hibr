@@ -253,8 +253,10 @@ if have:
 # IP_RES=K measures K scratch residents instead of the tree: how a timer's
 # own share of PER was found.
 k = os.environ.get("IP_RES")
-runs = [measure(residents(int(k)) if k is not None else None)
-        for _ in range(int(os.environ.get("IP_RUNS", "1")) if have else 0)]
+fs = residents(int(k)) if k is not None else None
+runs = [measure(fs) for _ in range(int(os.environ.get("IP_RUNS", "1")) if have else 0)]
+for f in fs or []:
+    os.unlink(f)
 for r in runs:
     print("idle pass: %s instructions, %s resident processes, a %s s window, its processes the same "
           "at its end: %s; %s" % (r.get("per"), r.get("residents"), r.get("window_s"), r.get("same"),
