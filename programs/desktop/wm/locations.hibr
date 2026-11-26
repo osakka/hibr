@@ -81,19 +81,77 @@ fn dt_locof(p) {
 	ret "$x"
 }
 
-# A location's own function what -- ls, ok, norm, top, title, open, mkdir,
-# mv, delete -- for the location path p is in, called with args; status 2
-# when p is in none, or it has no such function. How Files reaches one from
-# its own process (ADR 0050): asked of the desktop, which holds every
-# location's registration and runs it as its owner's, so a server's listing
-# and the copies it opens are kept where the transfers that follow are.
+# A location's own function what that answers at once -- ok, norm, top,
+# title, and open and delete, which start jobs of their own -- for the
+# location path p is in, called with args; status 2 when p is in none, or
+# it has no such function. How Files reaches one from its own process (ADR
+# 0050): asked of the desktop, which holds every location's registration
+# and runs it as its owner's. What waits on the location is dt_locjob's.
 fn dt_locdo(p, what, ...args) {
 	local x
 
-	case $what in ls | ok | norm | top | title | open | mkdir | mv | delete) ;; *) return 2 ;; esac
+	case $what in ok | norm | top | title | open | delete) ;; *) return 2 ;; esac
 	x := dt_locof "$p" || return 2
 	dt_has "${x}_$what" || return 2
 	dt_prefixfn "$x" "$what" "${args[@]}" && ret -k
+}
+
+# A location's function that waits on the location itself -- ls, a
+# server's listing, and mkdir and mv -- started for Files' own process as a job, so
+# the desktop never waits on a server (a slow listing held every display
+# while it ran): when it ends, then is called in the process that asked,
+# as its owner's, with tag, the function's status, its DT_WHY and its
+# answer as JSON -- at once, with status 2 and the reason, when there is
+# no such location or function to run, so a caller always hears.
+fn dt_locjob(p, what, then, tag, ...args) {
+	local x= n why
+
+	case $what in ls | mkdir | mv) x := dt_locof "$p" || x= ;; esac
+	if [ -z "$x" ] || ! dt_has "${x}_$what" ||
+		! n := dt_job loc "$x" dt_locjobdone dt_locjobrun "$x" "$what" "${args[@]}"; then
+		why := dt_tr "Nothing can be done with %s here" "$what"
+		dt_appfn "${DT_CALLER-}" "$then" "$tag" 2 "$why" '""'
+		return 0
+	fi
+	DTJ[$n]["lthen"]=$then
+	DTJ[$n]["ltag"]=$tag
+	DTJ[$n]["lown"]=${DT_CALLER-}
+	return 0
+}
+
+# The job's side: the function, and what it said -- its status, its reason
+# and its answer as JSON -- one a line, the last to the end.
+fn dt_locjobrun(x, what, ...args) {
+	local st k j v
+
+	DT_WHY=
+	v := dt_prefixfn "$x" "$what" "${args[@]}"
+	st=$?
+	printf '%s\n%s\n' "$st" "${DT_WHY//$'\n'/ }"
+	k=${v@a}
+	if [[ $k == *[aA]* ]]; then
+		json emit v
+	else
+		j := dt_jstr "$v"
+		printf '%s' "$j"
+	fi
+	return 0
+}
+
+# The desktop's side: what the job said, handed to the caller's callback.
+fn dt_locjobdone(int n, int st) {
+	local f s= why= j=
+	local -a l=()
+
+	f := dt_jobfile "$n" out
+	mapfile -t l < "$f" 2> /dev/null
+	s=${l[0]-}
+	why=${l[1]-}
+	j=${l[*]:2}
+	[ "$st" = 0 ] && [ -n "$s" ] || s=1
+	[ -n "$s" ] && [ "$s" != 0 ] && [ -z "$why" ] && why := dt_tr "The location did not answer"
+	dt_appfn "${DTJ[$n]["lown"]-}" "${DTJ[$n]["lthen"]}" "${DTJ[$n]["ltag"]}" "$s" "$why" "${j:-\"\"}"
+	return 0
 }
 
 # Whether the location a path is in can do op; a path on this machine can

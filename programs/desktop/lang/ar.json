@@ -1,6 +1,6 @@
 {
  "dir": "rtl",
- "version": "3.99.22",
+ "version": "3.99.23",
  "language": "ar",
  "name": "العربية",
  "plural": "ar",
@@ -30,6 +30,9 @@
   "Nothing can be deleted here": "لا يمكن حذف أي شيء هنا",
   "Nothing can be pasted here": "لا يمكن لصق أي شيء هنا",
   "Nothing can be renamed here": "لا يمكن إعادة تسمية أي شيء هنا",
+  "Nothing can be done with %s here": "لا يمكن تنفيذ %s هنا",
+  "The location did not answer": "لم يُجب الموقع",
+  "Loading…": "جارٍ التحميل…",
   "Could not save the photo in %s": "تعذّر حفظ الصورة في %s",
   "No camera": "لا توجد كاميرا",
   "No camera is connected to this computer": "لا توجد كاميرا متصلة بهذا الحاسوب",

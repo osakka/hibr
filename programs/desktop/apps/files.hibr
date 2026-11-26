@@ -281,32 +281,101 @@ fn fb_dirscan(int id) {
 # ls. Only on success does anything change -- a location that cannot be
 # reached leaves the window where it was, with a note saying why. Hidden
 # names, dots first, follow the same switch as local ones.
-fn fb_lscan(int id, d) {
-	local r k n=0 nm q=${FB[$id]["q"]} hid=${FB[$id]["hidden"]} pass dir t top= st
+#
+# The listing itself is the location's to make, and it may wait on a server:
+# it is asked for as a job the desktop runs (dt_locjob), the window says
+# Loading meanwhile, and fb_lsdone takes the answer up when it comes --
+# with then, what goes on once it is in: "go" for a folder gone to, "new:NAME"
+# for a folder just made there. Whether the location can be reached at all
+# is the listing's own first question, asked in the job with it.
+fn fb_lscan(int id, d, then = "") {
+	FB[$id]["lsfor"]=$d
+	FB[$id]["lsthen"]=$then
+	FB[$id]["loading"]=1
+	dt_locjob "$d" ls fb_lsdone "$id" "$d"
+	return 0
+}
+
+# A listing asked for by fb_lscan has come: put in, and what was to follow
+# done, if the window still wants that folder; said, if it could not be
+# made. The window stays where it was until then.
+fn fb_lsdone(tag, st, why, j) {
+	local id=$tag d t
+	local -A lsr
+
+	[ -n "${FB[$id]["loading"]-}" ] || return 0
+	d=${FB[$id]["lsfor"]-}
+	FB[$id]["loading"]=
+	FB[$id]["lgen"]=$((${FB[$id]["lgen"]:-0} + 1))
+	dt_want 0
+	if [ "$st" != 0 ] || ! json parse lsr <<< "$j" 2> /dev/null; then
+		t := fb_locname "$d"
+		dt_notep high "$t: $why"
+		return 0
+	fi
+	fb_lsfill "$id" "$d" lsr
+	case ${FB[$id]["lsthen"]-} in
+	go)
+		FB[$id]["q"]=
+		dt_searchclear "$id"
+		FB[$id]["view"] := fb_dirview "$d"
+		fb_dirapply "$id" "$d"
+		fb_retitle "$id" "$d"
+		;;
+	new:*) fb_newsel "$id" "${FB[$id]["lsthen"]#new:}" ;;
+	esac
+	return 0
+}
+
+# A folder just made in a location, its listing in: the new one selected and
+# its Rename window open, as for a folder made on this machine.
+fn fb_newsel(int id, nm) {
+	local n=${FB[$id]["n"]} i=0
+
+	while [ "$i" -lt "$n" ]; do
+		if [ "${FL[$id][$i]["name"]}" = "$nm" ]; then
+			FB[$id]["sel"]=$i
+			break
+		fi
+		i=$((i + 1))
+	done
+	fb_show "$id"
+	files_rename "$id"
+}
+
+# A folder made in a location (dt_locjob mkdir): listed again, the new one
+# taken up there; or said why not.
+fn fb_mkdone(tag, st, why, j) {
+	local id nm
+
+	read -r id nm <<< "$tag"
+	if [ "$st" != 0 ]; then
+		dt_notep high "Could not make a folder: %s" "$why"
+		return 0
+	fi
+	[ -n "${FB[$id]["dir"]+x}" ] || return 0
+	fb_lscan "$id" "${FB[$id]["dir"]}" "new:$nm"
+}
+
+# A rename in a location (dt_locjob mv) done: the Rename window goes and
+# every window looks again; or it stays and says why not.
+fn fb_mvdone(tag, st, why, j) {
+	if [ "$st" != 0 ]; then
+		dt_notep high "Could not rename it: %s" "$why"
+		return 0
+	fi
+	dt_changed
+	dt_del "$tag"
+	return 0
+}
+
+# What a location's listing holds, into the window's list.
+fn fb_lsfill(int id, d, rname) {
+	local k n=0 nm q=${FB[$id]["q"]} hid=${FB[$id]["hidden"]} pass t top=
 	local -a keys
 	local -A rank
+	local -n r=$rname
 
-	# A location that answers no without saying why -- one whose process
-	# could not be reached -- is still said to have failed.
-	dt_locdo "$d" ok
-	st=$?
-	if [ "$st" != 0 ] && [ "$st" != 2 ]; then
-		if [ -n "${DT_WHY-}" ]; then
-			dt_notep high "$DT_WHY"
-		else
-			dt_notep high "Cannot open the folder %s" "$d"
-		fi
-		return 1
-	fi
-	if ! r := dt_locdo "$d" ls "$d"; then
-		t := fb_locname "$d"
-		if [ -n "${DT_WHY-}" ]; then
-			dt_notep high "$t: $DT_WHY"
-		else
-			dt_notep high "Cannot open the folder %s" "$t"
-		fi
-		return 1
-	fi
 	FB[$id]["dir"]=$d
 	FB[$id]["locdir"]=$d
 	FB[$id]["locname"] := fb_locname "$d"
@@ -407,15 +476,14 @@ fn fb_locopen(p, app = "") {
 	return 1
 }
 
-# Rename in a location: its own rule, and DT_WHY when it says no.
-fn fb_locmv(old, new) {
-	local st
-
+# Rename in a location, from the Rename window win: started as a job the
+# desktop runs (dt_locjob), fb_mvdone closing win once it is done. Status
+# 1, with DT_WHY, when nothing can be renamed there.
+fn fb_locmv(old, new, int win) {
 	dt_locof "$old" > /dev/null || return 1
 	if dt_loccan "$old" rename; then
-		dt_locdo "$old" mv "$old" "$new"
-		st=$?
-		[ "$st" = 2 ] || return "$st"
+		dt_locjob "$old" mv fb_mvdone "$win" "$old" "$new"
+		return 0
 	fi
 	DT_WHY := dt_tr "Nothing can be renamed here"
 	return 1
@@ -825,13 +893,8 @@ fn fb_go(int id, d) {
 	if dt_locof "$d" > /dev/null; then
 		x := dt_locdo "$d" norm "$d" && d=$x
 		if dt_locof "$d" > /dev/null; then
-			fb_lscan "$id" "$d" || return 1
-			FB[$id]["q"]=
-			dt_searchclear "$id"
-			FB[$id]["view"] := fb_dirview "$d"
-			fb_dirapply "$id" "$d"
-			fb_retitle "$id" "$d"
-			return 0
+			fb_lscan "$id" "$d" go
+			return
 		fi
 	fi
 	case $d in
@@ -1217,7 +1280,9 @@ fn fb_paint(int id, int h, int w, int row, int col) {
 	sel=${FB[$id]["sel"]}
 	console pen "$DT_DIM" "$DT_FACE"
 	console fill -p "w$id" $((h - srows)) 1 1 "$w" " "
-	if [ "${FB[$id]["marks"]}" -gt 0 ]; then
+	if [ -n "${FB[$id]["loading"]-}" ]; then
+		t := dt_tr "Loading${GL[ellipsis]}"
+	elif [ "${FB[$id]["marks"]}" -gt 0 ]; then
 		t := dt_tr "%s selected" "${FB[$id]["marks"]}"
 	elif [ "${n:-0}" = 0 ]; then
 		t := dt_tr "Empty"
@@ -1257,7 +1322,7 @@ fn fb_drawkey(int id) {
 	local c=
 
 	[ "${DT_CLIPKIND-}" = paths ] && c=$DT_CLIP
-	ret "${DT[$id]["h"]} ${DT[$id]["w"]} ${FB[$id]["dir"]} ${FB[$id]["n"]} ${FB[$id]["lgen"]:-0} ${FB[$id]["top"]} ${FB[$id]["sel"]} ${FB[$id]["view"]} ${FB[$id]["sort"]} ${FB[$id]["marks"]} ${FB[$id]["cgen"]} ${FB[$id]["covers"]} ${FB[$id]["meta"]} ${FB[$id]["bg"]-} ${FB[$id]["band"]-} ${FB[$id]["bandr"]-} ${FB[$id]["hx"]-} ${FB[$id]["per"]} ${FB[$id]["q"]-}|${DT_CLIPKIND-}|$c|$DT_MIRRORON|$FB_TITLE|$FB_ICONSIZE $FB_ICONCOLOUR $FB_BGDEF ${FB_USECOVER-} ${FB_COVER-}"
+	ret "${DT[$id]["h"]} ${DT[$id]["w"]} ${FB[$id]["dir"]} ${FB[$id]["n"]} ${FB[$id]["lgen"]:-0} ${FB[$id]["top"]} ${FB[$id]["sel"]} ${FB[$id]["view"]} ${FB[$id]["sort"]} ${FB[$id]["marks"]} ${FB[$id]["cgen"]} ${FB[$id]["covers"]} ${FB[$id]["meta"]} ${FB[$id]["bg"]-} ${FB[$id]["band"]-} ${FB[$id]["bandr"]-} ${FB[$id]["hx"]-} ${FB[$id]["per"]} ${FB[$id]["q"]-} ${FB[$id]["loading"]-}|${DT_CLIPKIND-}|$c|$DT_MIRRORON|$FB_TITLE|$FB_ICONSIZE $FB_ICONCOLOUR $FB_BGDEF ${FB_USECOVER-} ${FB_COVER-}"
 }
 
 # Whether this window has anything new to draw (see fb_drawkey). A window
@@ -1973,12 +2038,7 @@ fn rn_commit(int id) {
 		return 0
 	fi
 	if dt_locof "$old"; then
-		if fb_locmv "$old" "$new"; then
-			dt_del "$id"
-			dt_changed
-		else
-			dt_notep high "Could not rename it: %s" "$DT_WHY"
-		fi
+		fb_locmv "$old" "$new" "$id" || dt_notep high "Could not rename it: %s" "$DT_WHY"
 		return 0
 	fi
 	if [ -e "$new" ] || [ -L "$new" ]; then
@@ -2222,11 +2282,8 @@ fn gi_apply(int? id = "") {
 			return 0
 		fi
 		if [ "$new" != "$old" ]; then
-			if ! fb_locmv "$old" "$new"; then
-				dt_notep high "Could not rename it: %s" "$DT_WHY"
-				return 0
-			fi
-			dt_changed
+			fb_locmv "$old" "$new" "$id" || dt_notep high "Could not rename it: %s" "$DT_WHY"
+			return 0
 		fi
 		dt_del "$id"
 		return 0
@@ -2440,7 +2497,7 @@ fb_delete() {
 # A new folder in the one shown, named so it takes nothing's place, then
 # the Rename window on it.
 fn files_newfolder(int id) {
-	local d=${FB[$id]["dir"]} nm="New Folder" i=2 n st
+	local d=${FB[$id]["dir"]} nm="New Folder" i=2 n
 
 	if dt_locof "$d" > /dev/null; then
 		if ! fb_can "$id" mkdir; then
@@ -2451,15 +2508,8 @@ fn files_newfolder(int id) {
 			nm="New Folder $i"
 			i=$((i + 1))
 		done
-		dt_locdo "$d" mkdir "$d/$nm"
-		st=$?
-		if [ "$st" = 2 ]; then
-			dt_notep low "No folder can be made here"
-			return 0
-		elif [ "$st" != 0 ]; then
-			dt_notep high "Could not make a folder: %s" "$DT_WHY"
-			return 0
-		fi
+		dt_locjob "$d" mkdir fb_mkdone "$id $nm" "$d/$nm"
+		return 0
 	else
 		while [ -e "$d/$nm" ] || [ -L "$d/$nm" ]; do
 			nm="New Folder $i"

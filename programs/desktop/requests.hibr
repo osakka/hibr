@@ -370,6 +370,11 @@ fn dt_locdo(p, what, ...args) {
 	dt_rtsend ask dt_locdo "$p" "$what" "${args[@]}" && ret -k
 }
 
+# Told to the desktop, wm/locations.hibr.
+fn dt_locjob(p, what, then, tag, ...args) {
+	dt_rtsend tell dt_locjob "$p" "$what" "$then" "$tag" "${args[@]}"
+}
+
 # Asked of the desktop, wm/locations.hibr.
 fn dt_locof(p) {
 	dt_rtsend ask dt_locof "$p" && ret -k

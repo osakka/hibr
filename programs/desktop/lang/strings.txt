@@ -634,6 +634,7 @@ List
 List From
 Load
 Loaded %s
+Loading…
 Location
 Lock
 Lock After (minutes)
@@ -798,6 +799,7 @@ Note
 Note Colour
 Notes on Every Workspace
 Nothing can be deleted here
+Nothing can be done with %s here
 Nothing can be pasted here
 Nothing can be renamed here
 Nothing copied yet
@@ -1177,6 +1179,7 @@ The end is a time, HH:MM
 The keyboard and Tray Icons are now in the Catalogue -- click to install them
 The keyboard on the menu bar is now in the Catalogue -- click to install it
 The language was not changed: %s
+The location did not answer
 The login screen changes at the next logout
 The mermaid module is not loaded
 The one there now cannot be put back.

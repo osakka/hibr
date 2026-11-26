@@ -62,7 +62,7 @@ for _n in """dt_vwstate dt_vwcopy dt_vwlock dt_vwacct dt_vwjob dt_vw dt_vwget
     OVERRIDE[_n] = "request"
 # What changes the desktop itself: asked of it, never done in the app.
 for _n in """dt_changed dt_fopsave dt_fopundo dt_trash dt_fileop dt_locof dt_loccan
-        dt_location dt_locdo dt_context_open dt_panelpane dt_vwdialog dt_chromeoff
+        dt_location dt_locdo dt_locjob dt_context_open dt_panelpane dt_vwdialog dt_chromeoff
         dt_imepre dt_imekey dt_imeflush
         dt_pointer dt_pointerlock dt_ptrlockcan dt_hoverwant dt_sbauto dt_sbcall dt_tile
         dt_place dt_openlink dt_progload dt_progsave dt_deskscan dt_dnd dt_pwdo

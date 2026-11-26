@@ -399,3 +399,4 @@ request	fp_drop	wm/filepick.hibr	1	1	told	-	fp_drop(int id)	0.99.555	-
 request	fp_set	wm/filepick.hibr	1	1	told	-	fp_set(int id, ...pairs)	0.99.555	-
 request	fp_path	wm/filepick.hibr	1	1	asked	-	fp_path(int id, int i)	-	-
 request	dt_hoverwant	wm/input.hibr	0	0	told	-	dt_hoverwant(int id, on)	0.99.556	-
+request	dt_locjob	wm/locations.hibr	3	1	told	-	dt_locjob(p, what, then, tag, ...args)	0.99.560	-
