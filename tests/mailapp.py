@@ -286,7 +286,9 @@ open(sess, "w").write("%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\nd
     load("console", "email", "db"), tree("programs/desktop/desktop.hibr"),
     tree("programs/desktop/system/panel.hibr"), tree("programs/desktop/control-panel")))
 t = Term(sess, rows=30, cols=100, settle=1.5, env={"HIBR_MAIL_CONF": conf4, "XDG_DATA_HOME": D})
-sc = waitfor(t, "Add a Mail Account")
+# The dialog is drawn by the pane's own process: wait for its fields, not
+# its frame, which the desktop draws first.
+sc = waitfor(t, "Password:")
 check("Add Account opens its dialog, and the desktop lives", sc.find("Account name:") and sc.find("Password:"), sc)
 # The login is its own field (Gitea #157): `email account set -u` has always
 # taken one, and the dialog never offered it, so every account the desktop
@@ -329,7 +331,7 @@ open(sess5, "w").write("%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\n
     tree("programs/desktop/system/panel.hibr"), tree("programs/desktop/control-panel")))
 t = Term(sess5, rows=30, cols=100, settle=1.5,
          env={"HIBR_MAIL_CONF": conf4, "XDG_DATA_HOME": D})
-sc = waitfor(t, "Mail Account")
+sc = waitfor(t, "Login:")
 lg = sc.find("Login:")
 check("re-opening the account shows the login it was saved with",
       lg is not None and "pat.doe" in sc.row(lg[0]), sc)
@@ -347,7 +349,7 @@ open(sess6, "w").write("%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\n
     tree("programs/desktop/system/panel.hibr"), tree("programs/desktop/control-panel")))
 t = Term(sess6, rows=30, cols=100, settle=1.5,
          env={"HIBR_MAIL_CONF": conf5, "XDG_DATA_HOME": D})
-sc = waitfor(t, "Mail Account")
+sc = waitfor(t, "Login:")
 lg = sc.find("Login:")
 check("an account that never had one still reads as following the address",
       lg is not None and "(from the address)" in sc.row(lg[0])

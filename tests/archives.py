@@ -42,7 +42,9 @@ def bindir(*names):
     """A folder of links to only the named programs, plus what any session
     needs, for a PATH on which those alone are found."""
     b = tempfile.mkdtemp(prefix="bin", dir=D)
-    for n in list(names) + ["awk", "cat", "env", "find", "mkdir", "mv", "readlink", "rm", "sh"]:
+    # od: the desktop draws an app process's launch token from it
+    # (wm/rtserve.hibr's dt_rttoken), so without it no app starts at all.
+    for n in list(names) + ["awk", "cat", "env", "find", "mkdir", "mv", "od", "readlink", "rm", "sh"]:
         p = shutil.which(n)
         if p:
             os.symlink(p, os.path.join(b, n))
