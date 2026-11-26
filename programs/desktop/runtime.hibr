@@ -540,8 +540,10 @@ fn dt_rtcalled(line) {
 		return 0
 		;;
 	esac
+	# A word with no % in it is itself (dt_rtline's own rule backwards):
+	# five substitutions and a call a word was most of a key's way in.
 	for x in "${w[@]:1}"; do
-		x := dt_rtdec "$x"
+		[[ $x != *%* ]] || x := dt_rtdec "$x"
 		a+=("$x")
 	done
 	case ${w[0]} in

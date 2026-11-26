@@ -1081,7 +1081,8 @@ fn dt_rtmsg(int c, line) {
 
 	read -ra w <<< "$line"
 	for i in "${!w[@]}"; do
-		x := dt_rtdec "${w[$i]}"
+		x=${w[$i]}
+		[[ $x != *%* ]] || x := dt_rtdec "$x"
 		a+=("$x")
 	done
 	if [ "$who" = - ]; then
