@@ -11,7 +11,7 @@
 strict
 
 
-app theme "A Control Strip module cycling the desktop's colour theme" 1.1.1
+app theme "A Control Strip module cycling the desktop's colour theme" 1.1.2
 command -v cs_module > /dev/null && cs_module theme Theme
 
 fn theme_draw(int row, int col) {
