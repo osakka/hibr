@@ -270,11 +270,14 @@ int cn_copyrect(int r, int c, int h, int w, int dr, int dc, int back)
 /* A terminal window's band that scrolled n rows since it was last drawn
    (the "scroll" interface, Gitea #353): moved on the terminal by one copy
    where the terminal copies, so the drawing that follows sends only the
-   rows that are new. */
+   rows that are new. In an app's own console (ADR 0050) the move goes to
+   the desktop with the view's frame instead (cw_vscroll). */
 int cn_vscroll(int row, int col, int h, int w, int n)
 {
 	int k = n < 0 ? -n : n;
 
+	if (cn_hl)
+		return cw_vscroll(row, col, h, w, n);
 	if (!n || k >= h || w < 1 || !cn_copyok())
 		return 0;
 	if (n > 0)

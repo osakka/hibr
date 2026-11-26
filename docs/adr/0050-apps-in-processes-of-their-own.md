@@ -1306,6 +1306,16 @@ e                                   the frame is whole
   shorter string leaves nothing undrawn. (The fixture had no `dt_locof` and
   no icon colour, so Files drew its icons with a refusal each; the rows are
   the same width either way.)
+- **m ROW COL H W UP N** is a band of the view its app moved N rows (up
+  when UP is 1) since the last frame -- a terminal window's program
+  scrolled, which the `"scroll"` interface tells (Gitea #353) -- ahead of
+  the cells, and only in a view already sent whole (2026-11-26). The app
+  moves what it last sent the same, so the cells after it are only the
+  rows that are new; the desktop moves its kept grid, and on showing the
+  view moves the band on its terminal by one copy where the terminal
+  copies (`cn_vscroll`), so its own frame sends only the new rows as well.
+  In-process the move was the terminal window's alone; hosted, a scrolling
+  window sent every row it moved until it was carried.
 - **e** ends the frame. The desktop applies a frame only once its `e` has
   arrived, all of it at once, so no window is ever shown half drawn.
 

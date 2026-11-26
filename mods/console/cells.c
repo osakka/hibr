@@ -36,6 +36,11 @@ typedef struct cw_av {
 	int row, h, w;
 	int sent;
 	int drawn;
+	/* The bands its app moved since the last frame (cw_vscroll), six
+	   numbers each: row and column in the view, height, width, whether
+	   up, and how many rows. */
+	int *mv;
+	size_t nmv;
 } cw_av;
 
 /* A translucency an app set, by the ID the record names it with. */
@@ -121,6 +126,11 @@ struct cw_view {
 	cn_grid g;
 	int *lo, *hi;
 	int unc, again, chg;
+	/* The bands its app moved, applied to the kept grid and not yet to the
+	   screen: moved there when the view is next shown (cw_show), six
+	   numbers each as the app's own. */
+	int *mv;
+	size_t nmv;
 	/* Its app's pictures, by the app's slot: where in the view, the
 	   desktop's own number for each as a stream, and the image id hold
 	   was last told it is written as. */
@@ -281,6 +291,44 @@ void cw_size(int *rows, int *cols)
 {
 	*rows = cn_back.rows;
 	*cols = cn_back.cols;
+}
+
+/* A band of a view its app says moved n rows since it was last drawn (the
+   "scroll" interface, Gitea #353: a terminal window's program scrolled):
+   what was sent of it is moved the same in the front grid, so the frame
+   that follows sends only the rows that are new, and the move goes ahead of
+   those rows in the view's frame, for the desktop to make in its kept grid
+   and on its terminal by one copy (cw_show). Only within one view already
+   sent whole. 1 when taken. */
+int cw_vscroll(int row, int col, int h, int w, int n)
+{
+	size_t i;
+	cw_av *v = 0;
+	int k = n < 0 ? -n : n;
+
+	for (i = 0; i < cw_avs.n; i++) {
+		v = cw_avs.p[i];
+		if (row >= v->row && row + h <= v->row + v->h)
+			break;
+		v = 0;
+	}
+	if (!v || !v->sent || !n || k >= h || w < 1 || col < 0 ||
+	    col + w > v->w || v->nmv >= 6 * 64)
+		return 0;
+	if (n > 0)
+		cn_gridcopy(&cn_front, row + k, col, h - k, w, row, col);
+	else
+		cn_gridcopy(&cn_front, row, col, h - k, w, row + k, col);
+	v->mv = xr(v->mv, (v->nmv + 6) * sizeof *v->mv);
+	v->mv[v->nmv++] = row - v->row;
+	v->mv[v->nmv++] = col;
+	v->mv[v->nmv++] = h;
+	v->mv[v->nmv++] = w;
+	v->mv[v->nmv++] = n > 0;
+	v->mv[v->nmv++] = k;
+	lg(HIBR_LTRC, "cells: %s: rows %d-%d moved %d, sent as a move", v->nm,
+	   row - v->row, row - v->row + h - 1, n);
+	return 1;
 }
 
 /* Clear a view to none, before its app draws it. */
@@ -1030,9 +1078,9 @@ long cw_diff(cw_av *v, str *o)
 long cw_flush(void)
 {
 	str o, fr;
-	size_t i;
+	size_t i, j;
 	cw_av *v;
-	long n = 0;
+	long n = 0, moved;
 	int id, whole;
 
 	if (cw_afd < 0)
@@ -1047,13 +1095,25 @@ long cw_flush(void)
 		if (!v->drawn && v->sent && !(p && p->drawn))
 			continue;
 		fr.n = 0;
+		moved = 0;
 		s_cat(&fr, "w ");
 		s_cat(&fr, v->nm);
 		s_ch(&fr, ' ');
 		s_num(&fr, v->gen);
 		s_ch(&fr, '\n');
 		whole = !v->sent;
-		if (cw_diff(v, &fr) + cw_picdiff(v, whole, &fr)) {
+		if (v->sent)
+			for (j = 0; j + 6 <= v->nmv; j += 6) {
+				s_cat(&fr, "m");
+				for (id = 0; id < 6; id++) {
+					s_ch(&fr, ' ');
+					s_num(&fr, v->mv[j + id]);
+				}
+				s_ch(&fr, '\n');
+				moved++;
+			}
+		v->nmv = 0;
+		if (cw_diff(v, &fr) + cw_picdiff(v, whole, &fr) + moved) {
 			s_add(&o, fr.p, fr.n);
 			s_cat(&o, "e\n");
 		}
@@ -1253,6 +1313,7 @@ int cw_aforget(const char *nm)
 		while (j--)
 			if (!strcmp(((cw_pic *)cw_pics.p[j])->view, nm))
 				cw_picfree(j);
+		free(v->mv);
 		free(v->nm);
 		free(v);
 		cw_avs.p[i] = cw_avs.p[--cw_avs.n];
@@ -1367,6 +1428,7 @@ void cw_vfree(cw_view *v)
 	while (v->nvp)
 		cw_vpdrop(v, v->nvp - 1);
 	free(v->vp);
+	free(v->mv);
 	cn_gfree(&v->g);
 	free(v->lo);
 	free(v->hi);
@@ -1639,6 +1701,29 @@ void cw_apply(cw_conn *k, cw_view *v, cw_op *ops, size_t n, const char *base)
 			v->chg = 1;
 			continue;
 		}
+		if (o->kind == 'm') {
+			int r;
+
+			if (!v->g.c || o->row + o->n > v->g.rows ||
+			    o->col + o->pw > v->g.cols)
+				continue;
+			if (o->iw)
+				cn_gridcopy(&v->g, o->row + o->ih, o->col,
+					    o->n - o->ih, o->pw, o->row, o->col);
+			else
+				cn_gridcopy(&v->g, o->row, o->col, o->n - o->ih,
+					    o->pw, o->row + o->ih, o->col);
+			for (r = o->row; r < o->row + o->n; r++)
+				cw_dmg(v, r, o->col, o->col + o->pw - 1);
+			v->mv = xr(v->mv, (v->nmv + 6) * sizeof *v->mv);
+			v->mv[v->nmv++] = o->row;
+			v->mv[v->nmv++] = o->col;
+			v->mv[v->nmv++] = o->n;
+			v->mv[v->nmv++] = o->pw;
+			v->mv[v->nmv++] = o->iw;
+			v->mv[v->nmv++] = o->ih;
+			continue;
+		}
 		if (o->kind == 'n') {
 			for (c = o->col; c < o->col + o->n && c < v->g.cols; c++) {
 				x = &v->g.c[(size_t)o->row * v->g.cols + c];
@@ -1908,7 +1993,7 @@ int cw_take(cw_conn *k)
 			continue;
 		}
 		if (kind != 's' && kind != 'r' && kind != 'n' && kind != 'p' &&
-		    kind != 'x' && kind != 'a') {
+		    kind != 'x' && kind != 'a' && kind != 'm') {
 			cw_broke(k, "a line it does not know");
 			break;
 		}
@@ -1932,6 +2017,12 @@ int cw_take(cw_conn *k)
 		if (kind == 'x' && (cw_fields(&q, nl + 1, 1, "d", f) != 1 ||
 				    q != nl || !f[0])) {
 			cw_broke(k, "a picture not as the record has it");
+			break;
+		}
+		if (kind == 'm' && (cw_fields(&q, nl + 1, 6, "dddddd", f) != 1 ||
+				    q != nl || !f[3] || f[4] > 1 || !f[5] ||
+				    f[5] >= f[2])) {
+			cw_broke(k, "a move not as the record has it");
 			break;
 		}
 		if (kind == 'r' && f[6] && (f[6] > CN_CWLINKS || !k->lk[f[6]])) {
@@ -1975,6 +2066,12 @@ int cw_take(cw_conn *k)
 			done = pos;
 			continue;
 		}
+		if (kind == 'm' && (f[0] + f[2] > (unsigned long)cur->h ||
+				    f[1] + f[3] > (unsigned long)cur->w)) {
+			lg(HIBR_LDBG, "cells: %s moved a band past its edge:"
+				      " skipped", cur->nm);
+			continue;
+		}
 		if ((kind == 'p' || kind == 'a') &&
 		    (f[1] + f[3] > (unsigned long)cur->h ||
 		     f[2] + f[4] > (unsigned long)cur->w)) {
@@ -2012,6 +2109,13 @@ int cw_take(cw_conn *k)
 		}
 		o->row = (int)f[0];
 		o->col = (int)f[1];
+		if (kind == 'm') {
+			o->n = (int)f[2];
+			o->pw = (int)f[3];
+			o->iw = (int)f[4];
+			o->ih = (int)f[5];
+			continue;
+		}
 		if (kind == 'n') {
 			o->n = f[2] > (unsigned long)cur->w ? cur->w : (int)f[2];
 			continue;
@@ -2171,6 +2275,16 @@ int cw_show(const char *nm, int all)
 	cn_wrote++;
 	if (p)
 		p->drawn = 1;
+	/* The bands its app moved, moved on the terminal by one copy where it
+	   copies (cn_vscroll): the front grid with them, so the rows drawn
+	   next send only what is new. Clipped to the pane, as its cells are. */
+	for (r = 0; r + 6 <= (int)v->nmv; r += 6)
+		if (v->r + v->mv[r] + v->mv[r + 2] <= ph &&
+		    v->c + v->mv[r + 1] + v->mv[r + 3] <= pw)
+			cn_vscroll(br + v->r + v->mv[r], bc + v->c + v->mv[r + 1],
+				   v->mv[r + 2], v->mv[r + 3],
+				   v->mv[r + 4] ? v->mv[r + 5] : -v->mv[r + 5]);
+	v->nmv = 0;
 	was = cn_behind(0);
 	cn_wpane = p;
 	tpct = cn_translucent(-1, DP_DEFAULT);
