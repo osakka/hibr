@@ -805,10 +805,18 @@ fn dt_rvxpane(p, int id, int h, int w, int bx) {
 # shown whole over the strip just painted, lit while the pointer is over
 # it as the strip lights it.
 fn dt_rvxstrip(p, int row, int col) {
-	local n="s$p" hv=0
+	local n="s$p" hv=0 w=${CS_MODS["$p"]["w"]:-1} c=${DT_RVPC["$p"]-}
 
 	[ "${CS_MOD_LIST[${DT_HOTSTRIP:--1}]-}" = "$p" ] && [ -n "${DT_HOTSTRIP-}" ] && hv=1
-	dt_rvxbind "$n" "$p" "${DT_RVPC["$p"]-}" - "$row" "$col" 1 "${CS_MODS["$p"]["w"]:-1}" strip "$p" "$hv" || return 0
+	# Bound where it was last frame, as every frame of a strip at rest:
+	# its kept cells, shown, and nothing asked of dt_rvxbind.
+	if [ -n "$c" ] && [ "${DT_RVX["$n"]-}" = "$c" ] &&
+		[ "${DT_RVXARGS["$n"]-}" = "- $row $col 1 $w strip $p $hv" ]; then
+		console cells show "$n" -a
+		unset DT_RVXDIRTY["$n"]
+		return 0
+	fi
+	dt_rvxbind "$n" "$p" "$c" - "$row" "$col" 1 "$w" strip "$p" "$hv" || return 0
 	dt_rvxshow "$n" -a
 }
 

@@ -526,7 +526,16 @@ dt_stripdraw() {
 		fi
 		console put "$row" "$c" "["
 		console put "$row" $((c + mw + 1)) "]"
-		dt_has "${m}_draw" && dt_prefixfn "$m" draw "$row" $((c + 1))
+		# One its own process draws, bound already, is shown from the
+		# cells it keeps, straight: through dt_has, the seam and
+		# dt_rvpfn it was seven calls a module a frame, 0.66 M
+		# instructions each. Anything else -- one not up yet, one of
+		# the desktop's own -- goes the way it always went.
+		if [ -n "${DT_RVPC["$m"]-}" ] && [ "${DT_RVP["$m"]-}" = strip ]; then
+			dt_rvxstrip "$m" "$row" $((c + 1))
+		else
+			dt_has "${m}_draw" && dt_prefixfn "$m" draw "$row" $((c + 1))
+		fi
 		c=$((c + mw + 2))
 		i=$((i + 1))
 	done
