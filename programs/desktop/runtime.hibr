@@ -446,8 +446,8 @@ fn dt_rtask(name, ...args) {
 
 # What the desktop said: shared state (json, jsonk, unsetk), a call into
 # this app (call), the views it draws in (view, again, forget), a revoked
-# call, and where the pointer was in pixels for the input that follows
-# (ptr). Anything else is not carried yet, and says so.
+# call, and what moved with the input that follows (with). Anything else
+# is not carried yet, and says so.
 fn dt_rtcalled(line) {
 	local -a w a
 	local x name
@@ -463,12 +463,21 @@ fn dt_rtcalled(line) {
 		dt_log "app runtime: an answer to ask ${w[1]-?} came after its time; dropped"
 		return 0
 		;;
-	ptr)
-		# The pixel of the mouse report the next input came with (DT_PX,
-		# DT_PY, which an app reads beside the cell it is told), told
-		# with that input alone: never every movement to every process.
-		DT_PX := dt_rtdec "${w[1]-}"
-		DT_PY := dt_rtdec "${w[2]-}"
+	with)
+		# What moves with the input that follows, told with that input
+		# alone, never every movement to every process (ADR 0050): the
+		# pixel of a pointer report (DT_PX, DT_PY, which an app reads
+		# beside the cell it is told), and a key's phase and codes for a
+		# window that asked for its whole life (wm/keyphase.hibr). These
+		# names and no others.
+		for ((x = 1; x + 1 < ${#w[@]}; x += 2)); do
+			case ${w[$x]} in
+			DT_PX | DT_PY | DT_KEYPHASE | DT_KEYCODE | DT_KEYBASE | DT_KEYMODS)
+				name := dt_rtdec "${w[$((x + 1))]}"
+				declare -g "${w[$x]}=$name"
+				;;
+			esac
+		done
 		return 0
 		;;
 	call | view | again | forget | revoke) ;;

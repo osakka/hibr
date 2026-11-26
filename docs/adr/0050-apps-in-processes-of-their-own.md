@@ -1471,13 +1471,17 @@ started, bound, drawn, given input, closed. Protocol 7, once, for all of it.
   tell, above 0 an ask answered `took SEQ STATUS T VALUE WHY`. Desktop to
   app `tell` is retired into it. `again NAME` repeats a view whose `take`
   failed, `forget NAME` ends one, `revoke SEQ` withdraws an ask whose answer
-  came too late (the input track's). `ptr PX PY` goes just before a call of
-  the person's pointer input -- a click, a press or a release, the wheel, a
-  paste, a drop, a title menu -- with the pixel it came at (`DT_PX`,
-  `DT_PY`, which `dt_cellpx` reads beside the cell; 2026-11-26): a fact
-  that moves with input travels with the input that uses it, never with
-  every movement to every process. Until then an app's process had no
-  pixel at all, and a click in pixels landed at the middle of its cell.
+  came too late (the input track's). `with NAME VALUE...` goes just before
+  a call of the person's input, with what moved with it (2026-11-26): the
+  pixel a pointer report came at (`DT_PX`, `DT_PY`, which `dt_cellpx` reads
+  beside the cell) before a click, a press or a release, the wheel, a
+  paste, a drop or a title menu, and a key's phase and codes
+  (`DT_KEYPHASE`, `DT_KEYCODE`, `DT_KEYBASE`, `DT_KEYMODS`) before a key to
+  a window that asked for its whole life. A fact that moves with input
+  travels with the input that uses it, never with every movement to every
+  process, and the runtime takes those names and no others. Until then an
+  app's process had neither: a click in pixels landed at the middle of its
+  cell, and a game told every key's phase saw each one as a press of 0.
 - **Close is an ask that holds the window**, never a wait: the window goes
   when the app's `took` says so, or its process ends.
 - **Only a test session hosts** (`dt_rthost`, through `dt_rtlisten`), so in

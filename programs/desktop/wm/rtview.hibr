@@ -428,6 +428,13 @@ fn dt_rvcall(int id, cb, ...args) {
 		# since nothing more may be done with it now. A key from anywhere
 		# else -- a paste typed in, an input method's word, a repeat -- has
 		# no action to hold and is sent as any input is.
+		# A window that asked for a key's whole life is told its phase and
+		# codes with the key (wm/keyphase.hibr).
+		if [ "$DT_PHASEWIN" = "$id" ]; then
+			x := dt_rtline with DT_KEYPHASE "$DT_KEYPHASE" DT_KEYCODE "$DT_KEYCODE" \
+				DT_KEYBASE "$DT_KEYBASE" DT_KEYMODS "$DT_KEYMODS"
+			dt_rtsay "${DT_RVC[$id]}" "$x"
+		fi
 		if [ -n "$DT_RVFALL" ] && [ "$DT_RVFALL" = "${args[0]-}" ] && dt_rvwithheld "${args[0]-}"; then
 			DT_RVFALL=
 			DT_RVHOLD=$seq
@@ -453,7 +460,7 @@ fn dt_rvcall(int id, cb, ...args) {
 	click | mouse | wheel | paste | drop | titlemenu)
 		# Where the pointer was in pixels, which the app reads beside the
 		# cell it is told (DT_PX, DT_PY: dt_cellpx), sent with the input.
-		x := dt_rtline ptr "$DT_PX" "$DT_PY"
+		x := dt_rtline with DT_PX "$DT_PX" DT_PY "$DT_PY"
 		dt_rtsay "${DT_RVC[$id]}" "$x"
 		if [ "$kind" != mouse ]; then
 			seq := dt_rvinput "$id" "$kind"

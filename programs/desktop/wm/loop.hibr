@@ -54,6 +54,15 @@ DT_PX=
 
 DT_PY=
 
+# A key's phase and codes, for a window that asked for a key's whole life
+# (wm/keyphase.hibr): press, repeat or release, the key's own code and the
+# one it has unshifted, and the modifiers. Read by that window's _key; in
+# an app's own process, told with the key (runtime.hibr's `with`).
+DT_KEYPHASE=press
+DT_KEYCODE=0
+DT_KEYBASE=0
+DT_KEYMODS=0
+
 # Whether this press in a window is the second of a double click: another
 # press in the same window, on the same item when the caller names one,
 # within DT_DBLMS. An app's _click asks it for itself; the window manager

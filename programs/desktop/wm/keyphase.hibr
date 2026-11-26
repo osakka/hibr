@@ -28,10 +28,6 @@ strict
 # which is what keeps this off an ordinary desktop's loop.
 DT_PHASEWIN=
 DT_PHASEUSED=
-DT_KEYPHASE=press
-DT_KEYCODE=0
-DT_KEYBASE=0
-DT_KEYMODS=0
 # What each window holds: DT_KH[id][code] is the name its press went by.
 declare -gA DT_KH
 DT_KEYHELD=

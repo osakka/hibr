@@ -323,10 +323,10 @@ DT_CHCUR	1	0	wm/clip.hibr	shared
 DT_FITLINES	1	0	widgets/textfit.hibr	local
 DT_FORCEONCE	0	1	wm/draw.hibr	gone
 DT_IMEAT	1	0	wm/ime.hibr	local
-DT_KEYBASE	1	0	wm/keyphase.hibr	call
-DT_KEYCODE	1	0	wm/keyphase.hibr	call
-DT_KEYMODS	1	0	wm/keyphase.hibr	call
-DT_KEYPHASE	1	0	wm/keyphase.hibr	call
+DT_KEYBASE	1	0	wm/loop.hibr	call
+DT_KEYCODE	1	0	wm/loop.hibr	call
+DT_KEYMODS	1	0	wm/loop.hibr	call
+DT_KEYPHASE	1	0	wm/loop.hibr	call
 DT_LCD	1	0	wm/settings.hibr	shared
 DT_LCDINK	1	0	wm/settings.hibr	shared
 DT_MOUSEWANT	1	0	wm/session.hibr	shared
