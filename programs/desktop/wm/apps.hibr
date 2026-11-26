@@ -514,16 +514,10 @@ fn dt_offers(fn) {
 }
 fn dt_instcall(fn, ...args) {
 	# Only a function an installable defines and offers, run in that
-	# installable's process -- or, asked, one of a location the desktop
-	# itself defines (WebDAV, wm/remote.hibr; a location is a prefix's
-	# functions wherever they are). Never any other desktop function by
-	# name, told or asked: an installable reaches the desktop only through
-	# its requests.
+	# installable's process. Never any desktop function by name, told or
+	# asked: an installable reaches the desktop only through its requests,
+	# a location's functions through dt_locdo (wm/locations.hibr).
 	if [ -z "${DT_REGFN["$fn"]-}" ]; then
-		if [[ ${DT_RTASKING-} == *" dt_instcall" ]] && dt_locfn "$fn"; then
-			"$fn" "${args[@]}" && ret -k
-			return
-		fi
 		dt_log "app runtime: ${DT_CALLER:-the desktop} called $fn, which no installable defines and offers; not run"
 		return 1
 	fi

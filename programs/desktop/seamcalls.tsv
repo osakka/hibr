@@ -1,9 +1,9 @@
 # file	line	function	seam	callback	kind	use	how	met -- tools/seamcalls.py --write (ADR 0050)
-runtime.hibr	786	dt_rtbuild	dt_appfn	"${ap}_menus"	_menus	none	-	push
-runtime.hibr	788	dt_rtbuild	dt_appfn	"${ap}_context"	_context	none	-	push
-runtime.hibr	1002	dt_rtidle	dt_appfn	"${ap}_idle"	_idle	none	-	tell
-savers/saver.hibr	146	sv_begin	sv_call	_start	saver_start	none	-	push
-savers/saver.hibr	172	sv_frame	sv_call	_frame	saver_frame	none	-	push
+runtime.hibr	903	dt_rtbuild	dt_appfn	"${ap}_menus"	_menus	none	-	push
+runtime.hibr	905	dt_rtbuild	dt_appfn	"${ap}_context"	_context	none	-	push
+runtime.hibr	1132	dt_rtidle	dt_appfn	"${ap}_idle"	_idle	none	-	tell
+savers/saver.hibr	151	sv_begin	sv_call	_start	saver_start	none	-	push
+savers/saver.hibr	177	sv_frame	sv_call	_frame	saver_frame	none	-	push
 system/panel.hibr	442	panel_draw	dt_prefixfn	_draw	pane_draw	status	tail	push
 system/panel.hibr	518	panel_key	dt_prefixfn	_key	pane_key	status	$?	ask
 system/panel.hibr	565	panel_click	dt_prefixfn	_click	pane_click	none	-	tell
@@ -23,43 +23,43 @@ widgets/rows.hibr	762	cp_slide	dt_prefixfn	_slide	pane_slide	none	-	tell
 widgets/rows.hibr	821	cp_rowskey	dt_prefixfn	_key	pane_key	status	$?	ask
 widgets/rows.hibr	871	cp_rowsclick	dt_prefixfn	_do	pane_do	none	-	ask
 widgets/scrollbar.hibr	204	dt_sbto	dt_wincall	"${DT[$id]["app"]}_scroll"	_scroll	none	-	tell
-widgets/text.hibr	544	dt_fdtype	dt_wincall	"$cb"	_key	none	|| true	ask
-widgets/text.hibr	817	dt_fieldtake	dt_wincall	"$cb"	_key	none	|| true	ask
-widgets/text.hibr	821	dt_fieldtake	dt_wincall	"$cb"	_key	none	|| true	ask
-widgets/text.hibr	843	dt_fieldtake	dt_wincall	"$cb"	_key	none	|| true	ask
-widgets/text.hibr	903	dt_fieldundo	dt_wincall	"$cb"	_key	none	|| true	ask
-widgets/text.hibr	906	dt_fieldundo	dt_wincall	"$cb"	_key	none	|| true	ask
-widgets/text.hibr	910	dt_fieldundo	dt_wincall	"$cb"	_key	none	|| true	ask
-widgets/text.hibr	914	dt_fieldundo	dt_wincall	"$cb"	_key	none	|| true	ask
-widgets/text.hibr	919	dt_fieldundo	dt_wincall	"$cb"	_key	none	|| true	ask
-widgets/text.hibr	960	dt_editwin	dt_wincall	"$cb"	_edit	none	-	ask
-widgets/text.hibr	964	dt_editwin	dt_winget	"$cb"	_edit	value	:=	ask
-widgets/text.hibr	986	dt_editwin	dt_wincall	"$cb"	_edit	status	tested	ask
+widgets/text.hibr	546	dt_fdtype	dt_wincall	"$cb"	_key	none	|| true	ask
+widgets/text.hibr	858	dt_fieldtake	dt_wincall	"$cb"	_key	none	|| true	ask
+widgets/text.hibr	862	dt_fieldtake	dt_wincall	"$cb"	_key	none	|| true	ask
+widgets/text.hibr	884	dt_fieldtake	dt_wincall	"$cb"	_key	none	|| true	ask
+widgets/text.hibr	944	dt_fieldundo	dt_wincall	"$cb"	_key	none	|| true	ask
+widgets/text.hibr	947	dt_fieldundo	dt_wincall	"$cb"	_key	none	|| true	ask
+widgets/text.hibr	951	dt_fieldundo	dt_wincall	"$cb"	_key	none	|| true	ask
+widgets/text.hibr	955	dt_fieldundo	dt_wincall	"$cb"	_key	none	|| true	ask
+widgets/text.hibr	960	dt_fieldundo	dt_wincall	"$cb"	_key	none	|| true	ask
+widgets/text.hibr	1001	dt_editwin	dt_wincall	"$cb"	_edit	none	-	ask
+widgets/text.hibr	1005	dt_editwin	dt_winget	"$cb"	_edit	value	:=	ask
+widgets/text.hibr	1027	dt_editwin	dt_wincall	"$cb"	_edit	status	tested	ask
 wm/appmode.hibr	44	dt_modehook	dt_hookfn	"$fn"	hook:DT_MODEHOOKS	none	-	tell
 wm/appmode.hibr	67	dt_modetick	dt_hookfn	"$f"	hook:DT_MODEHOOKS	none	-	tell
 wm/apps.hibr	34	dt_runatstart	dt_hookfn	"$f"	hook:DT_ATSTART	none	-	tell
-wm/apps.hibr	463	dt_instcall	dt_instfn	"$fn"	inst	none	-	tell
-wm/apps.hibr	470	dt_instcall	dt_instfn	"$fn"	inst	none	-	tell
-wm/apps.hibr	723	dt_unload	dt_hookfn	"${DT_UNLOADFN["$f"]}"	hook:DT_UNLOADFN	none	-	ask
-wm/apps.hibr	741	dt_reinstate	dt_hookfn	"${DT_RELOADFN["$f"]}"	hook:DT_RELOADFN	none	-	tell
-wm/apps.hibr	848	dt_rescan	dt_instfn	cp_themes	inst	none	-	tell
-wm/apps.hibr	849	dt_rescan	dt_instfn	cp_colourlist	inst	none	-	tell
-wm/apps.hibr	990	dt_openlink	dt_instfn	mlc_new	inst	none	-	tell
-wm/apps.hibr	1034	dt_launch	dt_appfn	"${DT_APPS[$n]["via"]}_launch"	_launch	none	-	tell
-wm/apps.hibr	1048	dt_launch	dt_appfn	"${n}_launch"	_launch	none	-	tell
-wm/apps.hibr	1063	dt_launch	dt_appfn	"${n}_size"	_size	value	:=	push
-wm/ask.hibr	97	dt_askok	dt_appfn	"${DTA[$id]["then"]}"	handed	status	tested	ask
-wm/ask.hibr	154	dtask_close	dt_appfn	"$c"	handed	none	-	ask
+wm/apps.hibr	530	dt_instcall	dt_instfn	"$fn"	inst	none	-	tell
+wm/apps.hibr	539	dt_instcall	dt_instfn	"$fn"	inst	none	-	tell
+wm/apps.hibr	790	dt_unload	dt_hookfn	"${DT_UNLOADFN["$f"]}"	hook:DT_UNLOADFN	none	-	ask
+wm/apps.hibr	808	dt_reinstate	dt_hookfn	"${DT_RELOADFN["$f"]}"	hook:DT_RELOADFN	none	-	tell
+wm/apps.hibr	915	dt_rescan	dt_instfn	cp_themes	inst	none	-	tell
+wm/apps.hibr	916	dt_rescan	dt_instfn	cp_colourlist	inst	none	-	tell
+wm/apps.hibr	1057	dt_openlink	dt_instfn	mlc_new	inst	none	-	tell
+wm/apps.hibr	1101	dt_launch	dt_appfn	"${DT_APPS[$n]["via"]}_launch"	_launch	none	-	tell
+wm/apps.hibr	1115	dt_launch	dt_appfn	"${n}_launch"	_launch	none	-	tell
+wm/apps.hibr	1130	dt_launch	dt_appfn	"${n}_size"	_size	value	:=	push
+wm/ask.hibr	102	dt_askok	dt_appfn	"${DTA[$id]["then"]}"	handed	status	tested	ask
+wm/ask.hibr	159	dtask_close	dt_appfn	"$c"	handed	none	-	ask
 wm/bar.hibr	104	dt_barrescan	dt_appfn	"$h"	bar:stop	none	-	tell
-wm/bar.hibr	281	dt_barswitched	dt_appfn	"$f"	bar:sfn	none	-	tell
-wm/bar.hibr	314	dt_baritoggle	dt_appfn	"$f"	bar:sfn	none	-	tell
-wm/bar.hibr	462	dt_barikey	dt_appfn	"$b"	bar:press	status	tested	ask
-wm/bar.hibr	517	dt_popmouse	dt_appfn	"${DT_POP}_popmouse"	bar:popmouse	none	-	tell
-wm/bar.hibr	534	dt_popdraw	dt_appfn	"${DT_POP}_popdraw"	bar:popdraw	none	tail-unread	push
-wm/bar.hibr	570	dt_barido	dt_appfn	"${a[@]}"	bar:do	none	tail-unread	tell
-wm/bar.hibr	679	dt_barilay	dt_appfn	"$d"	bar:draw	none	-	push
-wm/bar.hibr	801	dt_bar	dt_hookfn	"$hk"	hook:DT_BARHOOKS	none	-	push
-wm/bar.hibr	875	dt_appname	dt_appfn	"${MB_APP}_appname"	_appname	value	:=	push
+wm/bar.hibr	279	dt_barswitched	dt_appfn	"$f"	bar:sfn	none	-	tell
+wm/bar.hibr	312	dt_baritoggle	dt_appfn	"$f"	bar:sfn	none	-	tell
+wm/bar.hibr	460	dt_barikey	dt_appfn	"$b"	bar:press	status	tested	ask
+wm/bar.hibr	515	dt_popmouse	dt_appfn	"${DT_POP}_popmouse"	bar:popmouse	none	-	tell
+wm/bar.hibr	532	dt_popdraw	dt_appfn	"${DT_POP}_popdraw"	bar:popdraw	none	tail-unread	push
+wm/bar.hibr	568	dt_barido	dt_appfn	"${a[@]}"	bar:do	none	tail-unread	tell
+wm/bar.hibr	677	dt_barilay	dt_appfn	"$d"	bar:draw	none	-	push
+wm/bar.hibr	799	dt_bar	dt_hookfn	"$hk"	hook:DT_BARHOOKS	none	-	push
+wm/bar.hibr	873	dt_appname	dt_appfn	"${MB_APP}_appname"	_appname	value	:=	push
 wm/bus.hibr	30	dt_buson	dt_hookfn	"$fn"	hook:DT_BUS	none	-	tell
 wm/bus.hibr	120	dt_busgive	dt_hookfn	"$f"	hook:DT_BUS	none	-	tell
 wm/confirm.hibr	127	dt_confirm_key	dt_appfn	$cmd	handed	none	-	ask
@@ -86,26 +86,27 @@ wm/input.hibr	40	dt_altclick	dt_wincall	"$mo"	_mouse	none	-	tell
 wm/input.hibr	44	dt_altclick	dt_wincall	"$ap"	_click	none	-	tell
 wm/input.hibr	101	dt_mouse	dt_appfn	"$b"	bar:press	status	tested	ask
 wm/input.hibr	195	dt_mouse	dt_wincall	"$ap"	_click	none	-	tell
-wm/input.hibr	242	dt_mouse	dt_wincall	"$mo"	_mouse	none	-	tell
-wm/input.hibr	257	dt_mouse	dt_wincall	"${DT[$id]["app"]}_click"	_click	none	-	tell
-wm/input.hibr	259	dt_mouse	dt_wincall	"${DT[$id]["key"]}"	_key	none	-	ask
-wm/input.hibr	263	dt_mouse	dt_wincall	"$ap"	_click	none	-	tell
-wm/input.hibr	270	dt_mouse	dt_wincall	"${DT[$id]["app"]}_titlemenu"	_titlemenu	none	-	tell
-wm/input.hibr	402	dt_mouse	dt_wincall	"$mo"	_mouse	none	-	tell
-wm/input.hibr	566	dt_mouse	dt_appfn	"${DT_BARI["$bi"]["wheel"]}"	bar:wheel	none	-	tell
-wm/input.hibr	591	dt_mouse	dt_wincall	"$ap"	_wheel	none	-	tell
-wm/input.hibr	711	dt_hoverleave	dt_appfn	$ap	_hover	none	-	tell
-wm/input.hibr	800	dt_ptrunlock	dt_wincall	"$mo"	_mouse	none	-	tell
-wm/input.hibr	828	dt_ptrrel	dt_wincall	"$mo"	_mouse	none	-	tell
-wm/input.hibr	1099	dt_hover	dt_appfn	${DT[$id]["hover"]}	_hover	none	-	tell
-wm/input.hibr	1169	dt_mbtnev	dt_wincall	"${DT[$id]["mouse"]}"	_mouse	none	-	tell
-wm/input.hibr	1232	dt_event	dt_wincall	"${DT[$DT_KEYSWIN]["key"]}"	_key	none	-	ask
-wm/input.hibr	1438	dt_event	dt_appfn	"${DT_POP}_popkey"	bar:popkey	status	tested	ask
-wm/input.hibr	1484	dt_event	dt_appfn	${DT[$DT_FOCUS]["savefile"]}	_savefile	none	-	tell
-wm/input.hibr	1552	dt_event	dt_wincall	"${DT[$DT_FOCUS]["key"]}"	_key	status	tested	ask
-wm/input.hibr	1657	dt_keyrest	dt_instfn	dt_sndstep	inst	none	tail-unread	tell
-wm/input.hibr	1659	dt_keyrest	dt_instfn	dt_sndstep	inst	none	tail-unread	tell
-wm/input.hibr	1661	dt_keyrest	dt_instfn	dt_sndmutekey	inst	none	tail-unread	tell
+wm/input.hibr	227	dt_mouse	dt_wincall	"${DT[$id]["app"]}_mouse"	_mouse	none	-	tell
+wm/input.hibr	243	dt_mouse	dt_wincall	"$mo"	_mouse	none	-	tell
+wm/input.hibr	257	dt_mouse	dt_wincall	"${DT[$id]["key"]}"	_key	none	-	ask
+wm/input.hibr	261	dt_mouse	dt_wincall	"$ap"	_click	none	-	tell
+wm/input.hibr	268	dt_mouse	dt_wincall	"${DT[$id]["app"]}_titlemenu"	_titlemenu	none	-	tell
+wm/input.hibr	401	dt_mouse	dt_wincall	"$mo"	_mouse	none	-	tell
+wm/input.hibr	565	dt_mouse	dt_appfn	"${DT_BARI["$bi"]["wheel"]}"	bar:wheel	none	-	tell
+wm/input.hibr	590	dt_mouse	dt_wincall	"$ap"	_wheel	none	-	tell
+wm/input.hibr	710	dt_hoverleave	dt_appfn	$ap	_hover	none	-	tell
+wm/input.hibr	799	dt_ptrunlock	dt_wincall	"$mo"	_mouse	none	-	tell
+wm/input.hibr	827	dt_ptrrel	dt_wincall	"$mo"	_mouse	none	-	tell
+wm/input.hibr	1115	dt_hover	dt_appfn	${DT[$id]["hover"]}	_hover	none	-	tell
+wm/input.hibr	1185	dt_mbtnev	dt_wincall	"${DT[$id]["mouse"]}"	_mouse	none	-	tell
+wm/input.hibr	1248	dt_event	dt_wincall	"${DT[$DT_KEYSWIN]["key"]}"	_key	none	-	ask
+wm/input.hibr	1454	dt_event	dt_appfn	"${DT_POP}_popkey"	bar:popkey	status	tested	ask
+wm/input.hibr	1500	dt_event	dt_appfn	${DT[$DT_FOCUS]["savefile"]}	_savefile	none	-	tell
+wm/input.hibr	1568	dt_event	dt_wincall	"${DT[$DT_FOCUS]["key"]}"	_key	status	tested	ask
+wm/input.hibr	1673	dt_keyrest	dt_instfn	dt_sndstep	inst	none	tail-unread	tell
+wm/input.hibr	1675	dt_keyrest	dt_instfn	dt_sndstep	inst	none	tail-unread	tell
+wm/input.hibr	1677	dt_keyrest	dt_instfn	dt_sndmutekey	inst	none	tail-unread	tell
+wm/jobs.hibr	94	dt_job	dt_appfn	dt_rtjobrun	_rtjobrun	none	-	tell
 wm/kbd.hibr	71	dt_kbshow	dt_instfn	dt_kbbar	inst	none	-	tell
 wm/keyphase.hibr	61	dt_keyletgo	dt_wincall	"$fn"	_key	none	-	ask
 wm/keyphase.hibr	70	dt_keyletgo	dt_wincall	"${DT[$id]["mouse"]}"	_mouse	none	-	tell
@@ -113,7 +114,7 @@ wm/keyphase.hibr	146	dt_focuscheck	dt_wincall	"${DT[$old]["focus"]}"	_focus	none
 wm/keyphase.hibr	148	dt_focuscheck	dt_wincall	"${DT[$w]["focus"]}"	_focus	none	-	tell
 wm/keyphase.hibr	173	dt_keyphase	dt_wincall	"${DT[$id]["key"]}"	_key	none	-	ask
 wm/locations.hibr	96	dt_locdo	dt_prefixfn	_"$what"	location:fn	status	tested	ask
-wm/locations.hibr	91	dt_loccan	dt_prefixfn	_can	location_can	status	tail	ask
+wm/locations.hibr	106	dt_loccan	dt_prefixfn	_can	location_can	status	tail	ask
 wm/loop.hibr	165	dt_tickers	dt_appfn	"$f"	hook:DT_TICKERS	none	-	tell
 wm/menus.hibr	162	dt_menus	dt_appfn	"${ap}_menus"	_menus	none	-	push
 wm/menus.hibr	342	dt_finderfind	dt_instfn	files_search	inst	none	-	tell
@@ -127,8 +128,8 @@ wm/restart.hibr	304	dt_rswrite	dt_appfn	"${ap}_stash"	_stash	none	-	ask
 wm/restart.hibr	497	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
 wm/restart.hibr	505	dt_restore	dt_appfn	"${ap}_resume"	_resume	none	-	tell
 wm/restart.hibr	507	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
-wm/rtkinds.hibr	299	dt_rvrowsask	dt_appfn	"${pane}_rowtext"	_rowtext	none	-	tell
-wm/rtview.hibr	1449	dt_rvbarctx	dt_appfn	"${who}_context"	_context	none	-	push
+wm/rtkinds.hibr	340	dt_rvrowsask	dt_appfn	"${pane}_rowtext"	_rowtext	none	-	tell
+wm/rtview.hibr	1545	dt_rvbarctx	dt_appfn	"${who}_context"	_context	none	-	push
 wm/saver.hibr	210	dt_saverawake	dt_appfn	"${ap}_awake"	_awake	status	tested	push
 wm/session.hibr	407	dt_hwstop	dt_instfn	dt_sndstop	inst	none	-	tell
 wm/session.hibr	408	dt_hwstop	dt_instfn	dt_netstop	inst	none	-	tell
@@ -136,10 +137,10 @@ wm/session.hibr	409	dt_hwstop	dt_instfn	dt_btstop	inst	none	-	tell
 wm/session.hibr	505	dt_answer	dt_appfn	"${ap}_idle"	_idle	none	-	tell
 wm/session.hibr	507	dt_answer	dt_appfn	"${ap}_dirty"	_dirty	status	tail	push
 wm/session.hibr	920	dt_idlecall	dt_appfn	${DT[$id]["idle"]}	_idle	none	-	tell
-wm/strip.hibr	126	cs_relist	dt_prefixfn	_shown	strip_shown	status	tested	push
-wm/strip.hibr	155	cs_modtoggle	dt_appfn	"$f"	strip:sfn	none	-	tell
-wm/strip.hibr	503	dt_stripdraw	dt_prefixfn	_draw	strip_draw	none	-	push
-wm/strip.hibr	549	cs_press	dt_prefixfn	_click	strip_click	none	-	tell
+wm/strip.hibr	134	cs_relist	dt_prefixfn	_shown	strip_shown	status	tested	push
+wm/strip.hibr	181	cs_modtoggle	dt_appfn	"$f"	strip:sfn	none	-	tell
+wm/strip.hibr	529	dt_stripdraw	dt_prefixfn	_draw	strip_draw	none	-	push
+wm/strip.hibr	575	cs_press	dt_prefixfn	_click	strip_click	none	-	tell
 wm/vault.hibr	169	dt_vwjobdone	dt_appfn	"$then"	handed	none	-	ask
 wm/vault.hibr	421	dt_vwpick	dt_appfn	"$callback"	handed	none	-	ask
 wm/vault.hibr	514	vwp_choose	dt_appfn	"$cb"	handed	status	tail	ask
@@ -147,7 +148,7 @@ wm/vault.hibr	531	dt_vwfill	dt_appfn	"$cb"	_signin	value	:=	ask
 wm/vault.hibr	558	dt_vwfilled	dt_appfn	"$cb"	_signfill	none	-	tell
 wm/windows.hibr	59	dt_new	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
 wm/windows.hibr	173	dt_del	dt_appfn	${DT[$id]["close"]}	_close	none	-	ask
-wm/windows.hibr	1167	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
+wm/windows.hibr	1173	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
 #kind	_about	tell	-
 #kind	_appname	push	its registered name
 #kind	_awake	push	asleep: the saver may start
@@ -172,6 +173,7 @@ wm/windows.hibr	1167	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
 #kind	_refresh	tell	-
 #kind	_resume	tell	-
 #kind	_rowtext	tell	-
+#kind	_rtjobrun	tell	-
 #kind	_savefile	tell	-
 #kind	_scroll	tell	-
 #kind	_signfill	tell	-
