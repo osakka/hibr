@@ -7237,6 +7237,39 @@ check("the textarea's cursor on a letter with a mark draws the mark with it",
 sc, _ = run(TBX, feed=[RIGHT, RIGHT, b"Z"])
 check("and its arrow steps over the letter and its mark at once",
       "xe\u0301Zy" in "".join(sc.g[3]), [sc.g[3][4:9]])
+def barrun(env, want, after=(), pre="", session=""):
+    """The screen once want is on it, and after that whatever after sends.
+    An item on the bar or the strip is its own process's (ADR 0050), which
+    starts beside the desktop and says what it shows once it has read what
+    it reads, so the screen is read when that has come, never at a guess."""
+    path = scratch("desktop-barrun.hibr")
+    open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, fixture(pre), fixture(session)))
+    t = Term(path, env=dict({"DT_TICK": "60"}, **env), rows=ROWS, cols=COLS,
+             settle=0.5)
+    sc = t.until(want, 50)
+    if after:
+        t.keys(after)
+        sc = t.screen()
+    t.quit(b"qy", 1.0)
+    os.unlink(path)
+    return sc
+
+
+def onbar(text):
+    """Whether text is on the bar."""
+    return lambda s: text in s.row(0)
+
+
+def atglyph(text, off, act):
+    """A press or a release on the first cell text is drawn at, off cells
+    into it, wherever that is on the screen as it stands."""
+    def at(s):
+        r, c = s.find(text) or (0, 0)
+        return act(r, c + off)
+    return at
+
+
 # An input method types in the desktop's own text (Gitea #543), through the
 # harness's stand-in for hibr-ime: a field shows what it holds at the
 # cursor, underlined, and the field's own text is untouched until it is
@@ -7336,7 +7369,8 @@ check("Escape in the box teaches nothing and leaves the word held as it was",
 LOCAL = (IME + 'DT_KBLOC=1; DT_KBCUR=0; DT_KB[0]["label"]=EN; DT_KB[1]["label"]=SH\n'
          'DT_KEYS["kbdnext"]=f9\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\n')
 F9 = b"\x1b[20~"
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[b"s", b"a", UP], pre=LOCAL)
+sc = barrun({}, onbar(" EN "), [b"s", b"a", UP], pre=LOCAL,
+            session=FXI + 'dt_new "FXI" 8 40 2 4 fxi')
 check("away from Blit, typing is plain until a method is chosen, and the bar says so",
       sc.row(4)[6:9] == "sa " and " EN " in sc.row(0), [sc.row(0), sc.row(4)])
 d = tempfile.mkdtemp(prefix="hibr-kbloc-")
@@ -7781,39 +7815,6 @@ check("and Arabic-Indic digits write the clock in them",
 sc, _ = run(ONE)
 check("neither is there unless asked for",
       re.search(HMON, sc.row(0)) is None and re.search(r"\d\d:\d\d", sc.row(0)), sc.row(0))
-
-def barrun(env, want, after=(), pre="", session=""):
-    """The screen once want is on it, and after that whatever after sends.
-    An item on the bar or the strip is its own process's (ADR 0050), which
-    starts beside the desktop and says what it shows once it has read what
-    it reads, so the screen is read when that has come, never at a guess."""
-    path = scratch("desktop-barrun.hibr")
-    open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, fixture(pre), fixture(session)))
-    t = Term(path, env=dict({"DT_TICK": "60"}, **env), rows=ROWS, cols=COLS,
-             settle=0.5)
-    sc = t.until(want, 50)
-    if after:
-        t.keys(after)
-        sc = t.screen()
-    t.quit(b"qy", 1.0)
-    os.unlink(path)
-    return sc
-
-
-def onbar(text):
-    """Whether text is on the bar."""
-    return lambda s: text in s.row(0)
-
-
-def atglyph(text, off, act):
-    """A press or a release on the first cell text is drawn at, off cells
-    into it, wherever that is on the screen as it stands."""
-    def at(s):
-        r, c = s.find(text) or (0, 0)
-        return act(r, c + off)
-    return at
-
 
 # Prayer times (#70, ADR 0035): the window lists the day's six in order,
 # the next lit with a countdown; the bar shows the next when asked; and a
