@@ -274,7 +274,9 @@ dt_ticker tst_go
 dt_run
 dt_close
 '''
-REG = "\n".join('DT_LOADING=%s dt_app %s "%s" 6 40' % (APPS[n], n, n) for n in APPS) + "\nDT_LOADING="
+# Every app read, as the desktop reads an installable: each of the test's
+# own files registers itself on its first line.
+REG = "\n".join("dt_regload %s" % APPS[n] for n in APPS)
 # A window's view and its _open are two lines, which an app's process may
 # read in two goes: every open told is held back 300 ms here, so the app
 # always has the view first, and a window drawn before its _open has run

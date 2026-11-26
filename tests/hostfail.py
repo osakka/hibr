@@ -44,8 +44,8 @@ DECLINER = scratch("hostfail-decliner.hibr")
 
 # The victim draws how many keys it was given and its pid; x makes it exit
 # with status 3. The hanger spins 5 s on h and 2 s on escape, LATE more
-# each, then writes down each key it ran. Good is in the desktop's own
-# process and shows the last key it was given.
+# each, then writes down each key it ran. Good, in a process of its own like
+# every app, shows the last key it was given.
 open(VICTIM, "w").write(r'''command -v dt_app > /dev/null && dt_app victim "Victim" 6 40
 declare -gA VC
 fn victim_draw(int id, int h, int w, int row, int col) {
@@ -104,11 +104,10 @@ dt_app gd "Good" 6 26
 SESSION = r'''%s. %s
 dt_open
 DT_NOTEMS=60000
-DT_LOADING=%s dt_app victim "Victim" 6 40
-DT_LOADING=%s dt_app hanger "Hanger" 6 40
-DT_LOADING=%s dt_app decliner "Decliner" 6 40
-DT_LOADING=%s . %s
-DT_LOADING=
+dt_regload %s
+dt_regload %s
+dt_regload %s
+dt_regload %s
 tst_go() {
 	[ -f %s ] || { dt_want 100; return 0; }
 	local c
@@ -133,7 +132,7 @@ expect(r"test idle: \w+ \d+ of hanger asked of an app's process has no answer")
 def session():
     p = scratch("hostfail.hibr")
     mark = scratch("hostfail-do")
-    open(p, "w").write(SESSION % (load(MOD), WM, VICTIM, HANGER, DECLINER, GOOD, GOOD, mark, mark, mark))
+    open(p, "w").write(SESSION % (load(MOD), WM, VICTIM, HANGER, DECLINER, GOOD, mark, mark, mark))
     term = Term(p, rows=30, cols=100, settle=0.6,
                 env={"DT_BARTIME": "12:00", "DT_NRMARKMS": str(3000 + LATE)})
     term.mark = mark
@@ -492,9 +491,8 @@ for f in (".cpid", ".closed", ".rvc"):
 p2 = scratch("hostfail-restart.hibr")
 open(p2, "w").write(SESSION.replace(
     "dt_open\nDT_NOTEMS=60000\n"
-    "DT_LOADING=%s dt_app victim \"Victim\" 6 40\nDT_LOADING=%s dt_app hanger \"Hanger\" 6 40\n"
-    "DT_LOADING=%s dt_app decliner \"Decliner\" 6 40\nDT_LOADING=%s . %s\nDT_LOADING=\n",
-    "DT_LOADING=%s dt_app closer \"Closer\" 6 40\nDT_LOADING=\ndt_open\nDT_NOTEMS=60000\n")
+    "dt_regload %s\ndt_regload %s\ndt_regload %s\ndt_regload %s\n",
+    "dt_regload %s\ndt_open\nDT_NOTEMS=60000\n")
     % (load(MOD), WM, CLOSER, t.mark, t.mark, t.mark))
 t = Term(p2, rows=30, cols=100, settle=0.6, env={"DT_BARTIME": "12:00"})
 t.mark = scratch("hostfail-do")

@@ -157,8 +157,9 @@ dt_ticker tst_go
 dt_run
 dt_close
 '''
-REG = "\n".join('DT_LOADING=%s dt_app %s "%s" 6 40' % (APPS[n], n, n) for n in APPS) + \
-    '\nDT_LOADING=%s dt_app term "Terminal" 14 52 many ">_"\nDT_LOADING=' % TERM
+# Every app read, as the desktop reads an installable: the test's own files,
+# each registering itself on its first line, and the Terminal's own.
+REG = "\n".join("dt_regload %s" % f for f in list(APPS.values()) + [TERM])
 # A window's view and its _open are two lines, which an app's process may
 # read in two goes: every open told is held back 300 ms here, so the app
 # always has the view first, and a window drawn before its _open has run
