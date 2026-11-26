@@ -327,6 +327,13 @@ for line in result('for i in "${DT_WINS[@]}"; do echo "${DT[$i]["app"]} ${DT[$i]
     if len(w) == 5:
         GEOM[w[0]] = [int(x) for x in w[1:]]
 
+# A period put back to its long default shows nothing at once: the readings
+# a short one kept moving simply stop moving, and the frame drawn as the
+# setting arrives shows the same readings as the one before it. The change
+# there is in time, which the cells cannot show; the way there (a short
+# period: the readings move) is held as every other case.
+NOBACK = {("about", "AB_SLOWMS"): "a period made long again stops the readings, it draws nothing new",
+          ("tasks", "TK_SCANMS"): "a period made long again stops the scans, it draws nothing new"}
 unsettled, stale, back, SHOWN = [], [], [], []
 for ap, name, a, b in CASES:
     g = GEOM.get(ap)
@@ -348,7 +355,7 @@ for ap, name, a, b in CASES:
                 "\n".join("".join(sc.g[y][g[1]:g[1] + g[3]]) for y in range(g[0], g[0] + g[2]))))
     after, _ = settled(g)
     do("dt_set %s %s" % (name, shlex.quote(was)))
-    if not changed(g, after):
+    if not changed(g, after) and (ap, name) not in NOBACK:
         back.append("%s %s" % (ap, name))
     settled(g)
 check("each window had settled before the setting changed",
