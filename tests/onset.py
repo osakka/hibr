@@ -6,12 +6,18 @@ frame, so a window that says it is clean is left alone, where a colour is a
 whole frame; and Partial Updates set from an app's own process reaches the
 console through the desktop's own effect, not the pane's.
 
+And sourcing (ADR 0050, the owner, 2026-11-26): any file can be read, so a
+file a session sources from outside every kind folder that registers an app
+is read, not run -- its window drawn by its own process, none of its
+functions defined in the desktop -- and a registration written in the
+session's own text, with no file behind it, is refused.
+
     python3 tests/onset.py
 """
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
-from screen import Term, check, report, load, tree, scratch
+from screen import Term, check, report, load, tree, scratch, expect
 
 MOD = tree("build/mods/console.so")
 WM = tree("programs/desktop/desktop.hibr")
@@ -19,10 +25,14 @@ HERE = tree("programs/desktop")
 SAID = scratch("onset-said")
 MARK = scratch("onset-do")
 APP = scratch("onset-app.hibr")
+TST = scratch("onset-tst.hibr")
 
 # An app's own process: the runtime, a hello, and one function the desktop
-# tells it to run, which sets Partial Updates the one way an app may.
-open(APP, "w").write(r'''DT_HERE=%s
+# tells it to run, which sets Partial Updates the one way an app may. Its
+# registration is its file's first line, which the desktop reads; run here,
+# before the runtime is sourced, it makes none.
+open(APP, "w").write(r'''command -v dt_app > /dev/null && dt_app onapp "On App" 6 24
+DT_HERE=%s
 . "$DT_HERE/runtime.hibr"
 dt_rtopen onapp || exit 1
 echo "$$" > %s.pid
@@ -30,18 +40,31 @@ fn onapp_off() { dt_set DT_IMGEDITS off; }
 dt_rtrun
 ''' % (HERE, SAID))
 
-# The desktop: a window whose app says it is clean once drawn, counting its
-# draws; an effect of the session's own on two settings, counting its runs.
+# A window whose app says it is clean once drawn, each draw of it written
+# down by its own process: a file of the test's own, outside every kind
+# folder, which the session sources.
+open(TST, "w").write(r'''command -v dt_app > /dev/null && dt_app tst "Clean" 6 24
+TST_DRAWN=0
+fn tst_draw(id, h, w, row, col) {
+	TST_DRAWN=$((TST_DRAWN + 1))
+	echo "$$" >> %s.drawn
+	console put -p "w$id" 1 1 "clean"
+}
+fn tst_dirty(id) { [ "$TST_DRAWN" = 0 ]; }
+''' % SAID)
+
+# The desktop: that file sourced; an effect of the session's own on two
+# settings, counting its runs; and a registration written in its own text,
+# which has no file behind it.
 SESSION = r'''%s. %s
 dt_open
-TST_DRAWN=0
 TST_FX=0
-fn tst_draw(id, h, w, row, col) { TST_DRAWN=$((TST_DRAWN + 1)); }
-fn tst_dirty(id) { [ "$TST_DRAWN" = 0 ]; }
 tst_fx() { TST_FX=$((TST_FX + 1)); }
 dt_onset DT_TIPMS DT_TIPS tst_fx
-dt_app tst "Clean" 6 24
-DT_LOADING=%s dt_app onapp "On App" 6 24
+. %s
+dt_regload %s
+fn inl_draw(id, h, w, row, col) { :; }
+dt_app inl "Inline" 6 24
 TW1 := dt_new "Clean" 6 24 4 10 tst
 tst_go() {
 	[ -f %s ] || { dt_want 100; return 0; }
@@ -54,7 +77,7 @@ tst_go() {
 dt_ticker tst_go
 dt_run
 dt_close
-''' % (load(MOD), WM, APP, MARK, MARK, MARK)
+''' % (load(MOD), WM, TST, APP, MARK, MARK, MARK)
 p = scratch("onset.hibr")
 open(p, "w").write(SESSION)
 t = Term(p, rows=30, cols=100, settle=0.6, env={"DT_BARTIME": "12:00"})
@@ -79,17 +102,59 @@ def result(cmd):
     return open(SAID + ".pend").read().strip() if os.path.exists(SAID + ".pend") else "?"
 
 
+def log():
+    return open(t.log, errors="replace").read() if os.path.exists(t.log) else ""
+
+
+def draws():
+    """How often the clean window's own process has drawn it, and in which
+    processes."""
+    try:
+        return open(SAID + ".drawn").read().split()
+    except OSError:
+        return []
+
+
+def settled(secs=1.0):
+    """Frames go on until the clean window's process has drawn nothing new
+    for secs: what it was owed is drawn."""
+    n, quiet = len(draws()), time.time()
+    deadline = time.time() + 10
+    while time.time() < deadline and time.time() - quiet < secs:
+        t.send(b"\x1b[I", settle=0.1, collect=0.1)
+        if len(draws()) != n:
+            n, quiet = len(draws()), time.time()
+    return n
+
+
 def drawn(setting):
-    """How often the clean window is drawn by the frame after `dt_set
-    setting`, two frames having settled it first."""
-    return result('dt_draw; dt_draw; n=$TST_DRAWN; dt_set %s; dt_draw; '
-                  'echo $((TST_DRAWN - n)) > %s.pend' % (setting, SAID))
+    """How often the clean window is drawn by its own process after `dt_set
+    setting`, settled first and given the frames after it."""
+    n = settled()
+    do("dt_set %s" % setting)
+    return settled() - n
 
 
+deadline = time.time() + 10
+while time.time() < deadline and not draws():
+    t.collect(0.1)
+first = draws()
+check("a file sourced from outside every kind folder that registers an app is "
+      "read: its window drawn by its own process, none of its functions here",
+      first and first[0] != str(t.pid) and t.screen().find("clean") is not None
+      and result('command -v tst_draw tst_dirty > /dev/null && echo here > %s.pend '
+                 '|| echo none > %s.pend' % (SAID, SAID)) == "none",
+      (first, t.pid, t.screen().text()))
+expect(r"refused: dt_app inl, made in the session's own text with no file behind it")
+check("a registration written in the session's own text, with no file behind it, "
+      "is refused, and said",
+      "refused: dt_app inl, made in the session's own text" in log()
+      and result('echo "${DT_APPS[inl]["title"]-none}" > %s.pend' % SAID) == "none",
+      log()[-600:])
 left = drawn("DT_TIPMS 700")
 whole = drawn("DT_FACE '#112233'")
 check("a setting with no effect leaves a window that says it is clean alone, and a colour draws it",
-      left == "0" and whole.isdigit() and int(whole) > 0, "%s %s" % (left, whole))
+      left == 0 and whole > 0, "%s %s" % (left, whole))
 
 fx = result('TST_FX=0; dt_set DT_TIPMS 650 DT_TIPS 0; echo "$TST_FX" > %s.pend' % SAID)
 check("an effect runs once for a dt_set that sets two of its names", fx == "1", fx)
@@ -128,4 +193,4 @@ if apid:
         os.kill(apid, 15)
     except OSError:
         pass
-report(7)
+report(9)
