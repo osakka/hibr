@@ -35,12 +35,15 @@
 #       was ended early.
 #
 # A callback runs from a ticker, between frames, so dt_del closes a window
-# at once there; from inside a frame dt_del defers itself. A job ending wakes the desktop by itself: its
-# child exiting raises SIGCHLD, which ends the frame loop's wait, and the
-# tickers run on every pass. So nothing polls for it; the 5 s asked for
-# while a job is live is only a net, for a wake that was somehow lost, and
-# costs a desktop running a 25-minute mail IDLE one wake in five seconds
-# rather than five a second.
+# at once there; from inside a frame dt_del defers itself. A job ending wakes
+# its process by a descriptor, never by its signal alone: the job's last act
+# writes a byte to this process's wake socket (dt_jobwake), which every
+# wait of the loop has in its set, so the wait ends however long after the
+# job it begins -- a SIGCHLD can be taken by a wait inside the pass (an
+# ask's), and the loop's own then slept with the job's answer on disk
+# (desktop_session's language row, one start in six). dt_jobtick reads the
+# bytes. Nothing polls for a job; a job on a pty is watched by its pty, and
+# only its time limit asks for a wake (5 s).
 # interface: shared
 
 strict
@@ -49,15 +52,38 @@ declare -gA DTJ
 DTJ_N=0
 DTJ_LIVE=0
 DTJ_DIR=
+# This process's wake socket, both ends (dt_jobwake): read here, written by
+# each job's subshell as it ends.
+DTJ_WAKER=
+DTJ_WAKEW=
 # How long a job on a pty may run, in seconds, before it is ended.
 DTJ_PTYMAX=180
 
 # The folder jobs keep their files in: one per process -- the desktop's,
 # or an app's own -- in the runtime folder, made when the first job starts.
 fn dt_jobdir() {
+	dt_jobwake
 	[ -n "$DTJ_DIR" ] && [ -d "$DTJ_DIR" ] && return 0
 	DTJ_DIR := dt_jobsof "$$"
 	( umask 077; mkdir -p "$DTJ_DIR" ) 2> /dev/null || return 1
+	return 0
+}
+
+# The wake socket a job's end writes to, made the first time a job starts
+# in this process (a socket pair, each end closed on exec) and watched by
+# the console, so the loop's wait ends on it whatever else took the job's
+# SIGCHLD. A forked app process starts from none of the zygote's: its pid
+# is not the one the pair was made in.
+DTJ_WAKEPID=
+fn dt_jobwake() {
+	local x
+
+	[ "$DTJ_WAKEPID" != "$$" ] || return 0
+	need zygote 2> /dev/null || return 1
+	x := zygote pair || return 1
+	read -r DTJ_WAKER DTJ_WAKEW <<< "$x"
+	DTJ_WAKEPID=$$
+	command -v console > /dev/null && console watch "$DTJ_WAKER" 2> /dev/null
 	return 0
 }
 
@@ -95,16 +121,19 @@ fn dt_job(kind, tag, then, ...cmd) {
 		# file read and then sourced in this process is this process's.
 		dt_appfn "${DT_REGFN["${cmd[0]}"]}" dt_rtjobrun "$d" "$n" "$kind" "$tag" "${cmd[@]}"
 		DTJ[$n]["pid"]=
+		# Its end is another process's child's, so neither this process's
+		# SIGCHLD nor its wake socket says so: looked for (dt_jobtick).
+		command -v dt_want > /dev/null && dt_want 250
 	else
 		(
 			command -v dt_jobname > /dev/null && dt_jobname "$kind" "$tag"
 			"${cmd[@]}" > "$d/$n.out" 2> "$d/$n.err"
 			printf '%s\n' "$?" > "$d/$n.st"
+			[ -z "$DTJ_WAKEW" ] || printf . >&"$DTJ_WAKEW" 2> /dev/null
 		) &
 		DTJ[$n]["pid"]=$!
 	fi
 	DTJ_LIVE=$((DTJ_LIVE + 1))
-	command -v dt_want > /dev/null && dt_want 100
 	ret "$n"
 }
 
@@ -280,15 +309,29 @@ fn dt_jobrunning(kind, tag = "") {
 # After every frame: hand each finished job to its callback, marked done
 # first, then forget it and its files. One comparison while none is live.
 dt_jobtick() {
-	local n st d=$DTJ_DIR ran=
+	local n st d=$DTJ_DIR ran= pty= remote=
 	local -a ids
 
+	# What the jobs that ended wrote to the wake socket, read so its wait
+	# is not ended again by it.
+	if [ -n "$DTJ_WAKER" ]; then
+		while read -r -t 0 -u "$DTJ_WAKER"; do
+			read -r -N 1 -u "$DTJ_WAKER" n || break
+		done
+	fi
 	[ "$DTJ_LIVE" -gt 0 ] || return 0
 	ids=("${!DTJ[@]}")
 	for n in "${ids[@]}"; do
 		[ -z "${DTJ[$n]["done"]}" ] || continue
 		[ -n "${DTJ[$n]["pty"]}" ] && [ ! -s "$d/$n.st" ] && dt_ptyjobtick "$n"
-		[ -s "$d/$n.st" ] || continue
+		if [ ! -s "$d/$n.st" ]; then
+			if [ -n "${DTJ[$n]["pty"]}" ]; then
+				pty=1
+			elif [ -z "${DTJ[$n]["pid"]-}" ]; then
+				remote=1
+			fi
+			continue
+		fi
 		read -r st < "$d/$n.st"
 		DTJ_LIVE=$((DTJ_LIVE - 1))
 		DTJ[$n]["done"]=1
@@ -300,7 +343,14 @@ dt_jobtick() {
 	# What a callback changed is drawn: a frame now, since nothing else
 	# may be about to ask for one.
 	[ -n "$ran" ] && command -v dt_want > /dev/null && dt_want 1
-	[ "$DTJ_LIVE" -gt 0 ] && command -v dt_want > /dev/null && dt_want 5000
+	# A job on a pty ends when its time is up as well as when its program
+	# does, and only the clock says the first; a job run in an installable's
+	# own process ends as that process's child, which nothing here hears:
+	# both are looked for. Every other job's end is its wake socket's.
+	if command -v dt_want > /dev/null; then
+		[ -z "$remote" ] || dt_want 250
+		[ -z "$pty" ] || dt_want 5000
+	fi
 	return 0
 }
 
