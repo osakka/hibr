@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include "hibr.h"
 
 typedef struct ims_eng { char *w; int y, used; } ims_eng;
@@ -27,6 +28,8 @@ char *ims_file(void)
 
 	if (!d || !*d)
 		d = h && *h ? h : "/tmp";
+	/* The folder may not have been made yet in a fresh session's home. */
+	mkdir(d, 0700);
 	p = malloc(strlen(d) + sizeof "/hibr-imestand.taught");
 	strcpy(p, d);
 	strcat(p, "/hibr-imestand.taught");
