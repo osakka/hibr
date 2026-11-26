@@ -1074,6 +1074,13 @@ fn dt_hover(int r, int c) {
 				dt_rvxhover "$id" $((r - wr)) $((c - wa)); then
 				# Over a pane of rows its own process draws (wm/rtkinds.hibr).
 				t="pv:$id:$((r - wr)):$((c - wa))"
+			elif [ -n "${DT_RVC[$id]-}" ] && [ "${DT_RVC[$id]}" != - ]; then
+				# A window its own process draws: its regions are there,
+				# so the cell is told to it, which lights what is under
+				# it (wm/rtview.hibr's dt_rvhot). The window draws what
+				# changed itself, so moving inside it is no frame here.
+				dt_rvhot "$id" $((r - wr)) $((c - wa))
+				t="hw:$id"
 			elif b := dt_hit "$id" $((r - wr)) $((c - wa)) ||
 			     b := dt_hothit "$id" $((r - wr)) $((c - wa)); then
 				DT_HOTWIN=$id
@@ -1082,8 +1089,10 @@ fn dt_hover(int r, int c) {
 			fi
 		fi
 	fi
-	# Off a pane of rows its own process draws: told it has left.
+	# Off a pane of rows its own process draws, or a window one draws: told
+	# it has left.
 	[ -z "$DT_RVXHOV" ] || [ "${t#pv:}" != "$t" ] || dt_rvxhoveroff
+	[ -z "$DT_RVHOT" ] || [ "${t#hw:}" != "$t" ] || dt_rvhotoff
 	[ -n "$DT_HOVERWIN" ] && [ "$DT_HOVERWIN" != "$id" ] && dt_hoverleave
 	if [ "${t#w:*:}" != "$t" ]; then
 		DT_HOVERWIN=$id

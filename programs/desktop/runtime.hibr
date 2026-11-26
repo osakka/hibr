@@ -56,8 +56,8 @@ DT_RTHOOKS=()
 # item's _popmouse reads, the desktop's own names for it (wm/bar.hibr).
 DT_POPH=0
 DT_POPW=0
-# What the pointer is over, which a pane of rows drawn here lights
-# (dt_hotpen): the desktop's own, told (dt_rtrowshover).
+# What the pointer is over, which a window or a pane of rows drawn here
+# lights (dt_hotpen): the desktop's own, told (dt_rthover).
 DT_HOTWIN=
 DT_HOTTAG=
 # What each pane of rows drawn here last told the desktop it holds.
@@ -585,7 +585,8 @@ fn dt_rtcall(seq, target, name, ...args) {
 			case ${name##*_} in
 			key | click) fn=cp_rows${name##*_}; args=("${args[0]-}" "${name%_*}" "${args[@]:1}"); rows=1 ;;
 			mouse | wheel) fn=cp_rows${name##*_}; rows=1 ;;
-			search | hover) fn=dt_rtrows${name##*_}; rows=1 ;;
+			search) fn=dt_rtrowssearch; rows=1 ;;
+			hover) fn=dt_rthover; rows=1 ;;
 			rowtext) fn=dt_rtrowtext; args=("${name%_*}"); rows=1 ;;
 			pick) fn=cp_pick; rows=1 ;;
 			esac
@@ -612,6 +613,12 @@ fn dt_rtcall(seq, target, name, ...args) {
 			;;
 		copy | cut | paste | undo | redo | selall | find)
 			dt_rtedit "$seq" "$target" "$name" "${args[@]}"
+			return 0
+			;;
+		lit)
+			# The pointer over the window, with no button held: what it
+			# is over lights, as the desktop lights its own (dt_hover).
+			dt_rthover "$target" "${args[0]:--1}" "${args[1]:--1}"
 			return 0
 			;;
 		click)
@@ -1276,17 +1283,24 @@ fn dt_rtrowssearch(int id, q = "") {
 	SQ[$id]["q"]=$q
 }
 
-# The pointer over window id at row r, column c (-1 -1 when it has left):
-# the row under it lit from the next draw, as the panel lights it.
-fn dt_rtrowshover(int id, int r, int c) {
-	local tag
+# The pointer over window id at row r, column c (-1 -1 when it has left),
+# a window or a pane of rows this process draws: what is registered under
+# it -- a widget (dt_wreg) or a lit row (dt_hotreg) -- lights from the next
+# draw, as the desktop lights its own (dt_hover). A window is drawn again
+# only when what is lit in it has changed; a pane is drawn every pass.
+fn dt_rthover(int id, int r, int c) {
+	local tag was="$DT_HOTWIN $DT_HOTTAG"
 
 	DT_HOTWIN=
 	DT_HOTTAG=
-	[ "$r" -ge 0 ] || return 0
-	tag := dt_hothit "$id" "$r" "$c" || return 0
-	DT_HOTWIN=$id
-	DT_HOTTAG=$tag
+	if [ "$r" -ge 0 ] && { tag := dt_hit "$id" "$r" "$c" || tag := dt_hothit "$id" "$r" "$c"; }; then
+		DT_HOTWIN=$id
+		DT_HOTTAG=$tag
+	fi
+	[ "$was" != "$DT_HOTWIN $DT_HOTTAG" ] || return 0
+	[ -z "${DT_RTV["w$id"]+x}" ] || DT_RTVNEW["w$id"]=1
+	[ -z "${was%% *}" ] || [ -z "${DT_RTV["w${was%% *}"]+x}" ] || DT_RTVNEW["w${was%% *}"]=1
+	return 0
 }
 
 # What the rows just drawn under id hold, told to the desktop when it has

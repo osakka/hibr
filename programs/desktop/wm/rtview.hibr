@@ -500,6 +500,30 @@ fn dt_rvclose(int id) {
 	return 0
 }
 
+# The window and cell the pointer was last told over (dt_rvhot), "ID R C".
+DT_RVHOT=
+
+# The pointer over hosted window id at its row r and column c, with no
+# button held (dt_hover): told to its process once per cell, which lights
+# what is registered under it (runtime.hibr's dt_rthover); the window it
+# was over before is told it has left.
+fn dt_rvhot(int id, int r, int c) {
+	[ "$DT_RVHOT" != "$id $r $c" ] || return 0
+	dt_rvhotoff "$id"
+	DT_RVHOT="$id $r $c"
+	dt_rvsend "$id" 0 lit "$r" "$c"
+}
+
+# The pointer has left the window it was last told over (but for keep).
+fn dt_rvhotoff(keep = "") {
+	local id=${DT_RVHOT%% *}
+
+	[ -n "$DT_RVHOT" ] && [ "$id" != "$keep" ] || return 0
+	DT_RVHOT=
+	[ -n "${DT_RVC[$id]-}" ] && [ "${DT_RVC[$id]}" != - ] || return 0
+	dt_rvsend "$id" 0 lit -1 -1
+}
+
 # Let a hosted window's view go, at both ends; an app process left with no
 # window is ended DT_RTENDSECS later if it has not gone by itself.
 fn dt_rvforget(int id) {
