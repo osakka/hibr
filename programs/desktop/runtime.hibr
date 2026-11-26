@@ -1893,6 +1893,15 @@ dt_rtrun() {
 			DT_WANT=
 			continue
 		fi
+		# A job that ended during this pass is taken up before the wait,
+		# never left to the signal that said so: a wait inside the pass
+		# (an ask's) took that wake, and this one would sleep with the
+		# job's answer waiting -- a pane that started reading its rows as it
+		# drew stayed empty until something else woke it.
+		if [ "${DTJ_LIVE:-0}" -gt 0 ] && command -v dt_jobtick > /dev/null; then
+			dt_jobtick
+			[ -z "$DT_RTFROZEN" ] || DT_WANT=
+		fi
 		if [ -n "$DT_RTQUIET" ]; then
 			DT_RTQUIET=
 			console key -q ${DT_WANT:+"$DT_WANT"}
