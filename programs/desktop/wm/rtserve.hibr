@@ -564,6 +564,12 @@ dt_rtzstart() {
 		fi
 		exec 3<&"$z"
 		exec {z}>&-
+		# What every app process says goes to the desktop's log, never the
+		# terminal: one started before dt_open (a resident app, a strip
+		# module a session loads first) wrote its lines over the screen.
+		if [ -d "${DT_LOG%/*}" ] || mkdir -p "${DT_LOG%/*}" 2> /dev/null; then
+			exec 2>> "$DT_LOG"
+		fi
 		exec "$HIBR" "$DT_HERE/runtime.hibr" --zygote 3 < /dev/null > /dev/null
 	) &
 	DT_RTZPID=$!
