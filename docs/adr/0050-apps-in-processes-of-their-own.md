@@ -1835,8 +1835,8 @@ gate can run rather than a list somebody keeps.
   | programs at rest (a shell, top, vmstat) | 0.40, programs 0.40, 0.4 frames/s | 1.00 + apps 0.30, programs 0.40, 2.0 frames/s |
 
   The last is the 1%-of-a-core case and the flip is over it: 1.7% against
-  0.8%, five times the frames, each terminal's once-a-second output a frame
-  of its own where in-process the desktop drew them together.
+  0.8%, at five times the frames. Why it draws five times the frames is not
+  yet attributed.
 
 ## The view kinds (2026-11-21, protocol 7)
 
