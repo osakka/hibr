@@ -1263,7 +1263,7 @@ fn dt_rtview(name, gen, h, w, kind = "", ...args) {
 # the desktop times a window's draw. A pane, a strip module and a saver are
 # drawn as the desktop draws them (dt_rtkind).
 dt_rtdraw() {
-	local v kind id dh dw or oc ap drew= t0 t now held= dirty= ia hm hold=
+	local v kind id dh dw or oc ap drew= t0 t now held= dirty= ia hm hold= ans= next= dy
 
 	now=${EPOCHREALTIME/./}
 	for v in "${!DT_RTV[@]}"; do
@@ -1285,8 +1285,10 @@ dt_rtdraw() {
 			continue
 		fi
 		[ -z "${DT_RTWAITOPEN["$v"]+x}${DT_RTSHUT["$v"]+x}" ] || continue
-		if [ -z "${DT_RTVNEW["$v"]+x}" ] && dt_has "${ap}_dirty" && ! "${ap}_dirty" "$id"; then
-			continue
+		dy=
+		if [ -z "${DT_RTVNEW["$v"]+x}" ] && dt_has "${ap}_dirty"; then
+			"${ap}_dirty" "$id" || continue
+			dy=1
 		fi
 		# Dirty only by what it watches -- a terminal's program writing --
 		# and drawn less than DT_TERMMS ago: held, as the desktop holds a
@@ -1308,6 +1310,12 @@ dt_rtdraw() {
 				continue
 			fi
 			dirty=1
+			[ $((now - ia)) -ge $((${DT_ANSWERMS:-300} * 1000)) ] || ans=1
+			if [ -n "$dy" ]; then
+				[ -n "$next" ] && [ "$next" -le "$hm" ] || next=$hm
+			fi
+		else
+			ans=1
 		fi
 		unset DT_RTVNEW["$v"]
 		console cells clear "$v"
@@ -1344,6 +1352,19 @@ dt_rtdraw() {
 	if [ -n "$held" ]; then
 		DT_RTQUIET=1
 		dt_want $(((DT_RTDRAWN + hold * 1000 - now) / 1000 + 1))
+	# A frame drawn for output alone -- a window its _dirty called dirty
+	# with no input behind it -- starts the hold its next output would
+	# only meet on waking, so the wait after it sleeps through the hold
+	# first (DT_RTHOLDQ, counted from when this frame began, as a held
+	# frame's is) and only then listens: a program writing all the time
+	# wakes this process once a frame rather than twice -- the second wake
+	# found the frame held and drew nothing. Input still ends the wait at
+	# once, a window answering it is never held, and a window with no
+	# _dirty is drawn when something asked for the pass, not on this
+	# hold's clock.
+	elif [ -n "$next" ] && [ -z "$ans" ]; then
+		t=$(((DT_RTDRAWN + next * 1000 - ${EPOCHREALTIME/./}) / 1000 + 1))
+		[ "$t" -lt 1 ] || DT_RTHOLDQ=$t
 	fi
 	return 0
 }
@@ -1351,6 +1372,9 @@ dt_rtdraw() {
 # and whether the next wait is a held frame's, quiet to what it watches.
 DT_RTDRAWN=0
 DT_RTQUIET=
+# How long, in ms, the wait after a frame drawn for output alone is quiet
+# before it listens to what it watches (dt_rtdraw).
+DT_RTHOLDQ=
 # When each window this process draws was last given input, in
 # microseconds: its output is not held for DT_ANSWERMS after.
 declare -gA DT_RTINAT
@@ -1895,7 +1919,7 @@ fn dt_rtmirrored(...w) {
 # at most DT_RTLINES a pass. It ends when the desktop does: a closed socket
 # is readable for ever, so the end is noticed, not spun on.
 dt_rtrun() {
-	local w l st
+	local w l st qt
 	local -a got
 
 	# As input: a quiet wait (a held frame's) still ends on what the
@@ -1978,9 +2002,27 @@ dt_rtrun() {
 		if [ -n "$DT_RTQUIET" ]; then
 			DT_RTQUIET=
 			console key -q ${DT_WANT:+"$DT_WANT"}
+		elif [ -n "$DT_RTHOLDQ" ] && { [ -z "$DT_WANT" ] || [ "$DT_RTHOLDQ" -lt "$DT_WANT" ]; }; then
+			# The hold slept through quietly, then the wait it would have
+			# been: one that ended early ended on input, which this pass
+			# takes; one that ran out goes on listening, as long as was
+			# asked, so nothing watched waits on a program that writes.
+			qt=${EPOCHREALTIME/./}
+			console key -q "$DT_RTHOLDQ"
+			qt=$(((${EPOCHREALTIME/./} - qt) / 1000))
+			if [ "$qt" -ge "$DT_RTHOLDQ" ]; then
+				if [ -n "$DT_WANT" ]; then
+					qt=$((DT_WANT - qt))
+					[ "$qt" -ge 0 ] || qt=0
+					console key "$qt"
+				else
+					console key
+				fi
+			fi
 		else
 			console key ${DT_WANT:+"$DT_WANT"}
 		fi
+		DT_RTHOLDQ=
 		DT_WANT=
 		[ -n "$DT_RTFROZEN" ] || dt_rtidle
 		# The desktop saying a terminal's program ended: taken up now, so
