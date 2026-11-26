@@ -50,7 +50,8 @@ BAD = scratch("rtchan-bad.hibr")
 # whose words hold a blank, a percent and an empty word between them, a
 # name that is no told request, and a second note to say the first two
 # were read in order.
-open(GOOD, "w").write(r'''DT_HERE=%s
+open(GOOD, "w").write(r'''command -v dt_app > /dev/null && dt_app demo "Demo" 8 40
+DT_HERE=%s
 . "$DT_HERE/runtime.hibr"
 if ! dt_rtopen demo; then
 	printf 'refused: %%s\n' "$DT_RTSAID" > %s
@@ -68,7 +69,8 @@ dt_notep low "second note"
 # its own, read by its own ticker, and writes how its loop ended.
 LOOP = scratch("rtchan-loop.hibr")
 FIFO = scratch("rtchan-fifo")
-open(LOOP, "w").write(r'''DT_HERE=%s
+open(LOOP, "w").write(r'''command -v dt_app > /dev/null && dt_app loopdemo "Loop Demo" 8 40
+DT_HERE=%s
 . "$DT_HERE/runtime.hibr"
 dt_rtopen loopdemo || exit 1
 env | grep -c '^DT_RTTOKEN=' > %s.tokenv
@@ -105,12 +107,17 @@ demo_tick() {
 	read -r -u "$DEMO_FF" l
 	dt_notep low "the fifo said %%s" "$l"
 }
-dt_ticker demo_tick
+# Its ticker made from a function, not the file's top level: a top-level
+# dt_ticker is read as work with no window, whose process the desktop
+# starts at once -- this one is started by the test.
+fn demo_start() { dt_ticker demo_tick; }
+demo_start
 dt_rtrun
 echo "ended $?" > %s.end
 ''' % (HERE, SAID, SAID, SAID, SAID, SAID, SAID, SAID, SAID, SAID, SAID, SAID, SAID, SAID, SAID, FIFO, SAID))
 # One that speaks another protocol.
-open(BAD, "w").write(r'''DT_HERE=%s
+open(BAD, "w").write(r'''command -v dt_app > /dev/null && dt_app olddemo "Old Demo" 8 40
+DT_HERE=%s
 . "$DT_HERE/runtime.hibr"
 DT_RTPROTO=99
 dt_rtopen olddemo || printf 'refused: %%s\n' "$DT_RTSAID" > %s.bad
@@ -119,9 +126,11 @@ dt_rtopen olddemo || printf 'refused: %%s\n' "$DT_RTSAID" > %s.bad
 SESSION = r'''%s. %s
 dt_open
 DT_NOTEMS=60000
-DT_LOADING=%s dt_app demo "Demo" 8 40
-DT_LOADING=%s dt_app olddemo "Old Demo" 8 40
-DT_LOADING=%s dt_app loopdemo "Loop Demo" 8 40
+# Each app's registration is its file's first line, read here (dt_regload),
+# never run by the script itself, which sources the runtime only after it.
+dt_regload %s
+dt_regload %s
+dt_regload %s
 OTHER := dt_new Other 6 30 3 3
 tst_go() {
 	[ -f %s ] || { dt_want 100; return 0; }
@@ -534,7 +543,10 @@ said = logged("declared the opener theirs for demo, which is not its own")
 theirs = result('echo "${DT_OPENERS[theirs]["title"]-none}" > %s.pend' % SAID)
 check("and one for another app is refused, logged, and never declared", said and theirs == "none",
       (said, theirs))
-result('DT_LOADING=%s cs_module zmod Z 3; echo x > %s.pend' % (GOOD, SAID))
+# A strip module that is not loopdemo's own: a file of its own, read.
+ZMOD = scratch("rtchan-zmod.hibr")
+open(ZMOD, "w").write("command -v cs_module > /dev/null && cs_module zmod Z 3\n")
+result('dt_regload %s; echo x > %s.pend' % (ZMOD, SAID))
 expect(r"refused: cs_modwidth: loopdemo set the width of zmod, which is not its own")
 do('dt_rttell "$LT" demo_wide zmod')
 said = logged("set the width of zmod, which is not its own")
@@ -1102,7 +1114,7 @@ end = open(SAID + ".end").read().strip() if os.path.exists(SAID + ".end") else "
 check("a desktop killed outright ends an app's loop within two seconds, never by a signal",
       end == "ended 0", end)
 t.close()
-for f in (GOOD, BAD, p, MARK, SAID, SAID + ".bad", SAID + ".path", SAID + ".blame", SAID + ".idle",
+for f in (GOOD, BAD, ZMOD, p, MARK, SAID, SAID + ".bad", SAID + ".path", SAID + ".blame", SAID + ".idle",
           SAID + ".other", SAID + ".alive", SAID + ".before", SAID + ".after", SAID + ".pend",
           SAID + ".pid", SAID + ".pings", SAID + ".end", SAID + ".tok", SAID + ".tokenv", SAID + ".show", SAID + ".win", SAID + ".gl", SAID + ".list", SAID + ".app", SAID + ".attr", SAID + ".notes", SAID + ".wrote", SAID + ".new", SAID + ".slow", LOOP, FIFO, FRESH, scratch("rtchan-quitter.hibr")):
     if os.path.exists(f):

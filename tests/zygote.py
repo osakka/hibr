@@ -71,8 +71,7 @@ expect(r"DT_OPEN(SELF|SHELL) is not declared")
 # The Terminal registered before the desktop opens, as a session file's apps
 # are, so a restart that restores its window knows it.
 SESSION = r'''%s. %s
-DT_LOADING=%s dt_app term "Terminal" 14 52 many ">_"
-DT_LOADING=
+dt_regload %s
 dt_open
 DT_NOTEMS=60000
 tst_go() {
@@ -109,7 +108,7 @@ if os.path.exists(OPENS):
     os.unlink(OPENS)
 p = scratch("zygote.hibr")
 open(p, "w").write(SESSION.replace(
-    'DT_LOADING=\ndt_open', 'DT_LOADING=%s dt_app keeper "Keeper" 6 30\nDT_LOADING=\ndt_open' % KEEPER)
+    '\ndt_open', '\ndt_regload %s\ndt_open' % KEEPER, 1)
     % (load(MOD), WM, TERM, MARK, MARK, MARK))
 os.chdir(HERE)
 t = Term(p, rows=30, cols=110, settle=0.6,
@@ -697,9 +696,7 @@ for f in (COUNT, ELAT):
         os.unlink(f)
 p2 = scratch("zygote-hold.hibr")
 open(p2, "w").write(SESSION.replace(
-    'DT_LOADING=\ndt_open',
-    'DT_LOADING=%s dt_app pulse "Pulse" 6 30\nDT_LOADING=%s dt_app echoer "Echoer" 6 30\n'
-    'DT_LOADING=%s dt_app livep "Live" 6 30\nDT_LOADING=\ndt_open' % (PULSE, ECHO, LIVE))
+    '\ndt_open', '\ndt_regload %s\ndt_regload %s\ndt_regload %s\ndt_open' % (PULSE, ECHO, LIVE), 1)
     % (load(MOD), WM, tree("programs/desktop/apps/term.hibr"), MARK, MARK, MARK))
 # DT_TERMMS as shipped: a longer one holds the desktop's own frames, which
 # its tickers -- this suite's hands -- wait behind.

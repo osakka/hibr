@@ -107,8 +107,7 @@ json emit RR > "$RRTO"
 BODY = r'''
 DT_HERE=%(desk)s
 . %(desk)s/desktop.hibr
-for f in %(plat)s; do DT_LOADING=$f . "$f" > /dev/null 2>&1; done
-DT_LOADING=
+for f in %(plat)s; do dt_platsrc "$f" > /dev/null 2>&1; done
 # The libraries an app may source are the desktop's to load first, as a
 # session's scan does; a library itself is loaded the way being compared.
 case $1 in */lib/*) ;; *) dt_libs > /dev/null 2>&1 ;; esac
@@ -127,7 +126,10 @@ else
 				[ -n "${!k+x}" ] || [ -z "${RR["v"]["$k"]+x}" ] || declare -g "$k=${RR["v"]["$k"]}"
 			done
 		fi
-		DT_LOADING=$1 "${RR[$i][0]}" "${w[@]}" > /dev/null 2>&1
+		# Made the one way a registration is made from a file (ADR 0050):
+		# as dt_regread makes each, the file being read -- here with the
+		# words its own process made rather than the parser's.
+		DT_REGREADING=$1 DT_LOADING=$1 "${RR[$i][0]}" "${w[@]}" > /dev/null 2>&1
 	done
 fi
 for v in %(regs)s; do
