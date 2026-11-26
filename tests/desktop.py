@@ -663,6 +663,12 @@ ortook = forced(ort, orf)
 after = orsettled(ort)
 check("the drag moved the window, so there are cells where a pane used to be",
       moved is not None and moved != (10, 24), moved)
+# Quit before the next desktop starts: two of one session name in one suite
+# share where their app processes connect, and the second could start none
+# of them -- its windows unbound, drawn by nobody, which a comparison of two
+# such desktops cannot tell from drawn alike.
+ort.quit(b"qy", 1.2)
+os.unlink(orpath)
 
 
 # And the same through every frame of a drag, not only once it has settled: a
@@ -709,11 +715,15 @@ def dragdiff(a, b):
             if a[0][r][c] != b[0][r][c] or a[1][r][c] != b[1][r][c]][:10]
 
 
+# And the windows are drawn by their app at all, in every step: two runs of
+# empty windows would agree.
+drawnall = all(any("n 0" in "".join(r) for r in g) for g, _ in d0 + d1)
 check("every frame of a drag is what a full redraw would have drawn",
-      len(d0) == len(d1) and not bad,
-      "steps differing: %s of %d; snapshots never settled: %d; first step's "
-      "cells (row, col, glyphs, pens): %s"
-      % (bad, len(d0), len(ORUNSETTLED), dragdiff(d0[bad[0]], d1[bad[0]]) if bad else []))
+      len(d0) == len(d1) and not bad and drawnall,
+      "steps differing: %s of %d; snapshots never settled: %d; drawn by "
+      "their app in every step: %s; first step's cells (row, col, glyphs, pens): %s"
+      % (bad, len(d0), len(ORUNSETTLED), drawnall,
+         dragdiff(d0[bad[0]], d1[bad[0]]) if bad else []))
 check("including the shadows, which is what flickered while a window moved",
       all(a[1] == b[1] for a, b in zip(d0, d1)),
       [i for i, (a, b) in enumerate(zip(d0, d1)) if a[1] != b[1]])
@@ -724,8 +734,6 @@ check("redrawing everything changes no glyph that drawing only what changed left
       ortook and not difg, "forced: %s; cells (row, col, left alone, redrawn): %s" % (ortook, difg[:12]))
 check("and no colour, which a shadow cast twice on the same cells would",
       ortook and beforep == after.p, after)
-ort.quit(b"qy", 1.2)
-os.unlink(orpath)
 
 # Everything drawn over the finished frame -- a note, an open menu, a dialog,
 # a drag's ghost, the standby dim -- writes at absolute coordinates on top of
@@ -9592,10 +9600,13 @@ def hvrframes(feed):
     return got
 
 
+# The window is an app's, drawn by its own process (ADR 0050): the frame
+# that shows a row lit is the one its new cells arrive in, after the input
+# was read, so every frame after the moves counts -- on input or not.
 n, why = hvrframes([hov(7, 15 + i) for i in range(6)])
-check("moving along one row draws no frame", n == 0, why)
+check("moving along one row draws no frame", n + why[2] == 0, why)
 n, why = hvrframes([hov(8, 14), hov(9, 14)])
-check("and moving onto the next row draws one each", n == 2, why)
+check("and moving onto the next row draws one each", n + why[2] == 2, why)
 
 # The Control Strip's module under the pointer has its brackets lit.
 sc, _ = run("", [0.5, hov(striprow(), stripcol("Shadow") + 1), 0.4],

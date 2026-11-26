@@ -150,6 +150,15 @@ fn dt_rvonce(key, text) {
 	dt_log "$text"
 }
 
+# A window of an app the desktop read whose view was never bound (seam.hibr's
+# dt_wincall): its process could not be started for it, so there is nothing
+# to send its callback to, and it is never run here. Said once a window;
+# status 1, so a key is declined and the desktop's own action still runs.
+fn dt_rvunbound(int id, cb = "", ...args) {
+	dt_rvonce "unbound:$id" "app runtime: window $id of ${DT[$id]["app"]-?} has no process drawing it (it could not be started for it); its ${cb:-call} is not run here"
+	return 1
+}
+
 # What a window's view is bound with: "H W DH DW OR OC", the window's size
 # and how its _draw is called -- the words dt_win gives an in-process draw.
 fn dt_rvargs(int id) {

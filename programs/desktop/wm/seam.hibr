@@ -56,9 +56,15 @@ dt_appfn() { local DT_CALLER=$1; ${DT_RTHOST[$1]+dt_rvappfn} "${@:2}" && ret -k;
 # A window drawn by its app's own process (DT_RVC, filled only by the
 # desktop's wm/rtview.hibr, and only in a session that listens for app
 # processes) is sent the call instead: one lookup for every other window.
+# A window of an installable the desktop read (DT_RTHOST names its app)
+# that is not bound -- its process could not be started for it -- has no
+# process to send to, and its callback is never run here, where it does not
+# exist (ADR 0050: nothing of an installable runs in-process): said once,
+# and the input declined (dt_rvunbound), so the desktop's own action on a
+# key -- Quit, Close -- still runs.
 declare -gA DT_RVC
-dt_wincall() { [ -z "${DT_RVC[$1]+x}" ] || { dt_rvcall "$@"; return; }; dt_appfn "${DT[$1]["app"]-}" dt_appcall "$@"; }
-dt_winget() { [ -z "${DT_RVC[$1]+x}" ] || { dt_rvget "$@"; return; }; dt_appfn "${DT[$1]["app"]-}" dt_appget "$@" && ret -k; }
+dt_wincall() { [ -z "${DT_RVC[$1]+x}" ] || { dt_rvcall "$@"; return; }; [ -z "${DT_RTHOST[${DT[$1]["app"]:--}]+x}" ] || { dt_rvunbound "$@"; return; }; dt_appfn "${DT[$1]["app"]-}" dt_appcall "$@"; }
+dt_winget() { [ -z "${DT_RVC[$1]+x}" ] || { dt_rvget "$@"; return; }; [ -z "${DT_RTHOST[${DT[$1]["app"]:--}]+x}" ] || { dt_rvunbound "$@"; return; }; dt_appfn "${DT[$1]["app"]-}" dt_appget "$@" && ret -k; }
 
 # Whose a hook is: the function a registration names -- a mode hook, a bar
 # hook, a bus handler, a start-up or unload hook -- or "prefix_" for one

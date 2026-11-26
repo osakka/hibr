@@ -109,15 +109,15 @@ dt_supervise() {
 }
 
 # Whether this start is a restart carrying running programs -- terminals
-# whose programs are this process's children. They must stay its children
-# to be adopted and reaped, so such a start runs unsupervised; the next
-# fresh start has a supervisor again.
+# whose programs are this process's children (carry), or the app processes
+# a restart kept (ADR 0050: the zygote, kept across the exec, and every
+# app process under it with the programs it runs, zfd). They must stay its
+# children to be adopted and reaped, so such a start runs unsupervised; the
+# next fresh start has a supervisor again.
 dt_svcarry() {
-	local j
-
 	[ -n "$DT_RESTORE" ] && [ -r "$DT_RESTORE" ] || return 1
 	json parse DT_RS < "$DT_RESTORE" 2> /dev/null || return 1
-	[ -n "${DT_RS["carry"]}" ]
+	[ -n "${DT_RS["carry"]}${DT_RS["zfd"]-}" ]
 }
 
 # A line in the desktop's log from the supervisor, which never had the

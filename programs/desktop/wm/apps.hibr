@@ -309,12 +309,16 @@ DT_REGNAMES=
 # asks dt_regowned -- so a file making one at its top level is an
 # installable's, wherever it lives (dt_regmakes); the rest of it, a kept
 # setting, a start-up hook, a bar hook, is what such a file may also make.
+# So may a bar item's place among the four that pin theirs (dt_baripin):
+# only the platform's own items call it in the tree, so interface.tsv has
+# no row for it, and a person's own menubar/clock.hibr pins the clock's
+# place as the shipped one does.
 DT_REGINST=(dt_app cp_pane cs_module dt_baritem sv_saver dt_opener dt_openerverb dt_openerneeds)
 dt_regnames() {
 	local i j x= n
 
 	[ -z "$DT_REGNAMES" ] || return 0
-	for n in "${DT_REGINST[@]}"; do
+	for n in "${DT_REGINST[@]}" dt_baripin; do
 		x+=",\"$n\""
 	done
 	while IFS=$'\t' read -r i j _; do
