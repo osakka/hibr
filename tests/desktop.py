@@ -6983,7 +6983,9 @@ def barrun(env, want, after=(), pre="", session=""):
                           % (load(MOD), WM, fixture(pre), fixture(session)))
     t = Term(path, env=dict({"DT_TICK": "60"}, **env), rows=ROWS, cols=COLS,
              settle=0.5)
-    sc = t.until(want, 50)
+    # Bounded well past what a loaded gate takes: it is waited for, and
+    # a pass ends the wait at once.
+    sc = t.until(want, 150 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
     if after:
         t.keys(after)
         sc = t.screen()
