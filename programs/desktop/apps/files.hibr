@@ -286,15 +286,25 @@ fn fb_lscan(int id, d) {
 	local -a keys
 	local -A rank
 
+	# A location that answers no without saying why -- one whose process
+	# could not be reached -- is still said to have failed.
 	dt_locdo "$d" ok
 	st=$?
 	if [ "$st" != 0 ] && [ "$st" != 2 ]; then
-		dt_notep high "$DT_WHY"
+		if [ -n "${DT_WHY-}" ]; then
+			dt_notep high "$DT_WHY"
+		else
+			dt_notep high "Cannot open the folder %s" "$d"
+		fi
 		return 1
 	fi
 	if ! r := dt_locdo "$d" ls "$d"; then
 		t := fb_locname "$d"
-		dt_notep high "$t: $DT_WHY"
+		if [ -n "${DT_WHY-}" ]; then
+			dt_notep high "$t: $DT_WHY"
+		else
+			dt_notep high "Cannot open the folder %s" "$t"
+		fi
 		return 1
 	fi
 	FB[$id]["dir"]=$d
