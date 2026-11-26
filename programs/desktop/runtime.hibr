@@ -258,9 +258,17 @@ dt_rtderived() {
 # words. A told request is sent and never waited for, an asked one waited
 # for (dt_rtask); of what is declared only dt_app is taken, as this
 # process's prefixes, and the rest says it is not carried yet.
+# The app interface's functions this process has handed the desktop as a
+# callback in a request (Teach Word's dt_imetaught, as dt_ask's answer): the
+# desktop calls them back here, as this app's, and they are run, where every
+# other function of the interface the desktop names is refused.
+declare -gA DT_RTHANDED
 fn dt_rtsend(verb, name, ...args) {
-	local l
+	local l h
 
+	for h in "${args[@]}"; do
+		[ -z "${DT_RTIFACE["$h"]+x}" ] || DT_RTHANDED["$h"]=1
+	done
 	# An app's registration is read by the desktop from its file (ADR
 	# 0050: read, not run); here it says which prefixes this process answers
 	# for, as its file is read, before there is any connection.
@@ -664,14 +672,13 @@ fn dt_rtcall(seq, target, name, ...args) {
 			;;
 		key)
 			# The input method's own keys while a word is held for
-			# this window -- Next Spelling, Previous Spelling -- ahead
+			# this window -- Next Spelling, Previous Spelling, Teach Word -- ahead
 			# of the window, which would only type them, as the
 			# desktop's dt_event has them for its own.
-			# Teach Word is not carried from here: its box is the
-			# desktop's, and the box's answer would run there, away from
-			# the word held here, which would be lost (ADR 0050).
-			if [ -n "$DT_IMEPRE" ] && ! dt_keyis imeteach "${args[0]-}" &&
-			   dt_imeaction "${args[0]-}"; then
+			# Teach Word's box is the desktop's; its answer, handed as
+			# this process's callback, is run back here, where the word
+			# is held (DT_RTHANDED).
+			if [ -n "$DT_IMEPRE" ] && dt_imeaction "${args[0]-}"; then
 				name=
 				st=0
 				DT_RTVNEW["w$target"]=1
@@ -746,7 +753,7 @@ fn dt_rtcall(seq, target, name, ...args) {
 		dt_log "app runtime: the desktop called $name of window $target, which this process does not draw; refused"
 	fi
 	if [ -n "$fn" ] && [ -z "$rows" ] && [[ $fn != dt_rt@(stash|resume) ]] &&
-		{ [ -n "${DT_RTIFACE["$fn"]+x}" ] || ! dt_has "$fn"; }; then
+		{ { [ -n "${DT_RTIFACE["$fn"]+x}" ] && [ -z "${DT_RTHANDED["$fn"]+x}" ]; } || ! dt_has "$fn"; }; then
 		dt_log "app runtime: the desktop told $fn, which is not this app's own; refused"
 		fn=
 	fi

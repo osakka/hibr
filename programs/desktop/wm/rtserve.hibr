@@ -1051,6 +1051,11 @@ fn dt_rtmay(name) {
 	DT_RTMAY["$name dt_wintextat"]=1
 	DT_RTMAY["$name dt_wintip"]=1
 	DT_RTMAY["$name cs_modshown"]=1
+	# What the runtime's own input method asks of the desktop for any app
+	# whose field it types in (runtime.hibr's key intercept, wm/ime.hibr):
+	# Teach Word's box, and the notes it and the teaching give.
+	DT_RTMAY["$name dt_ask"]=1
+	DT_RTMAY["$name dt_notep"]=1
 	DT_RTMAYOF["$name"]=$src
 	return 0
 }

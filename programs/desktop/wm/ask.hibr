@@ -94,6 +94,11 @@ fn dtask_draw(int id, int h, int w, int row, int col) {
 fn dt_askok(int id) {
 	local DT_RVTHEN="dt_askdone $id"
 
+	# What an input method still holds in the field is part of the answer:
+	# committed into it first, as a key it has no use for would. Its
+	# callback may run in another process (Teach Word's, in the app's),
+	# where nothing of this box's typing is held.
+	[ -z "${DT_IMEPRE-}" ] || [ "$DT_IMEWIN" != "$id" ] || dt_imedone
 	dt_appfn "${DTA[$id]["owner"]-}" "${DTA[$id]["then"]}" "${DTA[$id]["buf"]}" "$id" || return 0
 	[ -z "$DT_RVTHEN" ] || dt_askdone "$id"
 }

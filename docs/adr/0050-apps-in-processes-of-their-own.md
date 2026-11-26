@@ -2378,11 +2378,15 @@ is (`dt_wintextat`, `dt_wintip`), and three names more in `with`.
 - **The input method runs in each app's own process** (the owner's choice,
   recorded in `tools/appcalls.py`): its engine follows `DT_IME`, held text
   is committed when the keys leave its window, and Next and Previous
-  Spelling are taken before the window's `_key` (`dt_rtimecheck`).
-  Not carried: Teach Word from an app's process. Its box is the desktop's,
-  and the box's answer is a shared function (`dt_imetaught`) handed as the
-  callback, which the desktop runs in itself, since it has the function --
-  a shared function handed by an app should run in that app's process.
+  Spelling and Teach Word are taken before the window's `_key`
+  (`dt_rtimecheck`). Teach Word's box is the desktop's; its answer is a
+  function of the app interface (`dt_imetaught`) the app handed as the
+  callback, so it runs in the app's process, where the word is held: the
+  desktop knows the interface's functions (`DT_RVSHFN`, recorded as
+  `desktop.hibr` reads `interface.hibr`) and sends such a callback across,
+  and the process runs one it handed (`DT_RTHANDED`) where it refuses every
+  other interface function the desktop names. A dialog's answer includes
+  what an input method still holds in its field (`dt_askok`).
 - **Nothing a launch needs is a program on the PATH**: the launch token is
   read from `/dev/urandom` by the shell (Blit's guest has no `od`), and
   `wm/powerlist.hibr` takes `lib/logind.hibr` itself, as `wm/lang.hibr`

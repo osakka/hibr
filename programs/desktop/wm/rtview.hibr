@@ -1144,7 +1144,14 @@ fn dt_rvappfn(f = "", ...args) {
 		return 1
 	fi
 	c=${DT_RTHOST["$own"]}
-	if command -v "$f" > /dev/null; then
+	# A function of the app interface's that is no request -- one the app
+	# handed as a callback, which its process has too -- is the app's own,
+	# and runs there with its state (DT_RVSHFN, desktop.hibr): Teach Word's
+	# box answered here taught nothing, the word being held there. The
+	# seam's own (dt_appcall, dt_appget) is the desktop's plumbing.
+	if command -v "$f" > /dev/null &&
+	   { [ -z "${DT_RVSHFN["$f"]+x}" ] || [[ $f == dt_app@(call|get) ]] ||
+	     [ -n "${DT_RTALLOW["$f"]+x}${DT_RTASK["$f"]+x}" ]; }; then
 		# What the app's own file may ask, read once per file: one file may
 		# register several apps (Mail's compose window), each its own owner.
 		if { [ -n "${DT_RTALLOW["$f"]+x}" ] || [ -n "${DT_RTASK["$f"]+x}" ]; } &&

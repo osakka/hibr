@@ -51,7 +51,23 @@ DT_HERE=${BASH_SOURCE%/*}
 # and every app's own process both source, the widgets among them. Then the
 # window manager's own, one concern to a file: the state everything shares
 # first, then what is built on it.
+dt_part := declare -F
+declare -gA DT_RVPRE
+while read -r dt_part; do
+	DT_RVPRE["${dt_part##* }"]=1
+done <<< "$dt_part"
 . "$DT_HERE/interface.hibr"
+# What the app interface defines, which every app's own process has too: a
+# callback an app hands the desktop by one of these names -- Teach Word's
+# box answering dt_imetaught -- is that app's to run, in its process, never
+# the desktop's copy (wm/rtview.hibr's dt_rvappfn).
+declare -gA DT_RVSHFN
+dt_part := declare -F
+while read -r dt_part; do
+	dt_part=${dt_part##* }
+	[ -n "${DT_RVPRE["$dt_part"]+x}" ] || DT_RVSHFN["$dt_part"]=1
+done <<< "$dt_part"
+unset DT_RVPRE
 # Where the desktop's files are and its version, shared with every app
 # process (ADR 0050).
 dt_share DT_HERE DT_VER
