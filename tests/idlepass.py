@@ -1,46 +1,69 @@
 #!/usr/bin/env python3
 """What one idle pass of dt_run costs, counted in instructions, never timed
 (ADR 0050, Decision 8: inert prototype code once cost 135 us a pass and
-nothing noticed for two releases).
+nothing noticed for two releases) -- and what each resident app process
+costs at rest beside it.
 
     python3 tests/idlepass.py            # the check
     IP_RUNS=3 python3 tests/idlepass.py  # and say each run's figures
+    IP_SLOW=37 python3 tests/idlepass.py # the check's own test: must fail
 
 The real dt_run, on a pty, with this tree's installables loaded as a
-session loads them (so a ticker an app registers is counted), under
-callgrind: a ticker of the test's own counts the passes, asks for the next
-one a millisecond on (dt_want 1) and ends the desktop at the Nth. A run of
-N1 passes and one of N2 are subtracted, so startup, the first frames and
-the load on the box all cancel; what is left, divided by N2 - N1, is one
-idle pass -- a wake with nothing to read, a frame with nothing changed
+session loads them (so a ticker an installable registers runs where it
+runs: in the desktop for the platform's, in a resident process of its own
+for everything else), under callgrind with instrumentation off. A ticker of
+the test's own asks for the next pass a millisecond on (dt_want 1) and
+waits for the session to settle -- nothing launching, no resident still
+to start, no view still owed its first frame, no input unanswered -- and
+then for the test, which turns callgrind's counting on; it counts N passes
+from there and ends the desktop. What was counted, divided by N, is one
+idle pass: a wake with nothing to read, a frame with nothing changed
 (DT_TERMMS 0, so every wake draws and none is held back by the clock), the
-periodic calls and the tickers -- and it is held under BOUND.
+periodic calls and the tickers. The first version counted from the start
+and subtracted two runs, which cancelled startup only while startup was
+quick: since the flip (ADR 0050) the residents start one at a time, each
+as the last says hello, and under callgrind that spilled into the counted
+passes -- 24 M a pass, where a settled session counts 16.4 M.
 
-BOUND sits between today's pass and today's plus a 100 us slowdown made on
-purpose (the busy loop in MUTATE, put in dt_run's own loop), so the code
-that cost 135 us would fail it. It needs valgrind: without it the check
-fails, it never skips.
+The bound is per resident, as the owner chose (2026-11-26): BASE, today's
+bound -- the pass before the flip -- plus PER for each resident
+process the desktop has (one an installable's file makes resident with a
+ticker at its top level, DT_RTRESIDENT, started by dt_rvresidents) -- R is
+read from the desktop at the end of the run. BASE and PER were measured
+the same way, settled, and are written below with what they were measured
+on. A resident's own
+work is its own process's, which callgrind does not see (the zygote runs
+the plain shell): each resident's processor time over the counted window
+is read from /proc and said beside the count, and the processes the
+desktop has at the end are checked against those it had when counting
+began, so a window that was not at rest fails rather than passes.
 
-Run it alone, never beside other suites: the subtraction cancels startup
-and load, but not work the clock sets off, and a slower pass meets more of
-it -- with a spinner on each of the four cores a pass counted 12.53 M,
-over the bound, where alone it counts 11.86 to 11.99 M. So it is not in
-tests/all.py's parallel run; a gate runs it after the others, as the
-sanitizer gate runs alone.
+Run it alone, never beside other suites: a slower pass meets more of what
+the clock sets off. So it is not in tests/all.py's parallel run; a gate
+runs it after the others, as the sanitizer gate runs alone.
 """
-import glob, os, re, shutil, statistics, subprocess, sys
+import glob, os, re, shutil, statistics, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
 from screen import Term, check, report, load, tree, scratch
 
-N1, N2 = 20, 60
-# Instructions per idle pass. Measured 2026-11-21 at 01933d95 with this
-# tree's installables loaded (25 tickers): 11,855,537, 11,952,853 and
-# 11,986,282 in three runs; the 100 us slowdown in MUTATE (37 turns, 498 K
-# instructions, 102-158 us on the loaded box) adds about half a million, so
-# the bound is the median and half of that. A deliberate rise -- a ticker
-# added on purpose -- raises it in the commit that adds the cost, said there.
-BOUND = int(os.environ.get("IP_BOUND") or 12200000)
+N = 40
+# Instructions per idle pass, settled and counted from rest (2026-11-26).
+# BASE is today's bound: 0.99.559, the release before the flip, every
+# installable in the desktop's own process, counts 12,316,941 and 12,339,548
+# a pass with this tree's installables; with half the 100 us slowdown in
+# MUTATE (37 turns, about 0.5 M), 12.6 M. PER is what each resident process
+# adds to the desktop's own pass since the flip: this tree at the flip
+# (dfb2f49c and fam-perf's fixes) counts 16,418,118 with 8 resident
+# processes, 4.1 M over 0.99.559, 0.51 M each. Scratch residents whose only
+# work is a once-a-second timer add less -- 7.41 M with none, 7.98 M with
+# one, 7.98 M with two, 8.20 M with three: most of a resident's share is
+# the view it draws in (a strip module's: 4.6 M of the tree's pass is the
+# strip, against 3.05 M in-process at 0.99.559), not its timer. A deliberate
+# rise raises them in the commit that adds the cost, said there.
+BASE = int(os.environ.get("IP_BASE") or 12600000)
+PER = int(os.environ.get("IP_PER") or 510000)
+TICK = os.sysconf("SC_CLK_TCK")
 MUTATE = 'local ip_mut=0; while [ "$ip_mut" -lt "${IP_SLOW:-0}" ]; do ip_mut=$((ip_mut + 1)); done'
 
 MOD = tree("build/mods/console.so")
@@ -48,17 +71,34 @@ WM = tree("programs/desktop/desktop.hibr")
 D = tree("programs/desktop")
 
 
-def session(n):
-    p = scratch("idlepass-%d.hibr" % n)
+def residents(k):
+    """k scratch residents, each a file with a ticker at its top level that
+    asks for the next tick a second on: the resident with a timer the bound
+    is per."""
+    fs = []
+    for i in range(k):
+        f = scratch("idlepass-res%d.hibr" % i)
+        open(f, "w").write(
+            'command -v dt_app > /dev/null && dt_app ipr%d "Resident %d" 6 30\n'
+            'ipr%d_tick() { dt_want 1000; return 0; }\n'
+            'command -v dt_ticker > /dev/null && dt_ticker ipr%d_tick\n' % (i, i, i, i))
+        fs.append(f)
+    return fs
+
+
+def session(what, mark):
+    """The session: the tree's installables (what is None) or what scratch
+    residents, then the ticker that waits for rest and the test's go."""
+    p = scratch("idlepass.hibr")
+    if what is None:
+        body = ('d=%s\nDT_APPDIRS=("$d/apps"); dt_apps\nDT_SYSDIRS=("$d/system"); dt_sysapps\n'
+                'DT_BARDIRS=("$d/menubar"); dt_menubar\nCP_PANEDIRS=("$d/control-panel"); cp_panes\n'
+                'CS_MODDIRS=("$d/control-strip"); cs_modules\n' % D)
+    else:
+        body = "".join("dt_regload %s\n" % f for f in what)
     open(p, "w").write(r'''%s. %s
 dt_open
-d=%s
-DT_APPDIRS=("$d/apps"); dt_apps
-DT_SYSDIRS=("$d/system"); dt_sysapps
-DT_BARDIRS=("$d/menubar"); dt_menubar
-CP_PANEDIRS=("$d/control-panel"); cp_panes
-CS_MODDIRS=("$d/control-strip"); cs_modules
-DT_TERMMS=0
+%sDT_TERMMS=0
 # Under callgrind /proc/$$/exe is valgrind's own tool, so the update check
 # would find a new hibr and put up a note whose life, by the clock, spans a
 # load-dependent number of passes. Its once-a-minute look is put an hour off;
@@ -68,91 +108,162 @@ DT_UPMS=3600000
 # Under callgrind everything is fifty times slower: no callback is a stall.
 DT_SLOWMS=3600000
 DT_HOLDMS=3600000
-IP_N=0
+IP_N=-1
+IP_REST=0
+# The processes the desktop has, "pid ticks who" a line: the processor
+# time each has had, in clock ticks, read here while every one is alive.
+ip_procs() {
+	local c l p
+	local -a f
+
+	for c in "${!DT_RTCPID[@]}"; do
+		p=${DT_RTCPID[$c]}
+		l=
+		read -r l 2> /dev/null < "/proc/$p/stat"
+		l=${l##*) }
+		read -ra f <<< "$l"
+		echo "$p $((${f[11]:-0} + ${f[12]:-0})) ${DT_RTC[$c]-?}"
+	done
+}
 ip_tick() {
-	IP_N=$((IP_N + 1))
-	[ "$IP_N" -lt %d ] || DT_QUIT=1
+	%s
 	dt_want 1
+	if [ "$IP_N" -ge 0 ]; then
+		IP_N=$((IP_N + 1))
+		[ "$IP_N" -lt %d ] && return 0
+		ip_procs > %s.after
+		echo "${#DT_RTRESIDENT[@]}" > %s.res
+		DT_QUIT=1
+		return 0
+	fi
+	# At rest: nothing launching, no resident still to start, no view
+	# owed its first frame, nothing asked and unanswered -- five passes
+	# running -- then the test is told, and counting starts at its go.
+	if [ -f %s.go ]; then
+		ip_procs > %s.before
+		IP_N=0
+		return 0
+	fi
+	if [ "${#DT_RTLAUNCH[@]}${#DT_RVRESQ[@]}${#DT_RVOWE[@]}${#DT_RVASK[@]}" = 0000 ]; then
+		IP_REST=$((IP_REST + 1))
+	else
+		IP_REST=0
+	fi
+	[ "$IP_REST" = 5 ] && echo "$$" > %s.rest
 	return 0
 }
 dt_ticker ip_tick
-echo "$HIBR $(readlink /proc/$$/exe)" > %s.exe
 dt_run
 dt_close
-''' % (load(MOD), WM, D, n, p))
+''' % (load(MOD), WM, body, MUTATE, N, mark, mark, mark, mark, mark))
     return p
 
 
-def instructions(n):
-    """The instructions one desktop of n passes ran, all of them: the
-    desktop's own process, whose profile is named by its pid -- every child
-    it forks (a substitution, a job) runs on under callgrind and leaves a
-    profile of its own, which is no part of a pass."""
-    out = scratch("idlepass-%d.cg" % n)
-    logf = scratch("idlepass-%d.vg" % n)
+def measure(what):
+    """One settled window of N passes: the desktop's instructions a pass,
+    the residents it has, and each process's own processor time over the
+    window (percent of a core), or the reason there is none."""
+    mark = scratch("idlepass-mark")
+    out = scratch("idlepass.cg")
+    logf = scratch("idlepass.vg")
     wrap = scratch("idlepass-wrap")
-    for f in glob.glob(out + ".*") + [logf]:
+    for f in glob.glob(out + ".*") + glob.glob(mark + ".*") + [logf]:
         if os.path.exists(f):
             os.unlink(f)
-    open(wrap, "w").write('#!/bin/sh\nexec valgrind --tool=callgrind --log-file=%s --callgrind-out-file=%s.%%p %s "$@"\n'
-                          % (logf, out, screen.HIBR))
+    open(wrap, "w").write('#!/bin/sh\nexec valgrind --tool=callgrind --instr-atstart=no --log-file=%s '
+                          '--callgrind-out-file=%s.%%p %s "$@"\n' % (logf, out, screen.HIBR))
     os.chmod(wrap, 0o755)
     real, screen.HIBR = screen.HIBR, wrap
-    p = session(n)
+    p = session(what, mark)
     try:
         t = Term(p, rows=40, cols=120, settle=1.0, env={"DT_BARTIME": "12:00"})
     finally:
         screen.HIBR = real
-    t.wait(900)
+    res = {"why": None}
+    deadline = time.time() + 600
+    while time.time() < deadline and not os.path.exists(mark + ".rest"):
+        t.collect(0.5)
+    if not os.path.exists(mark + ".rest"):
+        res["why"] = "the session never came to rest in 600 s"
+    else:
+        pid = open(mark + ".rest").read().strip()
+        r = subprocess.run(["callgrind_control", "-i", "on", pid], capture_output=True, text=True)
+        if r.returncode != 0:
+            res["why"] = "callgrind_control: " + (r.stdout + r.stderr)[-200:]
+        open(mark + ".go", "w").close()
+        while time.time() < deadline and not os.path.exists(mark + ".before"):
+            t.collect(0.1)
+        t0 = time.time()
+        t.wait(900)
+        secs = time.time() - t0
+
+        def procs(f):
+            out = {}
+            for l in (open(f).read().splitlines() if os.path.exists(f) else []):
+                pid_, tk, who = l.split(None, 2)
+                out[pid_] = (who, int(tk))
+            return out
+        before, after = procs(mark + ".before"), procs(mark + ".after")
+        res["procs"] = {os.path.basename(who): round(100.0 * (after[p_][1] - a) / TICK / secs, 2)
+                        for p_, (who, a) in before.items() if p_ in after}
+        res["window_s"] = round(secs, 1)
+        res["same"] = sorted(before) == sorted(after)
+        res["residents"] = int(open(mark + ".res").read()) if os.path.exists(mark + ".res") else None
     t.close()
-    exe = open(p + ".exe").read().strip() if os.path.exists(p + ".exe") else ""
     mine = "%s.%d" % (out, t.pid)
     m = re.search(r"^summary:\s*(\d+)", open(mine).read(), re.M) if os.path.exists(mine) else None
-    for f in glob.glob(out + ".*") + [p, p + ".exe", wrap, logf]:
+    res["per"] = int(m.group(1)) // N if m else None
+    for f in glob.glob(out + ".*") + glob.glob(mark + ".*") + [p, wrap, logf]:
         if os.path.exists(f):
             os.unlink(f)
-    return (int(m.group(1)) if m else None), exe
+    return res
 
 
 if os.environ.get("ASAN_OPTIONS"):
     # A sanitizer build's instructions describe nothing a desktop runs, and
     # valgrind cannot run it: what is checked is that the passes run.
-    p = session(N2)
+    p = session(None, scratch("idlepass-mark"))
     t = Term(p, rows=40, cols=120, settle=1.0, env={"DT_BARTIME": "12:00"})
+    open(scratch("idlepass-mark") + ".go", "w").close()
     t.wait(600)
     t.close()
-    check("under the sanitizers the desktop starts with the tree loaded", os.path.exists(p + ".exe"))
-    check("and runs its %d idle passes to its own end" % N2, t.exited and t.status == 0, t.status)
-    report(3)
+    for f in glob.glob(scratch("idlepass-mark") + ".*") + [p]:
+        os.unlink(f)
+    check("under the sanitizers the desktop starts with the tree loaded and runs its idle passes "
+          "to its own end", t.exited and t.status == 0, t.status)
+    report(2)
     sys.exit(0)
-have = shutil.which("valgrind")
-check("valgrind is here to count the instructions (the check never skips)", have, "no valgrind on PATH")
-runs = int(os.environ.get("IP_RUNS", "1"))
-per = []
+have = shutil.which("valgrind") and shutil.which("callgrind_control")
+check("valgrind and callgrind_control are here to count the instructions (the check never skips)",
+      have, "no valgrind on PATH")
 # Every installable's registrations are read from its file once and kept by
-# path (dt_regread's cache, ADR 0050): the first desktop of a fresh cache
-# reads all of them, every later one none, and the subtraction cancels
-# startup only when both desktops start alike. One desktop with the plain
-# shell reads them first.
+# path (dt_regread's cache): a desktop with the plain shell reads them first.
 if have:
-    p = session(2)
+    mk = scratch("idlepass-warm")
+    p = session(None, mk)
     t = Term(p, rows=40, cols=120, settle=1.0, env={"DT_BARTIME": "12:00"})
+    open(mk + ".go", "w").close()
     t.wait(300)
     t.close()
-    for f in (p, p + ".exe"):
-        if os.path.exists(f):
-            os.unlink(f)
-for _ in range(runs if have else 0):
-    a, ea = instructions(N1)
-    b, eb = instructions(N2)
-    if a and b:
-        per.append((b - a) // (N2 - N1))
-        print("idle pass: %d instructions (%d passes %d, %d passes %d); the desktop ran %s"
-              % (per[-1], N1, a, N2, b, eb))
-    else:
-        print("a run gave no count: %s %s" % (a, b))
-got = int(statistics.median(per)) if per else None
-print("idle pass, median of %d: %s instructions, bound %d" % (len(per), got, BOUND))
-check("an idle pass of dt_run costs at most %d instructions" % BOUND,
-      got is not None and got <= BOUND, (got, BOUND, per))
-report(3)
+    for f in glob.glob(mk + ".*") + [p]:
+        os.unlink(f)
+# IP_RES=K measures K scratch residents instead of the tree: how a timer's
+# own share of PER was found.
+k = os.environ.get("IP_RES")
+runs = [measure(residents(int(k)) if k is not None else None)
+        for _ in range(int(os.environ.get("IP_RUNS", "1")) if have else 0)]
+for r in runs:
+    print("idle pass: %s instructions, %s resident processes, a %s s window, its processes the same "
+          "at its end: %s; %s" % (r.get("per"), r.get("residents"), r.get("window_s"), r.get("same"),
+                                  r["why"] or "each process's own processor time, %% of a core: %s" % (
+                                      ", ".join("%s %s" % kv for kv in sorted(r.get("procs", {}).items())) or "none")))
+good = [r for r in runs if r["why"] is None and r.get("per") and r.get("same")]
+got = int(statistics.median(r["per"] for r in good)) if good else None
+res = good[0]["residents"] if good else None
+bound = BASE + PER * (res or 0)
+check("every run came to rest and kept the same processes while it was counted",
+      runs and len(good) == len(runs), [(r["why"], r.get("same")) for r in runs])
+check("an idle pass of dt_run costs at most %s + %s for each of its resident processes"
+      % (BASE, PER), got is not None and BASE > 0 and got <= bound,
+      (got, bound, res, [r.get("per") for r in runs]))
+report(4)
