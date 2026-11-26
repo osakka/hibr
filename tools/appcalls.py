@@ -332,6 +332,14 @@ def asked(files, names):
             hit[fn] += 1
             tree = os.path.join(ROOT, "programs", "desktop", f)
             asked.why[fn].append((tree if os.path.exists(tree) else f, "?", "read back"))
+    # The panel's rows build a pane's rows again straight after its setter
+    # or its _order has run (widgets/rows.hibr's cp_rowset, cp_ordmove), so
+    # what dt_set changed is read back at once in the pane's own process:
+    # told, a second move of a row dragged on started from the old order.
+    if "dt_set" in names:
+        hit["dt_set"] += 1
+        asked.why["dt_set"].append((os.path.join(ROOT, "programs", "desktop", "widgets", "rows.hibr"),
+                                    "?", "read back"))
     return hit
 
 

@@ -645,9 +645,9 @@ dt_sbscan() {
 	dt_rtsend ask dt_sbscan "$@"
 }
 
-# Told to the desktop, wm/settings.hibr.
+# Asked of the desktop, wm/settings.hibr.
 fn dt_set(...pairs) {
-	dt_rtsend tell dt_set "${pairs[@]}"
+	dt_rtsend ask dt_set "${pairs[@]}"
 }
 
 # Told to the desktop, wm/windows.hibr.
