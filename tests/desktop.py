@@ -10438,13 +10438,19 @@ check("a see-through window over another shows that window as a tint of its own 
 # drawn beneath it that frame and showed its own face, so a see-through
 # window blinked between the two on every refresh of the one under it (the
 # owner's). With see-through on, windows that overlap are drawn together.
-LAYERS = ('TLZ=1\n'
-          'TLN=0\n'
-          'fn tlo_draw(int id, int h, int w, int row, int col) { TLN=$((TLN + 1)); ' + PAINT + 'console put -p "w$id" 1 1 "under $TLN"; }\n'
-          'fn tlo_dirty(int id) { [ "$TLZ" = 1 ] || return 1; TLZ=0; }\n'
-          'fn thi_draw(int id, int h, int w, int row, int col) { console put -p "w$id" 1 1 over; }\n'
-          'fn thi_key(int id, key) { case $key in r) TLZ=1 ;; z) ;; x) dt_del "$TLO" ;; *) return 1 ;; esac; }\n'
-          'TLO := dt_new "Under" 8 30 6 10 tlo\ndt_new "Over" 8 30 9 20 thi\n')
+# Both windows are one app's, whose process draws them both: the one over
+# closes the one under on x, as only the app that has a window may.
+LAYERS = ('fn tl_draw(int id, int h, int w, int row, int col) {\n'
+          '    if [ "${DT[$id]["title"]}" = Under ]; then TLN=$((${TLN:-0} + 1)); ' + PAINT +
+          'console put -p "w$id" 1 1 "under $TLN"; else console put -p "w$id" 1 1 over; fi\n'
+          '}\n'
+          'fn tl_dirty(int id) { [ "${DT[$id]["title"]}" = Under ] || return 0; [ "${TLZ-1}" = 1 ] || return 1; TLZ=0; }\n'
+          'fn tl_key(int id, key) {\n'
+          '    local i\n'
+          '    case $key in r) TLZ=1 ;; z) ;; x) for i in "${!DT[@]}"; do [ "${DT[$i]["title"]-}" = Under ] && dt_del "$i"; done ;; *) return 1 ;; esac\n'
+          '    return 0\n'
+          '}\n'
+          'dt_new "Under" 8 30 6 10 tl\ndt_new "Over" 8 30 9 20 tl\n')
 sc, _ = run(LAYERS, [b"r", 0.3], env={"DT_WINTRANS": "50"})
 both, under, face = pbg(sc, 11, 30), pbg(sc, 8, 15), pbg(sc, 15, 45)
 # Read before quitting: Quit's box is drawn over everything, so the frame

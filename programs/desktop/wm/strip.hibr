@@ -126,12 +126,34 @@ cs_relist() {
 			dt_swon "${CS_MODS[$m]["svar"]}" || continue
 		else
 			case " ${CS_HIDE-} " in *" $m "*) continue ;; esac
-			dt_has "${m}_shown" && ! dt_prefixfn "$m" shown && continue
+			# One its own process draws says whether it shows when that
+			# changes (cs_modshown); never asked across.
+			if [ -n "${CS_MODS[$m]["shown"]+x}" ]; then
+				[ "${CS_MODS[$m]["shown"]}" = 1 ] || continue
+			else
+				dt_has "${m}_shown" && ! dt_prefixfn "$m" shown && continue
+			fi
 		fi
 		CS_MOD_LIST+=("$m")
 	done
 	[ "${#DT_RVX[@]}" = 0 ] || dt_rvxstrips
 	return 0
+}
+
+# Whether a module drawn by its own process shows, which its _shown answers
+# there and its process tells when that changes (runtime.hibr's
+# dt_rtshowntell): the power module shows only where there is a battery or
+# the desktop is the computer's own, which only that process works out.
+# Only the module's own file's process may say it.
+fn cs_modshown(name, on = "") {
+	local src=${CS_MODS[$name]["src"]-}
+
+	[ -n "${CS_MODS[$name]["src"]+x}" ] || return 1
+	[ "$src" = "${DT_CALLER-}" ] || dt_rvmine "${DT_CALLER-}" "$src" || return 1
+	[ "${CS_MODS[$name]["shown"]-}" != "$on" ] || return 0
+	CS_MODS[$name]["shown"]=$on
+	cs_relist
+	DT_FORCEONCE=1
 }
 
 # A module that already has a setting of its own for whether it shows --

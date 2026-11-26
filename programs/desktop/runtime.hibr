@@ -794,6 +794,26 @@ fn dt_rtcall(seq, target, name, ...args) {
 	return 0
 }
 
+# Whether each strip module this process's file registers shows, by its
+# _shown, told to the desktop when it changes (wm/strip.hibr's cs_modshown):
+# what it asks -- a battery, whether the desktop is the computer's own -- is
+# this process's to know, and the desktop never asks across. Each pass, as
+# the bar hooks run: a _shown reads what is at hand.
+declare -gA DT_RTSHOWN
+dt_rtshowntell() {
+	local k v
+
+	for k in "${!DT_RTKP[@]}"; do
+		[ "${DT_RTKP[$k]}" = strip ] && dt_has "${k}_shown" || continue
+		v=0
+		"${k}_shown" 2> /dev/null && v=1
+		[ "${DT_RTSHOWN[$k]-}" != "$v" ] || continue
+		DT_RTSHOWN[$k]=$v
+		dt_rtsend tell cs_modshown "$k" "$v"
+	done
+	return 0
+}
+
 # The input method in this process (the owner, 2026-11-18: it runs in every
 # app's own process, beside the text it types into): an engine of its own,
 # opened for the method the desktop says is typing (DT_IME, shared, which
@@ -1794,6 +1814,7 @@ dt_rtrun() {
 			"$l"
 		done
 		dt_rtimecheck
+		dt_rtshowntell
 		# What this pass made due is drawn before the wait, so a key's
 		# echo goes out with the call that caused it.
 		[ -n "$DT_RTFROZEN" ] || dt_rtdraw

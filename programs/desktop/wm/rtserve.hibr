@@ -149,6 +149,7 @@ dt_rtlisten() {
 	DT_RTWIN[dt_wintextat]=1
 	DT_RTALLOW[dt_wintip]=1
 	DT_RTWIN[dt_wintip]=1
+	DT_RTALLOW[cs_modshown]=1
 	DT_RTALLOW[panel_goto]=1
 	# Every shared name watched from now on (wm/rtwire.hibr, dt_share);
 	# what was true before the first app connected is what its hello sends.
@@ -1049,6 +1050,7 @@ fn dt_rtmay(name) {
 	DT_RTMAY["$name dt_winsize"]=1
 	DT_RTMAY["$name dt_wintextat"]=1
 	DT_RTMAY["$name dt_wintip"]=1
+	DT_RTMAY["$name cs_modshown"]=1
 	DT_RTMAYOF["$name"]=$src
 	return 0
 }
