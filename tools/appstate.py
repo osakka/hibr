@@ -518,6 +518,12 @@ def reach():
         for v in d.get("vars", []):
             if v.get("access") == "read" and v.get("declared") not in ("local", "param"):
                 star.add(v["name"])
+    # And what the shared code it calls reads, to the end of the chain:
+    # dt_langapply, run after every hello, reads DT_LOG and the language's
+    # settings in every process, whoever else calls it.
+    for d in inspect("calls", [os.path.join(DESK, "runtime.hibr")]):
+        for c in d.get("calls", []):
+            star |= fnreads.get(c.get("name"), set())
     return star, byname
 
 
