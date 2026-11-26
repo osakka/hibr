@@ -32,6 +32,10 @@ for f in "$root"/programs/desktop/colours/*.json; do
 		echo "$n: its LCD ink is the default, not chosen"
 done
 echo "every shipped scheme's LCD is near black, its ink its own"
+# The scheme in force is read from the scan list, the person's folder
+# first, as the desktop reads it for itself.
+CP_COLOURDIRS=("$d/scan" "$root/programs/desktop/colours")
+mkdir "$d/scan"
 declare -gA DT_CONFJ
 DT_LCD=default DT_LCDINK=default DT_TRACK=default
 CP_COLOURS=amber
@@ -47,11 +51,10 @@ echo "written before the roles: $DT_LCD $DT_LCDINK [$DT_TRACK]"
 # rescan) gives the roles the file never held, and still not DT_LCD.
 DT_CONFJ["settings"]["CP_COLOURS"]=ember
 CP_COLOURS=ember
-grep -v '"lcd' "$root/programs/desktop/colours/ember.json" > "$d/ember.json"
-cp_colourread ember "$d/ember.json"
+grep -v '"lcd' "$root/programs/desktop/colours/ember.json" > "$d/scan/ember.json"
 cp_rolefill
 echo "an old installed scheme: $DT_LCD $DT_LCDINK"
-cp_colourread ember "$root/programs/desktop/colours/ember.json"
+cp "$root/programs/desktop/colours/ember.json" "$d/scan/ember.json"
 cp_rolefill
 echo "the same scheme updated: $DT_LCD $DT_LCDINK"
 rm -rf "$d"

@@ -20,13 +20,12 @@ import json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
-from screen import Term, check, report, load, tree, scratch
+from screen import Term, check, report, load, tree, scratch, press, release
 
 if len(sys.argv) > 1:
     screen.HIBR = os.path.abspath(sys.argv[1])
 MOD = tree("build/mods/console.so")
 WM = tree("programs/desktop/desktop.hibr")
-LOOK = tree("programs/desktop/control-panel/appearance.hibr")
 ROWS, COLS = 24, 80
 TABLE = json.load(open(tree("programs/desktop/wm/blit-glyphs.json")))["glyphs"]
 
@@ -52,21 +51,31 @@ WR = ('wr_draw() { local a b c\n'
       '  c := dt_fadepos 3 1 6 0 100 250\n'
       '  console pen "$DT_INK" "$DT_FACE"\n'
       '  console put -p "w$1" 8 2 "fp $a $b $c lcd $DT_LCD $DT_LCDINK track [$DT_TRACK]"; }\n'
-      'dt_app wr "Roles" 11 50\n'
-      'dt_new "Roles" 11 50 2 2 wr\n')
+      'dt_app wr "Roles" 11 50\n')
+# The app is a file of its own, read as a scan reads one, so it runs in its
+# own process.
+APP = scratch("widgetroles-app.hibr")
+open(APP, "w").write(WR)
 
 
-def run(env=None, pre="", look=False):
-    """The desktop with that window; its last screen."""
+def run(env=None, pre="", act=None, cols=COLS, at="2 2"):
+    """The desktop with that window; its last screen. With act, the
+    Control Panel open on Appearance as well, and act given the terminal to
+    work it as a person would, then the screen it leaves."""
     path = scratch("widgetroles.hibr")
-    open(path, "w").write("%s. %s\n%s%s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, (". %s\n" % LOOK) if look else "",
-                             pre, WR))
+    panel = ('dt_regload "$DT_HERE/system/panel.hibr"\nCP_PANEDIRS+=("$DT_HERE/control-panel")\n'
+             'cp_panes\n') if act else ""
+    open(path, "w").write("%s. %s\n%s%s\ndt_open\ndt_regload %s\n"
+                          "dt_new \"Roles\" 11 50 %s wr\n%sdt_run\ndt_close\n"
+                          % (load(MOD), WM, panel, pre, APP, at,
+                             "dt_panelpane appearance\n" if act else ""))
     e = {"DT_BLITCAT": "/nonexistent"}
     e.update(env or {})
-    t = Term(path, env=e, rows=ROWS, cols=COLS, settle=0.5)
+    t = Term(path, env=e, rows=ROWS, cols=cols, settle=0.5)
     if not t.idle:
         t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
+    if act:
+        act(t)
     t.quit(b"qy", 1.2)
     os.unlink(path)
     return t.screen()
@@ -180,12 +189,27 @@ check("left out on Blit's pieces, the track ahead is the accent too, which "
 # A settings file written before the LCD roles takes them from its scheme.
 conf = scratch("widgetroles.json")
 json.dump({"settings": {"CP_COLOURS": "amber", "DT_FACE": "#0f0900"}}, open(conf, "w"))
-sc = run({"DT_CONF": conf}, look=True)
+sc = run({"DT_CONF": conf})
 check("a settings file written before the LCD roles takes them from the scheme "
       "it names", sc.find("lcd #050300 #ffb000 track []") is not None, sc)
 os.unlink(conf)
 conf = scratch("widgetroles.json")
-sc = run({"DT_CONF": conf}, pre="cp_colours paper\n", look=True)
+
+
+def paper(t):
+    """Colours, in the Appearance pane, chosen as paper: the list opened
+    from the row's value, and paper clicked in it."""
+    at = t.until("midnight", tries=80, step=0.1) and t.screen().find("midnight")
+    if at:
+        t.keys([press(*at), release(*at)])
+    at = t.until("paper", tries=40, step=0.1) and t.screen().find("paper")
+    if at:
+        t.keys([press(*at), release(*at)])
+    t.until("lcd #0b0c0a", tries=40, step=0.1)
+
+
+# The panel at the left, the window beside it.
+sc = run({"DT_CONF": conf}, act=paper, cols=130, at="2 75")
 check("and applying a scheme sets them", sc.find("lcd #0b0c0a #c6f26a") is not None, sc)
 try:
     os.unlink(conf)
@@ -244,4 +268,5 @@ got = styled(run({"DT_CONF": conf}))
 check("the Slider Style chosen is kept: the next session draws groove",
       got[:2] == UNI["groove"], got)
 gone(conf)
+os.unlink(APP)
 report(21)

@@ -18,9 +18,10 @@
 # darkened. JSON and not a
 # script, because it is only data and is the thing people pass around: a
 # file someone else wrote can set colours and nothing else
-# (docs/adr/0028). Where the files are looked for is each caller's own:
-# the desktop's scan list, or the login screen's shipped and system
-# folders, never a home.
+# (docs/adr/0028). Where the files are looked for: the desktop's scan
+# list, CP_COLOURDIRS below, the one both the Appearance pane and the
+# desktop's own cp_rolefill read; the login screen keeps its shipped and
+# system folders, never a home.
 
 strict
 
@@ -50,6 +51,46 @@ declare -gA CP_COVAR=([wall]=DT_WALL [dot]=DT_DOT [bar]=DT_BAR
 	[buttonface]=DT_BUTTONFACE [buttonlight]=DT_BUTTONLIGHT
 	[buttondark]=DT_BUTTONDARK)
 
+
+# The desktop's scan list for schemes. A scheme's shadow: 55 is soft on a
+# dark face; a light face needs much less of a
+# cut, which is why paper's is 90. The person's own folder is searched
+# first, so a file there replaces the bundled one of that name -- and their
+# themes folder after it, where every colour file lived before 0.99.33 --
+# then the data folder `catalogue install` writes into, so a scheme of your own
+# shadows a fetched one of the same name and an update cannot overwrite
+# your copy, which is the order every one of the desktop's scan lists
+# keeps (`DT_APPDIRS` is the shape). Without that entry a colour scheme
+# could be published and installed and the pane would never see it, which
+# is what 0.99.186 shipped (Gitea #224).
+# The machine's own goes above the person's own data folder and below
+# ~/.config, which is why these two are built rather than appended to:
+# an administrator's install is authoritative and a user does not
+# override it, and appending would have put it last where nothing would
+# ever read it (ADR 0045).
+cp_syscol=
+command -v dt_sysdir > /dev/null && cp_syscol := dt_sysdir colours
+CP_COLOURDIRS=("${XDG_CONFIG_HOME:-$HOME/.config}/hibr/colours"
+	"${XDG_CONFIG_HOME:-$HOME/.config}/hibr/themes"
+	${cp_syscol:+"$cp_syscol"}
+	"${XDG_DATA_HOME:-$HOME/.local/share}/hibr/colours"
+	"${DT_HERE-}/colours")
+
+
+# Read the scheme called n into CP_CO[n] from the first folder of the scan
+# list that holds a good copy, as the list takes the first of each name:
+# what the desktop reads for itself (cp_rolefill), where the list of every
+# scheme is the Appearance pane's, in a process of its own (ADR 0050). Read
+# afresh each time, so a scheme the catalogue just updated is the new one.
+fn cp_colourfind(n) {
+	local d
+
+	unset CP_CO["$n"]
+	for d in "${CP_COLOURDIRS[@]}"; do
+		[ -r "$d/$n.json" ] && cp_colourread "$n" "$d/$n.json" && return 0
+	done
+	return 1
+}
 
 # Read one colour file into CP_CO[name], or refuse it whole: every colour
 # must be #rrggbb and the shadow a number from 1 to 100, so a broken file
@@ -105,12 +146,14 @@ fn cp_colourread(n, f) {
 # and its new roles then arrive. Only roles the file did not hold when it
 # was read (DT_CONFJ is that reading); a role it held is the person's.
 # With no settings at all the defaults are the default scheme's already;
-# a scheme not read here (none, or one gone) changes nothing.
+# a scheme not read here (none, or one gone) changes nothing. The scheme is
+# the file's own word for it until the Appearance pane, which keeps it, has
+# been read: the settings are read first.
 cp_rolefill() {
-	local t=${CP_COLOURS-} k v c
+	local t=${CP_COLOURS-${DT_CONFJ["settings"]["CP_COLOURS"]-}} k v c
 
 	[ "${#DT_CONFJ["settings"][@]}" -gt 0 ] || return 0
-	[ -n "$t" ] && [ -n "${CP_CO["$t"]["wall"]+x}" ] || return 0
+	[ -n "$t" ] && cp_colourfind "$t" || return 0
 	for k in "${CP_COROLES[@]}" "${CP_COOPT[@]}"; do
 		v=${CP_COVAR["$k"]}
 		[ -n "${DT_CONFJ["settings"]["$v"]+x}" ] && continue

@@ -26,33 +26,13 @@ fn cp_set_checks(int? id = "", value = "") { dt_set DT_CHECKS "$value"; }
 fn cp_set_baricon(int? id = "", value = "") { dt_set DT_BARICON "$value"; }
 fn cp_set_deskicon(int? id = "", value = "") { dt_set DT_DESKICON "$value"; }
 
-# A colour scheme is a JSON file (lib/colours.hibr says what is in one).
-# 55 is a soft shadow on a dark face; a light face needs much less of a
-# cut, which is why paper's is 90. The person's own folder is searched
-# first, so a file there replaces the bundled one of that name -- and their
-# themes folder after it, where every colour file lived before 0.99.33 --
-# then the data folder `catalogue install` writes into, so a scheme of your own
-# shadows a fetched one of the same name and an update cannot overwrite
-# your copy, which is the order every one of the desktop's scan lists
-# keeps (`DT_APPDIRS` is the shape). Without that entry a colour scheme
-# could be published and installed and the pane would never see it, which
-# is what 0.99.186 shipped (Gitea #224).
-# The machine's own goes above the person's own data folder and below
-# ~/.config, which is why these two are built rather than appended to:
-# an administrator's install is authoritative and a user does not
-# override it, and appending would have put it last where nothing would
-# ever read it (ADR 0045).
-cp_syscol=
-command -v dt_sysdir > /dev/null && cp_syscol := dt_sysdir colours
-CP_COLOURDIRS=("${XDG_CONFIG_HOME:-$HOME/.config}/hibr/colours"
-	"${XDG_CONFIG_HOME:-$HOME/.config}/hibr/themes"
-	${cp_syscol:+"$cp_syscol"}
-	"${XDG_DATA_HOME:-$HOME/.local/share}/hibr/colours"
-	"$DT_HERE/colours")
+# Where schemes are looked for is lib/colours.hibr's CP_COLOURDIRS, the
+# desktop's one scan list for them.
 CP_COLOURLIST=()
-# What a scheme is, and cp_colourread, live in lib/colours.hibr, which
-# the login screen reads too (Gitea #389). A desktop has loaded it
-# already (dt_libs); a fixture that sources this pane alone has not.
+# What a scheme is, where schemes are, and cp_colourread, live in
+# lib/colours.hibr, which the login screen reads too (Gitea #389). A
+# desktop has loaded it already (dt_libs); a fixture that sources this pane
+# alone has not.
 [ -n "${CO_LIBDONE-}" ] || . "$DT_HERE/lib/colours.hibr"
 
 # Every colour scheme in CP_COLOURDIRS, the first of each name winning,
