@@ -383,9 +383,12 @@ def groups(entries):
 # that appears or goes fails --check until it is looked at and written
 # here. In this tree, and over the live catalogue where it is checked out
 # -- seven there, since control-panel/blitglyphs needs control-panel/blit.
+# The Wallpaper pane and its picker are one since the pane's Image... row
+# opens the picker's window with the picker's state (88555770).
 GROUPS = {
     "tree": [("control-panel/bluetooth", "menubar/bluetooth"), ("control-panel/networks", "menubar/network"),
-             ("control-panel/power", "menubar/power"), ("control-panel/sound", "menubar/sound")],
+             ("control-panel/power", "menubar/power"), ("control-panel/sound", "menubar/sound"),
+             ("control-panel/wallpaper", "control-panel/wallset")],
     "catalogue": [("apps/wiretap", "control-panel/wiretap", "control-strip/wiretap", "menubar/wiretap"),
                   ("control-panel/blit", "control-panel/blitglyphs"),
                   ("control-panel/bluetooth", "menubar/bluetooth"),
