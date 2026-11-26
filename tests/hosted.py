@@ -335,11 +335,12 @@ print("one input report, us: hosted %s" % result(t, PER))
 # The keys the desktop also acts on -- every chord of a shortcut or an app
 # launcher's key, plain ones included, and the harness's q -- are each
 # declined by the Calculator's own _key, in its own process: each asked
-# there through the seam, and one it takes (a digit) counted where an
-# answer of yes lands, so the count can be told from no answer at all.
+# there through the seam, what waits on the answer told its status
+# (DT_RVTOOKST), and one it takes (a digit) counted, so the count can be
+# told from no answer at all.
 if os.path.exists(SAID + ".took"):
     os.unlink(SAID + ".took")
-n = result(t, r'''hk_took() { echo "$1" >> %s.took; }; ks=($(printf '%%s\n' "${DT_KEYS[@]}" "${DT_APPKEY[@]}") q 1); for k in "${ks[@]}"; do DT_RVTHEN="hk_took $k"; dt_appfn calc calc_key "$C" "$k"; done; echo "${#ks[@]}"''' % SAID)
+n = result(t, r'''hk_took() { [ "$DT_RVTOOKST" != 0 ] || echo "$1" >> %s.took; }; ks=($(printf '%%s\n' "${DT_KEYS[@]}" "${DT_APPKEY[@]}") q 1); for k in "${ks[@]}"; do DT_RVTHEN="hk_took $k"; dt_appfn calc calc_key "$C" "$k"; done; echo "${#ks[@]}"''' % SAID)
 deadline = time.time() + 5
 took = []
 while time.time() < deadline:
