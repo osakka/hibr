@@ -239,8 +239,8 @@ fn dt_rvbind(int id) {
 	return 0
 }
 
-# What the person gave a window before its process had it -- a click, a
-# key, a drop on the face it shows while its app starts: kept, a line each
+# What the pointer gave a window before its process had it -- a click, a
+# drop, the wheel on the face it shows while its app starts: kept, a line each
 # with the callback and its words (dt_rtline's encoding), and given to it in
 # order once it is bound, after its _open. Never dropped for being early.
 declare -gA DT_RVEARLY
@@ -453,15 +453,19 @@ fn dt_rvcall(int id, cb, ...args) {
 
 	kind=${cb#"${ap}_"}
 	if [ -z "${DT_RVC[$id]}" ]; then
-		# Given to it once it is bound (dt_rvearlygo). A key is answered as
-		# taken: what the desktop does with one a window declines must
-		# not run before the window has had it.
+		# A key is declined, so the desktop's own action on it -- Quit,
+		# Close -- runs while the window has no process to ask: holding it
+		# for a process that may never come would hold that action too.
+		if [ "$kind" = key ] || [ "$kind" = canclose ]; then
+			dt_rvonce "early:$id" "app runtime: window $id of $ap was given $kind before its view was bound; declined"
+			return 1
+		fi
+		# What the pointer gave it -- a click, a drop, the wheel, a paste
+		# -- is kept and given in order once it is bound (dt_rvearlygo).
 		x := dt_rtline early "$cb" "${args[@]}"
 		DT_RVEARLY[$id]+=$x$'\n'
 		dt_want 10
-		# Close asked is held for the answer, as below.
-		[ "$kind" != canclose ]
-		return
+		return 0
 	fi
 	# Its app has gone: nothing to send to, and a key is declined, so the
 	# desktop's own action on it -- Close among them -- still runs.

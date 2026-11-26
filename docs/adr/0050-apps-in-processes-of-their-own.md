@@ -2369,8 +2369,10 @@ is (`dt_wintextat`, `dt_wintip`), and three names more in `with`.
 - **A file that registers two apps is one process for both.** The second
   app's window records go to the connection (`DT_RTCAPPS`), and its
   requests on its own windows are its own (`dt_rvappof`).
-- **Input before a window is bound is kept for it** (`dt_rvearlygo`), given
-  in order after its `_open`, never dropped.
+- **What the pointer gives a window before it is bound is kept for it**
+  (`dt_rvearlygo`) -- a click, a drop, the wheel -- and given in order after
+  its `_open`, never dropped. A key is still declined then, so the
+  desktop's own action on it runs while no process can be asked.
 - **A strip module with a switch shows when the switch is on** (`dt_swon`
   where the list is made), as a bar item does.
 - **The input method runs in each app's own process** (the owner's choice,
