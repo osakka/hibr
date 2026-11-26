@@ -333,9 +333,10 @@ through every cell the clear left at the terminal's own background.
 
 ## Pictures over the cells
 
-The `"dpover"` interface (`DPO_API_VER` 1, `mods/display.h`) places an RGBA
+The `"dpover"` interface (`DPO_API_VER` 2, `mods/display.h`) places an RGBA
 picture **above** a pane's cells: `over(s, pane, row, col, h, w, rgba, iw,
-ih)`. Every other picture here is under the text or owns its cells, and
+ih)`, and says first what a cell measures for one (`cellpx`, 0 by 0 where
+none can be blended). Every other picture here is under the text or owns its cells, and
 both of those blank the cells or ask the caller to leave them without a
 colour; this one leaves them exactly as drawn, and the terminal blends the
 picture over them with its own alpha. That is what a tray icon on a
@@ -350,6 +351,11 @@ is paint with no alpha, so on a sixel terminal, or outside a pane, `over`
 returns 0 and places nothing, which is the caller's sign to lay the
 picture over a colour of its own instead (`img flatten`). Hold's emulator
 keeps such a picture until it is deleted, as it keeps one under the text.
+In an app's own process (ADR 0050) the bytes go to the desktop on the cells
+channel (`a`, protocol 9) and the desktop's console places them as its own,
+and `cellpx` there is the desktop's display as it shares it (`DT_GFX`): an
+icon's few cells only, 65,536 bytes (`CN_CWALPHA`) and 32 a view
+(`CN_CWAPICS`).
 
 ## Pictures another program sends
 

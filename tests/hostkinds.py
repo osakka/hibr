@@ -20,7 +20,8 @@ refused.
 
 The bar items are the test's own: the tree's text items need a bar hook
 (prayer) or two keyboards (keyboard), and its one drawn installable, the
-tray, draws pictures, which do not cross yet. The real ones are the Shadow
+tray, needs a session bus (its pictures from its own process are
+tests/hostpix.py's and tests/traymod.py's). The real ones are the Shadow
 strip module and the Date & Time pane, each
 compared cell for cell, glyphs and pens, with the same installable sourced
 in a second session; Classic Mac, whose frames move with time, is found on

@@ -1897,7 +1897,7 @@ static const dp_api console_api = {
 };
 
 static const dps_api console_scroll = { cn_vscroll };
-static const dpo_api console_over = { cn_over };
+static const dpo_api console_over = { cn_over, cn_overpx };
 static const dpf_api console_frames = { cn_dcan, cn_dplace, cn_dframe,
 					cn_ddrop, cn_danswers, cn_fdhook,
 					cn_fdunhook, cn_dinput, cn_dsub, cn_dcrop };

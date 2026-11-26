@@ -106,9 +106,9 @@ most (`IM_ACAP`), so an icon drawn on every frame is decoded once.
 
 `-s PCT` (1 to 100) draws it at a size of its own inside its cells: fitted
 into that part of the box with its own shape kept, centred, and the rest
-clear, on a canvas exactly the box's pixels (the cell size from the
-display, 8 by 16 where it has none), so the terminal scales nothing and
-nothing is cut. Without it the picture is stretched to fill the box. The
+clear, on a canvas exactly the box's pixels (the cell size `"dpover"`
+gives, which is 0 by 0 -- and the call fails -- where nothing can be
+blended), so the terminal scales nothing and nothing is cut. Without it the picture is stretched to fill the box. The
 tray draws its icons this way at Control Panel > Tray Icons > Icon Size.
 
 ## Two render paths, one decode and resample

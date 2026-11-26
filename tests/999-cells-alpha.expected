@@ -1,0 +1,11 @@
+0
+4 by 4, 64 bytes: taken
+4 by 4 said as 60 bytes: broken, 1 said
+a size whose bytes wrap to 0: broken, 1 said
+128 by 129, past the cap: broken, 1 said
+128 by 128, the cap: taken
+33 in one frame: 1 frame skipped
+32, then one more: 1 skipped
+one gone, one more: 0 skipped
+400 with no end: 1 frame skipped, 0 dropped
+done

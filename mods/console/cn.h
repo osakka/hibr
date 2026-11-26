@@ -198,6 +198,7 @@ int cn_image(sh *s, const char *pane, int row, int col, int h, int w,
 	     const unsigned char *rgb, int iw, int ih, unsigned flags);
 int cn_over(sh *s, const char *pane, int row, int col, int h, int w,
 	    const unsigned char *rgba, int iw, int ih);
+void cn_overpx(sh *s, int *w, int *h);
 void cn_imgscalesrc(const unsigned char *in, int iw, int ih,
 		    int rx, int ry, int rw, int rh,
 		    unsigned char *out, int w, int h);
@@ -460,8 +461,22 @@ void cn_transget(unsigned *fb, unsigned *mat);
 #define CN_CWLKB 65536
 #define CN_CWLINKS 1024
 #define CN_CWTS 7
+/* The most bytes of RGBA a picture over an app's cells (`a`) may carry: an
+   icon's few cells -- 128 by 128 pixels -- and nothing bigger ever takes
+   the cells channel. */
+#define CN_CWALPHA 65536
+/* And how many of them one view may hold at once: a tray's icons, never a
+   film's frames. */
+#define CN_CWAPICS 32
+/* The shared name an app's process reads the desktop's display from (wm/
+   picmode.hibr): "kitty 10 20", "sixel 8 16" or "none 0 0", taken by the
+   desktop once a frame and sent to every app (ADR 0050). */
+#define CN_CWGFX "DT_GFX"
 #endif
 int cw_verb(sh *s, int ac, char **av);
+int cw_alpha(const char *pane, int row, int col, int h, int w,
+	     const unsigned char *rgba, int iw, int ih);
+void cw_overpx(int *w, int *h);
 int cw_image(const char *pane, int row, int col, int h, int w,
 	     const unsigned char *rgb, int iw, int ih, unsigned flags);
 void cw_cellpx(int *w, int *h);

@@ -531,7 +531,49 @@ pp, plog = item(d, "--pixmap-only", "--title", "Pix", "--id", "pix", name="pix")
 sc = until(lambda: alphas() > n0 and t.screen(), 10)
 check("an icon sent as pixels goes with its transparency too",
       bool(sc), t.screen().row(0))
+# Each goes when its item does, and only it: a program leaving takes its
+# icon off every display (a=d for its id) and leaves the other's; the
+# tray's own process ending takes its view, and the icons with it. The
+# tray runs in a process of its own (ADR 0050), so this is the desktop's
+# console letting go of a picture another process sent.
+def kid(ctl):
+    m = re.search(r"(?:^|,)i=(\d+)", ctl)
+    return m.group(1) if m else None
+
+
+def live():
+    """The pictures with their own alpha on the terminal now: each placed
+    and not deleted since."""
+    t.collect(0.1)
+    on = []
+    for x in t.screen().apcall:
+        i = kid(x)
+        if "a=d" in x:
+            on = [y for y in on if y != i]
+        elif "a=T" in x and "f=32" in x and i not in on:
+            on.append(i)
+    return on
+
+
+pk = [x for x in t.screen().kplace if "f=32" in x[2]][n0:]
+pid_ = kid(pk[-1][2]) if pk else None
+was = live()
 open(plog + ".quit", "w").close()
+now = until(lambda: pid_ not in live() and live(), 10)
+check("a program leaving takes its icon off the bar, and only its own",
+      pid_ in was and len(was) == 2 and now and len(now) == 1, (pid_, was, live()))
+tp = [p for p in os.listdir("/proc") if p.isdigit() and
+      "menubar/tray.hibr" in (open("/proc/%s/cmdline" % p, "rb").read()
+                              .decode("latin-1", "replace")
+                              if os.path.exists("/proc/%s/cmdline" % p) else "")]
+for p in tp:
+    try:
+        os.kill(int(p), 9)
+    except OSError:
+        pass
+gone = until(lambda: not live(), 10)
+check("the tray's own process ending takes its icons with its view",
+      tp and gone, (tp, live(), t.screen().row(0)))
 open(log + ".quit", "w").close()
 t.quit()
 t.close()
@@ -764,4 +806,4 @@ fresh = startup(new_home, 3)
 check("a desktop that had the keyboard and the tray from the package is told once where they went",
       first and not again, (first, again))
 check("and a new desktop is told nothing", not fresh, fresh)
-report(47)
+report(49)

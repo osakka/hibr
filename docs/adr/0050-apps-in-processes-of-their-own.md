@@ -2457,10 +2457,10 @@ screen itself (`-`: a strip module, a saver) has no pane to place one
 through, so its picture is left out and said once in the log (`cw_vpshow`),
 and the app, told nothing, keeps the slot until it stops drawing it; hold
 keeps that slot's newest memfd, never granted, inside the app's 16. The
-tray's icons are refused before any of this: a picture with its own
-transparency is not carried, so they stay cells. This paragraph is read
+tray's icons are pictures with their own transparency and go by another
+road, the cells channel itself (protocol 9, below). This paragraph is read
 from the code: `tests/hostpix.py` drives windows only, and no suite yet
-gives a hosted pane, bar item or strip module a picture.
+gives a hosted pane, bar item or strip module a picture by hold.
 
 ### What it costs
 
@@ -2545,9 +2545,10 @@ their own removal.
 - **Input routes** for a stream in an app's process (`INPUT sock`, the keys
   and pointer Blit sends a program's window) are not carried: the window
   shows, and takes input only through the desktop's own path.
-- **Pictures with their own transparency** (`"dpover"`, a tray icon) and
-  **under the text** stay in-process: they belong to bar items and the
-  wallpaper, which are the platform's.
+- **Under the text** stays in-process: it belongs to the wallpaper, which
+  is the platform's. **Pictures with their own transparency** (`"dpover"`,
+  a tray icon) are carried since protocol 9, below, by the desktop's own
+  console rather than by hold.
 - **A display joining that cannot take frames** turns `PIC` to `0 0`; an
   app's pictures turn to cells at its next draw, not at once.
 - **After `hold upgrade`** the desktop grants again, and the app sends its
@@ -2564,6 +2565,87 @@ their own removal.
    app's: closing it buys nothing against a process of the same user, which
    can open a producer connection anyway, and the desktop's own console is
    its only caller.
+
+### Pictures over the cells, protocol 9 (2026-11-26)
+
+The tray became an installable with its own process, and its icons are
+pictures with their own transparency laid over the bar's cells (`img draw
+-a`, the console's `"dpover"`), which hold's slots do not carry and need not:
+the owner chose that they look as they do today (2026-11-26). **The kind
+picks the road, one road each**: a picture over the cells goes to the
+desktop on the cells channel itself, every other picture only to hold under
+a slot. The record gains one line, so the protocol moves from 8 to 9
+(`DT_RTPROTO`, the one number every hello is checked against):
+
+```text
+a SLOT ROW COL H W PW PH LEN RGBA   picture SLOT, PW by PH pixels of RGBA (LEN bytes, PW*PH*4), over the view's cells from ROW, COL, H rows by W columns
+```
+
+- **Whether one can be drawn is the desktop's answer, asked once.**
+  `"dpover"` gains `cellpx` (`DPO_API_VER` 2): what a cell measures for a
+  picture over the cells, 0 by 0 where none can be blended. In the desktop
+  it is its terminal's cell while that terminal is known to speak kitty's
+  protocol, the gate `cn_image` keeps; in an app's process it is read from
+  `DT_GFX`, the desktop's display as it shares it with every app (`wm/
+  picmode.hibr`), since a picture over the cells is placed by the desktop's
+  console and never by hold -- so hold's `PIC`, which also asks whether
+  every display takes Blit's frames, is not the question, and a held
+  desktop on a plain kitty terminal draws its tray's icons as before. `img
+  draw -a` asks it before anything else and fits an icon (`-s`) to that
+  cell; where it is 0 by 0, `img draw -a` fails and the tray goes on to
+  its flattened picture and then its letter, exactly as in-process.
+- The app's console sends the bytes when the picture is new, changed or
+  its view starts again, and never otherwise: a tray icon is its bytes once
+  (2 cells at 8 by 16 pixels: 1,024 bytes and its line) and then nothing a
+  frame. A view's frame says every picture gone (`x`) before any new one.
+- The desktop's console keeps the bytes with the view and places them with
+  each showing of it exactly as an in-process dpover picture is placed
+  (`cn_image` with `CN_IMG_ALPHA`, kitty only, `z=1`, the cells under it as
+  the app drew them), the same picture in the same place costing nothing.
+  It is gone at the next showing after an `x`, as an in-process one is the
+  first frame its pane does not place it, and with the view: the item
+  taken off the bar, or its process ending, which takes its view. hold's
+  emulator keeps it per display as it always has (0.99.535), cut where it
+  crosses a display's edge, and an unheld desktop shows it the same way.
+- **An icon's few cells only, and few of them.** A picture past 65,536
+  bytes (`CN_CWALPHA`, 128 by 128 pixels) or past 32 in one view
+  (`CN_CWAPICS`) is refused by the app's console and drawn as cells; the
+  desktop breaks a connection that sends one past the size (or whose length
+  is not its size, each side bounded before they are multiplied), skips one
+  past the count, logged, and skips a frame that says more than 32 -- a run
+  of them with no end included -- as it skips a frame of more cells than
+  the view has.
+- Whether a held desktop on a plain kitty terminal, with no Blit to take
+  frames, draws a hosted tray's icons as pixels is read from the code (the
+  gate is the desktop's `DT_GFX`, never hold's `PIC`), not driven by a
+  suite: every suite that holds a desktop gives it stand-in Blits.
+- While `DT_GFX` is still the console's guess rather than the terminal's
+  answer, the app may send an icon the desktop's console then leaves out
+  (logged once): that cell stays as the app drew it under the icon, not the
+  letter, until the next showing after the answer, which places it.
+
+Checked: `tests/hostpix.py` (seven checks, part B: placed at the cells the
+app named, its bytes as sent, on both displays across the seam; kept while
+the cells under it are drawn again; deleted on both when not drawn, and
+with its view; `img draw -a` failing where the desktop's display cannot
+blend one, nothing sent; one past the size drawn as cells), the first five
+failing on the tree before; `tests/999-cells-alpha.t`, the desktop's
+reading of the record (the cap taken, a length that is not the size, a size
+whose bytes wrap, one past the cap, 33 in a frame, the 33rd in a view, a
+run with no end), clean under ASan with leaks checked; and
+`tests/traymod.py` through the real runtime, the tray in its own process:
+its pixel checks (and Icon Size and Icons, which read pictures), which
+failed on the tree before, and two new ones -- a program leaving takes its
+icon off the bar and only its own, and the tray's process ending takes its
+icons with its view.
+
+The same suite found a fault of the runtime's, fixed beside this: a rows
+pane's drawing asks the desktop whether another installable is there
+(`dt_offers`), and a click that came during that ask was kept for after it
+and then waited behind the loop's sleep, running only when something else
+woke the process -- 3 to 13 seconds later, so Show Keyboard Name and
+Program Notifications seemed not to switch. What an ask kept now runs
+before the loop waits (`dt_rtrun`).
 
 ## The first plan (2026-11-01), superseded
 

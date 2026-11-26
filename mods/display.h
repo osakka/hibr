@@ -201,14 +201,21 @@ typedef struct dps_api {
    again whenever the pane is drawn. 1 once the display has it; 0 where it
    cannot blend a picture over cells (a sixel terminal, one that has not
    said what it draws), which is the caller's cue to lay the picture over a
-   colour of its own and place that through "display" instead. */
+   colour of its own and place that through "display" instead.
+
+   cellpx: what a cell measures for such a picture, in pixels, and 0 by 0
+   where none can be blended -- the one question asked before a picture is
+   fitted to its cells and sent. In an app's own process (ADR 0050) the
+   display is the desktop's, so the answer is the desktop's, not what the
+   app's frames to hold may do (version 2). */
 #ifndef DPO_API_VER
-#define DPO_API_VER 1u
+#define DPO_API_VER 2u
 #endif
 
 typedef struct dpo_api {
 	int (*over)(sh *s, const char *pane, int row, int col, int h, int w,
 		    const unsigned char *rgba, int iw, int ih);
+	void (*cellpx)(sh *s, int *w, int *h);
 } dpo_api;
 
 /* A third, under the name "dpframes" (Gitea #486, Blit ADR 0223): a

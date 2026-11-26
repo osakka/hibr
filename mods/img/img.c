@@ -1045,7 +1045,6 @@ static int im_drawa(sh *s, const char *path, int row, int col, int rows,
 		    int cols, const char *pane, int ink, int pct)
 {
 	const dpo_api *dpo;
-	const dp_api *dp;
 	unsigned char *px, *fit = 0;
 	int w = 0, h = 0, cw = 0, chh = 0, ok;
 	str err;
@@ -1059,6 +1058,11 @@ static int im_drawa(sh *s, const char *path, int row, int col, int rows,
 		lg(HIBR_LDBG, "img draw -a: no display here blends a picture over cells");
 		return HIBR_FAIL;
 	}
+	dpo->cellpx(s, &cw, &chh);
+	if (cw < 2 || chh < 2) {
+		lg(HIBR_LDBG, "img draw -a: the display cannot blend a picture here");
+		return HIBR_FAIL;
+	}
 	s_init(&err);
 	px = im_rgbaget(path, ink, &w, &h, &err);
 	if (!px) {
@@ -1068,13 +1072,6 @@ static int im_drawa(sh *s, const char *path, int row, int col, int rows,
 	}
 	s_free(&err);
 	if (pct > 0) {
-		dp = (const dp_api *)hibr_require(s, "display", DP_API_VER);
-		if (dp && dp->cellpx)
-			dp->cellpx(&cw, &chh);
-		if (cw < 2 || chh < 2) {
-			cw = 8;
-			chh = 16;
-		}
 		fit = im_fita(px, w, h, cols * cw, rows * chh, pct);
 		w = cols * cw;
 		h = rows * chh;

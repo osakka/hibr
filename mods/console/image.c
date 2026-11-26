@@ -1579,6 +1579,26 @@ int cn_over(sh *s, const char *pane, int row, int col, int h, int w,
 	return cn_image(s, pane, row, col, h, w, rgba, iw, ih, CN_IMG_ALPHA);
 }
 
+/* What a cell measures for a picture over the cells: the terminal's own
+   while it is known to speak kitty's protocol, 0 by 0 otherwise -- the
+   same gate cn_image keeps. An app's own console answers the desktop's. */
+void cn_overpx(sh *s, int *w, int *h)
+{
+	*w = 0;
+	*h = 0;
+	if (cn_hl) {
+		cw_overpx(w, h);
+		return;
+	}
+	if (!cn_isopen() || cn_gfx(s) != CN_GFX_KITTY || !cn_gfxsure(s))
+		return;
+	cn_cellpx(w, h);
+	if (*w < 2 || *h < 2) {
+		*w = 0;
+		*h = 0;
+	}
+}
+
 /* An under-text picture already placed at exactly this rectangle is still
    wanted, without being handed its pixels again: 1 when there was one. What
    keeps such a picture is its caller placing it, and a placement hashes every

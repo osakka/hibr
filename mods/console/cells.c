@@ -80,6 +80,10 @@ typedef struct cw_pic {
 	unsigned sum;
 	int live, said, mfd, held, gone;
 	unsigned sid;
+	/* A picture with its own transparency, laid over the view's cells:
+	   its RGBA bytes, which go to the desktop on the cells channel
+	   itself (`a`), never to the session's server. */
+	unsigned char *px;
 } cw_pic;
 
 static vec cw_pics;
@@ -91,7 +95,7 @@ static const hf_api *cw_hf;
 static int cw_hfd = -1, cw_pcw, cw_pch, cw_hfsaid;
 static long long cw_hftry;
 static unsigned cw_slotn;
-static int cw_subsaid;
+static int cw_subsaid, cw_alphasaid;
 
 /* The desktop's side: a connection, and each view it was given. */
 typedef struct cw_view cw_view;
@@ -127,6 +131,10 @@ struct cw_view {
 typedef struct cw_vp {
 	unsigned slot, sid, gid;
 	int r, c, h, w, said, seen;
+	/* One with its own transparency over the view's cells (`a`): its
+	   RGBA bytes, iw by ih, placed by this console as dpover places one. */
+	unsigned char *px;
+	int iw, ih;
 } cw_vp;
 
 /* The desktop's own numbers for the apps' pictures, apart from any stream
@@ -142,7 +150,7 @@ typedef struct cw_op {
 	unsigned fg, bg, at, ul, lk;
 	size_t off;
 	unsigned slot;
-	int pw;
+	int pw, iw, ih;
 } cw_op;
 
 static vec cw_ks, cw_vs;
@@ -317,6 +325,7 @@ void cw_picfree(size_t i)
 
 	if (p->mfd >= 0)
 		close(p->mfd);
+	free(p->px);
 	free(p->view);
 	free(p);
 	cw_pics.p[i] = cw_pics.p[--cw_pics.n];
@@ -452,6 +461,107 @@ void cw_cellpx(int *w, int *h)
 	}
 }
 
+/* What a cell of the desktop's display measures for a picture over the
+   cells, 0 by 0 where it cannot blend one: read from what the desktop
+   shares of its display (CN_CWGFX), since a picture over the cells is
+   placed by the desktop's own console and never by hold, so what hold says
+   of the frames it may carry is not the question. */
+void cw_overpx(int *w, int *h)
+{
+	const char *g = cw_sh ? hibr_get(cw_sh, CN_CWGFX) : 0;
+	int a = 0, b = 0;
+
+	*w = 0;
+	*h = 0;
+	if (!g || strncmp(g, "kitty ", 6) || sscanf(g + 6, "%d %d", &a, &b) != 2 ||
+	    a < 2 || b < 2)
+		return;
+	*w = a;
+	*h = b;
+}
+
+/* A picture with its own transparency this app lays over one of its
+   views' cells -- a tray icon over the menu bar -- which the desktop's own
+   console places over those cells as it would in-process (dpover): its RGBA
+   bytes go to the desktop on the cells channel at the next flush, said again
+   only when they or their place change, and never to the session's server.
+   0, and the caller draws cells, where the desktop's display cannot blend
+   one, past CN_CWALPHA bytes (said once) or past CN_CWAPICS in one view. */
+int cw_alpha(const char *pane, int row, int col, int h, int w,
+	     const unsigned char *rgba, int iw, int ih)
+{
+	cw_av *v;
+	cw_pic *p = 0;
+	cn_pane *pp;
+	int prow, pcol, ph, pw, r, c, cw = 0, chh = 0, held = 0;
+	size_t i, n;
+	unsigned sum;
+
+	if (!pane || !(v = cw_apane(pane)) || iw < 1 || ih < 1 ||
+	    iw > CN_CWALPHA || ih > CN_CWALPHA)
+		return 0;
+	n = (size_t)iw * ih * 4;
+	if (n > CN_CWALPHA) {
+		if (!cw_alphasaid++)
+			lg(HIBR_LDBG, "cells: a picture over the cells of %d by %d "
+				      "pixels is past what one may be (%d bytes); "
+				      "drawn as cells", iw, ih, CN_CWALPHA);
+		return 0;
+	}
+	cw_overpx(&cw, &chh);
+	if (!cw)
+		return 0;
+	if (!cn_prect(pane, &prow, &pcol, &ph, &pw) || row < 0 || col < 0 ||
+	    row + h > ph || col + w > pw || h < 1 || w < 1)
+		return 0;
+	r = prow + row - v->row;
+	c = pcol + col;
+	sum = cn_hash(rgba, n, 2166136261u);
+	for (i = 0; i < cw_pics.n; i++) {
+		cw_pic *x = cw_pics.p[i];
+
+		if (!x->px || strcmp(x->view, v->nm))
+			continue;
+		if (x->r == r && x->c == c && x->h == h && x->w == w) {
+			p = x;
+			break;
+		}
+		if (x->live)
+			held++;
+	}
+	if (!p) {
+		if (held >= CN_CWAPICS) {
+			lg(HIBR_LDBG, "cells: %s holds %d pictures over its cells,"
+				      " as many as a view may; drawn as cells",
+			   v->nm, CN_CWAPICS);
+			return 0;
+		}
+		p = xm(sizeof *p);
+		memset(p, 0, sizeof *p);
+		p->view = xs(v->nm);
+		p->r = r;
+		p->c = c;
+		p->h = h;
+		p->w = w;
+		p->slot = ++cw_slotn;
+		p->mfd = -1;
+		v_add(&cw_pics, p);
+	}
+	if (!p->px || p->sum != sum || p->pw != iw || p->ph != ih) {
+		free(p->px);
+		p->px = xm(n);
+		memcpy(p->px, rgba, n);
+		p->pw = iw;
+		p->ph = ih;
+		p->sum = sum;
+		p->said = 0;
+	}
+	p->live = 1;
+	if ((pp = cn_pfind(pane)))
+		pp->drawn = 1;
+	return 1;
+}
+
 /* A picture this app draws into one of its views: its frame goes to the
    session's server under a slot of the app's own, and the desktop is told
    where it is at the next flush. The same picture in the same place costs
@@ -468,7 +578,13 @@ int cw_image(const char *pane, int row, int col, int h, int w,
 	unsigned sum;
 	size_t i;
 
-	if (!pane || (flags & (DP_IMG_UNDER | CN_IMG_ALPHA)) ||
+	/* The kind picks the road, and no picture goes by both: one with its
+	   own transparency to the desktop on the cells channel, every other
+	   to the session's server under a slot. */
+	if (flags & CN_IMG_ALPHA)
+		return (flags & DP_IMG_UNDER) ? 0 :
+			cw_alpha(pane, row, col, h, w, rgb, iw, ih);
+	if (!pane || (flags & DP_IMG_UNDER) ||
 	    !(v = cw_apane(pane)) || !cw_picon())
 		return 0;
 	if (!cn_prect(pane, &prow, &pcol, &ph, &pw) || row < 0 || col < 0 ||
@@ -480,8 +596,8 @@ int cw_image(const char *pane, int row, int col, int h, int w,
 	for (i = 0; i < cw_pics.n; i++) {
 		cw_pic *x = cw_pics.p[i];
 
-		if (!x->sid && !strcmp(x->view, v->nm) && x->r == r && x->c == c &&
-		    x->h == h && x->w == w) {
+		if (!x->sid && !x->px && !strcmp(x->view, v->nm) && x->r == r &&
+		    x->c == c && x->h == h && x->w == w) {
 			p = x;
 			break;
 		}
@@ -621,9 +737,10 @@ int cw_dsend(const unsigned char *h, size_t hn, const int *fds, int n)
 	return ok;
 }
 
-/* A view's picture lines for its frame: where each drawn picture is, said
-   when new or moved or the view starts again, and each not drawn this
-   time gone. How many lines. */
+/* A view's picture lines for its frame: each not drawn this time gone,
+   first, so the desktop never holds more at once than the app does; then
+   where each drawn picture is, said when new or moved or the view starts
+   again, with its bytes for one over the cells. How many lines. */
 long cw_picdiff(cw_av *v, int whole, str *o)
 {
 	size_t i = 0;
@@ -632,27 +749,34 @@ long cw_picdiff(cw_av *v, int whole, str *o)
 
 	while (i < cw_pics.n) {
 		p = cw_pics.p[i];
-		if (strcmp(p->view, v->nm)) {
+		if (strcmp(p->view, v->nm) || !((v->drawn && !p->live) || p->gone)) {
 			i++;
 			continue;
 		}
-		if ((v->drawn && !p->live) || p->gone) {
-			if (p->said) {
-				s_cat(o, "x ");
-				s_num(o, (long)p->slot);
-				s_ch(o, '\n');
-				n++;
-			}
-			cw_picfree(i);
-			continue;
-		}
-		if (!p->said || whole) {
-			s_fmt(o, "p %u %d %d %d %d\n", p->slot, p->r, p->c,
-			      p->h, p->w);
-			p->said = 1;
+		if (p->said) {
+			s_cat(o, "x ");
+			s_num(o, (long)p->slot);
+			s_ch(o, '\n');
 			n++;
 		}
-		i++;
+		cw_picfree(i);
+	}
+	for (i = 0; i < cw_pics.n; i++) {
+		p = cw_pics.p[i];
+		if (strcmp(p->view, v->nm) || (p->said && !whole))
+			continue;
+		if (p->px) {
+			s_fmt(o, "a %u %d %d %d %d %d %d %ld ", p->slot, p->r,
+			      p->c, p->h, p->w, p->pw, p->ph,
+			      (long)p->pw * p->ph * 4);
+			s_add(o, (const char *)p->px, (size_t)p->pw * p->ph * 4);
+			s_ch(o, '\n');
+		} else {
+			s_fmt(o, "p %u %d %d %d %d\n", p->slot, p->r, p->c,
+			      p->h, p->w);
+		}
+		p->said = 1;
+		n++;
 	}
 	return n;
 }
@@ -1185,6 +1309,11 @@ void cw_vpdrop(cw_view *v, size_t i)
 	cw_vp *p = &v->vp[i];
 	str o;
 
+	if (p->px) {
+		free(p->px);
+		v->vp[i] = v->vp[--v->nvp];
+		return;
+	}
 	cn_imgdmadrop(p->sid);
 	if (p->gid && v->k && v->k->pid) {
 		s_init(&o);
@@ -1193,6 +1322,18 @@ void cw_vpdrop(cw_view *v, size_t i)
 		s_free(&o);
 	}
 	v->vp[i] = v->vp[--v->nvp];
+}
+
+/* How many pictures over its cells a view holds. */
+int cw_vpalphas(cw_view *v)
+{
+	size_t i;
+	int n = 0;
+
+	for (i = 0; i < v->nvp; i++)
+		if (v->vp[i].px)
+			n++;
+	return n;
 }
 
 /* Every grant said again at the next showing: the server that knew them has
@@ -1428,7 +1569,7 @@ void cw_apply(cw_conn *k, cw_view *v, cw_op *ops, size_t n, const char *base)
 			for (j = 0; j < v->nvp; j++)
 				v->vp[j].seen = 0;
 		}
-		if (o->kind == 'p' || o->kind == 'x') {
+		if (o->kind == 'p' || o->kind == 'x' || o->kind == 'a') {
 			size_t j;
 
 			for (j = 0; j < v->nvp && v->vp[j].slot != o->slot; j++)
@@ -1440,13 +1581,34 @@ void cw_apply(cw_conn *k, cw_view *v, cw_op *ops, size_t n, const char *base)
 				v->chg = 1;
 				continue;
 			}
+			/* A slot is one kind for its life: one said again as the
+			   other is a new picture. */
+			if (j < v->nvp && !v->vp[j].px != (o->kind == 'p'))
+				cw_vpdrop(v, j), j = v->nvp;
+			if (j == v->nvp && o->kind == 'a' && cw_vpalphas(v) >= CN_CWAPICS) {
+				lg(HIBR_LDBG, "cells: %s said a picture over its cells "
+					      "past the %d a view may hold: skipped",
+				   v->nm, CN_CWAPICS);
+				continue;
+			}
 			if (j == v->nvp) {
 				v->vp = xr(v->vp, (v->nvp + 1) * sizeof *v->vp);
 				memset(&v->vp[j], 0, sizeof v->vp[j]);
 				v->vp[j].slot = o->slot;
-				v->vp[j].sid = 0x80000000u | (++cw_sidn & 0x7FFFFFFFu);
+				if (o->kind == 'p') {
+					v->vp[j].sid = 0x80000000u | (++cw_sidn & 0x7FFFFFFFu);
+					k->pics = 1;
+				}
 				v->nvp++;
-				k->pics = 1;
+			}
+			if (o->kind == 'a') {
+				size_t pn = (size_t)o->iw * o->ih * 4;
+
+				free(v->vp[j].px);
+				v->vp[j].px = xm(pn);
+				memcpy(v->vp[j].px, base + o->off, pn);
+				v->vp[j].iw = o->iw;
+				v->vp[j].ih = o->ih;
 			}
 			v->vp[j].r = o->row;
 			v->vp[j].c = o->col;
@@ -1572,7 +1734,7 @@ int cw_take(cw_conn *k)
 {
 	char *b;
 	ssize_t got;
-	size_t total = 0, pos = 0, done = 0, fb = 0, on = 0, ocap = 0;
+	size_t total = 0, pos = 0, done = 0, fb = 0, on = 0, ocap = 0, na = 0;
 	const char *p, *e, *ln, *q, *nl;
 	unsigned long f[8];
 	cw_op *ops = 0, *o;
@@ -1602,9 +1764,10 @@ int cw_take(cw_conn *k)
 		ln = p + pos;
 		kind = *ln;
 		q = ln + 1;
-		if (kind == 'r' || kind == 'l') {
-			int rc = cw_fields(&q, e, kind == 'r' ? 8 : 2,
-					   kind == 'r' ? "ddxxxxdd" : "dd", f);
+		if (kind == 'r' || kind == 'l' || kind == 'a') {
+			int rc = cw_fields(&q, e, kind == 'l' ? 2 : 8,
+					   kind == 'r' ? "ddxxxxdd" :
+					   kind == 'a' ? "dddddddd" : "dd", f);
 			unsigned long len;
 
 			if (rc < 0) {
@@ -1615,7 +1778,16 @@ int cw_take(cw_conn *k)
 				cw_broke(k, "a field that is not a number");
 				break;
 			}
-			len = f[kind == 'r' ? 7 : 1];
+			len = f[kind == 'l' ? 1 : 7];
+			if (kind == 'a' && (!f[0] || !f[3] || !f[4] || !f[5] ||
+					    !f[6] || len > CN_CWALPHA ||
+					    f[5] > CN_CWALPHA ||
+					    f[6] > CN_CWALPHA ||
+					    len != f[5] * f[6] * 4)) {
+				cw_broke(k, "a picture over the cells not as the "
+					    "record has it");
+				break;
+			}
 			if (len > CN_CWLINE) {
 				cw_broke(k, "a line too long");
 				break;
@@ -1696,6 +1868,7 @@ int cw_take(cw_conn *k)
 			cur = cw_vfind(nm.p ? nm.p : "");
 			infr = 1;
 			fb = 0;
+			na = 0;
 			on = 0;
 			skip = !cur || cur->k != k || cur->gen != (long)f[0];
 			if (skip)
@@ -1735,7 +1908,7 @@ int cw_take(cw_conn *k)
 			continue;
 		}
 		if (kind != 's' && kind != 'r' && kind != 'n' && kind != 'p' &&
-		    kind != 'x') {
+		    kind != 'x' && kind != 'a') {
 			cw_broke(k, "a line it does not know");
 			break;
 		}
@@ -1774,12 +1947,23 @@ int cw_take(cw_conn *k)
 			done = pos;
 			continue;
 		}
-		fb += pos - (size_t)(ln - p);
+		/* A picture over the cells is bounded by its own caps -- its
+		   size, and as many in a frame as a view may hold -- never by
+		   what the view's cells may take. */
+		if (kind != 'a')
+			fb += pos - (size_t)(ln - p);
+		else
+			na++;
 		if (kind == 's' && (on || f[0] != (unsigned long)cur->h ||
 				    f[1] != (unsigned long)cur->w)) {
 			lg(HIBR_LDBG, "cells: %s said %lu by %lu where it is %d "
 				      "by %d: skipped", cur->nm, f[0], f[1],
 			   cur->h, cur->w);
+			skip = 1;
+		} else if (na > CN_CWAPICS) {
+			lg(HIBR_LDBG, "cells: %s said more pictures over its cells "
+				      "in a frame than a view may hold: skipped",
+			   cur->nm);
 			skip = 1;
 		} else if (fb > (size_t)CN_CWRUN * cur->h * cur->w) {
 			lg(HIBR_LDBG, "cells: %s sent a frame larger than it "
@@ -1791,13 +1975,14 @@ int cw_take(cw_conn *k)
 			done = pos;
 			continue;
 		}
-		if (kind == 'p' && (f[1] + f[3] > (unsigned long)cur->h ||
-				    f[2] + f[4] > (unsigned long)cur->w)) {
+		if ((kind == 'p' || kind == 'a') &&
+		    (f[1] + f[3] > (unsigned long)cur->h ||
+		     f[2] + f[4] > (unsigned long)cur->w)) {
 			lg(HIBR_LDBG, "cells: %s placed a picture past its edge:"
 				      " skipped", cur->nm);
 			continue;
 		}
-		if (kind != 's' && kind != 'p' && kind != 'x' &&
+		if (kind != 's' && kind != 'p' && kind != 'x' && kind != 'a' &&
 		    (f[0] >= (unsigned long)cur->h ||
 		     f[1] >= (unsigned long)cur->w))
 			continue;
@@ -1810,13 +1995,18 @@ int cw_take(cw_conn *k)
 		o->kind = kind;
 		if (kind == 's')
 			continue;
-		if (kind == 'p' || kind == 'x') {
+		if (kind == 'p' || kind == 'x' || kind == 'a') {
 			o->slot = (unsigned)f[0];
-			if (kind == 'p') {
+			if (kind != 'x') {
 				o->row = (int)f[1];
 				o->col = (int)f[2];
 				o->n = (int)f[3];
 				o->pw = (int)f[4];
+			}
+			if (kind == 'a') {
+				o->iw = (int)f[5];
+				o->ih = (int)f[6];
+				o->off = (size_t)(q - p);
 			}
 			continue;
 		}
@@ -2081,6 +2271,20 @@ void cw_vpshow(cw_view *v, cn_pane *p)
 	for (i = 0; i < v->nvp; i++) {
 		x = &v->vp[i];
 		cid = 0;
+		/* One over the cells is this console's own, as an in-process
+		   app's dpover picture is: placed with the pane's drawing, the
+		   same picture in the same place costing nothing, gone once
+		   neither says it again. */
+		if (x->px) {
+			if (!cn_image(cw_sh, v->pane, p->row + v->r + x->r - prow,
+				      p->col + v->c + x->c - pcol, x->h, x->w,
+				      x->px, x->iw, x->ih, CN_IMG_ALPHA) &&
+			    !x->said++)
+				lg(HIBR_LDBG, "cells: %s's picture %u over its "
+					      "cells cannot be blended here; "
+					      "left out", v->nm, x->slot);
+			continue;
+		}
 		if (!cn_imgdmas(cw_sh, v->pane, p->row + v->r + x->r - prow,
 				p->col + v->c + x->c - pcol, x->h, x->w, x->sid,
 				&cid, 0)) {

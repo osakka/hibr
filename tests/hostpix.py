@@ -20,7 +20,10 @@ displays with stand-in Blits (frameserve.py):
      under an id of its own band, its frames from the app straight to hold,
      a film one id, the desktop not woken by it, hidden and shown without
      deleting, gone for good with a fresh id after, and the app's end
-     revoking it -- and outside hold, the app draws cells.
+     revoking it -- and outside hold, the app draws cells. Beside them a
+     picture with its own transparency (`img draw -a`, a tray icon), which
+     goes on the cells channel itself and is placed by the desktop's own
+     console over the cells (protocol 9).
 """
 import array
 import fcntl
@@ -484,6 +487,8 @@ SOCK = os.path.join(D, "cw.sock")
 appb = os.path.join(D, "appB-%d.hibr" % os.getpid())
 open(appb, "w").write(
     "need console; need img\n"
+    "DT_GFX='kitty 8 16'\n"
+    "ap=\n"
     "connect -U %(s)s FD || exit 1\n"
     "console cells open \"$FD\" || exit 1\n"
     "console cells view v1 1 8 26\n"
@@ -493,6 +498,10 @@ open(appb, "w").write(
     "  console pen default default\n"
     "  console put -p v1 0 0 hello\n"
     "  [ -z \"$p\" ] || img draw \"$p\" 1 1 6 12 -m pixels -p v1\n"
+    "  if [ -n \"$ap\" ]; then\n"
+    "    console put -p v1 2 14 ab; console put -p v1 3 14 cd\n"
+    "    img draw \"$ap\" 2 14 2 2 -m pixels -p v1 -a || console put -p v1 2 14 NO\n"
+    "  fi\n"
     "  [ -z \"${fsn-}\" ] || frames place \"$fsn\" v1 1 14 6 10\n"
     "  console flush > /dev/null\n"
     "}\n"
@@ -508,6 +517,11 @@ open(appb, "w").write(
     "    stream) need frames; x := frames serve; read -r fsn fso fst <<< \"$x\"\n"
     "      printf '%%s %%s\\n' \"$fso\" \"$fst\" > %(o)s.fsock; draw \"$a\" ;;\n"
     "    none) draw \"\" ;;\n"
+    "    apic) ap=$a; draw \"\" ;;\n"
+    "    anone) ap=; draw \"\" ;;\n"
+    "    agfx) DT_GFX=\"$a $b\" ;;\n"
+    "    abig) img draw \"$a\" 1 1 2 2 -m pixels -p v1 -a; echo $? > %(o)s.abig; draw \"\" ;;\n"
+    "    atry) img draw \"$a\" 2 14 2 2 -m pixels -p v1 -a; echo $? > %(o)s.atry; draw \"\" ;;\n"
     "    regen) console cells view v1 2 8 28; draw \"\" ;;\n"
     "    film) for ((i = 0; i < a; i++)); do draw \"%(p)s$((i %% 2)).png\"; sleep 0.05; done ;;\n"
     "    flood) for ((i = 0; i < a; i++)); do draw \"%(p)s$((i %% 3)).png\"; done ;;\n"
@@ -692,10 +706,98 @@ check("a picture whose going was said in a frame the desktop skipped, for a "
       "size the window had left, is deleted all the same when the view "
       "starts again without it", not mid and deleted(s0, K, "I"), (mid, s0))
 
+# A picture with its own transparency over the view's cells (protocol 9),
+# as a tray icon is over the bar's: its RGBA on the cells channel, placed
+# by the desktop's own console as an in-process one is, z=1 over the cells
+# the app drew under it, at the cells the app named -- across the seam
+# here, so each display is sent its part -- and taken away when the app
+# stops drawing it.
+def pngrgba(name, w, h, f):
+    import zlib
+    raw = b"".join(b"\x00" + bytes(v for x in range(w) for v in f(x, y))
+                   for y in range(h))
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    path = os.path.join(D, name)
+    open(path, "wb").write(b"\x89PNG\r\n\x1a\n"
+                           + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+                           + chunk(b"IDAT", zlib.compress(raw))
+                           + chunk(b"IEND", b""))
+    return path
+
+
+AF = lambda x, y: (0, 0, 0, 0) if x < 4 and y < 4 else (10 * x, 7 * y, 250, 200)
+APNG = pngrgba("a.png", 16, 32, AF)
+ARGBA = b"".join(bytes(AF(x, y)) for y in range(32) for x in range(16))
+BIG = pngrgba("big.png", 160, 160, lambda x, y: (x, y, 9, 255))
+
+
+def alphas(t, since=0):
+    """Each kitty transmission of a picture with its own alpha: its control
+    keys and its payload, decoded."""
+    import base64
+    t.collect(0.3)
+    raw = t.out[since:].decode("latin-1")
+    out = []
+    for m in re.finditer(r"\x1b_G([^;\x1b]*);?([^\x1b]*)\x1b\\", raw):
+        kv = dict(x.split("=", 1) for x in m.group(1).split(",") if "=" in x)
+        if kv.get("a") == "T" and kv.get("f") == "32":
+            out.append((kv, base64.b64decode(m.group(2) or "")))
+    return out
+
+
+c0, c1 = len(tb0.out), len(tb1.out)
+k0 = len(tb0.screen().kplace)
+appdo("apic", APNG)
+a0, a1 = alphas(tb0, c0), alphas(tb1, c1)
+AI = a0[-1][0].get("i") if a0 else None
+kp = [x for x in tb0.screen().kplace[k0:] if "f=32" in x[2]]
+check("a picture with its own transparency, drawn with img draw -a in an "
+      "app's own process, is a kitty picture over the cells on the desktop's "
+      "terminal, at the cells the app named, its bytes as the app sent them",
+      a0 and a0[-1][0].get("z") == "1" and a0[-1][1] == ARGBA and kp and
+      kp[-1][:2] == (11, 17), (a0 and a0[-1][0], kp, len(a0[-1][1]) if a0 else 0))
+check("and hold carries it to the other display, which shows the rest of it",
+      a1 and a1[-1][0].get("i") == AI, (a1 and a1[-1][0], AI))
+c0 = len(tb0.out)
+appdo("apic", APNG)
+s0 = ctls(tb0, c0)
+check("drawn again over cells written inside it, it is kept, never sent again",
+      AI and not [c for c in s0 if c.get("i") == AI], s0)
+c0, c1 = len(tb0.out), len(tb1.out)
+appdo("anone")
+s0, s1 = ctls(tb0, c0), ctls(tb1, c1)
+check("no longer drawn, it is deleted on both displays",
+      AI and [c for c in s0 if c.get("a") == "d" and c.get("i") == AI]
+      and [c for c in s1 if c.get("a") == "d" and c.get("i") == AI], (AI, s0, s1))
+# Whether one can be blended is the desktop's display, as the desktop
+# shares it (DT_GFX): where it says none, img draw -a fails in the app, the
+# app draws its cells instead, and nothing is sent.
+appdo("agfx", "none", "0 0")
+c0 = len(tb0.out)
+appdo("atry", APNG)
+st = open(ob + ".atry").read().strip() if os.path.exists(ob + ".atry") else None
+check("where the desktop's display cannot blend one, img draw -a fails in the "
+      "app, whose caller draws cells instead, and nothing is sent",
+      st not in (None, "0") and not alphas(tb0, c0), (st, alphas(tb0, c0)))
+appdo("anone")
+appdo("agfx", "kitty", "8 16")
+c0 = len(tb0.out)
+appdo("abig", BIG)
+st = open(ob + ".abig").read().strip() if os.path.exists(ob + ".abig") else None
+check("one past an icon's size never takes the cells channel: img draw -a "
+      "fails in the app, whose caller draws cells, and nothing is placed",
+      st not in (None, "0") and not alphas(tb0, c0), (st, alphas(tb0, c0)))
+
+
 def deskframes():
     return [x for x in memframes(lba) if x["first"][:2] == [0, 0]]
 
 
+appdo("apic", APNG)
 d0 = len(deskframes())
 open(ob + ".anim", "w").close()
 appdo("flood", 150)
@@ -732,6 +834,9 @@ check("and when the window lets it go, the picture is deleted for good on "
       "every display and hold forgets the app, its frame with it",
       deleted(s0, J, "I") and deleted(s1, J, "I") and apid not in apps(nmb),
       (s0, s1, apps(nmb)))
+AJ = alphas(tb0)[-1][0].get("i") if alphas(tb0) else None
+check("and its picture over the cells goes with it",
+      AJ and [c for c in s0 if c.get("a") == "d" and c.get("i") == AJ], (AJ, s0))
 open(ob + ".stop", "w").close()
 time.sleep(0.5)
 finish(nmb, tb0, tb1, psb)
@@ -880,4 +985,4 @@ check("outside a held session an app's picture is drawn as cells, and no "
       "picture is said to the desktop",
       any(l.startswith(b"r ") for l in recs) and not any(l.startswith(b"p ") for l in recs),
       recs[:8])
-report(36)
+report(43)
