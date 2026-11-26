@@ -15,13 +15,16 @@ strict
 # installable's file defines, by name, read from the file rather than run
 # (DT_REGFN, filled only by the desktop's dt_regload, wm/apps.hibr): its
 # process will have it, so the desktop knows it before that process runs.
-# The two lists are asked first: a name another process has is not defined
-# here, and `command -v` of a name not defined searches every folder of
-# PATH -- eleven system calls each, for every hosted strip module every
-# frame, before the lists that answer it were reached.
+# A function is asked of the function table, then the two lists; only a
+# name with no underscore -- a builtin's, which a module may add -- is
+# asked of `command -v`, since no builtin has one and `command -v` of a
+# name not defined searches every folder of PATH: eleven system calls
+# each, for a callback an app does not have, in every app's process,
+# every pass.
 declare -gA DT_RVFN DT_REGFN
 fn dt_has(name) {
-	[ -n "${DT_RVFN["$name"]+x}" ] || [ -n "${DT_REGFN["$name"]+x}" ] || command -v "$name" > /dev/null
+	declare -F "$name" > /dev/null || [ -n "${DT_RVFN["$name"]+x}" ] || [ -n "${DT_REGFN["$name"]+x}" ] ||
+		{ [[ $name != *_* ]] && command -v "$name" > /dev/null; }
 }
 
 # A title that says which app and what it holds: `Mail [Home Email]`,
