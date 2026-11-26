@@ -74,7 +74,7 @@ PANEF = tree("programs/desktop/control-panel/menuedit.hibr")
 DUMPFN = ('dt_dump() { local k; for k in "${!DT_APPS[@]}"; do case $k in prog:*) '
         'printf "%%s|%%s|%%s\\n" "$k" "${DT_APPS[$k]["title"]}" "${DT_APPS[$k]["dir"]}";; '
         'esac; done > %s; }\n' % DUMP)
-SHOW = "own_=%s; DT_LOADING=$own_ builtin . $own_\n" % PANEF + DUMPFN
+SHOW = "own_=%s; dt_regload $own_; unset DT_RTHOST[\"$own_\"]; DT_LOADING=$own_ builtin . $own_\n" % PANEF + DUMPFN
 
 
 def hibr(body, env=None):

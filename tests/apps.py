@@ -422,7 +422,7 @@ def folderlook():
     for nm in ("a.txt", "b.png", "c.pdf"):
         open(os.path.join(fd, nm), "w").write("x\n")
     vf = fd + "-views"
-    body = ('. %s\nown_=%s; DT_LOADING=$own_ builtin . $own_\nFB_VIEWFILE=%s\ndeclare -gA FB_VIEWS FB_DIRSET\n'
+    body = ('. %s\nown_=%s; dt_regload $own_; unset DT_RTHOST["$own_"]; DT_LOADING=$own_ builtin . $own_\nFB_VIEWFILE=%s\ndeclare -gA FB_VIEWS FB_DIRSET\n'
             'fb_viewload\n'
             'names() { local i o=; for ((i = 0; i < ${FB[7][n]}; i++)); do o+="${FL[7][$i][name]} "; done; echo "$1: $o"; }\n'
             'FB[7][dir]=%s; FB[7][hidden]=; FB[7][view]=list\nfb_dirapply 7 "${FB[7][dir]}"\n'
@@ -468,7 +468,7 @@ def folderlook():
     for nm in (".git", "Downloads", "Projects"):
         os.mkdir(os.path.join(kd, nm))
     want.update({".git/": "git", "Downloads/": "downloads", "Projects/": "folder"})
-    ko = subprocess.run([sx.HIBR, "-c", '. %s\nown_=%s; DT_LOADING=$own_ builtin . $own_\nFB[7][dir]=%s; FB[7][hidden]=1; FB[7][view]=list\n'
+    ko = subprocess.run([sx.HIBR, "-c", '. %s\nown_=%s; dt_regload $own_; unset DT_RTHOST["$own_"]; DT_LOADING=$own_ builtin . $own_\nFB[7][dir]=%s; FB[7][hidden]=1; FB[7][view]=list\n'
         'fb_scan 7; for ((i = 0; i < ${FB[7][n]}; i++)); do k := fb_fkind 7 $i; '
         'n=${FL[7][$i][name]}; [ "${FL[7][$i][dir]}" = 1 ] && n="$n/"; echo "$n=$k"; done\n'
         % (tree("programs/desktop/desktop.hibr"), tree("programs/desktop/apps/files.hibr"), kd)],
@@ -522,7 +522,7 @@ CPREAD = ('. %s\ndt_regload %s/panel.hibr\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_
 CPCODE = r'''dt_libs
 CPKEEP=("${CP_PANE_LIST[@]}")
 cp_srcf() {
-	unset DT_RTHOST["$1"] DT_RTREAD["$1"]
+	unset DT_RTHOST["$1"]
 	DT_LOADING=$1
 	builtin . "$1"
 	DT_LOADING=
@@ -579,8 +579,8 @@ def cpextra(extra):
     out = ""
     for a in extra:
         f = "%s/%s.hibr" % (appdir(a), a)
-        out += ('dt_regload %s\nunset DT_RTHOST["%s"] DT_RTREAD["%s"]\n'
-                'DT_LOADING=%s\nown_=%s; DT_LOADING=$own_ builtin . $own_\nDT_LOADING=\n' % (f, f, f, f, f))
+        out += ('dt_regload %s\nunset DT_RTHOST["%s"]\n'
+                'DT_LOADING=%s\nbuiltin . %s\nDT_LOADING=\n' % (f, f, f, f))
     return out
 
 
@@ -2710,7 +2710,7 @@ def adminaccess_checks():
         os.chmod(os.path.join(FAKEPK, pkprog), 0o755)
     open(os.path.join(FAKEPK, "set"), "w").write("org.test.one never - -\n")
     AASCRIPT = (
-        '. %s\n. %s\nown_=%s/adminaccess.hibr; DT_LOADING=$own_ builtin . $own_\n'
+        '. %s\n. %s\nown_=%s/adminaccess.hibr; dt_regload $own_; unset DT_RTHOST["$own_"]; DT_LOADING=$own_ builtin . $own_\n'
         'dt_ask() { echo "ask: $5" >&2; pk_pwgive secret; }\n'
         'dt_note() { echo "note: $*"; }; dt_notep() { echo "note: $*"; }\n'
         'AA_SETTINGS=%s\n'
@@ -2770,7 +2770,7 @@ def loginmgr_checks():
     cfg = os.path.join(d, "login.json")
     open(cfg, "w").write('{"theme": "meadow", "saver": "matrix"}\n')
     script = (
-        '. %s\n. %s\nown_=%s/loginmgr.hibr; DT_LOADING=$own_ builtin . $own_\n'
+        '. %s\n. %s\nown_=%s/loginmgr.hibr; dt_regload $own_; unset DT_RTHOST["$own_"]; DT_LOADING=$own_ builtin . $own_\n'
         'dt_ask() { echo "ask: $5" >&2; pk_pwgive secret; }\n'
         'dt_note() { echo "note: $*"; }; dt_notep() { echo "note: $*"; }\n'
         'LM_FILE=%s\n'
@@ -2849,7 +2849,7 @@ def loginmgr_checks():
         json.dump({"url": url, "token": "tok123"}, open(cf, "w"))
         os.chmod(cf, 0o600)
         probe = (
-            '. %s\n. %s\nown_=%s/loginmgr.hibr; DT_LOADING=$own_ builtin . $own_\n'
+            '. %s\n. %s\nown_=%s/loginmgr.hibr; dt_regload $own_; unset DT_RTHOST["$own_"]; DT_LOADING=$own_ builtin . $own_\n'
             'dt_jobfile() { ret %s/probe; }\n'
             'lm_blitprobe > %s/probe; lm_blitdone 1 0; echo "says=[$LM_BLIT] [$LM_BLITSAYS]"\n'
             % (tree("programs/desktop/desktop.hibr"), tree("programs/desktop/system/panel.hibr"),
@@ -3054,7 +3054,7 @@ check("n starts a new game, resetting the move count",
 
 WINSCRIPT = os.path.join(S, "puzzle-win.hibr")
 open(WINSCRIPT, "w").write('''. %s
-own_=%s; DT_LOADING=$own_ builtin . $own_
+own_=%s; dt_regload $own_; unset DT_RTHOST["$own_"]; DT_LOADING=$own_ builtin . $own_
 id=1
 i=0
 while [ "$i" -lt 14 ]; do
