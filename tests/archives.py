@@ -53,7 +53,7 @@ def bindir(*names):
 
 def session(body, env=None, rows=24, cols=80, pre="", extension=True):
     sess = os.path.join(D, "session.hibr")
-    ext = "dt_regload %s\ndt_regload %s\n" % (
+    ext = ". %s\n. %s\n" % (
         tree("programs/desktop/apps/archives.hibr"),
         tree("programs/desktop/control-panel/archiveset.hibr"))
     open(sess, "w").write(
