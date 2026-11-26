@@ -84,17 +84,31 @@ def panes():
 
 
 def session(name, rel, geom, pdir, where):
-    """Write the session file for one target: its desktop, its one window."""
-    src = ". %s/%s\n" % (DESK, rel)
+    """Write the session file for one target: its desktop, its one window.
+    The target is read, as every installable is (ADR 0050), and runs in a
+    process of its own."""
+    src = "dt_regload %s/%s\n" % (DESK, rel)
     if name == "panel":
         src += 'DT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar\nCP_PANEDIRS+=("%s")\ncp_panes\n' % pdir
     p = os.path.join(where, name + ".hibr")
     open(p, "w").write(
         "%s. %s\n%s"
-        "sudo() { echo 'uifuzz: sudo refused' >&2; return 1; }\n"
         "dt_open\ndt_new \"%s\" %d %d %d %d %s\ndt_run\ndt_close\n"
         % (load("console"), WM, src, name.title(), *geom, name))
     return p
+
+
+def nosudo(where):
+    """A PATH on which sudo and pkexec refuse, for everything a session
+    starts -- the desktop and every app's own process alike, which a
+    function in the session never reached (this box's sudo asks nothing)."""
+    b = os.path.join(where, "bin")
+    os.makedirs(b, exist_ok=True)
+    for n in ("sudo", "pkexec"):
+        f = os.path.join(b, n)
+        open(f, "w").write("#!/bin/sh\necho 'uifuzz: %s refused' >&2\nexit 1\n" % n)
+        os.chmod(f, 0o755)
+    return b + os.pathsep + os.environ.get("PATH", "")
 
 
 def event(rng, geom):
@@ -138,7 +152,8 @@ def fuzz(name, seed, n, pdir, where):
     geom = PANEL_GEOM if name == "panel" else GEOM
     p = session(name, TARGETS[name], geom, pdir, where)
     rng = random.Random("%s:%s" % (seed, name))
-    env = {"ST_DIR": os.path.join(where, "stickies"), "DT_STICKYSTART": "0"}
+    env = {"ST_DIR": os.path.join(where, "stickies"), "DT_STICKYSTART": "0",
+           "PATH": nosudo(where)}
     t = Term(p, env=env, settle=0.6)
     sent, answered = [], t.idle
     for _ in range(n):
@@ -237,14 +252,9 @@ OAPP = (
     '             for i in 1 2 3; do\n'
     '                     console put -p "w$1" $((i + 1)) 2 "row $i n ${OC[$1]}"\n'
     '             done; return 0; }\n'
-    # F and G turn the skipping off and on again from inside the session, and
-    # F writes a mark: a key only reaches the app that has focus, and a force
-    # that never arrived would make the comparison compare a frame with
-    # itself. z is a key this app draws nothing new for, so a frame can be
-    # asked for without changing what is on the screen.
+    # z is a key this app draws nothing new for, so a frame can be asked
+    # for without changing what is on the screen.
     'orc_key()  { case $2 in\n'
-    '             F) DT_FORCEDRAW=1; printf F >> "$ORC_MARK"; return 0 ;;\n'
-    '             G) DT_FORCEDRAW=0; return 0 ;;\n'
     '             z) return 0 ;;\n'
     '             N) dt_note "a note over the screen"; return 0 ;;\n'
     '             esac\n'
@@ -283,12 +293,27 @@ def osession(where, wall):
     short enough that a note raised by an event has gone before either
     snapshot rather than between them."""
     p = os.path.join(where, "oracle.hibr")
+    # The oracle's own app is a file of its own, read, as every app is (ADR
+    # 0050); so are the sticky note and the terminal.
+    orf = os.path.join(where, "orc.hibr")
+    open(orf, "w").write(OAPP + 'dt_app orc "Oracle" %d %d "" "" "" "" ""\n'
+                         % (OWINS["orc"][0], OWINS["orc"][1]))
     open(p, "w").write(
         "%s. %s\n"
-        ". %s/apps/Accessories/stickies.hibr\n"
-        ". %s/apps/term.hibr\n"
-        "%s"
-        'dt_app orc "Oracle" %d %d "" "" "" "" ""\n'
+        "dt_regload %s/apps/Accessories/stickies.hibr\n"
+        "dt_regload %s/apps/term.hibr\n"
+        "dt_regload %s\n"
+        # The skipping is the desktop's to turn off (DT_FORCEDRAW), so the
+        # session's ticker does it, never an app's key: an app runs in a
+        # process of its own, where the desktop's variable is not. A file
+        # the test makes turns it off, and its going on again; each time it
+        # is taken an F is written, since a force that never arrived would
+        # compare a frame with itself.
+        'orc_force() {\n'
+        '\tif [ -e "$ORC_MARK.on" ]; then\n'
+        '\t\t[ "$DT_FORCEDRAW" = 1 ] || { DT_FORCEDRAW=1; printf F >> "$ORC_MARK"; }\n'
+        '\telse\n\t\tDT_FORCEDRAW=0\n\tfi\n\treturn 0\n}\n'
+        "dt_ticker orc_force\n"
         "DT_IMGMODE=pixels\nDT_WALLIMG=%s\nDT_WALLMODE=stretch\n"
         "DT_CURSOR_BLINK=0\nDT_NOTEMS=200\nDT_BARTIME=hibr\n"
         "dt_open\n"
@@ -299,8 +324,7 @@ def osession(where, wall):
         'dt_new "Oracle" %d %d %d %d orc\n'
         "dt_sticky 1 1\n"
         "dt_run\ndt_close\n"
-        % (load("console", "term", "img"), WM, DESK, DESK, OAPP,
-           OWINS["orc"][0], OWINS["orc"][1], wall,
+        % (load("console", "term", "img"), WM, DESK, DESK, orf, wall,
            *OWINS["sticky"], *OWINS["alone"], *OWINS["shell"], *OWINS["orc"]))
     return p
 
@@ -380,7 +404,8 @@ def oracle(seed, n, where):
     rng = random.Random("oracle:%s" % seed)
     t = Term(p, env={"ST_DIR": os.path.join(where, "stickies"),
                      "DT_STICKYSTART": "0", "DT_TICK": "60",
-                     "HIBR_GFX": "kitty", "ORC_MARK": mark},
+                     "HIBR_GFX": "kitty", "ORC_MARK": mark,
+                     "PATH": nosudo(where)},
              settle=1.2, cellw=8, cellh=16)
     t.collect(1.5)
     at = [OWINS["orc"][2], OWINS["orc"][3]]
@@ -393,9 +418,8 @@ def oracle(seed, n, where):
             t.collect(data)
         else:
             t.send(data)
-        # Focus the oracle window, because the force is a key and a key only
-        # reaches the app that has focus -- sent while the sticky note had it,
-        # F was typed into the note as text. Then one more frame: the click
+        # Focus the oracle window, so the keys that make frames reach an app
+        # that draws nothing new for them. Then one more frame: the click
         # raised the window, a raise reorders the panes, dt_alone sees a
         # changed signature and sets DT_FORCEONCE, so the frame right after a
         # click is a full one already and comparing it proves nothing.
@@ -405,7 +429,8 @@ def oracle(seed, n, where):
         sc = osettled(t)
         g0 = [r[:] for r in sc.g]
         p0 = [r[:] for r in sc.p]
-        t.send(b"F")
+        open(mark + ".on", "w").close()
+        t.send(b"z")
         t.collect(0.2)
         t.send(b"z")
         sc = osettled(t)
@@ -416,7 +441,8 @@ def oracle(seed, n, where):
             bad.append((i, label, dif))
         if open(mark).read().count("F") != i + 1 - lost:
             lost += 1
-        t.send(b"G")
+        os.unlink(mark + ".on")
+        t.send(b"z")
         t.collect(0.2)
     marks = open(mark).read()
     t.close()

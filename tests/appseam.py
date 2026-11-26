@@ -3,8 +3,9 @@
 callback an app hands the desktop -- a menu command, a note's action, a
 confirmation's Yes, a dialog's answer -- runs as that app's when it is
 called back, never as the desktop's, because it was recorded with its owner
-(DT_CALLER) when it was handed in. When apps run in processes of their own,
-that owner is the process the call is sent to.
+(DT_CALLER) when it was handed in. Apps run in processes of their own, so
+that owner is the process the call is sent to: each callback here writes
+down which file's process it ran in (DT_RTZFILE, empty in the desktop).
 
     python3 tests/appseam.py
 """
@@ -18,9 +19,9 @@ WM = tree("programs/desktop/desktop.hibr")
 OUT = scratch("appseam-out")
 MARK = scratch("appseam-do")
 
-SESSION = r'''%s. %s
-dt_open
-declare -gA OW
+# The app, a file of its own and read, as every app is (ADR 0050).
+OWF = scratch("appseam-ow.hibr")
+open(OWF, "w").write(r'''declare -gA OW
 fn ow_draw(int id, int h, int w, int row, int col) {
 	console put -p "w$id" 1 1 "owner app"
 	dt_scrollbar "$id" 1 "$w" 4 40 4 0 bar
@@ -41,9 +42,8 @@ ow_menus() {
 	dt_menu "Thing"
 	dt_item "Say" s ow_said menu
 }
-fn ow_said(how, ...rest) { echo "$how ${DT_CALLER:-desktop}" >> %s; return 0; }
+fn ow_said(how, ...rest) { echo "$how ${DT_RTZFILE:-desktop}" >> %s; return 0; }
 fn ow_confirmed() { ow_said confirm; }
-fn ow_mine() { ow_said mine; }
 fn ow_hand() {
 	dt_confirm "Really?" ow_confirmed
 	return 0
@@ -57,14 +57,20 @@ fn ow_regtick() { dt_ticker ow_tick; return 0; }
 fn ow_ask() { dt_ask "Name" "Name:" "" ow_answer; return 0; }
 fn ow_answer(text, int id) { ow_said ask; return 0; }
 dt_app ow "Owner" 6 30
+''' % OUT)
+# A pane that sorts first, so the search below has one before INST's.
+FIRST = scratch("appseam-first.hibr")
+open(FIRST, "w").write('fn aafirst_rows(int w) { ret 0; }\ncp_pane aafirst "A First Pane" "x"\n')
+
+SESSION = r'''%s. %s
+dt_open
+dt_regload %s
 OWID := dt_new "Owner" 6 30 3 3 ow
 . "$DT_HERE/system/panel.hibr"
 . "$DT_HERE/savers/saver.hibr"
-fn aafirst_rows(int w) { ret 0; }
-cp_pane aafirst "A First Pane" "x"
-DT_LOADING=%s
-. "$DT_LOADING"
-DT_LOADING=
+dt_regload %s
+dt_regload %s
+fn tst_mine() { echo "mine desktop" >> %s; }
 tst_menu() {
 	local m i
 	for ((m = 0; m < MB_N; m++)); do
@@ -94,7 +100,7 @@ dt_close
 # An installable of its own, loaded from its file as the desktop loads one
 # (DT_LOADING): its hooks run as that file's.
 INST = scratch("appseam-inst.hibr")
-open(INST, "w").write(r'''fn in_said(how, ...rest) { echo "$how ${DT_CALLER:-desktop}" >> %s; return 0; }
+open(INST, "w").write(r'''fn in_said(how, ...rest) { echo "$how ${DT_RTZFILE:-desktop}" >> %s; return 0; }
 in_barhook() { [ -n "${IN_ONCE-}" ] && return 0; IN_ONCE=1; in_said barhook; }
 fn in_mode(m) { in_said mode; }
 fn in_item() { in_said item; }
@@ -124,7 +130,7 @@ dt_location inl inloc
 ''' % OUT)
 
 p = scratch("appseam.hibr")
-open(p, "w").write(SESSION % (load(MOD), WM, OUT, INST, OUT, MARK, MARK, MARK))
+open(p, "w").write(SESSION % (load(MOD), WM, OWF, FIRST, INST, OUT, OUT, MARK, MARK, MARK))
 if os.path.exists(OUT):
     os.unlink(OUT)
 t = Term(p, rows=24, cols=90, settle=0.6)
@@ -151,7 +157,7 @@ def said():
 # A menu command declared in the app's own _menus, chosen from the bar.
 do('dt_menus; tst_menu Say')
 time.sleep(0.3)
-check("a menu command the app declared runs as the app's", "menu ow" in said(), said())
+check("a menu command the app declared runs as the app's", ("menu " + OWF) in said(), said())
 
 # A note's action and a confirmation's Yes, handed in from the app's own
 # code (through the seam, as every call into an app is).
@@ -162,13 +168,13 @@ time.sleep(0.3)
 do('dt_confirm_key y')
 time.sleep(0.3)
 check("a confirmation's Yes, asked from the app's code, runs as the app's",
-      "confirm ow" in said(), said())
+      ("confirm " + OWF) in said(), said())
 do('dt_appfn ow ow_post')
 time.sleep(0.3)
 do('n=${DT_NOTEQ_ORDER[-1]-}; [ -n "$n" ] && dt_note_act "$n"')
 time.sleep(0.3)
 check("a note's action, posted from the app's code, runs as the app's",
-      "note ow" in said(), said())
+      ("note " + OWF) in said(), said())
 
 # A dialog's answer, the dialog opened from the app's own code.
 do('dt_appfn ow ow_ask')
@@ -176,10 +182,10 @@ time.sleep(0.3)
 do('for id in "${!DTA[@]}"; do dt_askok "$id"; done')
 time.sleep(0.3)
 check("a dialog's answer, asked from the app's code, runs as the app's",
-      "ask ow" in said(), said())
+      ("ask " + OWF) in said(), said())
 
 # And what the desktop asks for itself stays the desktop's.
-do('dt_confirm "Desktop?" ow_mine desktop; dt_confirm_key y')
+do('dt_confirm "Desktop?" tst_mine desktop; dt_confirm_key y')
 time.sleep(0.3)
 check("what the desktop asks for itself runs as the desktop's",
       "mine desktop" in said(), said())
@@ -192,7 +198,7 @@ time.sleep(0.3)
 mine = [l for l in said() if l.split(" ")[-1:] == [INST]]
 do('dt_appfn ow ow_regtick')
 time.sleep(0.5)
-check("a ticker an app registers from its own code runs as the app's", "rtick ow" in said(), said())
+check("a ticker an app registers from its own code runs as the app's", ("rtick " + OWF) in said(), said())
 mine = [l for l in said() if l.split(" ")[-1:] == [INST]]
 do('echo "${DT_HOOKOWNER[inpane_]-none}" > %s.pane; sv_begin insv; dt_saverstop 2> /dev/null; true' % OUT)
 time.sleep(0.5)
@@ -209,14 +215,14 @@ for how in ("barhook", "mode", "item", "location", "ticker", "saver"):
 # each runs as the app's, never as the desktop's.
 do('dt_fdtype "$OWID" Z 1; true')
 time.sleep(0.3)
-check("a field typing into a window's own _key runs it as the app's", "key ow" in said(), said())
+check("a field typing into a window's own _key runs it as the app's", ("key " + OWF) in said(), said())
 do('dt_sbto "$OWID" bar 3 0; true')
 time.sleep(0.3)
-check("a scrollbar the desktop drags tells the window as the app's", "scroll ow" in said(), said())
+check("a scrollbar the desktop drags tells the window as the app's", ("scroll " + OWF) in said(), said())
 do('dt_appfn ow ow_list')
 time.sleep(0.5)
 check("a list the app opened is named, while the desktop builds it, as the app's",
-      "namer ow" in said(), said())
+      ("namer " + OWF) in said(), said())
 do('dt_mclose 2> /dev/null; true')
 time.sleep(0.3)
 
@@ -232,7 +238,7 @@ check("a pane's row reached by a typed search is named as the pane's",
       ("namer " + INST) in said(), said())
 
 t.quit(b"q", 1.0)
-for f in (p, OUT, MARK, INST, OUT + ".pane"):
+for f in (p, OUT, MARK, INST, OWF, FIRST, OUT + ".pane"):
     if os.path.exists(f):
         os.unlink(f)
 report(18)
