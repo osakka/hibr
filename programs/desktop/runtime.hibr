@@ -437,10 +437,11 @@ fn dt_rtask(name, ...args) {
 				# function's DT_WHY is the caller's to read.
 				[ -z "${w[5]-}" ] || DT_WHY := dt_rtdec "${w[5]}"
 				;;
-			# Shared state applied now, so the asker reads it -- and a
-			# pass is asked for, which draws with it: the pass this ask
-			# is in drew, or will draw, from what it read before.
-			json | jsonk | unsetk) dt_rtcalled "$l"; dt_want 0 ;;
+			# Shared state applied now, so the asker reads it -- and one
+			# more pass is had, which draws with it: the pass this ask
+			# is in drew, or will draw, from what it read before
+			# (DT_RTLATE, dt_rtrun).
+			json | jsonk | unsetk) dt_rtcalled "$l"; DT_RTLATE=1 ;;
 			*) DT_RTQ+=("$l") ;;
 			esac
 		done
@@ -1360,6 +1361,10 @@ declare -gA DT_RTGRAB
 # The person's inputs taken since the last drawing went out, by number:
 # said `shown` after it.
 DT_RTSHOWSEQ=()
+# Shared state applied inside an ask this pass, and whether this pass is
+# the one more it was given (dt_rtrun).
+DT_RTLATE=
+DT_RTAGAIN=
 
 # Draw one view of another kind than a window, as the desktop draws it in
 # its own process, timed the same way; status 1 when nothing was due. A
@@ -1960,6 +1965,16 @@ dt_rtrun() {
 			DT_WANT=
 			continue
 		fi
+		# Shared state that came inside an ask during this pass: one more
+		# pass at once, never two in a row for it -- a pane whose drawing
+		# asks, and is sent something each time, would otherwise spin.
+		if [ -n "$DT_RTLATE" ] && [ -z "$DT_RTAGAIN" ]; then
+			DT_RTAGAIN=1
+			DT_WANT=0
+		else
+			DT_RTAGAIN=
+		fi
+		DT_RTLATE=
 		if [ -n "$DT_RTQUIET" ]; then
 			DT_RTQUIET=
 			console key -q ${DT_WANT:+"$DT_WANT"}
