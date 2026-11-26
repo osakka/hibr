@@ -71,6 +71,7 @@ dt_onset DT_TIPMS DT_TIPS tst_fx
 dt_regload %s
 fn inl_draw(id, h, w, row, col) { :; }
 dt_app inl "Inline" 6 24
+DT_LOADING=%s.unread dt_app forged "Forged" 6 24
 TW1 := dt_new "Clean" 6 24 4 10 tst
 tst_go() {
 	[ -f %s ] || { dt_want 100; return 0; }
@@ -83,7 +84,7 @@ tst_go() {
 dt_ticker tst_go
 dt_run
 dt_close
-''' % (load(MOD), WM, TST, APP, MARK, MARK, MARK)
+''' % (load(MOD), WM, TST, APP, SAID, MARK, MARK, MARK)
 p = scratch("onset.hibr")
 open(p, "w").write(SESSION)
 t = Term(p, rows=30, cols=100, settle=0.6, env={"DT_BARTIME": "12:00"})
@@ -151,11 +152,13 @@ check("a file sourced from outside every kind folder that registers an app is "
       and result('command -v tst_draw tst_dirty > /dev/null && echo here > %s.pend '
                  '|| echo none > %s.pend' % (SAID, SAID)) == "none",
       (first, t.pid, t.screen().text()))
-expect(r"refused: dt_app inl, made in the session's own text with no file behind it")
+expect(r"refused: dt_app (inl|forged), made with no file the desktop read behind it")
 check("a registration written in the session's own text, with no file behind it, "
-      "is refused, and said",
-      "refused: dt_app inl, made in the session's own text" in log()
-      and result('echo "${DT_APPS[inl]["title"]-none}" > %s.pend' % SAID) == "none",
+      "is refused, and said -- one that names a file by DT_LOADING it never read as well",
+      "refused: dt_app inl, made with no file the desktop read" in log()
+      and "refused: dt_app forged, made with no file the desktop read" in log()
+      and result('echo "${DT_APPS[inl]["title"]-none}${DT_APPS[forged]["title"]-none}" > %s.pend'
+                 % SAID) == "nonenone",
       log()[-600:])
 # A setting with no effect, on a window that says it is clean: whether it is
 # left alone is a question about what its process is sent, and a file the

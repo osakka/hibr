@@ -66,15 +66,38 @@ dt_iconsagain() {
 # read -- dt_regread, dt_regload, the scans, and sourcing an installable's
 # file, which is reading it (desktop.hibr's `.`) -- or as an app process's
 # own request (DT_RTFROM); and the window manager's own windows, which are
-# the desktop, while desktop.hibr loads wm/ (DT_REGOWN). Any file can be
-# read, so sourcing one that registers reads it, wherever it lives; what is
-# left is a registration with no file behind it, written in the session's
-# own text: its code would run here, so it is refused, with a line the
-# suites fail on. One way in, so nothing runs in-process.
+# the desktop, while desktop.hibr loads wm/ (DT_REGOWN); and a platform file
+# the desktop sources as its own (dt_platsrc). Any file can be read, so
+# sourcing one that registers reads it, wherever it lives. DT_LOADING alone
+# is not a file behind a registration: it must name the file being read
+# now (DT_REGREADING) or one the desktop read (DT_RTREAD), so a session
+# that sets it by hand -- `DT_LOADING=F dt_app ...` -- has made a
+# registration with no file behind it like any written in its own text: its
+# code would run here, so it is refused, with a line the suites fail on. One
+# way in, so nothing runs in-process.
+DT_REGREADING=
+DT_REGPLAT=
 fn dt_regowned(what) {
-	[ -z "${DT_LOADING-}${DT_REGOWN-}${DT_RTFROM-}" ] || return 0
-	dt_log "refused: $what, made in the session's own text with no file behind it: put it in a file and source or dt_regload that"
+	[ -z "${DT_REGOWN-}${DT_RTFROM-}" ] || return 0
+	if [ -n "${DT_LOADING-}" ]; then
+		[ "$DT_LOADING" != "$DT_REGREADING" ] && [ "$DT_LOADING" != "$DT_REGPLAT" ] &&
+			[ -z "${DT_RTREAD["$DT_LOADING"]+x}" ] || return 0
+	fi
+	dt_log "refused: $what, made with no file the desktop read behind it: put it in a file and source or dt_regload that"
 	return 1
+}
+
+# Source a platform file -- the desktop's own, its header says `# platform:`
+# -- as the desktop, its registrations its own (dt_regowned). The one way.
+fn dt_platsrc(file) {
+	local was=$DT_REGPLAT
+
+	DT_REGPLAT=$file
+	DT_LOADING=$file
+	builtin . "$file"
+	DT_LOADING=
+	DT_REGPLAT=$was
+	return 0
 }
 
 fn dt_app(name, title, int h, int w, once = "", icon = "", fixed = "", hidden = "", bare = "") {
@@ -398,7 +421,7 @@ fn dt_regread(file) {
 		# read with no Control Panel -- is not made, as the file's own
 		# `command -v NAME && NAME` makes none in-process.
 		command -v "$n" > /dev/null || continue
-		DT_LOADING=$file "$n" "${w[@]}" ||
+		DT_REGREADING=$file DT_LOADING=$file "$n" "${w[@]}" ||
 			dt_log "registrations: $file:${DT_REGREC["regs"][$i][2]-?}: $n refused its words"
 	done
 	return "$st"
@@ -511,9 +534,7 @@ fn dt_regload(file) {
 		case $l in "# platform:"*) pl=1; break ;; "#"*) ;; *) break ;; esac
 	done < "$file"
 	if [ -n "$pl" ]; then
-		DT_LOADING=$file
-		builtin . "$file"
-		DT_LOADING=
+		dt_platsrc "$file"
 		return 0
 	fi
 	DT_RTREAD["$file"]=1

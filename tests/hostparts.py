@@ -660,12 +660,18 @@ check("the panel closing does not end the bundle's process, whose item is "
 # Whose the shared part is just before the first bundle's process goes: a
 # hand-on is only one if it was the first's.
 shp_first = result(t, 'echo "${DT_RTC[${DT_RVPC[shp]-0}]-}"')
+starts_before = log(t).count("asked the zygote to start tbun from")
 os.kill(int(bpid), 15) if bpid else None
-check("its process gone, its item goes off the bar and its hook is the "
-      "desktop's list's again, with nothing of it left hosted",
+# Killed, it is not started again behind the person's back by its hook's
+# next call (the owner, 2026-11-26): the hook goes with it, off the
+# desktop's list too, until its file is read again.
+check("its process gone, its item goes off the bar and its hook with it, "
+      "nothing of it left hosted and nothing started again",
       waitfor(t, '[ -z "${DT_RVB[tbunb]+x}" ] && [ -z "${DT_RVHOOKS[tbunb_hook]+x}" ] && '
+              '[[ " ${DT_BARHOOKS[*]-} " != *" tbunb_hook "* ]] && '
               '[ -z "${DT_RVPOP[tbunb]+x}" ] && [ -z "${DT_RVFN[tbunb_popdraw]+x}" ]', 4)
-      and not onscreen(t, "B:61000", 1),
+      and not onscreen(t, "B:61000", 1)
+      and log(t).count("asked the zygote to start tbun from") == starts_before,
       (result(t, 'echo "${!DT_RVB[*]} / ${!DT_RVHOOKS[*]} / ${!DT_RVPOP[*]}"'), log(t)[-1000:]))
 check("the shared part is the second bundle's process's once the first's "
       "has gone", shp_first == "tbun" and

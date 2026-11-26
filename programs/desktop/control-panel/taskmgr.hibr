@@ -24,8 +24,10 @@ fn cp_tkfiltername(f) {
 	esac
 }
 
-# The setting is all there is to set: an open Task Manager follows it,
-# reading the process table again and saying in its title what it shows.
+# Chosen here it goes through the Task Manager's own process
+# (tasks_filterset, dt_instcall), so an open Task Manager reads the process
+# table again and says in its title what it shows; where no installable
+# defines it, the setting is all there is to set.
 fn cp_set_tkfilter(int? id = "", value = "") {
 	local f=everyone
 
@@ -33,6 +35,10 @@ fn cp_set_tkfilter(int? id = "", value = "") {
 	Mine | mine) f=mine ;;
 	"This Desktop" | desktop) f=desktop ;;
 	esac
+	if dt_offers tasks_filterset; then
+		dt_instcall tasks_filterset "$f"
+		return 0
+	fi
 	dt_set TK_FILTER "$f"
 }
 

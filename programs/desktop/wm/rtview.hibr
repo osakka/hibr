@@ -75,9 +75,20 @@ DT_RSKEPT=
 # which runs it from its file (runtime.hibr). A test session's only; the
 # launch is answered with ret, as dt_rtspawn answers.
 fn dt_rthost(app) {
-	local src=${DT_APPS["$app"]["src"]-} t
+	local src=${DT_APPS["$app"]["src"]-} t c
 
 	[ -n "$src" ] || { dt_log "app runtime: $app has no file to start"; return 1; }
+	# One already on its way or up is not started again: two processes of
+	# one app would each claim its windows (as dt_rthostf). Answered with
+	# the launch it has.
+	for t in "${!DT_RTLAUNCH[@]}"; do
+		[ "${DT_RTLAUNCH["$t"]}" = "$app" ] && { ret "$t"; return 0; }
+	done
+	c=${DT_RTHOST["$app"]-}
+	if [ -n "$c" ] && [ -n "${DT_RTC["$c"]+x}" ]; then
+		ret "${DT_RTCTOK["$c"]-}"
+		return 0
+	fi
 	dt_rtlisten || return 1
 	# Its file's and its parts' panes, modules, savers and bar items are its
 	# process's too (wm/rtkinds.hibr).

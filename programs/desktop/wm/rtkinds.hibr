@@ -268,10 +268,26 @@ fn dt_rvhookback(f = "") {
 	[ -n "$f" ] || return 0
 	for h in "${!DT_RVHOOKS[@]}"; do
 		[ "${DT_RVHOOKS["$h"]}" = "$f" ] || continue
-		unset DT_RVHOOKS["$h"]
-		DT_BARHOOKS+=("$h")
+		dt_rvhookgo "$h"
 	done
 	return 0
+}
+# One hook whose process has gone, or never started: the hook of a file the
+# desktop read goes with its process, never back on the desktop's list,
+# where its next call would start that process again unasked -- a crashed or
+# killed installable is not respawned behind the person's back (the owner,
+# 2026-11-26: kept for Reopen, as a crashed app's windows are), and a crash
+# on start cannot loop. It comes back when its file is read again: reopened,
+# or a rescan. Any other is the desktop's own again.
+fn dt_rvhookgo(h) {
+	local f=${DT_RVHOOKS["$h"]-}
+
+	unset DT_RVHOOKS["$h"]
+	if [ -n "$f" ] && [ -n "${DT_RTREAD["$f"]+x}" ]; then
+		dt_log "app runtime: bar hook $h goes with $f's process; not started again until its file is read again"
+		return 0
+	fi
+	DT_BARHOOKS+=("$h")
 }
 
 # What a pane of rows drawn by its own process holds, by prefix: each row's
@@ -385,8 +401,7 @@ fn dt_rvxvoid(f = "") {
 	done
 	for p in "${!DT_RVHOOKS[@]}"; do
 		dt_rvmine "$f" "${DT_RVHOOKS["$p"]}" || continue
-		unset DT_RVHOOKS["$p"]
-		DT_BARHOOKS+=("$p")
+		dt_rvhookgo "$p"
 	done
 	return 0
 }
@@ -889,7 +904,7 @@ fn dt_rvxdrop(int c) {
 		unset DT_RVX["$n"] DT_RVXGEN["$n"] DT_RVXARGS["$n"] DT_RVXDIRTY["$n"] DT_RVXP["$n"]
 	done
 	# Its bar items go off the bar, as an ended app's windows close, an
-	# open pop-up of one with it; its bar hooks are this desktop's again.
+	# open pop-up of one with it; its bar hooks go with it (dt_rvhookgo).
 	for n in "${!DT_RVB[@]}"; do
 		[ "${DT_RVB["$n"]}" = "$c" ] || continue
 		unset DT_RVB["$n"]
