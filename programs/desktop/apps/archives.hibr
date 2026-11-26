@@ -376,13 +376,13 @@ fn arc_indexed(int n, int st) {
 	local f=${DTJ[$n]["arc"]} d
 
 	unset ARC_RUN["$f"]
+	# Files is another process: every window that shows a folder looks
+	# again (dt_changed), and one inside this archive is listed now.
 	if [ "$st" = 0 ] && [ -f "${DTJ[$n]["idx"]}" ]; then
-		dt_has fb_relist && fb_relist "archive://$f"
+		dt_changed
 		return 0
 	fi
 	arc_fail "$n" "${f##*/}"
-	d=${f%/*}
-	dt_has fb_relist && fb_relist "archive://$f" "${d:-/}"
 	return 0
 }
 

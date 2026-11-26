@@ -23,10 +23,10 @@ periodic calls and the tickers. The first version counted from the start
 and subtracted two runs, which cancelled startup only while startup was
 quick: since the flip (ADR 0050) the residents start one at a time, each
 as the last says hello, and under callgrind that spilled into the counted
-passes -- 24 M a pass, where a settled session counts 16.4 M.
+passes -- 24 M a pass, where a settled session counted 16.4 M then.
 
-The bound is per resident, as the owner chose (2026-11-26): BASE, today's
-bound -- the pass before the flip -- plus PER for each resident
+The bound is per resident, as the owner chose (2026-11-26): BASE plus PER
+for each resident
 process the desktop has (one an installable's file makes resident with a
 ticker at its top level, DT_RTRESIDENT, started by dt_rvresidents) -- R is
 read from the desktop at the end of the run. BASE and PER were measured
@@ -47,27 +47,22 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
 from screen import Term, check, report, load, tree, scratch
 
-N = 40
-# Instructions per idle pass, settled and counted from rest (2026-11-26).
-# BASE is today's bound: 0.99.559, the release before the flip, every
-# installable in the desktop's own process, counts 12,316,941 and 12,339,548
-# a pass with this tree's installables; with half the 100 us slowdown in
-# MUTATE (37 turns, 0.5 M to 0.8 M), 12.6 M. PER is what each resident process
-# adds to the desktop's own pass since the flip: this tree at the flip
-# (3fc14a40 and fam-perf's fixes) counts 16,325,437, 16,093,961 and
-# 16,099,282 with 8 resident processes, a median 3.8 M over 0.99.559; the
-# 100 us slowdown (IP_SLOW=37) counts 16,600,376. PER puts the bound half
-# that slowdown over the median, as BASE is: 0.47 M a resident, 16.36 M
-# here, which the slowdown fails
-# by 0.24 M. Scratch residents whose only work is a once-a-second timer add
-# less -- 7.41 M with none, 7.98 M with one, 7.98 M with two, 8.20 M with
-# three: most of a resident's share is the view it draws in (a strip
-# module's: 4.6 M of the tree's pass is the strip, against 3.05 M
-# in-process at 0.99.559), not its timer. Each resident's own processor
-# time over the window read under 0.2% of a core (one clock tick). A
-# deliberate rise raises them in the commit that adds the cost, said there.
-BASE = int(os.environ.get("IP_BASE") or 12600000)
-PER = int(os.environ.get("IP_PER") or 470000)
+N = int(os.environ.get("IP_N") or 160)
+# Instructions per idle pass, settled and counted from rest over N passes
+# (2026-11-26). Forty passes left what the clock sets off in each window --
+# 13.87 M to 14.68 M on one tree, wider than the 100 us slowdown -- and 160
+# hold it to 0.15 M. 0.99.559, every installable in the desktop's own
+# process, counts 12,221,473, 12,314,424 and 12,443,697 a pass with this
+# tree's installables; the flip with fam-perf's second round (58aa419f and
+# its eight) 10,643,119, 10,619,336 and 10,608,678 with 8 resident
+# processes -- 14% under the release before it -- and the 100 us slowdown
+# (IP_SLOW=37) 11,129,245. PER is what a resident whose only work is a
+# timer adds (scratch residents, IP_RES: 0.1 M each past the first, which
+# the runtime's own listening costs); BASE is the rest of the median and
+# half the slowdown: 10.87 M here, which the slowdown fails. A deliberate
+# rise raises them in the commit that adds the cost, said there.
+BASE = int(os.environ.get("IP_BASE") or 10070000)
+PER = int(os.environ.get("IP_PER") or 100000)
 TICK = os.sysconf("SC_CLK_TCK")
 MUTATE = 'local ip_mut=0; while [ "$ip_mut" -lt "${IP_SLOW:-0}" ]; do ip_mut=$((ip_mut + 1)); done'
 
