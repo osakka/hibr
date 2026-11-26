@@ -20,9 +20,7 @@ OUT = scratch("inputlat-out")
 MARK = scratch("inputlat-do")
 HOLD = int(os.environ["DT_HOLDMS"])
 
-SESSION = r'''%s. %s
-dt_open
-# Spend ms of this process's own processor time, whatever the load: a wait
+APPSRC = r'''# Spend ms of this process's own processor time, whatever the load: a wait
 # by the clock would spend less of it on a busy machine.
 fn lt_spin(int ms) {
 	local s n
@@ -33,8 +31,9 @@ fn lt_spin(int ms) {
 	done
 }
 LT_SLOW=
+LT_GOT=
 fn lt_draw(int id, int h, int w, int row, int col) {
-	console put -p "w$id" 1 1 "slow app"
+	console put -p "w$id" 1 1 "slow app $LT_GOT"
 	[ -n "$LT_SLOW" ] || return 0
 	LT_SLOW=
 	lt_spin %d
@@ -42,13 +41,24 @@ fn lt_draw(int id, int h, int w, int row, int col) {
 fn lt_key(int id, key) {
 	[ "$key" = s ] || return 1
 	LT_SLOW=1
+	LT_GOT+=s
 	lt_spin %d
 	return 0
 }
-fn fa_draw(int id, int h, int w, int row, int col) { console put -p "w$id" 1 1 "fast app"; }
-fn fa_key(int id, key) { [ "$key" = f ]; }
 dt_app lt "Slow" 6 30
+'''
+# Each app shows what it was typed, so its answer reaches the screen: in a
+# process of its own, a key whose drawing changes nothing on the screen is
+# answered without a draw.
+FASRC = r'''FA_GOT=
+fn fa_draw(int id, int h, int w, int row, int col) { console put -p "w$id" 1 1 "fast app $FA_GOT"; }
+fn fa_key(int id, key) { [ "$key" = f ] || return 1; FA_GOT+=f; }
 dt_app fa "Fast" 6 30
+'''
+SESSION = r'''%s. %s
+dt_open
+dt_regload %s
+dt_regload %s
 LTID := dt_new "Slow" 6 30 2 2 lt
 FAID := dt_new "Fast" 6 30 2 40 fa
 tst_go() {
@@ -64,16 +74,21 @@ dt_run
 dt_close
 '''
 spin = HOLD * 6 // 10
+# Each app is a file of its own, read as a scan reads one: each runs in its
+# own process, as every app does.
+APP = scratch("inputlat-app.hibr")
+open(APP, "w").write(APPSRC % (spin, spin))
+FAPP = scratch("inputlat-fast.hibr")
+open(FAPP, "w").write(FASRC)
 p = scratch("inputlat.hibr")
-open(p, "w").write(SESSION % (load(MOD), WM, spin, spin, MARK, MARK, MARK))
+open(p, "w").write(SESSION % (load(MOD), WM, APP, FAPP, MARK, MARK, MARK))
 for f in (OUT, MARK):
     if os.path.exists(f):
         os.unlink(f)
 expect(r"^late: lt's window")
-# In one process the key and the draw after it are one pass of the
-# desktop's loop, which the pass's own check names as a stall with no app
-# -- `late:` is what names the app.
-expect(r"^held: pass held the desktop")
+# Each app in a process of its own, the desktop's pass stays quick, and
+# `late:` -- the key and the draw after it, both spent in the app's process
+# -- is the only line that names it.
 t = Term(p, rows=24, cols=90, settle=0.6)
 t.until("fast app", tries=60, step=0.1)
 
@@ -148,9 +163,7 @@ t.quit(b"q", 1.0)
 # is 200 ms after the key -- an ssh session's echo. The program being slow
 # is not the window's app being late: judged by the clock, at the mark a
 # person's desktop has (150 ms), nothing is named.
-ECHO = r'''%s. %s
-dt_open
-EC_AT=0
+ECSRC = r'''EC_AT=0
 EC_SAID=
 fn ec_draw(int id, int h, int w, int row, int col) { console put -p "w$id" 1 1 "echo app ${EC_SAID}"; }
 EC_NOW=
@@ -173,6 +186,10 @@ fn ec_dirty(int id) {
 	return 0
 }
 dt_app ec "Echo" 6 30
+'''
+ECHO = r'''%s. %s
+dt_open
+dt_regload %s
 ECID := dt_new "Echo" 6 30 2 2 ec
 # A resize settles for longer than late is, so a key that comes during one
 # waits past the mark before it is acted on -- the desktop's wait.
@@ -181,7 +198,9 @@ dt_run
 dt_close
 '''
 p2 = scratch("inputlat-echo.hibr")
-open(p2, "w").write(ECHO % (load(MOD), WM))
+EAPP = scratch("inputlat-echo-app.hibr")
+open(EAPP, "w").write(ECSRC)
+open(p2, "w").write(ECHO % (load(MOD), WM, EAPP))
 t = Term(p2, rows=24, cols=90, settle=0.6, env={"DT_HOLDBY": "wall", "DT_HOLDMS": "150"})
 t.until("echo app", tries=60, step=0.1)
 t.send(b"e", settle=0.3, collect=0.3)
@@ -197,7 +216,7 @@ t.send(b"n", settle=1.2, collect=0.3)
 check("a key that came during a resize is not charged with the resize's wait",
       "late:" not in log(), log()[-400:])
 t.quit(b"q", 1.0)
-for f in (p, p2, OUT, MARK, OUT + ".pend"):
+for f in (p, p2, APP, FAPP, EAPP, OUT, MARK, OUT + ".pend"):
     if os.path.exists(f):
         os.unlink(f)
 report(11)

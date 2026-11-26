@@ -193,6 +193,21 @@ that frame does not draw, is counted as answered without a draw, never as
 late. The number is the one the declined-key protocol needs once
 the answer comes from another process: one mechanism. 
 
+**Followed across the process, as built (2026-11-26).** A window drawn by
+its app's own process is handed the input and the desktop goes on, so the
+input is followed by the number it was sent under: its answer is the app's
+`took`, and its screen the flush of the frame that shows the cells the app
+drew after it. The app says when that drawing has gone out -- `shown SEQ...`
+after the pass's draw, the cells sent first -- and the desktop takes the
+window's cells there: changed, the input is on the screen at the next frame
+that shows them (or the latest one that already did, since the cells can be
+taken and drawn before `shown` is read); unchanged, it was answered without
+a draw, as a key whose drawing changes nothing on the screen never reaches
+it. Under `DT_HOLDBY=cpu` the time is what both processes spent, the
+desktop's and the app's (`/proc/PID/schedstat`). `tests/inputlat.py`'s apps
+are files of their own now, each in its own process, and its seven checks
+of it failed on 739048f6 (every app's figures empty).
+
 **How it is shown (owner, 2026-11-19).** As live state, by the clock --
 what the person feels, where the log's rule decides blame: while the
 focused window has the person's input unanswered past a first mark, the

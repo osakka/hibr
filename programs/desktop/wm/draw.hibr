@@ -566,6 +566,7 @@ dt_draw() {
 	t0=$((${EPOCHREALTIME/./} - t0))
 	[ -z "$DT_STATON" ] && [ "$t0" -lt 1000 ] || dt_spent flush "$t0"
 	[ -z "$DT_INPEND" ] || [ -z "$DT_INWIN" ] || dt_inscreen
+	[ "${#DT_INHOST[@]}" = 0 ] || dt_inhscreen
 	DT_INDRAW=
 	[ -z "${DT_FDGO-}" ] || dt_fdgo
 }

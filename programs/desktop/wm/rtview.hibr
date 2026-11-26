@@ -391,6 +391,7 @@ fn dt_rvopen(int id, arg = "") {
 fn dt_rvshow(int id, all = "") {
 	[ -n "${DT_RVC[$id]-}" ] || return 0
 	console cells show "w$id" $all
+	[ "${#DT_INHOST[@]}" = 0 ] || DT_INHDREW[$id]=1
 	unset DT_RVDIRTY[$id] DT_RVUNC[$id]
 	return 0
 }
@@ -476,6 +477,7 @@ fn dt_rvcall(int id, cb, ...args) {
 	case $kind in
 	key)
 		seq := dt_rvinput "$id" key
+		[ -z "$DT_INANS" ] || dt_inhosted "$seq" "$id"
 		# One the desktop also acts on once a window declines it, from
 		# the one call whose decline does that (DT_RVFALL, wm/input.hibr):
 		# the desktop's action and everything the person does after it
@@ -525,6 +527,7 @@ fn dt_rvcall(int id, cb, ...args) {
 		else
 			case ${args[0]##*-} in press | release) seq := dt_rvinput "$id" "$kind" ;; esac
 		fi
+		[ "$seq" = 0 ] || [ -z "$DT_INANS" ] || dt_inhosted "$seq" "$id"
 		console cells input "w$id"
 		dt_rvsend "$id" "$seq" "$kind" "${args[@]}"
 		;;
@@ -599,6 +602,7 @@ fn dt_rvforget(int id) {
 	local c=${DT_RVC[$id]-} fd i p x
 
 	unset DT_RVC[$id] DT_RVGEN[$id] DT_RVARGS[$id] DT_RVDIRTY[$id] DT_RVUNC[$id] DT_RVOPEN[$id] DT_RVCLOSE[$id] DT_TEXTAT["$id"] DT_RVEARLY[$id]
+	[ "${#DT_INHOST[@]}" = 0 ] || dt_inhforget "$id"
 	# A window gone before it was taken up waits for its file no longer.
 	if [ -n "${DT_RVRESUME[$id]+x}" ]; then
 		unset DT_RVRESUME[$id]
@@ -652,6 +656,7 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
 	else
 		read -r kind id end _ <<< "${DT_RVASK["$seq"]}"
 		unset DT_RVASK["$seq"]
+		[ -z "${DT_INHOST["$seq"]+x}" ] || dt_inhtook "$seq" "$st"
 	fi
 	if [ "$kind" = handed ]; then
 		x=${DT_RVTHENQ["$seq"]-}

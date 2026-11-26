@@ -790,6 +790,13 @@ fn dt_rtcall(seq, target, name, ...args) {
 			case $name in
 			key | click | mouse | wheel | drop) DT_RTINAT["w$target"]=${EPOCHREALTIME/./} ;;
 			esac
+			# The person's input taken: said shown once the pass's drawing
+			# has gone out after it (dt_rtrun), how the desktop times it
+			# to the screen (wm/latency.hibr).
+			case $seq:$st:$name in
+			0:*) ;;
+			*:0:@(key|click|mouse|wheel|drop|paste)) DT_RTSHOWSEQ+=("$seq") ;;
+			esac
 			[ "$name" != open ] || unset DT_RTWAITOPEN["w$target"]
 		fi
 		v=$RET
@@ -1314,6 +1321,9 @@ declare -gA DT_RTINAT
 # wg, a scrollbar or a field it drew; mouse, its _mouse; click, nobody
 # past the press.
 declare -gA DT_RTGRAB
+# The person's inputs taken since the last drawing went out, by number:
+# said `shown` after it.
+DT_RTSHOWSEQ=()
 
 # Draw one view of another kind than a window, as the desktop draws it in
 # its own process, timed the same way; status 1 when nothing was due. A
@@ -1827,8 +1837,14 @@ dt_rtrun() {
 		dt_rtimecheck
 		dt_rtshowntell
 		# What this pass made due is drawn before the wait, so a key's
-		# echo goes out with the call that caused it.
+		# echo goes out with the call that caused it -- and the inputs
+		# taken before it are said shown after it, the cells first.
 		[ -n "$DT_RTFROZEN" ] || dt_rtdraw
+		if [ "${#DT_RTSHOWSEQ[@]}" != 0 ] && [ -z "$DT_RTFROZEN" ]; then
+			l := dt_rtline shown "${DT_RTSHOWSEQ[@]}"
+			DT_RTSHOWSEQ=()
+			send "$DT_RTFD" "$l" 2> /dev/null || dt_log "app runtime: the desktop has gone"
+		fi
 		if [ -n "$DT_RTHADV" ] && [ "${#DT_RTV[@]}" = 0 ]; then
 			if [ -z "$DT_RTBARS" ] && ! dt_rtworking; then
 				console unwatch "$DT_RTFD"

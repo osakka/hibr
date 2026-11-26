@@ -76,7 +76,7 @@ dt_inanswered() {
 # reached, that input is on the screen -- timed, and named late past
 # DT_HOLDMS; if not, it was answered without a draw. Either way it is done.
 dt_inscreen() {
-	local ap=${DT[$DT_INWIN]["app"]-} now t cpu ms
+	local ap=${DT[$DT_INWIN]["app"]-} cpu ms t
 
 	DT_INPEND=
 	[ -n "$ap" ] || return 0
@@ -84,19 +84,27 @@ dt_inscreen() {
 		DT_LAT["x:$ap"]=$((${DT_LAT["x:$ap"]:-0} + 1))
 		return 0
 	fi
-	now=${EPOCHREALTIME/./}
-	t=$((now - DT_INUS))
-	DT_LAT["s:$ap"]=$((${DT_LAT["s:$ap"]:-0} + t))
-	DT_LAT["sn:$ap"]=$((${DT_LAT["sn:$ap"]:-0} + 1))
-	[ "$t" -gt "${DT_LAT["sm:$ap"]:-0}" ] && DT_LAT["sm:$ap"]=$t
+	t=$((${EPOCHREALTIME/./} - DT_INUS))
 	ms=$((t / 1000))
 	if [ "$DT_HOLDBY" = cpu ]; then
 		read -r cpu _ _ 2> /dev/null < "/proc/$$/schedstat" || cpu=$DT_INCPU
 		ms=$(((cpu - DT_INCPU) / 1000000))
 	fi
+	dt_inreach "$ap" "$t" "$ms"
+}
+
+# An input of app's reached the screen t microseconds after it was read,
+# ms by the rule a stall is judged by: kept, and named late past
+# DT_HOLDMS -- in-process (dt_inscreen) and hosted (dt_inhscreen) alike.
+fn dt_inreach(ap, int t, int ms) {
+	local now
+
+	DT_LAT["s:$ap"]=$((${DT_LAT["s:$ap"]:-0} + t))
+	DT_LAT["sn:$ap"]=$((${DT_LAT["sn:$ap"]:-0} + 1))
+	[ "$t" -gt "${DT_LAT["sm:$ap"]:-0}" ] && DT_LAT["sm:$ap"]=$t
 	[ "$ms" -ge "$DT_HOLDMS" ] || return 0
 	DT_LAT["l:$ap"]=$((${DT_LAT["l:$ap"]:-0} + 1))
-	now=$((now / 1000))
+	now=$((${EPOCHREALTIME/./} / 1000))
 	[ $((now - ${DT_LATAT["$ap"]:-0})) -ge 10000 ] || return 0
 	DT_LATAT["$ap"]=$now
 	if [ "$DT_HOLDBY" = cpu ]; then
@@ -104,6 +112,117 @@ dt_inscreen() {
 	else
 		dt_log "late: $ap's window reached the screen $ms ms after the person's input (late is $DT_HOLDMS ms)"
 	fi
+	return 0
+}
+
+# A window drawn by its app's own process (ADR 0050): the desktop hands the
+# input over and goes on, so the input is followed by the number it was
+# sent under. Its answer is the app's `took`, and its screen the flush of
+# the first frame that shows the window after the app's drawing that
+# followed it -- which the app says by `shown` once that drawing has gone
+# out, cells first; on the processor it is what both processes spent.
+# DT_INHOST[SEQ] is "ID T0 CPU APPCPU PID": the window, the clock and the
+# desktop's processor when the input was read, and the app process's
+# processor then. DT_INSCR holds those whose
+# drawing is out and waits for a frame, and DT_INHCAND what the latest frame
+# that showed the window makes of one (`T MS`): the drawing's cells, sent
+# before its `shown`, may be taken and shown before that is read, so the
+# latest frame to show the window before it is the one that showed them.
+declare -gA DT_INHOST DT_INSCR DT_INHCAND DT_INHDREW
+fn dt_inhosted(int seq, int id) {
+	local on p=${DT_RTCPID["${DT_RVC[$id]-}"]-}
+
+	read -r _ _ _ _ on _ <<< "${DT_RVASK["$seq"]-}"
+	DT_INHOST[$seq]="$id $DT_INUS $DT_INCPU ${on:-0} ${p:--}"
+	DT_INPEND=
+	return 0
+}
+
+# The app answered input seq with status st: a declined one is no input of
+# its app's, as in-process; a taken one is counted, its time to answer kept.
+fn dt_inhtook(int seq, st = "") {
+	local id t0 ap t
+
+	read -r id t0 _ <<< "${DT_INHOST[$seq]}"
+	ap=${DT[$id]["app"]-}
+	if [ "$st" != 0 ] || [ -z "$ap" ]; then
+		unset DT_INHOST[$seq]
+		return 0
+	fi
+	t=$((${EPOCHREALTIME/./} - t0))
+	DT_LAT["n:$ap"]=$((${DT_LAT["n:$ap"]:-0} + 1))
+	DT_LAT["a:$ap"]=$((${DT_LAT["a:$ap"]:-0} + t))
+	[ "$t" -gt "${DT_LAT["am:$ap"]:-0}" ] && DT_LAT["am:$ap"]=$t
+	return 0
+}
+
+# Connection c's app has drawn after inputs seqs and sent the cells: what
+# came is taken now. A window whose cells changed is followed to the frame
+# that shows them; one a frame showed since the answer is on the screen as
+# of that frame; any other was answered without a draw.
+fn dt_inshown(int c, ...seqs) {
+	local s id fd=${DT_RTCELLS["$c"]-} took= ap t ms
+
+	for s in "${seqs[@]}"; do
+		[ -n "${DT_INHOST[$s]+x}" ] || continue
+		read -r id _ <<< "${DT_INHOST[$s]}"
+		ap=${DT[$id]["app"]-}
+		if [ "${DT_RVC[$id]-}" != "$c" ] || [ -z "$ap" ]; then
+			unset DT_INHOST[$s] DT_INHCAND[$s]
+			continue
+		fi
+		[ -n "$took" ] || [ -z "$fd" ] || { dt_rvtake "$fd"; took=1; }
+		if [ -n "${DT_RVDIRTY[$id]+x}" ]; then
+			DT_INSCR[$s]=1
+		elif [ -n "${DT_INHCAND[$s]+x}" ]; then
+			read -r t ms <<< "${DT_INHCAND[$s]}"
+			dt_inreach "$ap" "$t" "$ms"
+			unset DT_INHOST[$s] DT_INHCAND[$s]
+		else
+			DT_LAT["x:$ap"]=$((${DT_LAT["x:$ap"]:-0} + 1))
+			unset DT_INHOST[$s]
+		fi
+	done
+	return 0
+}
+
+# The frame was flushed: each followed input whose window it showed, its
+# drawing out, is on the screen; one not yet said shown keeps what this
+# frame makes of it, the latest such.
+dt_inhscreen() {
+	local s id t0 cpu on p ap t ms c2 on2
+
+	for s in "${!DT_INHOST[@]}"; do
+		read -r id t0 cpu on p <<< "${DT_INHOST[$s]}"
+		[ -n "${DT_INHDREW[$id]+x}" ] || continue
+		ap=${DT[$id]["app"]-}
+		t=$((${EPOCHREALTIME/./} - t0))
+		ms=$((t / 1000))
+		if [ "$DT_HOLDBY" = cpu ]; then
+			read -r c2 _ _ 2> /dev/null < "/proc/$$/schedstat" || c2=$cpu
+			on2=$on
+			[ "$p" = - ] || read -r on2 _ _ 2> /dev/null < "/proc/$p/schedstat" || on2=$on
+			ms=$(((c2 - cpu + on2 - on) / 1000000))
+		fi
+		if [ -z "${DT_INSCR[$s]+x}" ]; then
+			DT_INHCAND[$s]="$t $ms"
+			continue
+		fi
+		unset DT_INSCR[$s] DT_INHOST[$s] DT_INHCAND[$s]
+		[ -z "$ap" ] || dt_inreach "$ap" "$t" "$ms"
+	done
+	DT_INHDREW=()
+	return 0
+}
+
+# A hosted window gone: its inputs are followed no further.
+fn dt_inhforget(int id) {
+	local s i
+
+	for s in "${!DT_INHOST[@]}"; do
+		read -r i _ <<< "${DT_INHOST[$s]}"
+		[ "$i" != "$id" ] || unset DT_INHOST[$s] DT_INSCR[$s] DT_INHCAND[$s]
+	done
 	return 0
 }
 

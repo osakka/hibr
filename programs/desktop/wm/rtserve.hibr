@@ -1209,6 +1209,9 @@ fn dt_rtmsg(int c, line) {
 	took)
 		dt_rvtook "$c" "${a[1]-}" "${a[2]-}" "${a[3]-}" "${a[4]-}"
 		;;
+	shown)
+		dt_inshown "$c" "${a[@]:1}"
+		;;
 	menus | context)
 		dt_rvpush_in "$c" "${a[@]}"
 		;;
