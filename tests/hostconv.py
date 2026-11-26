@@ -26,6 +26,15 @@ WM = tree("programs/desktop/desktop.hibr")
 SAID = scratch("hostconv-said")
 APP = scratch("hostconv-app.hibr")
 RAN = SAID + ".ran"
+OTHER = scratch("hostconv-other.hibr")
+
+# The other app whose window convapp asks for: an app of its own file, read
+# as every app is, drawn by its own process.
+open(OTHER, "w").write(r'''command -v dt_app > /dev/null && dt_app cvother "Asked For" 5 20
+fn cvother_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 1 "other"
+}
+''')
 
 open(APP, "w").write(r'''command -v dt_app > /dev/null && dt_app convapp "Conv" 6 30 once "C"
 CV_SIZE="${CV_SIZE-7}"
@@ -59,13 +68,8 @@ fn convapp_seen(int d) {
 SESSION = r'''%s. %s
 dt_open
 DT_NOTEMS=60000
-# A tree with no reader registers it by hand, so what follows can be told
-# apart from the registration itself when run against such a tree.
-if command -v dt_regread > /dev/null; then
-	DT_APPDIR_CUR=Applications dt_regread %s
-else
-	DT_LOADING=%s dt_app convapp "Conv" 6 30 once "C"
-fi
+DT_APPDIR_CUR=Applications dt_regload %s
+dt_regload %s
 tst_go() {
 	[ -f %s ] || { dt_want 100; return 0; }
 	local c
@@ -90,7 +94,7 @@ def clean():
 clean()
 MARK = scratch("hostconv-do")
 p = scratch("hostconv-session.hibr")
-open(p, "w").write(SESSION % (load(MOD), WM, APP, APP, MARK, MARK, MARK))
+open(p, "w").write(SESSION % (load(MOD), WM, APP, OTHER, MARK, MARK, MARK))
 t = Term(p, rows=30, cols=120, settle=0.6, env={"DT_BARTIME": "12:00"})
 
 
@@ -186,7 +190,7 @@ check("and its requests on that window are its own",
 
 t.close()
 clean()
-for f in (APP, MARK, p):
+for f in (APP, OTHER, MARK, p):
     if os.path.exists(f):
         os.unlink(f)
 report(7)

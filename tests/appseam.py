@@ -30,9 +30,9 @@ fn ow_key(int id, key) { [ "$key" = Z ] || return 1; ow_said key; return 0; }
 fn ow_scroll(int id, key, int top) { ow_said scroll; return 0; }
 fn ow_name(v) { ow_said namer; ret "$v"; }
 fn ow_pick(int id, v) { return 0; }
-fn ow_list() {
+fn ow_list(int id) {
 	DT_POPNAMENEXT=ow_name
-	dt_droplist "$OWID" 1 1 ow_pick one two
+	dt_droplist "$id" 1 1 ow_pick one two
 	return 0
 }
 ow_menus() {
@@ -68,6 +68,7 @@ dt_regload %s
 OWID := dt_new "Owner" 6 30 3 3 ow
 . "$DT_HERE/system/panel.hibr"
 . "$DT_HERE/savers/saver.hibr"
+dt_regload %s
 dt_regload %s
 dt_regload %s
 fn tst_mine() { echo "mine desktop" >> %s; }
@@ -107,8 +108,6 @@ fn in_item() { in_said item; }
 fn inst_draw(int row, int col) { [ -n "${IN_DREW-}" ] && return 0; IN_DREW=1; in_said strip; }
 fn inloc_can(op, p) { in_said location; }
 fn inloc_ls(...a) { return 0; }
-fn insv_start(int r, int c) { in_said saver; return 0; }
-fn insv_frame(int r, int c) { return 0; }
 cp_pane inpane "Inst" "x"
 fn inpane_rows(int w) {
 	CP[$w][0]["kind"]=set
@@ -119,7 +118,6 @@ fn inpane_rows(int w) {
 	ret 1
 }
 fn in_namer(v) { in_said namer; ret "$v"; }
-sv_saver insv "Inst saver" 100
 in_tick() { [ -n "${IN_TICKED-}" ] && return 0; IN_TICKED=1; in_said ticker; }
 dt_ticker in_tick
 dt_barhook in_barhook
@@ -129,8 +127,17 @@ cs_module inst "Inst" 4
 dt_location inl inloc
 ''' % OUT)
 
+# A saver, a file of its own as every saver is: its process's one view is
+# the whole screen it draws on, so it shares no process with a strip
+# module's slot.
+SVF = scratch("appseam-saver.hibr")
+open(SVF, "w").write(r'''sv_saver insv "Inst saver" 100
+fn insv_start(int r, int c) { echo "saver ${DT_RTZFILE:-desktop}" >> %s; return 0; }
+fn insv_frame(int r, int c) { return 0; }
+''' % OUT)
+
 p = scratch("appseam.hibr")
-open(p, "w").write(SESSION % (load(MOD), WM, OWF, FIRST, INST, OUT, OUT, MARK, MARK, MARK))
+open(p, "w").write(SESSION % (load(MOD), WM, OWF, FIRST, INST, SVF, OUT, OUT, MARK, MARK, MARK))
 if os.path.exists(OUT):
     os.unlink(OUT)
 t = Term(p, rows=24, cols=90, settle=0.6)
@@ -146,49 +153,68 @@ def do(cmd):
 
 
 def said():
-    deadline = time.time() + 5
+    return open(OUT).read().split("\n") if os.path.exists(OUT) else []
+
+
+def log():
+    return open(t.log, errors="replace").read() if os.path.exists(t.log) else ""
+
+
+def saw(line, secs=8):
+    """Whether line is written, waited for: each callback runs in its own
+    process, on that process's time, so it is read until it comes."""
+    deadline = time.time() + secs
     while time.time() < deadline:
-        if os.path.exists(OUT):
-            return open(OUT).read().split("\n")
-        time.sleep(0.05)
-    return []
+        if line in said():
+            return True
+        t.collect(0.1)
+    return False
+
+
+def until(cond, secs=8):
+    deadline = time.time() + secs
+    while time.time() < deadline:
+        if cond():
+            return True
+        t.collect(0.1)
+    return False
 
 
 # A menu command declared in the app's own _menus, chosen from the bar.
 do('dt_menus; tst_menu Say')
 time.sleep(0.3)
-check("a menu command the app declared runs as the app's", ("menu " + OWF) in said(), said())
+check("a menu command the app declared runs as the app's", saw("menu " + OWF), said())
 
 # A note's action and a confirmation's Yes, handed in from the app's own
 # code (through the seam, as every call into an app is).
 # (A confirmation's command is one word: the desktop's files are strict,
 # so a command kept in a variable is never split.)
 do('dt_appfn ow ow_hand')
-time.sleep(0.3)
+until(lambda: t.screen().find("Really?") is not None)
 do('dt_confirm_key y')
 time.sleep(0.3)
 check("a confirmation's Yes, asked from the app's code, runs as the app's",
-      ("confirm " + OWF) in said(), said())
+      saw("confirm " + OWF), said())
 do('dt_appfn ow ow_post')
-time.sleep(0.3)
+until(lambda: t.screen().find("ow note") is not None)
 do('n=${DT_NOTEQ_ORDER[-1]-}; [ -n "$n" ] && dt_note_act "$n"')
 time.sleep(0.3)
 check("a note's action, posted from the app's code, runs as the app's",
-      ("note " + OWF) in said(), said())
+      saw("note " + OWF), said())
 
 # A dialog's answer, the dialog opened from the app's own code.
 do('dt_appfn ow ow_ask')
-time.sleep(0.3)
+until(lambda: t.screen().find("Name:") is not None)
 do('for id in "${!DTA[@]}"; do dt_askok "$id"; done')
 time.sleep(0.3)
 check("a dialog's answer, asked from the app's code, runs as the app's",
-      ("ask " + OWF) in said(), said())
+      saw("ask " + OWF), said())
 
 # And what the desktop asks for itself stays the desktop's.
 do('dt_confirm "Desktop?" tst_mine desktop; dt_confirm_key y')
 time.sleep(0.3)
 check("what the desktop asks for itself runs as the desktop's",
-      "mine desktop" in said(), said())
+      saw("mine desktop"), said())
 
 # An installable's hooks, each registered while its file loaded, run as
 # that file's: a bar hook, a mode hook (called once at registration), a bar
@@ -198,31 +224,35 @@ time.sleep(0.3)
 mine = [l for l in said() if l.split(" ")[-1:] == [INST]]
 do('dt_appfn ow ow_regtick')
 time.sleep(0.5)
-check("a ticker an app registers from its own code runs as the app's", ("rtick " + OWF) in said(), said())
+check("a ticker an app registers from its own code runs as the app's", saw("rtick " + OWF), said())
 mine = [l for l in said() if l.split(" ")[-1:] == [INST]]
-do('echo "${DT_HOOKOWNER[inpane_]-none}" > %s.pane; sv_begin insv; dt_saverstop 2> /dev/null; true' % OUT)
+do('echo "${DT_HOOKOWNER[inpane_]-none}" > %s.pane; DT_SAVER=insv; dt_saverstart; true' % OUT)
 time.sleep(0.5)
 pane = open(OUT + ".pane").read().strip() if os.path.exists(OUT + ".pane") else ""
 check("a Control Panel pane's owner is the file that registered it", pane == INST, pane)
-mine = [l for l in said() if l.split(" ")[-1:] == [INST]]
-for how in ("barhook", "mode", "item", "location", "ticker", "saver"):
+for how, f in (("barhook", INST), ("mode", INST), ("item", INST), ("location", INST),
+               ("ticker", INST), ("saver", SVF)):
     check("an installable's %s runs as the file that registered it" % how,
-          any(l.startswith(how + " ") for l in mine), said())
+          saw("%s %s" % (how, f)), (said(), log()[-1500:]))
+do('dt_saverstop 2> /dev/null; true')
 
-# Shared code the desktop runs calls into an app through the seam too: a
-# text field typing into its window's _key, a scrollbar dragged telling its
-# window where, and a list's namer while the desktop builds the list --
-# each runs as the app's, never as the desktop's.
+# Shared code calls into an app through the seam too: a text field typing
+# into its window's _key, a scrollbar pressed telling its window where, and
+# a list's namer while the list is built -- each runs as the app's, never
+# as the desktop's.
 do('dt_fdtype "$OWID" Z 1; true')
 time.sleep(0.3)
-check("a field typing into a window's own _key runs it as the app's", ("key " + OWF) in said(), said())
-do('dt_sbto "$OWID" bar 3 0; true')
-time.sleep(0.3)
-check("a scrollbar the desktop drags tells the window as the app's", ("scroll " + OWF) in said(), said())
-do('dt_appfn ow ow_list')
+check("a field typing into a window's own _key runs it as the app's", saw("key " + OWF), said())
+# The bar is the window's own drawing, at the body's last column (window
+# 3,3, 6 by 30): pressed there, it is resolved where the window is drawn
+# and its top told to the window's _scroll.
+t.send(screen.press(6, 31), settle=0.1, collect=0.1)
+t.send(screen.release(6, 31), settle=0.1, collect=0.1)
+check("a scrollbar pressed tells the window as the app's", saw("scroll " + OWF), said())
+do('dt_appfn ow ow_list "$OWID"')
 time.sleep(0.5)
 check("a list the app opened is named, while the desktop builds it, as the app's",
-      ("namer " + OWF) in said(), said())
+      saw("namer " + OWF), said())
 do('dt_mclose 2> /dev/null; true')
 time.sleep(0.3)
 
@@ -235,10 +265,10 @@ for ch in b"/zzqx":
     t.send(bytes([ch]), settle=0.3, collect=0.3)
 time.sleep(0.5)
 check("a pane's row reached by a typed search is named as the pane's",
-      ("namer " + INST) in said(), said())
+      saw("namer " + INST), (said(), t.screen().text(), log()[-2500:]))
 
 t.quit(b"q", 1.0)
-for f in (p, OUT, MARK, INST, OWF, FIRST, OUT + ".pane"):
+for f in (p, OUT, MARK, INST, OWF, FIRST, SVF, OUT + ".pane"):
     if os.path.exists(f):
         os.unlink(f)
 report(18)
