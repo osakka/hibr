@@ -39,7 +39,9 @@ int u8len(unsigned char c)
 	return 1;
 }
 
-/* Decode one UTF-8 character, returning the bytes consumed. */
+/* Decode one UTF-8 character, returning the bytes consumed; what only looks
+   like one -- an overlong form, a surrogate, past U+10FFFF -- is its first
+   byte alone, as any byte that begins no character is. */
 int u8dec(const char *p, size_t n, unsigned *cp)
 {
 	unsigned char c = (unsigned char)p[0];
@@ -56,6 +58,11 @@ int u8dec(const char *p, size_t n, unsigned *cp)
 			return 1;
 		}
 		*cp = (*cp << 6) | ((unsigned char)p[i] & 0x3F);
+	}
+	if (*cp < (l == 2 ? 0x80u : l == 3 ? 0x800u : 0x10000u) || *cp > 0x10FFFF ||
+	    (*cp >= 0xD800 && *cp <= 0xDFFF)) {
+		*cp = c;
+		return 1;
 	}
 	return l;
 }
