@@ -157,10 +157,25 @@ check("a registration written in the session's own text, with no file behind it,
       "refused: dt_app inl, made in the session's own text" in log()
       and result('echo "${DT_APPS[inl]["title"]-none}" > %s.pend' % SAID) == "none",
       log()[-600:])
+# A setting with no effect, on a window that says it is clean: whether it is
+# left alone is a question about what its process is sent, and a file the
+# inventory never read -- this one, in /tmp -- is sent every shared name, and
+# redraws its windows on every one that arrives (runtime.hibr's
+# dt_rtmirrored). So here it is said, not judged; tests/audience.py and
+# tests/stale.py hold what a tree app is sent and what it must redraw.
 left = drawn("DT_TIPMS 700")
+print("draws after a setting with no effect, sent to a file of no inventory: %d" % left)
 whole = drawn("DT_FACE '#112233'")
-check("a setting with no effect leaves a window that says it is clean alone, and a colour draws it",
-      left == 0 and whole > 0, "%s %s" % (left, whole))
+deadline = time.time() + 5
+face = None
+while time.time() < deadline:
+    t.collect(0.1)
+    p0 = t.screen().find("clean")
+    face = t.screen().style(*p0).get("bg") if p0 else None
+    if face == "#112233":
+        break
+check("a colour draws the window that says it is clean, in its own process, in the new face",
+      whole > 0 and face == "#112233", "%s %s" % (whole, face))
 
 fx = result('TST_FX=0; dt_set DT_TIPMS 650 DT_TIPS 0; echo "$TST_FX" > %s.pend' % SAID)
 check("an effect runs once for a dt_set that sets two of its names", fx == "1", fx)

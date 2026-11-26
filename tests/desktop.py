@@ -8635,9 +8635,23 @@ t.collect(2.0)
 t.keys([b"\x1b[21~", 0.3, b"r", 4.0])
 kids = open("/proc/%d/task/%d/children" % (t.pid, t.pid)).read().split()
 log = open(t.log).read() if os.path.exists(t.log) else ""
+# The terminal's program runs on a pty the desktop owns (ADR 0050, mods/pty),
+# so it is the desktop's child beside the app processes' zygote; no child is
+# a desktop a supervisor started.
+prog = re.findall(r"term's terminals: spawned \d+ (\d+)", log)
+
+
+def kidcmd(k):
+    try:
+        return open("/proc/%s/cmdline" % k).read()
+    except OSError:
+        return ""
+
+
 check("a restart carrying a terminal's program stays unsupervised, the program its child",
       "no supervisor until the next start" in log and "restored 1 windows" in log
-      and len(kids) == 1 and "[desktop]" not in open("/proc/%s/cmdline" % kids[0]).read(), log)
+      and prog and prog[-1] in kids and not any("[desktop]" in kidcmd(k) for k in kids),
+      (kids, prog, log))
 t.quit(b"qy", 3)
 
 # An app's arithmetic slip fails the command, not the desktop: the shell's

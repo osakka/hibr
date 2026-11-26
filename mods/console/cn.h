@@ -557,6 +557,12 @@ extern int cn_copym, cn_da28, cn_vouch, cn_hterm;
 int cn_copyok(void);
 int cn_copyrect(int r, int c, int h, int w, int dr, int dc, int back);
 int cn_vscroll(int row, int col, int h, int w, int n);
+/* How many moves of its bands a view keeps between two frames (cw_vscroll)
+   or between two showings (cw_show): past it they are let go, and the rows
+   are drawn as any are. */
+#ifndef CN_CWMOVES
+#define CN_CWMOVES 64
+#endif
 int cw_vscroll(int row, int col, int h, int w, int n);
 void cn_gridcopy(cn_grid *g, int r, int c, int h, int w, int dr, int dc);
 void cn_copyclear(void);

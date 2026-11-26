@@ -313,12 +313,14 @@ DT_REGNAMES=
 # only the platform's own items call it in the tree, so interface.tsv has
 # no row for it, and a person's own menubar/clock.hibr pins the clock's
 # place as the shipped one does.
-DT_REGINST=(dt_app cp_pane cs_module dt_baritem sv_saver dt_opener dt_openerverb dt_openerneeds)
+DT_REGINST="dt_app cp_pane cs_module dt_baritem sv_saver dt_opener dt_openerverb dt_openerneeds"
 dt_regnames() {
 	local i j x= n
+	local -a ns
 
 	[ -z "$DT_REGNAMES" ] || return 0
-	for n in "${DT_REGINST[@]}" dt_baripin; do
+	read -ra ns <<< "$DT_REGINST dt_baripin"
+	for n in "${ns[@]}"; do
 		x+=",\"$n\""
 	done
 	while IFS=$'\t' read -r i j _; do
@@ -357,7 +359,7 @@ fn dt_regmakes(file) {
 
 	[ -r "$file" ] && dt_regrec "$file" || return 1
 	for i in "${!DT_REGREC["regs"][@]}"; do
-		[[ " ${DT_REGINST[*]} " == *" ${DT_REGREC["regs"][$i][1]} "* ]] && return 0
+		[[ " $DT_REGINST " == *" ${DT_REGREC["regs"][$i][1]} "* ]] && return 0
 	done
 	return 1
 }

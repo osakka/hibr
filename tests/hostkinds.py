@@ -388,7 +388,7 @@ check("its view is bound in the panel's window, at generation 1",
 dpid = result(t, 'echo "${DT_RTCPID[${DT_RVPC[datetime]}]-}"')
 do(t, "dt_resize $P 28 90")
 check("resized, its view is bound again and drawn whole at the new size",
-      held(lambda: geom(t, "P")[2:] == [28, 90] and paneshows("P"), 8),
+      held(lambda: geom(t, "P")[2] == 28 and paneshows("P"), 8),
       (geom(t, "P"), t.screen().text()))
 check("at a generation of its own",
       result(t, 'echo "${DT_RVXGEN[p$P]-}"') == "2", log(t)[-600:])

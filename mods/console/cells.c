@@ -313,7 +313,7 @@ int cw_vscroll(int row, int col, int h, int w, int n)
 		v = 0;
 	}
 	if (!v || !v->sent || !n || k >= h || w < 1 || col < 0 ||
-	    col + w > v->w || v->nmv >= 6 * 64)
+	    col + w > v->w || v->nmv >= 6 * CN_CWMOVES)
 		return 0;
 	if (n > 0)
 		cn_gridcopy(&cn_front, row + k, col, h - k, w, row, col);
@@ -1715,6 +1715,14 @@ void cw_apply(cw_conn *k, cw_view *v, cw_op *ops, size_t n, const char *base)
 					    o->pw, o->row + o->ih, o->col);
 			for (r = o->row; r < o->row + o->n; r++)
 				cw_dmg(v, r, o->col, o->col + o->pw - 1);
+			/* A view not shown for a while -- a minimised terminal
+			   whose program goes on scrolling -- keeps no more than
+			   CN_CWMOVES of them: past that they are let go, and the
+			   rows they would have moved are drawn as any are. */
+			if (v->nmv >= 6 * CN_CWMOVES) {
+				v->nmv = 0;
+				continue;
+			}
 			v->mv = xr(v->mv, (v->nmv + 6) * sizeof *v->mv);
 			v->mv[v->nmv++] = o->row;
 			v->mv[v->nmv++] = o->col;
@@ -2260,8 +2268,10 @@ int cw_show(const char *nm, int all)
 		return HIBR_FAIL;
 	if (v->pane) {
 		p = cn_pfind(v->pane);
-		if (!p)
+		if (!p) {
+			v->nmv = 0;
 			return HIBR_OK;
+		}
 		br = p->row;
 		bc = p->col;
 		ph = p->h;
