@@ -15,10 +15,12 @@ process past a stall is named held, as one in the desktop is.
 
     python3 tests/hostparts.py
 
-In the hosted session nothing of the bundle is sourced: its app, its pane
-and its item are registered as the desktop reads registrations, so no
-in-process path can stand in for them; the in-process session sources the
-same files, and the two are compared.
+Nothing of the bundle is sourced: its app, its pane and its item are each
+read as the desktop reads an installable (dt_regload), and run only in their
+own process. There is no in-process copy to compare with (ADR 0050:
+sourcing an installable is reading it), so each view is held to what its
+own code draws: the rows in their order, in the pens the panel's rows give
+them, a checkbox's state, a stepped value, the count an action leaves.
 """
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -57,7 +59,7 @@ open(TERM, "w").write(r'''fn term_draw(int id, int h, int w, int row, int col) {
 fn term_open(int id, arg = "") {
 	printf 'term %%s %%s\n' "${DT[$id]["cmd0"]-} ${DT[$id]["cmd1"]-}" "${DT[$id]["openself"]-}" >> %s
 }
-dt_app term "Terminal" 10 40
+command -v dt_app > /dev/null && dt_app term "Terminal" 10 40
 ''' % SAID)
 
 # The bundle: an app with no window, whose parts are a rows pane and a bar
@@ -67,6 +69,7 @@ open(APP, "w").write(r'''# A bundle of the test's own.
 # part: control-panel/tbunp.hibr
 # part: menubar/tbunb.hibr
 # part: control-panel/shp.hibr
+command -v dt_app > /dev/null && dt_app tbun "Test Bundle" 10 30
 tbun_steal() {
 	dt_baritem obar "STOLEN"
 }
@@ -155,7 +158,8 @@ fn tbunb_popmouse(act, int r, int c) {
 # and Contacts both declare pimset), and that pane.
 APP2 = os.path.join(ROOT, "apps", "tbun2.hibr")
 SHP = os.path.join(ROOT, "control-panel", "shp.hibr")
-open(APP2, "w").write("# A second bundle of the test's own.\n# part: control-panel/shp.hibr\n")
+open(APP2, "w").write("# A second bundle of the test's own.\n# part: control-panel/shp.hibr\n"
+                      'command -v dt_app > /dev/null && dt_app tbun2 "Test Bundle Two" 10 30\n')
 open(SHP, "w").write(r'''command -v cp_pane > /dev/null && cp_pane shp "Shared Part" "+"
 fn shp_draw(int id, int h, int w, int bx) {
 	console put -p "w$id" 1 "$bx" "shared $$"
@@ -208,30 +212,11 @@ dt_ticker tst_go
 dt_run
 dt_close
 '''
-HOSTED = r'''DT_LOADING=%s . %s
-DT_LOADING=%s cp_pane mouse "Mouse" "◎" hardware
-DT_LOADING=%s dt_app tbun "Test Bundle" 10 30
-DT_LOADING=%s cp_pane tbunp "Bundle Pane" "+"
-DT_LOADING=%s dt_baritem tbunb ""
-DT_LOADING=%s cp_pane opane "Other Pane" "+"
-DT_LOADING=%s dt_baritem obar "O:1"
-DT_LOADING=%s cp_pane slowp "Slow Pane" "+"
-DT_LOADING=%s cp_pane datetime "Date & Time" "◷" hardware
-DT_LOADING=%s dt_app dtz "Time Zone" 16 46 "" "" fixed hidden
-DT_LOADING=%s dt_app dts "Set Date & Time" 10 46 "" "" fixed hidden
-DT_LOADING=%s dt_app dtf "Clock Format" 9 50 "" "" fixed hidden
-DT_LOADING=%s . %s
-DT_LOADING=%s dt_app tbun2 "Test Bundle Two" 10 30
-DT_LOADING=%s cp_pane shp "Shared Part" "+"
-DT_LOADING=''' % (PANEL, PANEL, MOUSE, APP, BPANE, BBAR, OPANE, OBAR, SPANE,
-                  DATETIME, DATETIME, DATETIME, DATETIME, TERM, TERM, APP2, SHP)
-INPROC = r'''DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=''' % (PANEL, PANEL, MOUSE, MOUSE, BPANE, BPANE, BBAR, BBAR, DATETIME, DATETIME, TERM, TERM)
+# The session: the panel first, the platform's, which dt_regload sources;
+# then every installable read, as the desktop reads one -- each bundle's app
+# before its parts, whose headers say whose they are.
+HOSTED = "\n".join("dt_regload %s" % f for f in (
+    PANEL, MOUSE, APP, BPANE, BBAR, OPANE, OBAR, SPANE, DATETIME, TERM, APP2, SHP))
 
 
 def session(name, body):
@@ -305,22 +290,60 @@ def body(term):
     return [r + 1, c + lw + 2, h - 2, w - lw - 3]
 
 
-def agree(t, u, region, secs=6):
-    """Whether region shows the same cells, glyphs and pens, in both
-    sessions, read until it does or secs pass."""
+PENS = {}
+
+
+def pens(term):
+    """The theme's colours as the session has them, by name."""
+    if not PENS:
+        v = result(term, 'echo "$DT_INK $DT_FACE $DT_DIM $DT_SELINK $DT_ACTIVE"').split()
+        PENS.update(zip(("ink", "face", "dim", "selink", "active"), [x.lower() for x in v]))
+    return PENS
+
+
+def bodyrows(term):
+    """The body's rows, each the text of the pane's side of the panel."""
+    r, c, h, w = body(term)
+    sc = term.screen()
+    return ["".join(sc.g[y][c:c + w]).strip() for y in range(r, min(r + h, sc.rows))]
+
+
+def rowsare(term, want, secs=6):
+    """Read until the pane's body holds the rows want, in that order, each
+    a row that starts with its text -- what the pane's _rows built, as the
+    panel's rows draw them -- or secs pass. Answers (ok, what it showed)."""
     deadline = time.time() + secs * SLOW
-    a = b = None
+    got = []
+    while time.time() < deadline:
+        term.collect(0.1)
+        got = [x for x in bodyrows(term) if x]
+        i = 0
+        for x in got:
+            if i < len(want) and x.startswith(want[i]):
+                i += 1
+        if i == len(want):
+            return True, got
+    return False, got
+
+
+def rowpen(term, text):
+    """The pen of a row's first letter, as Screen.style gives it."""
+    rr, cc = find(term, text)
+    return term.screen().style(rr, term.screen().col(rr, cc)) if rr is not None else None
+
+
+def penwait(f, secs=6):
+    deadline = time.time() + secs * SLOW
     while time.time() < deadline:
         t.collect(0.1)
-        u.collect(0.1)
-        ga, gb = region(t), region(u)
-        if ga and gb and ga == gb:
-            a, b = rect(t.screen(), *ga), rect(u.screen(), *gb)
-            if a == b:
-                return True, ""
-    diff = [(i, x, y) for i, (x, y) in enumerate(zip(a or [], b or [])) if x != y][:6]
-    return False, "%s %s %s\n--- hosted\n%s\n--- in-process\n%s" % (
-        region(t), region(u), diff, t.screen().text(), u.screen().text())
+        if f():
+            return True
+    return False
+
+
+def rowline(term, text):
+    rr, _ = find(term, text)
+    return "".join(term.screen().g[rr]) if rr is not None else ""
 
 
 def onscreen(term, text, secs=6):
@@ -349,18 +372,17 @@ def click(term, r, c):
 if os.path.exists(SAID):
     os.unlink(SAID)
 t = session("hosted", HOSTED)
-u = session("inproc", INPROC)
-for name, term in (("hosted", t), ("in-process", u)):
-    if result(term, "echo up") != "up":
-        print("the %s session did not start:\n%s\n%s" % (name, term.screen().text(), log(term)[-3000:]))
-        sys.exit(1)
+if result(t, "echo up") != "up":
+    print("the session did not start:\n%s\n%s" % (t.screen().text(), log(t)[-3000:]))
+    sys.exit(1)
 
-# The bundle's bar item, with its hook registered as the desktop reads it:
-# starting the item starts its app's process, which reads the app's file
-# and each part, so the item, its pane and its hook are that process's.
-do(t, "DT_LOADING=%s dt_barhook tbunb_hook; DT_LOADING=; dt_rthostb tbunb" % BBAR)
-check("starting a bundle's bar item starts its app's process, which says "
-      "hello as the app and has the bundle's pane and item both",
+# The bundle's bar item, with its hook registered as the desktop read its
+# file: the bar runs the hook, which starts the item's app's process by
+# itself -- never started here as well, or there would be two -- and that
+# process reads the app's file and each part, so the item, its pane and its
+# hook are that process's.
+check("a bundle's bar item, read, starts its app's process by itself, which "
+      "says hello as the app and has the bundle's pane and item both",
       waitfor(t, '[ -n "${DT_RVPC[tbunp]-}" ] && [ "${DT_RVB[tbunb]-}" = "${DT_RVPC[tbunp]}" ] && '
               '[ "${DT_RTC[${DT_RVPC[tbunp]}]-}" = tbun ]'),
       (result(t, 'echo "${DT_RVPC[tbunp]-} ${DT_RVB[tbunb]-} ${DT_RTC[${DT_RVPC[tbunp]-0}]-}"'), log(t)[-1500:]))
@@ -387,26 +409,15 @@ check("a setting the hook reads, changed in the desktop, reaches its process, "
 
 # Its pop-up: a press on the item opens it in its own process, drawn in a
 # view of its own; its key and press go there, and Escape closes it.
-do(u, "DT_NOTEMS=61000")
-onscreen(u, "B:61000")
-r, c = find(t, "B:61000")
-for term in (t, u):
-    rr, cc = find(term, "B:61000")
-    if rr is not None:
-        click(term, rr, cc + 1)
-
-
-def pop(term):
-    rr, cc = find(term, "POP ")
-    return [rr - 1, cc - 2, 4, 20] if rr is not None else None
-
-
-ok, why = agree(t, u, pop) if onscreen(t, "POP 0") else (False, (log(t)[-1500:], t.screen().text()))
+rr, cc = find(t, "B:61000")
+if rr is not None:
+    click(t, rr, cc + 1)
 check("a press on the item opens its pop-up, drawn by its process in a view "
-      "on the screen, cell for cell the in-process one",
-      ok and result(t, 'echo "${!DT_RVX[*]}"').split().count("otbunb") == 1, why)
-for term in (t, u):
-    term.send(b"x", settle=0.2, collect=0.2)
+      "on the screen: POP 0, where tbunb_popdraw puts it, under the item",
+      onscreen(t, "POP 0") and (find(t, "POP 0")[0] or 0) >= 1
+      and result(t, 'echo "${!DT_RVX[*]}"').split().count("otbunb") == 1,
+      (log(t)[-1500:], t.screen().text()))
+t.send(b"x", settle=0.2, collect=0.2)
 check("a key in the pop-up reaches its _popkey in that process, and its "
       "redraw comes back", saidwait("popkey %s" % bpid) and onscreen(t, "POP 1"),
       (said(), t.screen().text()[:400]))
@@ -433,97 +444,96 @@ check("Escape closes it, and its view is let go",
       open_before and
       waitfor(t, '[ -z "$DT_POP" ] && [ -z "${DT_RVX[otbunb]+x}" ]', 4) and "POP 1" not in t.screen().text(),
       (result(t, 'echo "$DT_POP / ${!DT_RVX[*]}"'), t.screen().text()[:400]))
-u.send(b"\x1b", settle=0.3, collect=0.3)
 
 # The bundle's pane: rows, drawn and worked in its process by the panel's
-# own rows, against the same pane in-process.
+# own rows: its heading, then each row tbunp_rows builds, in order.
 do(t, "P := dt_launch panel tbunp")
-do(u, "P := dt_launch panel tbunp")
-ok, why = agree(t, u, body, secs=8)
-check("the bundle's rows pane is cell for cell the in-process one, drawn in "
-      "the bundle's process, the desktop never defining its functions",
-      ok and result(t, 'command -v tbunp_rows tbunp_draw cp_rowsdraw | tr "\\n" " "').split() == ["cp_rowsdraw"]
+ok, got = rowsare(t, ["Bundle", "Switch", "Letter", "Count 0", "Zoom Key"], 8)
+pn = pens(t)
+check("the bundle's rows pane shows tbunp_rows' rows in order, its heading "
+      "bold in DT_DIM, drawn in the bundle's process, the desktop never "
+      "defining its functions",
+      ok and rowpen(t, "Bundle") == {"fg": pn["dim"], "bg": pn["face"], "bold": True}
+      and any(x in rowline(t, "Switch") for x in ("[ ]", "☐"))
+      and result(t, 'command -v tbunp_rows tbunp_draw cp_rowsdraw | tr "\\n" " "').split() == ["cp_rowsdraw"]
       and result(t, 'echo "${DT_RVXP[p$P]-}"') == "tbunp",
-      why or (result(t, 'command -v tbunp_rows tbunp_draw cp_rowsdraw | tr "\\n" " "'),
-              result(t, 'echo "P=$P ${DT_RVXP[p$P]-none} ${!DT_RVXP[*]}"'), log(t)[-800:]))
+      (got, rowpen(t, "Bundle"), pn, result(t, 'command -v tbunp_rows tbunp_draw cp_rowsdraw | tr "\\n" " "'),
+       result(t, 'echo "P=$P ${DT_RVXP[p$P]-none} ${!DT_RVXP[*]}"'), log(t)[-800:]))
 pr0, pc0, ph, pw = geom(t, "P")
 sr, sc_ = find(t, "Switch")
 cr = None
 if sr is not None:
     line = "".join(t.screen().g[sr])
     cr = max(line.rfind("["), line.rfind("☐"), line.rfind("☑"))
-for term in (t, u):
-    rr, _ = find(term, "Switch")
-    if rr is not None and cr is not None and cr > 0:
-        click(term, rr, cr)
+rr, _ = find(t, "Switch")
+if rr is not None and cr is not None and cr > 0:
+    click(t, rr, cr)
 check("a click on its checkbox reaches the pane's _do in the bundle's process",
       saidwait("do %s sw" % bpid), (said(), cr, t.screen().text()))
-ok, why = agree(t, u, body, secs=6)
-check("and its rows are drawn again, switched, as in-process", ok, why)
-for term in (t, u):
-    term.send(b"\x1b[B\x1b[B", settle=0.2, collect=0.2)
-    term.send(b"\r", settle=0.3, collect=0.3)
+check("and its rows are drawn again, the checkbox on",
+      penwait(lambda: any(x in rowline(t, "Switch") for x in ("[x]", "☑")))
+      and rowsare(t, ["Switch", "Letter"])[0],
+      t.screen().text())
+t.send(b"\x1b[B\x1b[B", settle=0.2, collect=0.2)
+t.send(b"\r", settle=0.3, collect=0.3)
 check("the keys move its selection and Enter acts on an action row, there",
       saidwait("do %s go" % bpid) and onscreen(t, "Count 1"), (said(), t.screen().text()))
-ok, why = agree(t, u, body, secs=6)
-check("and the selection and the count are drawn as in-process", ok, why)
-for term in (t, u):
-    term.send(b"\x1b[A", settle=0.2, collect=0.2)
-    term.send(b"\x1b[C", settle=0.3, collect=0.3)
+pn = pens(t)
+check("and the count is drawn, on the selected row: bold DT_SELINK on DT_ACTIVE",
+      rowpen(t, "Count 1") == {"fg": pn["selink"], "bg": pn["active"], "bold": True},
+      (rowpen(t, "Count 1"), pn))
+t.send(b"\x1b[A", settle=0.2, collect=0.2)
+t.send(b"\x1b[C", settle=0.3, collect=0.3)
 check("the right arrow steps a list row through the pane's setter, there",
       saidwait("set %s b" % bpid), said())
-ok, why = agree(t, u, body, secs=6)
-check("and the stepped value is drawn as in-process", ok, why)
+deadline = time.time() + 6 * SLOW
+while time.time() < deadline and " b " not in rowline(t, "Letter").replace("▾", " "):
+    t.collect(0.1)
+check("and the stepped value is drawn, b in Letter's row",
+      " b " in rowline(t, "Letter").replace("▾", " "), rowline(t, "Letter"))
 
-# The pointer over a row lights it, as in-process: told to the pane's
-# process, whose rows light the one under it.
-def pens(term):
+
+# The pointer over a row lights it: told to the pane's process, whose rows
+# light the one under it; leaving it puts the row's pen back.
+def swpens(term):
     rr, cc = find(term, "Switch")
     return [term.screen().p[rr][cc + i] for i in range(6)] if rr is not None else None
 
 
-before = pens(u)
-for term in (t, u):
-    rr, cc = find(term, "Switch")
-    if rr is not None:
-        do(term, "dt_hover %d %d; dt_want 0" % (rr, cc + 1))
-ok, why = agree(t, u, body, secs=6)
-lit = ok and before is not None and pens(u) != before
-check("the pointer over a row of the hosted pane lights it, as in-process",
-      lit, (why, before, pens(u)))
-for term in (t, u):
-    do(term, "dt_hover 0 2; dt_want 0")
-ok, why = agree(t, u, body, secs=6)
-check("and leaving it puts it back, as in-process", lit and ok and pens(u) == before, why)
+before = swpens(t)
+rr, cc = find(t, "Switch")
+if rr is not None:
+    do(t, "dt_hover %d %d; dt_want 0" % (rr, cc + 1))
+lit = before is not None and penwait(lambda: swpens(t) not in (None, before))
+check("the pointer over a row of the hosted pane lights it", lit, (before, swpens(t)))
+do(t, "dt_hover 0 2; dt_want 0")
+check("and leaving it puts it back", lit and penwait(lambda: swpens(t) == before),
+      (before, swpens(t)))
 
 # The panel's search: the hosted pane is found by its rows, which its
 # process told the desktop, and shows only what holds the text.
-for term in (t, u):
-    term.send(b"/", settle=0.2, collect=0.2)
-    term.send(b"count", settle=0.3, collect=0.3)
-ok, why = agree(t, u, body, secs=8)
-narrowed = ok and onscreen(t, "Show all of", 1) and "Switch" not in "".join(
+t.send(b"/", settle=0.2, collect=0.2)
+t.send(b"count", settle=0.3, collect=0.3)
+narrowed = rowsare(t, ["Bundle", "Count 1", "Show all of"], 8)[0] and "Switch" not in "".join(
     "".join(t.screen().g[y]) for y in range(t.screen().rows))
 check("the panel's search finds the hosted pane by its rows, and narrows "
-      "them in its process, as in-process", narrowed,
-      (why, result(t, 'echo "${DT_RVROWTEXT[tbunp]-}"')))
-for term in (t, u):
-    term.send(b"\x1b", settle=0.3, collect=0.3)
-ok, why = agree(t, u, body, secs=6)
-check("and closed, the whole pane again, as in-process", narrowed and ok and onscreen(t, "Switch", 1), why)
+      "them in its process to the one that holds the text", narrowed,
+      (bodyrows(t), result(t, 'echo "${DT_RVROWTEXT[tbunp]-}"')))
+t.send(b"\x1b", settle=0.3, collect=0.3)
+check("and closed, the whole pane again",
+      narrowed and rowsare(t, ["Bundle", "Switch", "Letter", "Count 1", "Zoom Key"])[0],
+      bodyrows(t))
 
 # A shortcut row's capture is the desktop's, asked for by the pane's rows.
-for term in (t, u):
-    rr, cc = find(term, "Zoom Key")
-    if rr is not None:
-        click(term, rr, cc + 1)
-    term.send(b"+", settle=0.3, collect=0.3)
+rr, cc = find(t, "Zoom Key")
+if rr is not None:
+    click(t, rr, cc + 1)
+t.send(b"+", settle=0.3, collect=0.3)
 check("a shortcut row asks the desktop to take the next key for it, from "
-      "the hosted pane's process, as in-process",
-      waitfor(t, '[ "${DT_KEYCAP-}" = zoom ]', 4) and waitfor(u, '[ "${DT_KEYCAP-}" = zoom ]', 4),
+      "the hosted pane's process",
+      waitfor(t, '[ "${DT_KEYCAP-}" = zoom ]', 4),
       (result(t, 'echo "${DT_KEYCAP-}"'), log(t)[-800:]))
-for term in (t, u):
-    term.send(b"\x1b", settle=0.3, collect=0.3)
+t.send(b"\x1b", settle=0.3, collect=0.3)
 
 # The Mouse pane, a real one that is no bundle's part: started by its file,
 # drawn and stepped in its own process, its setting the desktop's. Shown
@@ -536,34 +546,36 @@ check("a rows pane shown while its process starts is its face until that "
       "process has it, nothing of it built in the desktop",
       started and "pane mouse was given draw before its process said what it has" in log(t)
       and "mouse_rows" not in log(t), log(t)[-1500:])
-do(u, "panel_goto $P mouse")
-ok, why = agree(t, u, body, secs=8)
-check("the Mouse pane drawn by its own process is cell for cell the "
-      "in-process one", ok and result(t, 'command -v mouse_rows || echo none') == "none", why)
+ok, got = rowsare(t, ["Edge Resize", "Modifier Drag", "Drag Modifier", "Drag Windows",
+                      "Wheel Scrolls", "Hover", "Tooltips"], 8)
+check("the Mouse pane drawn by its own process shows mouse_rows' rows in "
+      "order, and the desktop never defined its functions",
+      ok and result(t, 'command -v mouse_rows || echo none') == "none", got)
 mpid = result(t, 'echo "${DT_RTCPID[${DT_RVPC[mouse]}]-}"')
 was = result(t, 'echo "$DT_SCROLLWHEEL"')
 # A click on the row's label selects it, in the pane's process here.
-for term in (t, u):
-    rr, cc = find(term, "Wheel Scrolls")
-    if rr is not None:
-        click(term, rr, cc + 2)
-for term in (t, u):
-    term.send(b"\x1b[C", settle=0.3, collect=0.3)
+rr, cc = find(t, "Wheel Scrolls")
+if rr is not None:
+    click(t, rr, cc + 2)
+t.send(b"\x1b[C", settle=0.3, collect=0.3)
 check("a step on its Wheel Scrolls row sets the desktop's own setting, "
       "through dt_set from the pane's process",
-      waitfor(t, '[ "$DT_SCROLLWHEEL" != "%s" ]' % was, 4) and
-      waitfor(u, '[ "$DT_SCROLLWHEEL" != "%s" ]' % was, 4),
+      waitfor(t, '[ "$DT_SCROLLWHEEL" != "%s" ]' % was, 4),
       (was, result(t, 'echo "$DT_SCROLLWHEEL"'), log(t)[-800:]))
-ok, why = agree(t, u, body, secs=6)
-check("and the pane is drawn with it as in-process", ok, why)
+now = result(t, 'echo "$DT_SCROLLWHEEL"')
+label = "%s row%s" % (now, "" if now == "1" else "s")
+deadline = time.time() + 6 * SLOW
+while time.time() < deadline and label not in rowline(t, "Wheel Scrolls"):
+    t.collect(0.1)
+check("and the pane is drawn with it: Wheel Scrolls shows the new value",
+      now != was and label in rowline(t, "Wheel Scrolls"), (was, now, rowline(t, "Wheel Scrolls")))
 
 # Date & Time's pane in its own process: a dialog it opens is placed over
 # the panel's window, which that process is sent (DT's rtpane), and a
 # command it runs in a terminal is the request's own words.
 do(t, "dt_rthostk pane datetime")
 waitfor(t, '[ -n "${DT_RVPC[datetime]-}" ]')
-for term in (t, u):
-    do(term, "dt_move $P 2 1; panel_goto $P datetime")
+do(t, "dt_move $P 2 1; panel_goto $P datetime")
 waitfor(t, '[ -n "${DT_RVX[p$P]+x}" ] && [ "${DT_RVXP[p$P]-}" = datetime ]', 6)
 
 
@@ -573,15 +585,17 @@ def dialog(term):
 
 
 do(t, 'dt_rttell "${DT_RTCTOK[${DT_RVPC[datetime]}]}" dtf_dialog')
-do(u, "dtf_dialog")
 deadline = time.time() + 5 * SLOW
 while time.time() < deadline and not dialog(t):
     t.collect(0.1)
-check("a dialog the hosted pane opens is placed over the panel's window, "
-      "as in-process, its process sent the window it is drawn in",
-      dialog(t) != "" and dialog(t) == dialog(u)
-      and result(t, 'echo "${DT[$P]["rtpane"]-}"') == DATETIME,
-      (dialog(t), dialog(u), geom(t, "P"), result(t, 'echo "${DT[$P]["rtpane"]-}"')))
+# Where dt_dlgat puts a 9 by 50 dialog for the focused window: centred on
+# it, by its middle row and column.
+pr1, pc1, ph1, pw1 = geom(t, "P")
+want = "%d %d" % (pr1 + ph1 // 2 - 9 // 2, pc1 + pw1 // 2 - 50 // 2)
+check("a dialog the hosted pane opens is centred over the panel's window, "
+      "its process sent the window it is drawn in",
+      dialog(t) == want and result(t, 'echo "${DT[$P]["rtpane"]-}"') == DATETIME,
+      (dialog(t), want, geom(t, "P"), result(t, 'echo "${DT[$P]["rtpane"]-}"')))
 do(t, 'dt_rttell "${DT_RTCTOK[${DT_RVPC[datetime]}]}" dtp_run echo hi')
 check("a command the hosted pane runs in a terminal reaches the new "
       "window's own record, from the request's own words",
@@ -659,10 +673,9 @@ check("the shared part is the second bundle's process's once the first's "
       (shp_first, result(t, 'echo "${DT_RVPC[shp]-} ${DT_RVPALT[shp]-}"'), log(t)[-1000:]))
 expect(r"tbunb_hook: command not found|tbunb_hook: not found")
 
-u.close()
 t.close()
-for f in (APP, APP2, SHP, BPANE, BBAR, OPANE, OBAR, SPANE, TERM, SAID, t.mark, u.mark, SAID + ".pend",
-          scratch("hostparts-hosted.hibr"), scratch("hostparts-inproc.hibr")):
+for f in (APP, APP2, SHP, BPANE, BBAR, OPANE, OBAR, SPANE, TERM, SAID, t.mark, SAID + ".pend",
+          scratch("hostparts-hosted.hibr")):
     if os.path.exists(f):
         os.unlink(f)
 for d in ("apps", "control-panel", "menubar", ""):
