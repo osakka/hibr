@@ -539,8 +539,10 @@ t.send(b"\x1b", settle=0.3, collect=0.3)
 # drawn and stepped in its own process, its setting the desktop's. Shown
 # in the same pass that starts its process, so the panel draws it while
 # that process has said nothing yet: its face, and never its rows built
-# here, whose functions the desktop no longer has.
-do(t, "dt_rthostk pane mouse; panel_goto $P mouse")
+# here, whose functions the desktop no longer has. The frame is drawn in
+# that same pass (dt_draw), so it comes before any hello can be read, however
+# loaded the machine: a frame left to the loop came after it under a gate.
+do(t, "dt_rthostk pane mouse; panel_goto $P mouse; dt_draw")
 started = waitfor(t, '[ -n "${DT_RVPC[mouse]-}" ]', 20)
 check("a rows pane shown while its process starts is its face until that "
       "process has it, nothing of it built in the desktop",

@@ -234,11 +234,16 @@ dt_close
         return geo, now
 
     def errors(self):
+        """The shell's own errors in the desktop's log, which its app
+        processes write to as well: `hibr: ...` as screen.ERROR reads one,
+        never a path that ends in .hibr: beside a line number -- a slow
+        call's own place, which no error is."""
         try:
-            return [l[l.index("hibr:"):] for l in open(self.t.log, errors="replace").read().split("\n")
-                    if "hibr:" in l]
+            text = open(self.t.log, "rb").read()
         except OSError:
             return []
+        return [m.group(0).decode("utf8", "replace").strip()
+                for m in screen.ERROR.finditer(text)]
 
     def close(self):
         self.t.quit(b"q", 1.0)
