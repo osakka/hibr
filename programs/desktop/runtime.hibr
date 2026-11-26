@@ -419,6 +419,9 @@ fn dt_rtask(name, ...args) {
 				st=${w[2]-1}
 				kind=${w[3]--}
 				val := dt_rtdec "${w[4]-%}"
+				# Why the desktop said no, as in-process its
+				# function's DT_WHY is the caller's to read.
+				[ -z "${w[5]-}" ] || DT_WHY := dt_rtdec "${w[5]}"
 				;;
 			json | jsonk | unsetk) dt_rtcalled "$l" ;;
 			*) DT_RTQ+=("$l") ;;

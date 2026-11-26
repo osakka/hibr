@@ -111,6 +111,7 @@ wm/keyphase.hibr	70	dt_keyletgo	dt_wincall	"${DT[$id]["mouse"]}"	_mouse	none	-	t
 wm/keyphase.hibr	146	dt_focuscheck	dt_wincall	"${DT[$old]["focus"]}"	_focus	none	-	tell
 wm/keyphase.hibr	148	dt_focuscheck	dt_wincall	"${DT[$w]["focus"]}"	_focus	none	-	tell
 wm/keyphase.hibr	173	dt_keyphase	dt_wincall	"${DT[$id]["key"]}"	_key	none	-	ask
+wm/locations.hibr	96	dt_locdo	dt_prefixfn	_"$what"	location:fn	status	tested	ask
 wm/locations.hibr	91	dt_loccan	dt_prefixfn	_can	location_can	status	tail	ask
 wm/loop.hibr	165	dt_tickers	dt_appfn	"$f"	hook:DT_TICKERS	none	-	tell
 wm/menus.hibr	162	dt_menus	dt_appfn	"${ap}_menus"	_menus	none	-	push
@@ -198,6 +199,7 @@ wm/windows.hibr	1173	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
 #kind	hook:DT_UNLOADFN	ask	after DT_HOLDMS the code goes anyway
 #kind	inst	tell	-
 #kind	list:namer	push	the value itself
+#kind	location:fn	ask	refused, with the reason the location gave (its DT_WHY comes back with the answer)
 #kind	location_can	ask	refused: the location did not answer
 #kind	location_ok	ask	refused, with the reason the location gave (its DT_WHY comes back with the answer)
 #kind	pane_click	tell	-

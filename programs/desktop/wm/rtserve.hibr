@@ -1259,6 +1259,7 @@ fn dt_rtanswer(int c, who, seq, until, name = "", ...args) {
 	t0=${EPOCHREALTIME/./}
 	DT_CALLER=$who
 	DT_RTFROM=$c
+	DT_WHY=
 	if [ "${DT_RTASK["$name"]}" = bind ]; then
 		x := "$name" "${args[@]}"
 		st=$?
@@ -1271,14 +1272,18 @@ fn dt_rtanswer(int c, who, seq, until, name = "", ...args) {
 	dt_spent "$name" "$((${EPOCHREALTIME/./} - t0))" "$who"
 	# What the request changed goes first, held or not.
 	dt_rtpass force
+	# Why it said no, where it says (DT_WHY): a sixth word, as a call's
+	# answer carries one, and only then.
+	local -a why=()
+	[ -z "${DT_WHY-}" ] || why=("$DT_WHY")
 	k=${x@a}
 	if [[ $k == *[aA]* ]]; then
 		x := json emit x
-		k := dt_rtline answer "$seq" "$st" j "$x"
+		k := dt_rtline answer "$seq" "$st" j "$x" "${why[@]}"
 	elif [ -n "$x" ]; then
-		k := dt_rtline answer "$seq" "$st" s "$x"
+		k := dt_rtline answer "$seq" "$st" s "$x" "${why[@]}"
 	else
-		k := dt_rtline answer "$seq" "$st" - ""
+		k := dt_rtline answer "$seq" "$st" - "" "${why[@]}"
 	fi
 	dt_rtsay "$c" "$k"
 }

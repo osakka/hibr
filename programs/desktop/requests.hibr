@@ -366,6 +366,11 @@ fn dt_loccan(p, op) {
 }
 
 # Asked of the desktop, wm/locations.hibr.
+fn dt_locdo(p, what, ...args) {
+	dt_rtsend ask dt_locdo "$p" "$what" "${args[@]}" && ret -k
+}
+
+# Asked of the desktop, wm/locations.hibr.
 fn dt_locof(p) {
 	dt_rtsend ask dt_locof "$p" && ret -k
 }

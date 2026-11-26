@@ -110,6 +110,9 @@ KINDS = {
     "strip:sfn": ("tell", "-"),
     "location_can": ("ask", "refused: the location did not answer"),
     "location_ok": ("ask", "refused, with the reason the location gave (its DT_WHY comes back with the answer)"),
+    # A location's own function Files asks the desktop for by name
+    # (dt_locdo: ls, norm, top, title, open, mkdir, mv, delete).
+    "location:fn": ("ask", "refused, with the reason the location gave (its DT_WHY comes back with the answer)"),
     "saver_start": ("push", "its last cells"),
     "saver_frame": ("push", "its last cells"),
     # A callback an app handed the desktop: a dialog's answer, a pick, a
@@ -331,6 +334,10 @@ def kind(rel, owner, seam, cb, lines, i):
     if seam == "dt_instfn":
         return "inst"
     if seam in ("dt_prefixfn", "sv_call"):
+        # A function named by a word the caller was given (dt_locdo: the
+        # location's own function Files asks for by name).
+        if "$" in cb:
+            return PREFIXKIND.get(rel, "?prefix") + ":fn"
         return PREFIXKIND.get(rel, "?prefix") + cb
     if owner == "dt_barido":
         return "bar:do"

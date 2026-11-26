@@ -196,7 +196,7 @@ fn fb_scan(int id) {
 	if x := dt_locof "$d"; then
 		FB[$id]["stamp"]=
 		fb_unwatch "$id"
-		fb_lscan "$id" "$d" "$x"
+		fb_lscan "$id" "$d"
 		return
 	fi
 	fb_watchdir "$id"
@@ -273,22 +273,24 @@ fn fb_scan(int id) {
 # ls. Only on success does anything change -- a location that cannot be
 # reached leaves the window where it was, with a note saying why. Hidden
 # names, dots first, follow the same switch as local ones.
-fn fb_lscan(int id, d, x) {
-	local r k n=0 nm q=${FB[$id]["q"]} hid=${FB[$id]["hidden"]} pass dir t top=
+fn fb_lscan(int id, d) {
+	local r k n=0 nm q=${FB[$id]["q"]} hid=${FB[$id]["hidden"]} pass dir t top= st
 	local -a keys
 	local -A rank
 
-	if dt_has "${x}_ok" && ! "${x}_ok"; then
+	dt_locdo "$d" ok
+	st=$?
+	if [ "$st" != 0 ] && [ "$st" != 2 ]; then
 		dt_notep high "$DT_WHY"
 		return 1
 	fi
-	if ! r := "${x}_ls" "$d"; then
+	if ! r := dt_locdo "$d" ls "$d"; then
 		t := fb_locname "$d"
 		dt_notep high "$t: $DT_WHY"
 		return 1
 	fi
 	FB[$id]["dir"]=$d
-	dt_has "${x}_top" && top := "${x}_top" "$d"
+	top := dt_locdo "$d" top "$d" || top=
 	if { [ "$d" != "$top" ] || dt_loccan "$d" leave; } &&
 	   [ "$FB_SHOWUP" = 1 ]; then
 		FL[$id][$n]["name"]=".."
@@ -366,37 +368,37 @@ fn fb_can(int id, op) {
 
 # What a window calls a location's folder: as the location names it.
 fn fb_locname(d) {
-	local x
-
-	x := dt_locof "$d" || { ret "$d"; return 0; }
-	dt_has "${x}_title" || { ret "$d"; return 0; }
-	"${x}_title" "$d"
+	dt_locdo "$d" title "$d" || { ret "$d"; return 0; }
 	ret -k
 }
 
 # Open a file in a location, with app when one was chosen: the location
 # fetches it and opens the copy, since no program can read a scheme.
 fn fb_locopen(p, app = "") {
-	local x
+	local st
 
-	x := dt_locof "$p" || return 1
-	if ! dt_loccan "$p" open || ! dt_has "${x}_open"; then
-		dt_notep low "Files cannot be opened from here"
-		return 1
+	dt_locof "$p" > /dev/null || return 1
+	if dt_loccan "$p" open; then
+		dt_locdo "$p" open "$p" "$app"
+		st=$?
+		[ "$st" = 2 ] || return "$st"
 	fi
-	"${x}_open" "$p" "$app"
+	dt_notep low "Files cannot be opened from here"
+	return 1
 }
 
 # Rename in a location: its own rule, and DT_WHY when it says no.
 fn fb_locmv(old, new) {
-	local x
+	local st
 
-	x := dt_locof "$old" || return 1
-	if ! dt_loccan "$old" rename || ! dt_has "${x}_mv"; then
-		DT_WHY := dt_tr "Nothing can be renamed here"
-		return 1
+	dt_locof "$old" > /dev/null || return 1
+	if dt_loccan "$old" rename; then
+		dt_locdo "$old" mv "$old" "$new"
+		st=$?
+		[ "$st" = 2 ] || return "$st"
 	fi
-	"${x}_mv" "$old" "$new"
+	DT_WHY := dt_tr "Nothing can be renamed here"
+	return 1
 }
 
 # --- what is selected ----------------------------------------------------
@@ -471,11 +473,10 @@ FB_CRUMBS=()
 # is what the breadcrumb shows and what it means -- dt_droplist has no room
 # for a label distinct from the value it hands back. Into FB_CRUMBS.
 fn fb_crumbs(d) {
-	local rest seg cur= x
+	local rest seg cur=
 
-	if x := dt_locof "$d"; then
-		cur=$d
-		dt_has "${x}_top" && cur := "${x}_top" "$d"
+	if dt_locof "$d" > /dev/null; then
+		cur := dt_locdo "$d" top "$d" || cur=$d
 		FB_CRUMBS=("$cur")
 		rest=${d#"$cur"}
 		rest=${rest#/}
@@ -797,10 +798,10 @@ fn fb_go(int id, d) {
 	if [[ $d != /* ]] && [[ $d != ?*://* ]] && dt_locof "$old"; then
 		d="$old/$d"
 	fi
-	if x := dt_locof "$d"; then
-		dt_has "${x}_norm" && d := "${x}_norm" "$d"
-		if dt_locof "$d"; then
-			fb_lscan "$id" "$d" "$x" || return 1
+	if dt_locof "$d" > /dev/null; then
+		x := dt_locdo "$d" norm "$d" && d=$x
+		if dt_locof "$d" > /dev/null; then
+			fb_lscan "$id" "$d" || return 1
 			FB[$id]["q"]=
 			dt_searchclear "$id"
 			FB[$id]["view"] := fb_dirview "$d"
@@ -2405,22 +2406,18 @@ fn files_selall(int id) { files_key "$id" ctrl-a; }
 # Delete what files_trash asked about, once the answer is yes.
 FB_DELPATHS=()
 fb_delete() {
-	local x
-
 	[ "${#FB_DELPATHS[@]}" -gt 0 ] || return 0
-	if x := dt_locof "${FB_DELPATHS[0]}" && dt_has "${x}_delete"; then
-		"${x}_delete" "${FB_DELPATHS[@]}"
-	fi
+	dt_locdo "${FB_DELPATHS[0]}" delete "${FB_DELPATHS[@]}"
 	FB_DELPATHS=()
 }
 
 # A new folder in the one shown, named so it takes nothing's place, then
 # the Rename window on it.
 fn files_newfolder(int id) {
-	local d=${FB[$id]["dir"]} nm="New Folder" i=2 n x
+	local d=${FB[$id]["dir"]} nm="New Folder" i=2 n st
 
-	if x := dt_locof "$d"; then
-		if ! fb_can "$id" mkdir || ! dt_has "${x}_mkdir"; then
+	if dt_locof "$d" > /dev/null; then
+		if ! fb_can "$id" mkdir; then
 			dt_notep low "No folder can be made here"
 			return 0
 		fi
@@ -2428,7 +2425,12 @@ fn files_newfolder(int id) {
 			nm="New Folder $i"
 			i=$((i + 1))
 		done
-		if ! "${x}_mkdir" "$d/$nm"; then
+		dt_locdo "$d" mkdir "$d/$nm"
+		st=$?
+		if [ "$st" = 2 ]; then
+			dt_notep low "No folder can be made here"
+			return 0
+		elif [ "$st" != 0 ]; then
 			dt_notep high "Could not make a folder: %s" "$DT_WHY"
 			return 0
 		fi
