@@ -17,7 +17,7 @@
 
 strict
 
-app stickies "Notes stuck on the desktop, each its own colour" 1.1.3
+app stickies "Notes stuck on the desktop, each its own colour" 1.1.4
 # part: control-panel/notes.hibr
 
 command -v dt_app > /dev/null &&
@@ -173,6 +173,8 @@ fn stickies_open(int id, arg = "") {
 # After Restart Desktop the text is read again from its file; the window
 # knows which note it is.
 fn stickies_resume(int id) {
+	# Kept across the restart in this process (DT_RTKEPT): the note in hand is still its own.
+	[ -z "${DT_RTKEPT-}" ] || return 0
 	stickies_open "$id" "${SW[$id]["note"]}"
 }
 

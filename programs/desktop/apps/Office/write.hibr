@@ -19,7 +19,7 @@
 
 strict
 
-app write "A word processor for markdown, shown as it reads" 1.7.2
+app write "A word processor for markdown, shown as it reads" 1.7.3
 # modules: md mermaid
 
 command -v dt_app > /dev/null && dt_app write "Write" 22 78 many "¶"
@@ -150,6 +150,8 @@ fn write_stash(int id, dir) {
 
 fn write_resume(int id) {
 	local p=${WR[$id]["path"]} t
+	# Kept across the restart in this process (DT_RTKEPT): its text, unsaved or not, is still its own.
+	[ -z "${DT_RTKEPT-}" ] || return 0
 
 	if [ -n "${WR[$id]["rec"]}" ] && [ -r "${WR[$id]["rec"]}" ]; then
 		t=$(< "${WR[$id]["rec"]}")

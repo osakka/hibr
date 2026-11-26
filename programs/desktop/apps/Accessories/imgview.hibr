@@ -8,7 +8,7 @@
 
 strict
 
-app imgview "A picture in a window" 1.2.2
+app imgview "A picture in a window" 1.2.3
 # modules: img term
 
 command -v dt_app > /dev/null && dt_app imgview "Image Viewer" 16 40 "" "◧"
@@ -68,6 +68,8 @@ fn iv_fitans(int id) {
 # After Restart Desktop the emulator is gone with the old process; the
 # path is kept, so it is played again on the next draw.
 fn imgview_resume(int id) {
+	# Kept across the restart in this process (DT_RTKEPT): its emulator is still its own.
+	[ -z "${DT_RTKEPT-}" ] || return 0
 	IV[$id]["tm"]=
 }
 

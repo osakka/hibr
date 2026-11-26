@@ -1704,6 +1704,47 @@ dt_rtrejoin() {
 	done
 	console watch -i "$DT_RTFD" || return 1
 	dt_log "app runtime: joined the restarted desktop"
+	dt_rtkept
+	return 0
+}
+
+# A job of one of this process's own functions that the desktop started
+# (wm/jobs.hibr's dt_job: a location's copy, say): run here, as this
+# process's own job, into the desktop's job files, which the desktop's tick
+# reads as any job's. Only a function of this process's own file.
+fn dt_rtjobrun(d, int n, kind, tag, f, ...args) {
+	if [ -n "${DT_RTIFACE["$f"]+x}" ] || ! dt_has "$f"; then
+		dt_log "app runtime: the desktop asked for a job of $f, which is not this app's own; refused"
+		printf '127\n' > "$d/$n.st"
+		return 1
+	fi
+	(
+		command -v dt_jobname > /dev/null && dt_jobname "$kind" "$tag"
+		"$f" "${args[@]}" > "$d/$n.out" 2> "$d/$n.err"
+		printf '%s\n' "$?" > "$d/$n.st"
+	) &
+	return 0
+}
+
+# Every window this process kept across Restart Desktop is told so as every
+# restarted window is: its app's _resume, the one rule (ADR 0050) -- run
+# after every restart, in whichever process holds the window afterwards.
+# Taken up in a fresh process, nothing the app opened is its own any more
+# and its _resume opens it again; kept, as here, DT_RTKEPT is 1 while it
+# runs, everything it opened is still its own, and it does only what a
+# restart means to it -- a game in play waits, paused.
+DT_RTKEPT=
+dt_rtkept() {
+	local v kind id ap
+
+	for v in "${!DT_RTV[@]}"; do
+		read -r kind id _ <<< "${DT_RTV["$v"]}"
+		[ "$kind" = win ] || continue
+		ap=${DT[$id]["app"]-}
+		[ -n "$ap" ] && dt_has "${ap}_resume" || continue
+		DT_RTKEPT=1 dt_appcall "$id" "${ap}_resume"
+		DT_RTVNEW["$v"]=1
+	done
 	return 0
 }
 

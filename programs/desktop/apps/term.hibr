@@ -919,6 +919,8 @@ fn term_stash(int id, dir) {
 fn term_resume(int id) {
 	local fd=${TW[$id]["rfd"]} p t
 	local h=${TW[$id]["h"]} w=${TW[$id]["w"]}
+	# Kept across the restart in this process (DT_RTKEPT): its program and emulator are still its own.
+	[ -z "${DT_RTKEPT-}" ] || return 0
 
 	TW[$id]["t"]=
 	TW[$id]["fd"]=

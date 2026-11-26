@@ -18,7 +18,7 @@
 
 strict
 
-app pdfr "A PDF reader: pages as pictures where the terminal can, text where it cannot" 1.2.1
+app pdfr "A PDF reader: pages as pictures where the terminal can, text where it cannot" 1.2.2
 # modules: pdf img
 
 command -v dt_app > /dev/null && dt_app pdfr "PDF Reader" 24 76 many "▤"
@@ -115,6 +115,8 @@ fn pdfr_close(int? id = "") {
 # replaced; the path is kept, and the file is opened again on the next
 # draw.
 fn pdfr_resume(int id) {
+	# Kept across the restart in this process (DT_RTKEPT): the document it opened is still its own.
+	[ -z "${DT_RTKEPT-}" ] || return 0
 	PR[$id]["doc"]=
 	PR[$id]["key"]=
 	PR[$id]["file"]=

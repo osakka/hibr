@@ -55,7 +55,7 @@
 
 strict
 
-app sheet "A spreadsheet whose formulas are hibr" 1.7.2
+app sheet "A spreadsheet whose formulas are hibr" 1.7.3
 # part: control-panel/sheetset.hibr
 # modules: csv db math
 
@@ -1258,6 +1258,8 @@ fn sheet_stash(int id, dir) {
 
 fn sheet_resume(int id) {
 	local p=${SS[$id]["path"]}
+	# Kept across the restart in this process (DT_RTKEPT): the sheet it opened is still its own.
+	[ -z "${DT_RTKEPT-}" ] || return 0
 
 	SS[$id]["h"]=
 	[ -n "$p" ] && ss_load "$id" "$p"
