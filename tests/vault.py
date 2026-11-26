@@ -38,7 +38,7 @@ CLIPFILE = os.path.join(D, "s", "hibr", "clipboard.json")
 
 def session(tag, pre="", post=""):
     sess = os.path.join(D, tag + ".hibr")
-    open(sess, "w").write("%s%s\n. %s\n. %s\n. %s\n%s\ndt_open\ndt_new Vault 20 64 1 2 vault\ndt_run\ndt_close\n" % (
+    open(sess, "w").write("%s%s\n. %s\ndt_regload %s\ndt_regload %s\n%s\ndt_open\ndt_new Vault 20 64 1 2 vault\ndt_run\ndt_close\n" % (
         load("console", "vw", "dav"), pre, tree("programs/desktop/desktop.hibr"),
         tree("programs/desktop/apps/vault.hibr"),
         tree("programs/desktop/control-panel/vaultset.hibr"), post))

@@ -139,7 +139,7 @@ def clip(t):
 def session(tag, app, title, extra=None):
     sess = os.path.join(D, tag + ".hibr")
     open(sess, "w").write(
-        "%s. %s\n. %s\n. %s\n. %s\nneed dav\ndav server set home http://127.0.0.1:%d -u u -p p\n"
+        "%s. %s\ndt_regload %s\ndt_regload %s\ndt_regload %s\nneed dav\ndav server set home http://127.0.0.1:%d -u u -p p\n"
         "DT_PIMSERVERS=home\ndt_open\ndt_new %s 36 100 1 2 %s\ndt_run\ndt_close\n"
         % (load("console", "email", "db", "html", "pim", "dav"), tree("programs/desktop/desktop.hibr"),
            tree("programs/desktop/apps/contacts.hibr"), tree("programs/desktop/apps/calendar.hibr"),

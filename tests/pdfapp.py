@@ -95,7 +95,7 @@ try:
 
     def reader(env=None, cell=(0, 0), feed=(), wait=1.0):
         p = os.path.join(D, "s.hibr")
-        open(p, "w").write("%s. %s\n. %s\ndt_open\ndt_new 'PDF Reader' 22 70 1 2 pdfr %s\n"
+        open(p, "w").write("%s. %s\ndt_regload %s\ndt_open\ndt_new 'PDF Reader' 22 70 1 2 pdfr %s\n"
                            "dt_run\ndt_close\n"
                            % (load("console"), tree("programs/desktop/desktop.hibr"),
                               tree("programs/desktop/apps/Office/pdfr.hibr"), PDF))
@@ -167,7 +167,7 @@ try:
     os.makedirs(gone)
     open(os.path.join(gone, "pdf-1-1.ppm"), "w").write("old")
     p = os.path.join(D, "o.hibr")
-    open(p, "w").write("%s. %s\n. %s\ndt_open\ndt_openfile %s\ndt_run\ndt_close\n"
+    open(p, "w").write("%s. %s\ndt_regload %s\ndt_open\ndt_openfile %s\ndt_run\ndt_close\n"
                        % (load("console"), tree("programs/desktop/desktop.hibr"),
                           tree("programs/desktop/apps/Office/pdfr.hibr"), PDF))
     t = Term(p, rows=26, cols=80, settle=2.0, env={"DT_IMGMODE": "half", "XDG_RUNTIME_DIR": rt})
