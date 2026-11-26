@@ -3264,11 +3264,19 @@ check("and 0 fits the whole picture again", len(fc) >= 4, fc)
 # codebase already treats as a deliberate override elsewhere in a test's
 # own pre script -- everything but "does img exist" still asks the real
 # command -v.
-FORCE_NO_IMG = 'dt_has() { [ "$1" = img ] && return 1; command -v "$1" > /dev/null; }'
-sc = run_img(os.path.abspath("tests/img-2x2.png"), BUILT_MODS,
-             pre=FORCE_NO_IMG)
+NOIMG = tempfile.mkdtemp(prefix="hibr-noimg-")
+for _m in os.listdir(BUILT_MODS):
+    if _m.endswith(".so") and _m != "img.so":
+        os.symlink(os.path.join(BUILT_MODS, _m), os.path.join(NOIMG, _m))
+_there = subprocess.run([sx.HIBR, "-c", "need img 2> /dev/null && echo there"],
+                        capture_output=True, text=True,
+                        env=dict(os.environ, HIBR_MODPATH=NOIMG)).stdout.strip()
+sc = run_img(os.path.abspath("tests/img-2x2.png"), NOIMG)
 check("a missing img module says so, not \"cannot show\" the file",
-      sc.find("Image support isn't installed") is not None, sc)
+      sc.find("Image support isn't installed") is not None,
+      "img is installed where this build looks after its module path; it cannot "
+      "be made missing here" if _there else sc)
+shutil.rmtree(NOIMG, True)
 
 expect(r"broken\.png: neither a PNG, a JPEG nor a PPM$")
 BADPNG = tempfile.mkdtemp(prefix="hibr-bad-png-")
@@ -3734,13 +3742,13 @@ check("and the next key only clears the highlight: Q never reaches the program, 
 # terminal opens it -- with no Browser in this session it is copied and said
 # so -- and a right-click on one offers Open Link and Copy Link. Switched
 # off, ctrl-click does nothing of the kind.
-LINKS = "DT_OPENCMD=(/bin/sh -c 'echo \"see https://example.com/x?y=1 here\"; sleep 5')"
+LINKS = "DT_OPENCMD=(/bin/sh -c 'echo \"see https://example.com/x?y=1 here\"; sleep 30')"
 sc = run(*TERM, feed=[1.0, press(3, 10, 16), release(3, 10, 16), 0.4], pre=LINKS, wait=1.0,
          end=None, until="see https")
 check("ctrl and a click on an address in a terminal opens it, or copies it with nothing to open it",
       b"\x1b]52;c;aHR0cHM6Ly9leGFtcGxlLmNvbS94P3k9MQ==\x07" in sc.out and sc.find("the link is copied") is not None, sc)
-sc = run(*TERM, feed=[1.0, press(3, 10, 2), release(3, 10, 2), 0.4], pre=LINKS, wait=1.0,
-         end=None, until="see https")
+sc = run(*TERM, feed=[Wait("see https"), press(3, 10, 2), release(3, 10, 2), 0.4],
+         pre=LINKS, wait=1.0, end=None, until="Copy Link")
 check("and a right-click on one offers Open Link and Copy Link",
       sc.find("Open Link") is not None and sc.find("Copy Link") is not None, sc)
 sc = run(*TERM, feed=[1.0, press(3, 10, 16), release(3, 10, 16), 0.4],
@@ -3868,14 +3876,14 @@ shutil.rmtree(CB, True)
 # and is sent on; a bell is sent on and marks an unfocused window's title
 # until it is clicked; a link stays a link.
 NOTE9 = "DT_OPENCMD=(/bin/sh -c 'sleep 0.5; printf \"\\033]9;build done\\007\"; sleep 5')"
-sc = run(*TERM, pre=NOTE9, wait=1.5, end=None)
+sc = run(*TERM, pre=NOTE9, wait=1.5, end=None, until="build done")
 check("a program's notification shows on the desktop",
       sc.find("build done") is not None, sc)
 check("and is sent on to the real terminal", b"\x1b]9;" in sc.out and
       b"build done\x07" in sc.out, sc)
 BELL = "DT_OPENCMD=(/bin/sh -c 'sleep 0.5; printf \"\\007\"; sleep 5')"
 sc = run("clock", "8 24 14 50", pre=BELL, wait=1.5, end=None,
-         also=[("Term", TW, "term")])
+         also=[("Term", TW, "term")], until="\u2022 Term")
 check("a bell from a window without focus rings the real terminal",
       b"\x07" in re.sub(rb"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)", b"", sc.out),
       sc)
@@ -4236,19 +4244,23 @@ sc = run("files", FW, DRAG[:2] + [drag(15, 50), release(15, 50)],
 check("a file dropped on a terminal is typed in as its path",
       sc.find("sh> " + D[:28]) is not None, sc)
 
-EDIT = "TW_EDIT=(/bin/sh -c 'echo \"editing $1\"; sleep 5' x)"
-sc = run("files", FW, [b"\x1b[B"] * 2 + [b"\r"], pre=PRE + "\n" + EDIT,
+# What a terminal opened on a file runs is the Terminal's own (TW_EDIT, in
+# its own process, ADR 0050): hibr's editor, here this tree's, showing the
+# file's one line of x with its empty rows marked ~.
+sc = run("files", FW, [b"\x1b[B"] * 2 + [b"\r"], pre=PRE,
          extra=["term"], end=None, wait=1.2)
 check("opening a file with no registered handler asks first",
       sc.find("Unregistered extension .txt") is not None, sc)
 
-sc = run("files", FW, [b"\x1b[B"] * 2 + [b"\r", b"y"], pre=PRE + "\n" + EDIT,
-         extra=["term"], end=None, wait=1.2)
+sc = run("files", FW, [b"\x1b[B"] * 2 + [b"\r", b"y"], pre=PRE,
+         extra=["term"], end=None, wait=1.2,
+         until=lambda s: s.find("\u2502~") is not None)
+tw = sc.find("\u2524 Terminal [file00.txt] \u251c")
 check("opening a file opens a terminal window called by its name",
-      sc.find("┤ Terminal [file00.txt] ├") is not None and
-      sc.find("editing") is not None, sc)
+      tw is not None and sc.find_from("\u2502x ", tw[0]) is not None and
+      sc.find_from("\u2502~", tw[0]) is not None, sc)
 
-sc = run("files", FW, [b"\x1b[B"] * 2 + [b"\r", b"n"], pre=PRE + "\n" + EDIT,
+sc = run("files", FW, [b"\x1b[B"] * 2 + [b"\r", b"n"], pre=PRE,
          extra=["term"], end=None, wait=1.2)
 check("and declining leaves it closed",
       sc.find("┤ Terminal [file00.txt] ├") is None, sc)

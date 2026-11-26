@@ -74,10 +74,11 @@ def card(name):
 
 sess = os.path.join(D, "s.hibr")
 open(sess, "w").write(
-    "%s. %s\ndt_regload %s\ndt_regload %s\nneed dav\ndav server set home http://127.0.0.1:%d -u u -p p\n"
+    "%s. %s\ndt_regload %s\ndt_regload %s\ndt_regload %s\nneed dav\ndav server set home http://127.0.0.1:%d -u u -p p\n"
     "DT_PIMSERVERS=home\ndt_open\ndt_new Contacts 24 92 1 2 contacts\ndt_run\ndt_close\n"
     % (load("console", "email", "db", "html", "pim", "dav"), tree("programs/desktop/desktop.hibr"),
-       tree("programs/desktop/apps/contacts.hibr"), tree("programs/desktop/apps/Internet/mail.hibr"), PORT))
+       tree("programs/desktop/apps/contacts.hibr"), tree("programs/desktop/apps/Internet/mail.hibr"),
+       tree("programs/desktop/control-panel/pimset.hibr"), PORT))
 t = Term(sess, rows=30, cols=104, settle=1.5,
          env={"HIBR_MAIL_CONF": CONF, "XDG_DATA_HOME": os.path.join(D, "data"), "DT_HOVER": "on"})
 try:

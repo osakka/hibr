@@ -172,8 +172,11 @@ try:
                           tree("programs/desktop/apps/Office/pdfr.hibr"), PDF))
     t = Term(p, rows=26, cols=80, settle=2.0, env={"DT_IMGMODE": "half", "XDG_RUNTIME_DIR": rt})
     sc = t.until(lambda sc: "Page 1 of 2" in sc.text(), 60)
-    mine = os.path.join(rt, "hibr-pdf-%d" % os.getuid(), str(t.pid))
-    views = sorted(os.listdir(mine)) if os.path.isdir(mine) else []
+    # The reader runs in a process of its own (ADR 0050), so its folder is
+    # named for that process, not the desktop's: the one folder there.
+    base = os.path.join(rt, "hibr-pdf-%d" % os.getuid())
+    mine = [os.path.join(base, x) for x in os.listdir(base)] if os.path.isdir(base) else []
+    views = sorted(os.listdir(mine[0])) if len(mine) == 1 else []
     t.quit(None, 0.5)
     check("a .pdf opened the way Files opens one comes up in the reader",
           sc.find("PDF Reader [hibr test document]") is not None, sc)
