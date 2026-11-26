@@ -63,7 +63,13 @@ dt_rtrun
 # of a step (a resize, a colour scheme), then what the app is told -- its
 # own functions, as the desktop calls a window's. A step's draw comes after.
 # Each names the shared name the broken desktop takes from its entry, and
-# why the app needs it.
+# why the app needs it. A colour scheme and a theme are the Appearance
+# pane's own functions, run in that pane's process as the desktop runs an
+# installable's (dt_instcall), which sets them in the desktop: the step
+# waits until the desktop holds the new one, so what the app is then told
+# to draw is drawn after it.
+SCHEME = ("a colour scheme", "dt_instcall cp_colours paper", [], '[ "$CP_COLOURS" = paper ]')
+THEME = ("a theme", "dt_instcall cp_theme chalk", [], '[ "$CP_THEME" = chalk ]')
 APPS = [
     {"prefix": "calc", "file": "apps/Accessories/calc.hibr", "title": "Calculator",
      "h": 16, "w": 24, "shows": "integers only",
@@ -77,8 +83,8 @@ APPS = [
          ("an error", "", [["calc_key", "$AUDID", k] for k in "1/0="]),
          ("a click", "", [["calc_click", "$AUDID", "4", "3", "left"]]),
          ("a resize", 'dt_resize "$AUDID" 18 30', []),
-         ("a colour scheme", "cp_colours paper", []),
-         ("a theme", "cp_theme chalk", []),
+         SCHEME,
+         THEME,
      ]},
     # Never a cell opened, so its clock never starts: two processes drawing a
     # second apart would otherwise differ by what the clock said.
@@ -91,8 +97,8 @@ APPS = [
          ("keys", "", [["mines_key", "$AUDID", k] for k in ("right", "right", "up", "f")]),
          ("a click", "", [["mines_click", "$AUDID", "4", "5", "right"]]),
          ("a resize", 'dt_resize "$AUDID" 17 35', []),
-         ("a colour scheme", "cp_colours paper", []),
-         ("a theme", "cp_theme chalk", []),
+         SCHEME,
+         THEME,
      ]},
     # Read through shared code rather than by the app's own file: the
     # diagram's lines are drawn in dia_pens' DT_INFO, and dia_pens is
@@ -107,8 +113,8 @@ APPS = [
          ("a click", "", [["diagram_mouse", "$AUDID", "press", "left", "2", "6"],
                           ["diagram_mouse", "$AUDID", "release", "left", "2", "6"]]),
          ("a resize", 'dt_resize "$AUDID" 26 92', []),
-         ("a colour scheme", "cp_colours paper", []),
-         ("a theme", "cp_theme chalk", []),
+         SCHEME,
+         THEME,
      ]},
 ]
 
@@ -223,8 +229,15 @@ dt_close
         self.tok = tok
         return self.ask('c=${DT_RTTOKC["$AUDL"]-}; [ -n "$c" ] && echo "${DT_RTCFILE["$c"]-none}"')
 
-    def step(self, n, deskcmd, tells):
+    def step(self, n, deskcmd, tells, until=None):
         cmds = [deskcmd] if deskcmd else []
+        if until:
+            self.do(deskcmd)
+            cmds = []
+            deadline = time.time() + 10
+            while time.time() < deadline and \
+                    self.ask("if %s; then echo yes; else echo no; fi" % until) != "yes":
+                time.sleep(0.2)
         for tl in tells:
             cmds.append('dt_rttell "$AUDL" ' + " ".join(q(w) for w in tl))
         cmds.append('dt_rttell "$AUDL" aud_draw "$AUDID" %d' % n)
@@ -286,8 +299,8 @@ for app in APPS:
           all(f == app["file"] for f in files.values()),
           (files, {m: (d.errors(True), d.app.text[-400:]) for m, d in desks.items()}))
     broke, idle, prev = [], [], None
-    for i, (name, deskcmd, tells) in enumerate(app["steps"], 1):
-        sc = {m: d.step(i, deskcmd, tells) for m, d in desks.items()}
+    for i, (name, deskcmd, tells, *until) in enumerate(app["steps"], 1):
+        sc = {m: d.step(i, deskcmd, tells, *until) for m, d in desks.items()}
         drew = all(s.find("step %d" % i) is not None for s in sc.values())
         if i == 1:
             check("%s: the app's own process draws its window, in every desktop "

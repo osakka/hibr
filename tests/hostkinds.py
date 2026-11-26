@@ -22,14 +22,13 @@ The bar items are the test's own: the tree's text items need a bar hook
 (prayer) or two keyboards (keyboard), and its one drawn installable, the
 tray, needs a session bus (its pictures from its own process are
 tests/hostpix.py's and tests/traymod.py's). The real ones are the Shadow
-strip module and the Date & Time pane, each
-compared cell for cell, glyphs and pens, with the same installable sourced
-in a second session; Classic Mac, whose frames move with time, is found on
-the screen; the pane that records its input is the test's own. In the
-hosted session the module and the panes are never sourced, only registered
-as the desktop reads a registration, so no in-process path can stand in for
-them; the savers are read as the desktop reads them, and Classic Mac's own
-two functions are counted there and must never run.
+strip module and the Date & Time pane, each held to what its own _draw
+draws, glyphs and pens -- there is no in-process copy to compare with (ADR
+0050: sourcing an installable is reading it); Classic Mac, whose frames
+move with time, is found on the screen; the pane that records its input is
+the test's own. Every one of them is read as the desktop reads an
+installable and never run here: the desktop defines none of their
+functions.
 """
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -127,36 +126,12 @@ dt_run
 dt_close
 '''
 
-# The hosted session: the panel sourced, as the platform's; the strip
-# module, the two panes and Date & Time's own dialogs only registered; the
-# savers read as the desktop reads them, Classic Mac's two functions counted
-# here so a call of either in this process shows.
-HOSTED = r'''DT_LOADING=%s . %s
-DT_LOADING=%s cs_module shadow Shadow
-DT_LOADING=%s cp_pane datetime "Date & Time" "◷" hardware
-DT_LOADING=%s dt_app dtz "Time Zone" 16 46 "" "" fixed hidden
-DT_LOADING=%s dt_app dts "Set Date & Time" 10 46 "" "" fixed hidden
-DT_LOADING=%s dt_app dtf "Clock Format" 9 50 "" "" fixed hidden
-DT_LOADING=%s cp_pane tpane "Test Pane" "+"
-DT_LOADING=%s dt_baritem tbar ""
-DT_LOADING=%s dt_baritem dbar ""
-DT_LOADING=
-DT_SAVER=classicmac
-dt_saverload
-HK_CALLS=0
-eval "$(declare -f classicmac_start | sed '1s/classicmac_start(/hk_start(/')"
-eval "$(declare -f classicmac_frame | sed '1s/classicmac_frame(/hk_frame(/')"
-classicmac_start() { HK_CALLS=$((HK_CALLS + 1)); hk_start "$@"; }
-classicmac_frame() { HK_CALLS=$((HK_CALLS + 1)); hk_frame "$@"; }''' % (
-    PANEL, PANEL, SHADOW, DATETIME, DATETIME, DATETIME, DATETIME, TPANE, TBAR, DBAR)
-# The in-process session: each sourced as a desktop sources it.
-INPROC = r'''DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=''' % (PANEL, PANEL, SHADOW, SHADOW, DATETIME, DATETIME, TPANE, TPANE, TBAR, TBAR, DBAR, DBAR)
+# The session: the panel first, the platform's, which dt_regload sources;
+# then the strip module, the two panes -- Date & Time's dialogs with its
+# file -- and the bar items, each read as every installable is; the savers
+# read as the desktop reads them.
+HOSTED = "\n".join(["dt_regload %s" % f for f in (PANEL, SHADOW, DATETIME, TPANE, TBAR, DBAR)]
+                   + ["DT_SAVER=classicmac", "dt_saverload"])
 
 
 def session(name, body):
@@ -235,33 +210,64 @@ def striprow(t):
     return None
 
 
-def agree(t, u, region, secs=6):
-    """Whether region (a function of a term answering a rectangle) shows the
-    same cells in both sessions, read until it does or secs pass: what is
-    waited out is a second turning between the two, never a difference."""
+PENS = {}
+
+
+def pens(t):
+    """The theme's colours as the session has them, by name."""
+    if not PENS:
+        v = result(t, 'echo "$DT_INK $DT_FACE $DT_GOOD $DT_ACTIVE $DT_IDLE $DT_BAR"').split()
+        PENS.update(zip(("ink", "face", "good", "active", "idle", "bar"), [x.lower() for x in v]))
+    return PENS
+
+
+def shows(t, r, c, text, fg, bg, bold=False):
+    """Whether text is at r, c, every cell of it in the pen fg on bg."""
+    sc = t.screen()
+    if r is None or r >= sc.rows or "".join(sc.g[r][c:c + len(text)]) != text:
+        return False
+    return all(sc.style(r, x) == {"fg": fg, "bg": bg, "bold": bold}
+               for x in range(c, c + len(text)))
+
+
+def held(f, secs=6):
+    """Read the screen until f() holds or secs pass."""
     deadline = time.time() + secs * SLOW
-    a = b = None
     while time.time() < deadline:
         t.collect(0.1)
-        u.collect(0.1)
-        ga, gb = region(t), region(u)
-        if ga and gb and ga == gb:
-            a, b = rect(t.screen(), *ga), rect(u.screen(), *gb)
-            if a == b:
-                return True, ""
-    diff = [(i, x, y) for i, (x, y) in enumerate(zip(a or [], b or [])) if x != y][:6]
-    return False, "%s %s %s\n--- hosted\n%s\n--- in-process\n%s" % (
-        region(t), region(u), diff, t.screen().text(), u.screen().text())
+        if f():
+            return True
+    return False
 
 
-def strip(term):
-    """The strip's own cells: its arrow, the brackets and the module, never
-    the rest of its row, which a window may be under."""
-    r = striprow(term)
+def shadowshows():
+    """Whether the strip shows what shadow_draw draws for DT_SHADOW as the
+    desktop has it: Shadow, bold in DT_ACTIVE when on, in DT_IDLE when off,
+    on DT_FACE."""
+    pn, on = pens(t), result(t, 'echo "$DT_SHADOW"') == "1"
+    r = striprow(t)
     if r is None:
-        return None
-    c = "".join(term.screen().g[r]).find("Shadow")
-    return [r, max(0, c - 2), 1, 10]
+        return False
+    c = t.screen().col(r, "".join(t.screen().g[r]).find("Shadow"))
+    return shows(t, r, c, "Shadow", pn["active" if on else "idle"], pn["face"], on)
+
+
+def paneshows(var):
+    """Whether the panel's window var shows what datetime_draw draws: the
+    time, bold in DT_GOOD, on the body's first row from the pane's column,
+    and its rows' labels below it in DT_INK, each on DT_FACE."""
+    pn = pens(t)
+    pr, pc, ph, pw = geom(t, var)
+    bx = (result(t, 'echo "${DT_RVXARGS[p$%s]-}"' % var).split() + ["", "", "0"])[2]
+    if not bx.isdigit():
+        return False
+    c = pc + int(bx)
+    now = time.time()
+    times = [time.strftime("%H:%M:%S", time.localtime(now + d)) for d in (-1, 0)]
+    return any(shows(t, pr + 1, c, x, pn["good"], pn["face"], True) for x in times) and \
+        all(shows(t, pr + r, c, x, pn["ink"], pn["face"])
+            for r, x in ((5, "Menu bar"), (6, "Time zone"), (7, "Date/time"),
+                         (8, "Hijri"), (9, "Adjust"), (10, "Week")))
 
 
 def taken(path):
@@ -272,50 +278,41 @@ for f in (SAID + ".tp", SAID + ".bar"):
     if os.path.exists(f):
         os.unlink(f)
 t = session("hosted", HOSTED)
-u = session("inproc", INPROC)
-for name, term in (("hosted", t), ("in-process", u)):
-    if result(term, "echo up") != "up":
-        st = "gone"
-        try:
-            st = open("/proc/%d/stat" % term.pid).read().split()[2] + " " + \
-                open("/proc/%d/wchan" % term.pid).read()
-        except OSError:
-            pass
-        print("the %s session did not start (%s), its file %s:\n%s\n%s\n%s" % (
-            name, st, scratch("hostkinds-%s.hibr" % ("hosted" if term is t else "inproc")),
-            term.screen().text(), log(term)[-3000:], term.text()[-2000:] if hasattr(term, "text") else ""))
-        sys.exit(1)
+if result(t, "echo up") != "up":
+    st = "gone"
+    try:
+        st = open("/proc/%d/stat" % t.pid).read().split()[2] + " " + \
+            open("/proc/%d/wchan" % t.pid).read()
+    except OSError:
+        pass
+    print("the session did not start (%s), its file %s:\n%s\n%s\n%s" % (
+        st, scratch("hostkinds-hosted.hibr"), t.screen().text(), log(t)[-3000:], t.text[-2000:]))
+    sys.exit(1)
 
 # The strip module: its own process draws its slot.
 do(t, "dt_rthostk strip shadow")
 check("the Shadow module's own process says hello and what it has",
       waitfor(t, '[ -n "${DT_RVPC[shadow]-}" ]'), log(t)[-800:])
-ok, why = agree(t, u, strip)
-check("the hosted strip module's slot is cell for cell, glyphs and pens, the "
-      "in-process one, and the desktop never defined its functions",
-      ok and result(t, 'command -v shadow_draw || echo none') == "none", why)
+check("the hosted strip module's slot is what shadow_draw draws, glyphs and "
+      "pens, and the desktop never defined its functions",
+      held(shadowshows) and result(t, 'command -v shadow_draw shadow_click || echo none') == "none",
+      (pens(t), t.screen().text()))
 spid = result(t, 'echo "${DT_RTCPID[${DT_RVPC[shadow]}]-}"')
 r = striprow(t)
 col = "".join(t.screen().g[r]).find("Shadow") if r is not None else -1
 was = result(t, 'echo "$DT_SHADOW"')
-for term in (t, u):
-    if r is None:
-        break
-    term.send(screen.press(r, col + 1), settle=0.1, collect=0.1)
-    term.send(screen.release(r, col + 1), settle=0.1, collect=0.1)
+if r is not None:
+    t.send(screen.press(r, col + 1), settle=0.1, collect=0.1)
+    t.send(screen.release(r, col + 1), settle=0.1, collect=0.1)
 check("a click reaches its own _click, whose setting the desktop takes",
       waitfor(t, '[ "$DT_SHADOW" != "%s" ]' % was, 5),
       (was, result(t, 'echo "$DT_SHADOW"'), log(t)[-600:]))
-ok, why = agree(t, u, strip)
-check("and it redraws in its own process, as the in-process one does", ok, why)
+check("and it redraws in its own process, in the pen of the new value",
+      held(shadowshows), (was, t.screen().text()))
 
 # The menu bar items: a text one, all of it told by its own process, and a
 # drawn one, whose cells come from its own process into the bar's pane.
 do(t, "dt_rthostb tbar; dt_rthostb dbar")
-
-
-def bar(term):
-    return [0, 0, 1, term.screen().cols]
 
 
 def onbar(term, text, secs=6):
@@ -327,30 +324,36 @@ def onbar(term, text, secs=6):
     return False
 
 
-ok, why = agree(t, u, bar) if onbar(t, "D:0") and onbar(t, "T:0") else (False, t.screen().text())
+def drawn(n):
+    """Whether the drawn item shows D:n where dbar_draw draws it: bold in
+    DT_ACTIVE on DT_BAR."""
+    row = "".join(t.screen().g[0])
+    c = row.find("D:%d" % n)
+    pn = pens(t)
+    return c >= 0 and shows(t, 0, t.screen().col(0, c), "D:%d" % n, pn["active"], pn["bar"], True)
+
+
 check("a text item's own process puts it on the bar, and a drawn one's draws "
-      "its slot: the bar is cell for cell the in-process one, and the desktop "
-      "never defined their functions",
-      ok and result(t, 'command -v tbar_do dbar_draw || echo none') == "none", why)
+      "its slot in its own pen, and the desktop never defined their functions",
+      onbar(t, "T:0") and held(lambda: drawn(0))
+      and result(t, 'command -v tbar_do dbar_draw || echo none') == "none", t.screen().text())
 row = "".join(t.screen().g[0])
 tc, dc = row.find("T:0"), row.find("D:0")
-for term in (t, u):
-    term.send(screen.press(0, tc), settle=0.1, collect=0.1)
-    term.send(screen.release(0, tc), settle=0.1, collect=0.1)
-ok, why = agree(t, u, bar) if onbar(t, "T:1") else (False, t.screen().text())
+t.send(screen.press(0, tc), settle=0.1, collect=0.1)
+t.send(screen.release(0, tc), settle=0.1, collect=0.1)
+ok = onbar(t, "T:1")
 said = [l for l in taken(SAID + ".bar") if l]
 bpid = result(t, 'echo "${DT_RTCPID[${DT_RVB[tbar]}]-}"')
 check("a click on the text item runs its command in its own process, whose new "
-      "text it tells the desktop, as in-process",
-      ok and "do %s" % bpid in said, (said, bpid, why))
-for term in (t, u):
-    term.send(screen.press(0, dc), settle=0.1, collect=0.1)
-    term.send(screen.release(0, dc), settle=0.1, collect=0.1)
-ok, why = agree(t, u, bar) if onbar(t, "D:1") else (False, t.screen().text())
+      "text it tells the desktop",
+      ok and "do %s" % bpid in said, (said, bpid, t.screen().text()))
+t.send(screen.press(0, dc), settle=0.1, collect=0.1)
+t.send(screen.release(0, dc), settle=0.1, collect=0.1)
+ok = held(lambda: drawn(1))
 dpid = result(t, 'echo "${DT_RTCPID[${DT_RVB[dbar]}]-}"')
 check("a press on the drawn item reaches its own handler, and its redraw "
-      "comes back drawn, as in-process",
-      ok and "press %s left" % dpid in taken(SAID + ".bar"), (taken(SAID + ".bar"), why))
+      "comes back drawn",
+      ok and "press %s left" % dpid in taken(SAID + ".bar"), (taken(SAID + ".bar"), t.screen().text()))
 expect(r"refused: dt_baritem: .* named the bar item dbar, which is not its own")
 do(t, 'dt_rttell "${DT_RTCTOK[${DT_RVB[tbar]}]}" tbar_steal')
 deadline = time.time() + 3 * SLOW
@@ -368,26 +371,25 @@ check("an item whose process ends goes off the bar, and its view with it",
       not onbar(t, "T:1", 1) and not onbar(t, "D:1", 0.5),
       (result(t, 'echo "${!DT_RVB[@]} / ${!DT_RVX[@]}"'), t.screen().text()[:300]))
 
-# Date & Time's pane: its own process draws the body of the panel's window,
-# against the same pane in-process, at a moment both show the same second.
+# Date & Time's pane: its own process draws the body of the panel's window.
 do(t, "dt_rthostk pane datetime")
 check("the Date & Time pane's own process says what it has",
       waitfor(t, '[ -n "${DT_RVPC[datetime]-}" ]'), log(t)[-800:])
 do(t, "P := dt_launch panel datetime")
-do(u, "P := dt_launch panel datetime")
-ok, why = agree(t, u, lambda term: geom(term, "P"), secs=8)
-check("the hosted pane's body is cell for cell the in-process one, and the "
-      "desktop never defined its functions",
-      ok and result(t, 'command -v datetime_draw || echo none') == "none", why)
+check("the hosted pane's body is what datetime_draw draws, the time and its "
+      "rows, and the desktop never defined its functions",
+      held(lambda: paneshows("P"), 8)
+      and result(t, 'command -v datetime_draw dtz_draw || echo none') == "none",
+      (geom(t, "P"), t.screen().text()))
 check("its view is bound in the panel's window, at generation 1",
       result(t, 'echo "${DT_RVXP[p$P]-} ${DT_RVXGEN[p$P]-} ${DT_RVXARGS[p$P]%% *}"')
       .split() == ["datetime", "1", "w" + result(t, 'echo "$P"')],
       result(t, 'echo "${DT_RVXP[p$P]-} ${DT_RVXGEN[p$P]-} ${DT_RVXARGS[p$P]-}"'))
 dpid = result(t, 'echo "${DT_RTCPID[${DT_RVPC[datetime]}]-}"')
 do(t, "dt_resize $P 28 90")
-do(u, "dt_resize $P 28 90")
-ok, why = agree(t, u, lambda term: geom(term, "P"), secs=8)
-check("resized, its view is bound again and drawn as in-process", ok, why)
+check("resized, its view is bound again and drawn whole at the new size",
+      held(lambda: geom(t, "P")[2:] == [28, 90] and paneshows("P"), 8),
+      (geom(t, "P"), t.screen().text()))
 check("at a generation of its own",
       result(t, 'echo "${DT_RVXGEN[p$P]-}"') == "2", log(t)[-600:])
 
@@ -461,11 +463,12 @@ def mac(secs=5):
     return None
 
 
+NOMAC = 'command -v classicmac_start classicmac_frame || echo none'
 first = mac()
-calls = result(t, 'echo "$HK_CALLS"')
+calls = result(t, NOMAC)
 check("the saver's Mac is on the screen, drawn by its own process: the "
-      "desktop made no call of the saver's own, which it has read",
-      first is not None and calls == "0", (calls, t.screen().text()))
+      "desktop never defined the saver's own functions, which it has read",
+      first is not None and calls == "none", (calls, t.screen().text()))
 moved = False
 deadline = time.time() + 4 * SLOW
 while time.time() < deadline and first:
@@ -474,17 +477,17 @@ while time.time() < deadline and first:
     if "[====]" in s and s != first:
         moved = True
         break
-calls = result(t, 'echo "$HK_CALLS"')
+calls = result(t, NOMAC)
 check("and its frames keep coming, each shown as it changes, still none of "
-      "them drawn here", moved and calls == "0", (calls, t.screen().text()))
+      "them drawn here", moved and calls == "none", (calls, t.screen().text()))
 t.send(b"z", settle=0.3, collect=0.3)
 check("a key ends it, and its process, with no view left, goes by itself",
       waitend(t, vpid) and "[====]" not in t.screen().text(),
       (vpid, log(t)[-600:]))
-ok, why = agree(t, u, strip)
 check("the strip module's slot, given up to the saver, is bound again and "
-      "drawn as in-process", ok and int(result(t, 'echo "${DT_RVXGEN[sshadow]-0}"') or 0) > g0,
-      (why, result(t, 'echo "${DT_RVXGEN[sshadow]-}"')))
+      "drawn as shadow_draw draws it",
+      held(shadowshows) and int(result(t, 'echo "${DT_RVXGEN[sshadow]-0}"') or 0) > g0,
+      (result(t, 'echo "${DT_RVXGEN[sshadow]-}"'), t.screen().text()))
 
 # Each ends: the panel closing, the strip turned off.
 do(t, "dt_del $P")
@@ -498,10 +501,9 @@ check("the strip turned off lets its module's process go, and the desktop "
       gone and waitfor(t, '[ "${#DT_RVX[@]} ${#DT_RVP[@]} ${#DT_RVFN[@]}" = "0 0 0" ]', 3),
       (spid, result(t, 'echo "${!DT_RVX[@]} / ${!DT_RVP[@]} / ${!DT_RVFN[@]}"'), log(t)[-600:]))
 
-u.close()
 t.close()
-for f in (TPANE, TBAR, DBAR, SAID + ".bar", t.mark, u.mark, SAID + ".pend", SAID + ".tp",
-          scratch("hostkinds-hosted.hibr"), scratch("hostkinds-inproc.hibr")):
+for f in (TPANE, TBAR, DBAR, SAID + ".bar", t.mark, SAID + ".pend", SAID + ".tp",
+          scratch("hostkinds-hosted.hibr")):
     if os.path.exists(f):
         os.unlink(f)
 report(28)

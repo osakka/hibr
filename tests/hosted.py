@@ -9,13 +9,14 @@ the process goes when it has no window left.
 
     python3 tests/hosted.py
 
-Each comparison is against the same app drawn in-process, cell for cell,
-glyphs and pens: the Clock in one session beside its hosted twin, at a
-moment both show the same second (nothing can pin `clock_draw`'s now); the
-Calculator in two sessions, the hosted one never sourcing calc.hibr, so no
-in-process path can stand in for it.
+There is no in-process app to compare with (ADR 0050: sourcing an
+installable is reading it), so each window is held to what its app draws,
+glyphs and pens: the Clock's time and date where clock_draw puts them, in
+its pens; the Calculator's expression and answer after the same keys and
+click a person would make; the pen the runtime leaves before a window's
+draw. The desktop never defines any of their functions.
 """
-import os, sys, time, re, statistics
+import os, sys, time, statistics
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
 from screen import Term, check, report, load, tree, scratch, expect
@@ -72,23 +73,8 @@ dt_run
 dt_close
 '''
 
-# The hosted session: the Clock and the closer sourced in-process too, for
-# their twins, each draw of theirs counted by window; the Calculator and the
-# hanger only registered, read and never run here.
-HOSTED = r'''DT_LOADING=%s . %s
-DT_LOADING=%s . %s
-DT_LOADING=
-eval "$(declare -f clock_draw | sed '1s/clock_draw(/clock_real(/')"
-eval "$(declare -f closer_draw | sed '1s/closer_draw(/closer_real(/')"
-HB_IDS=
-clock_draw() { HB_IDS+=" $1"; clock_real "$@"; }
-closer_draw() { HB_IDS+=" $1"; closer_real "$@"; }
-DT_LOADING=%s dt_app calc "Calculator" 16 24 once "x" fixed
-DT_LOADING=%s dt_app hanger "Hanger" 6 22
-DT_LOADING=''' % (CLOCK, CLOCK, CLOSER, CLOSER, CALC, HANGER)
-# The in-process session: the Calculator sourced as a desktop sources it.
-INPROC = r'''DT_LOADING=%s . %s
-DT_LOADING=''' % (CALC, CALC)
+# The session: each app read, as every installable is, and never run here.
+HOSTED = "\n".join("dt_regload %s" % f for f in (CLOCK, CLOSER, CALC, HANGER))
 
 
 def session(name, body):
@@ -155,62 +141,81 @@ def geom(t, var):
     return [int(x) for x in v.split()] if len(v.split()) == 4 else [0, 0, 1, 1]
 
 
-def twins(t, a, b, secs=6):
-    """Whether windows a and b show the same cells on one screen, read until
-    they do or secs pass: the one thing waited out is a second turning
-    between the two draws, which a real difference never survives."""
-    ga, gb = geom(t, a), geom(t, b)
+def pens(t):
+    """The theme's colours as the session has them, by name."""
+    v = result(t, 'echo "$DT_INK $DT_FACE $DT_GOOD $DT_DIM $DT_WELL $DT_WARN"').split()
+    return dict(zip(("ink", "face", "good", "dim", "well", "warn"), [x.lower() for x in v]))
+
+
+def shows(t, r, c, text, fg, bg, bold=False):
+    """Whether text is at r, c, every cell of it in the pen fg on bg (bold
+    or not): what the app drew there, as a person sees it."""
+    sc = t.screen()
+    if "".join(sc.g[r][c:c + len(text)]) != text:
+        return False
+    return all(sc.style(r, x) == {"fg": fg, "bg": bg, "bold": bold}
+               for x in range(c, c + len(text)))
+
+
+def clockshows(t, var, secs=6):
+    """Whether window var shows what clock_draw draws: the time at body row
+    2, column 4, bold in DT_GOOD, and the date at row 4, column 2 in DT_INK,
+    each on DT_FACE -- read until it does (a second can turn between the
+    look and the draw) or secs pass."""
+    pn = pens(t)
     deadline = time.time() + secs
-    ra = rb = None
     while time.time() < deadline:
         t.collect(0.1)
-        sc = t.screen()
-        ra, rb = rect(sc, *ga), rect(sc, *gb)
-        if ga[2:] == gb[2:] and ra == rb:
+        r, c, h, w = geom(t, var)
+        now = time.time()
+        times = [time.strftime("%H:%M:%S", time.localtime(now + d)) for d in (-1, 0)]
+        day = time.strftime("%A %d %B", time.localtime(now))
+        if any(shows(t, r + 2, c + 4, x, pn["good"], pn["face"], True) for x in times) and \
+                shows(t, r + 4, c + 2, day, pn["ink"], pn["face"]):
             return True, ""
-    diff = [(i, x, y) for i, (x, y) in enumerate(zip(ra or [], rb or [])) if x != y][:6]
-    return False, "%s %s first differences %s\n%s" % (ga, gb, diff, t.screen().text())
+    return False, "%s %s\n%s" % (geom(t, var), pn, t.screen().text())
 
 
 t = session("hosted", HOSTED)
 
-# The Clock and its twin: in-process first, then the hosted one beside it,
-# a third window focused so both frames are drawn alike.
-do(t, "A := dt_new Clock 7 26 3 2 clock")
-do(t, "dt_rthost clock")
+# The Clock: its window starts its process, which draws the time.
+do(t, "A := dt_new Clock 7 26 3 2 clock; O := dt_new Other 5 20 20 2")
 check("the Clock's own process says hello and opens its cells channel",
       waitfor(t, '[ -n "${DT_RTHOST[clock]-}" ]'), log(t)[-800:])
-do(t, "B := dt_new Clock 7 26 3 36 clock; O := dt_new Other 5 20 20 2")
-ok, why = twins(t, "A", "B")
-check("the hosted Clock's window is cell for cell, glyphs and pens, the "
-      "in-process one", ok, why)
-ids = result(t, 'echo "$HB_IDS"').split()
-bid = result(t, 'echo "$B"')
-check("and the desktop made no clock_* call for the hosted window",
-      bid and bid not in ids and result(t, 'echo "$A"') in ids, (bid, ids[-10:]))
+ok, why = clockshows(t, "A")
+check("the hosted Clock's window shows the time and the date where clock_draw "
+      "puts them, in its pens, and the desktop never defined its functions",
+      ok and result(t, 'command -v clock_draw clock_copy || echo none') == "none", why)
 check("the hosted window is bound, at generation 1",
-      result(t, 'echo "${DT_RVC[$B]-none} ${DT_RVGEN[$B]-}"').split()[-1:] == ["1"],
-      result(t, 'echo "${DT_RVC[$B]-none} ${DT_RVGEN[$B]-}"'))
+      result(t, 'echo "${DT_RVC[$A]-none} ${DT_RVGEN[$A]-}"').split()[-1:] == ["1"],
+      result(t, 'echo "${DT_RVC[$A]-none} ${DT_RVGEN[$A]-}"'))
 
 # A resize: the view bound again at a new generation, and the app's next
-# frame at the new size whole -- against the in-process twin resized alike.
-do(t, "dt_resize $A 9 30; dt_resize $B 9 30")
-ok, why = twins(t, "A", "B")
-check("resized, its view is bound again and drawn as in-process", ok, why)
+# frame drawn whole at the new size.
+do(t, "dt_resize $A 9 30")
+ok, why = clockshows(t, "A")
+check("resized, its view is bound again and drawn whole at the new size",
+      ok and geom(t, "A")[2:] == [9, 30], why)
 check("at a generation of its own",
-      result(t, 'echo "${DT_RVGEN[$B]-}"') == "2", log(t)[-600:])
+      result(t, 'echo "${DT_RVGEN[$A]-}"') == "2", log(t)[-600:])
 
-# The closer's twin: its _draw sets no pen, so what it shows is the pen the
-# runtime leaves before a window's draw, as dt_win leaves it in-process.
-do(t, "KI := dt_new Closer 6 22 13 62 closer")
-do(t, "dt_rthost closer")
-waitfor(t, '[ -n "${DT_RTHOST[closer]-}" ]')
+# The closer: its _draw sets no pen, so what it shows is the pen the runtime
+# leaves before a window's draw -- the window's own ink on its face, as
+# dt_win leaves it -- and the size its body is given.
 do(t, "K := dt_new Closer 6 22 13 36 closer; dt_raise $O")
-ok, why = twins(t, "KI", "K")
-check("a window whose _draw sets no pen is drawn in the pen in-process leaves", ok, why)
-check("and a window opened while its app is hosted is never drawn in-process",
-      result(t, 'echo "$K"') not in result(t, 'echo "$HB_IDS"').split(),
-      result(t, 'echo "$HB_IDS"'))
+waitfor(t, '[ -n "${DT_RTHOST[closer]-}" ]')
+pn = pens(t)
+deadline = time.time() + 6
+ok = False
+while time.time() < deadline and not ok:
+    t.collect(0.1)
+    kr, kc, kh, kw = geom(t, "K")
+    ok = shows(t, kr + 1, kc + 1, "plain pen", pn["ink"], pn["face"]) and \
+        shows(t, kr + 2, kc + 1, "h=4 w=20", pn["ink"], pn["face"])
+check("a window whose _draw sets no pen is drawn in its ink on its face, its "
+      "body the window less its frame", ok, (pn, t.screen().text()))
+check("and the desktop never defined the closer's functions",
+      result(t, 'command -v closer_draw closer_close || echo none') == "none")
 
 # Close: asked of the app, which reads its window's record as it stands --
 # retitled the moment before -- in its own process, and the window goes on
@@ -259,50 +264,41 @@ check("and the process is ended DT_RTENDSECS later",
       and time.time() - t0 >= 4.5, (hpid, round(time.time() - t0, 1), log(t)[-400:]))
 
 # The Calculator, hosted, never sourced here.
-do(t, "dt_rthost calc")
+do(t, "C := dt_new Calculator 16 24 3 92 calc")
 waitfor(t, '[ -n "${DT_RTHOST[calc]-}" ]')
 check("the desktop never defined the Calculator's functions",
-      result(t, 'command -v calc_draw || echo none') == "none")
-do(t, "C := dt_new Calculator 16 24 3 92 calc")
-u = session("inproc", INPROC)
-do(u, "C := dt_new Calculator 16 24 3 92 calc")
+      result(t, 'command -v calc_draw calc_key || echo none') == "none")
 
 
-def same(steps):
-    """Send the same input to both and say whether the windows agree."""
-    gt, gu = geom(t, "C"), geom(u, "C")
+def calcshows(steps, expr, out, pen="good"):
+    """Send steps, then whether the window shows what calc_draw draws for
+    them: the expression on body row 1 in DT_DIM, the answer on row 2 --
+    bold in DT_GOOD -- each padded to the body, and its keypad, 7 first."""
     for s in steps:
         t.send(s, settle=0.1, collect=0.1)
-        u.send(s, settle=0.1, collect=0.1)
+    pn = pens(t)
     deadline = time.time() + 5
     while time.time() < deadline:
         t.collect(0.05)
-        u.collect(0.05)
-        a, b = rect(t.screen(), *gt), rect(u.screen(), *gu)
-        if gt == gu and a == b:
+        r, c, h, w = geom(t, "C")
+        if shows(t, r + 1, c + 2, expr.ljust(w - 6), pn["dim"], pn["face"]) and \
+                shows(t, r + 2, c + 2, out.ljust(w - 6), pn[pen], pn["face"], pen == "good") and \
+                shows(t, r + 4, c + 2, " 7  ", pn["ink"], pn["well"]) and \
+                shows(t, r + 4, c + 17, " /  ", pn["warn"], pn["well"]):
             return True, ""
-    return False, "%s %s\n--- hosted\n%s\n--- in-process\n%s" % (
-        gt, gu, t.screen().text(), u.screen().text())
+    return False, "%s %s %s\n%s" % (geom(t, "C"), expr, out, t.screen().text())
 
 
-ok, why = same([])
-check("the hosted Calculator's window is cell for cell the in-process one", ok, why)
-ok, why = same([b"1", b"2", b"+", b"3"])
+ok, why = calcshows([], "expression", "0")
+check("the hosted Calculator's window is what calc_draw draws for a new one", ok, why)
+ok, why = calcshows([b"1", b"2", b"+", b"3"], "12+3", "0")
 check("keys reach its own _key and its redraw comes back drawn", ok, why)
 gr, gc, gh, gw = geom(t, "C")
-sc = t.screen()
-seven = None
-for y in range(gr, gr + gh):
-    for x in range(gc, gc + gw):
-        if sc.g[y][x] == "7":
-            seven = (y, x)
-            break
-    if seven:
-        break
-ok, why = same([screen.press(*seven), screen.release(*seven)] if seven else [])
-check("a click reaches its own _click", seven is not None and ok, why)
-ok, why = same([b"\r"])
-check("and enter works it out, as in-process", ok, why)
+seven = (gr + 4, gc + 4)
+ok, why = calcshows([screen.press(*seven), screen.release(*seven)], "12+37", "0")
+check("a click reaches its own _click", ok, why)
+ok, why = calcshows([b"\r"], "expression", "49")
+check("and enter works it out: 12+37 is 49", ok, why)
 
 
 def latency(term, n=12):
@@ -324,37 +320,47 @@ def latency(term, n=12):
     return statistics.median(out), max(out)
 
 
-lh, lu = latency(t), latency(u)
-print("key to screen, ms (median, worst): hosted %.1f %.1f, in-process %.1f %.1f"
-      % (lh[0], lh[1], lu[0], lu[1]))
-check("a key's echo is on screen within 70 ms of in-process",
-      lh[0] < lu[0] + 70, (lh, lu))
+# The product's own mark for input reaching the screen late
+# (wm/latency.hibr's DT_HOLDMS, as this session has it): no echo past it.
+lh = latency(t)
+hold = int(result(t, 'echo "$DT_HOLDMS"') or 0)
+print("key to screen, ms (median, worst): hosted %.1f %.1f; DT_HOLDMS %d" % (lh[0], lh[1], hold))
+check("a key's echo is on screen within the desktop's own mark for late input",
+      hold > 0 and lh[1] < hold, (lh, hold))
 # What one input report costs the desktop, hosted (the pass forced and the
-# line said) against the same report run in-process -- a click on no key.
+# line said) -- a click on no key.
 PER = 'C0=${EPOCHREALTIME/./}; for i in {1..200}; do dt_wincall "$C" calc_click 0 0 left; done; echo $(( (${EPOCHREALTIME/./} - C0) / 200 ))'
-ph, pu = result(t, PER), result(u, PER)
-print("one input report, us: hosted %s, in-process %s" % (ph, pu))
+print("one input report, us: hosted %s" % result(t, PER))
 
 # The keys the desktop also acts on -- every chord of a shortcut or an app
 # launcher's key, plain ones included, and the harness's q -- are each
-# declined by the in-process Calculator; hosted, one is sent and the
-# desktop's own action waits for the answer (wm/rtfail.hibr: the hold).
-got = result(u, r'''for k in $(printf '%s\n' "${DT_KEYS[@]}" "${DT_APPKEY[@]}") q; do calc_key "$C" "$k"; echo "$k $?"; done | sort -u | tr '\n' ' ' ''')
-pairs = re.findall(r"(\S+) (\d+) ", got)
-taken = [x for x in pairs if x[1] != "1"]
-print("the desktop's keys, each with in-process calc_key's status: %s" % got)
-check("every key the desktop also acts on is declined in-process",
-      len(pairs) >= 30 and not taken, (len(pairs), taken, got[:400]))
+# declined by the Calculator's own _key, in its own process: each asked
+# there through the seam, and one it takes (a digit) counted where an
+# answer of yes lands, so the count can be told from no answer at all.
+if os.path.exists(SAID + ".took"):
+    os.unlink(SAID + ".took")
+n = result(t, r'''hk_took() { echo "$1" >> %s.took; }; ks=($(printf '%%s\n' "${DT_KEYS[@]}" "${DT_APPKEY[@]}") q 1); for k in "${ks[@]}"; do DT_RVTHEN="hk_took $k"; dt_appfn calc calc_key "$C" "$k"; done; echo "${#ks[@]}"''' % SAID)
+deadline = time.time() + 5
+took = []
+while time.time() < deadline:
+    t.collect(0.1)
+    took = open(SAID + ".took").read().split() if os.path.exists(SAID + ".took") else []
+    if took:
+        t.collect(0.5)
+        took = open(SAID + ".took").read().split()
+        break
+print("asked of calc_key: %s keys; taken: %s" % (n, took))
+check("every key the desktop also acts on is declined by the app's own _key, "
+      "and a digit is taken", n.isdigit() and int(n) >= 30 and took == ["1"], (n, took))
 t.send(b"\x1b", settle=0.3, collect=0.3)
 t.send(b"\x1b", settle=0.3, collect=0.3)
 check("and one sent to a hosted window is declined by its own process, said "
       "in the log, and the desktop's own action runs",
       "hosted: key escape declined" in log(t), log(t)[-400:])
 
-u.close()
 t.close()
-for f in (CLOSER, HANGER, t.mark, u.mark, SAID + ".pend", SAID + ".closed", SAID + ".hpid",
-          scratch("hosted-hosted.hibr"), scratch("hosted-inproc.hibr")):
+for f in (CLOSER, HANGER, t.mark, SAID + ".pend", SAID + ".closed", SAID + ".hpid",
+          SAID + ".took", scratch("hosted-hosted.hibr")):
     if os.path.exists(f):
         os.unlink(f)
-report(22)
+report(21)

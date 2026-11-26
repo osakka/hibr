@@ -10,11 +10,11 @@ taken.
 
     python3 tests/hostmenus.py
 
-The Calculator is compared with itself in-process, cell for cell, glyphs
-and pens -- the bar, a menu open, a row chosen, its context menu -- in two
-sessions, the hosted one never sourcing calc.hibr, so no in-process path
-can stand in for it. A fixture app proves where each thing ran by the pid
-its own code writes, and that a row acts on the window it was built for.
+The Calculator, read and never run in the desktop, is held to what its own
+calc_menus and calc_context build -- the bar's titles, a menu's rows in
+order, its context menu at the pointer -- and to what its window shows once
+a row has run. A fixture app proves where each thing ran by the pid its own
+code writes, and that a row acts on the window it was built for.
 """
 import os, sys, time, statistics
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -115,11 +115,8 @@ dt_close
 HOSTED = r'''eval "$(declare -f dt_rvpush_in | sed '1s/dt_rvpush_in(/hm_push(/')"
 HM_PUSHES=0
 dt_rvpush_in() { HM_PUSHES=$((HM_PUSHES + 1)); hm_push "$@"; }
-DT_LOADING=%s dt_app calc "Calculator" 16 24 once "x" fixed
-DT_LOADING=%s dt_app mfx "Menus" 6 30
-DT_LOADING=''' % (CALC, MFX)
-INPROC = r'''DT_LOADING=%s . %s
-DT_LOADING=''' % (CALC, CALC)
+dt_regload %s
+dt_regload %s''' % (CALC, MFX)
 
 
 def session(name, body):
@@ -177,11 +174,6 @@ def saidwait(n, secs=5):
     return said()
 
 
-def cells(sc, rows=None):
-    rows = range(sc.rows) if rows is None else rows
-    return [(sc.g[y][x], sc.p[y][x]) for y in rows for x in range(sc.cols)]
-
-
 def until(t, f, secs=5):
     """Read the screen until f(screen) holds or secs pass."""
     deadline = time.time() + secs
@@ -207,73 +199,72 @@ def at(t, text, minrow=0, secs=5):
     return sc.find_from(text, minrow) if sc else (-1, -1)
 
 
-def same(rows=None, secs=6):
-    """Whether both sessions show the same cells, glyphs and pens."""
-    deadline = time.time() + secs
-    while time.time() < deadline:
-        t.collect(0.05)
-        u.collect(0.05)
-        a, b = t.screen(), u.screen()
-        if cells(a, rows) == cells(b, rows):
-            return True, ""
-    return False, "--- hosted\n%s\n--- in-process\n%s" % (t.screen().text(), u.screen().text())
-
-
-def both(data):
-    for term in (t, u):
-        term.send(data, settle=0.1, collect=0.1)
-
-
-def bothclick(text, minrow=0, button=0):
-    p = at(u, text, minrow)
+def tclick(text, minrow=0, button=0):
+    p = at(t, text, minrow)
     if p[0] >= 0:
-        for term in (t, u):
-            click(term, p[0], p[1] + 1, button)
+        click(t, p[0], p[1] + 1, button)
     return p
 
 
+def rows(sc, labels, minrow=0):
+    """Where each label is on screen, at or below minrow, as (row, col)."""
+    return [sc.find_from(x, minrow) if sc else None for x in labels]
+
+
+def answer(text):
+    """Whether the Calculator's window shows text as its answer: body row 2,
+    from column 2, where calc_draw puts it."""
+    sc = until(t, lambda x: "".join(x.g[gr[0] + 2][gr[1] + 2:gr[1] + 2 + len(text) + 1])
+               == text + " ")
+    return sc is not None
+
+
 t = session("hosted", HOSTED)
-u = session("inproc", INPROC)
-do(t, "dt_rthost calc")
+do(t, "C := dt_new Calculator 16 24 4 40 calc")
 check("the Calculator's own process says hello and draws",
       waitfor(t, '[ -n "${DT_RTHOST[calc]-}" ]'), log(t)[-800:])
 check("the desktop never defined the Calculator's functions",
-      result(t, 'command -v calc_menus || echo none') == "none")
-for term in (t, u):
-    do(term, "C := dt_new Calculator 16 24 4 40 calc")
+      result(t, 'command -v calc_menus calc_context || echo none') == "none")
+gr = [int(x) for x in result(t, 'echo "${DT[$C]["row"]} ${DT[$C]["col"]}"').split()]
 
-# The bar: File, Edit, the app's own, Window -- the same cells as in-process.
-ok, why = same([0])
-check("a hosted Calculator's bar is cell for cell the in-process one's", ok, why)
+# The bar: File, Edit, the app's own, Window, as calc_menus builds it.
+sc = until(t, lambda x: " Calc " in x.row(0))
 bar = t.screen().row(0)
 pos = [bar.find(" %s " % w) for w in ("File", "Edit", "Calc", "Window")]
-check("and reads File, Edit, Calc, Window", all(p >= 0 for p in pos) and pos == sorted(pos), bar)
+check("a hosted Calculator's bar reads File, Edit, Calc, Window",
+      sc is not None and all(p >= 0 for p in pos) and pos == sorted(pos), bar)
 
 # Its own menu open, and a row of the app's own chosen from it.
 for k in (b"1", b"2", b"+", b"3"):
-    both(k)
-bothclick(" Calc ")
-ok, why = same()
-check("its Calc menu opens as in-process, every row", ok, why)
-bothclick("Evaluate", 1)
-ok, why = same()
-check("a row of the app's own runs in its process and its window shows it", ok, why)
+    t.send(k, settle=0.1, collect=0.1)
+tclick(" Calc ")
+sc = until(t, lambda x: x.find_from("Use Answer", 1) is not None)
+got = rows(sc, ("Evaluate", "Clear", "Backspace", "Use Answer"), 1)
+check("its Calc menu opens with calc_menus' rows, in order, under its title",
+      all(got) and [g[0] for g in got] == sorted(g[0] for g in got)
+      and got[0][0] in (1, 2) and got[2][0] + 2 == got[3][0]
+      and abs(got[0][1] - pos[2]) <= 3, (got, pos, t.screen().text()))
+tclick("Evaluate", 1)
+check("a row of the app's own runs in its process and its window shows it: "
+      "12+3 is 15", answer("15"), t.screen().text())
 
 # Its context menu, and a row of it.
-gr = [int(x) for x in result(t, 'echo "${DT[$C]["row"]} ${DT[$C]["col"]}"').split()]
-for term in (t, u):
-    click(term, gr[0] + 3, gr[1] + 4, 2)
-ok, why = same()
-check("its context menu opens at the pointer as in-process", ok, why)
-bothclick("Clear", gr[0] + 3)
-ok, why = same()
-check("and its row runs in the app's process, as in-process", ok, why)
+click(t, gr[0] + 3, gr[1] + 4, 2)
+sc = until(t, lambda x: x.find_from("Use Answer", gr[0] + 3) is not None)
+got = rows(sc, ("Use Answer", "Copy", "Clear"), gr[0] + 3)
+check("its context menu opens at the pointer with calc_context's rows, in order",
+      all(got) and [g[0] for g in got] == sorted(g[0] for g in got)
+      and got[0][0] - (gr[0] + 3) in (0, 1, 2) and abs(got[0][1] - (gr[1] + 4)) <= 3,
+      (got, gr, t.screen().text()))
+tclick("Clear", gr[0] + 3)
+check("and its row runs in the app's process: the answer cleared to 0",
+      answer("0"), t.screen().text())
 
 # File > Close: one of the desktop's own rows, run in the desktop.
-bothclick(" File ")
-bothclick("Close", 1)
+tclick(" File ")
+tclick("Close", 1)
 check("File > Close, the desktop's own row, closes the hosted window",
-      waitfor(t, '! dt_iswin "$C"', 5) and waitfor(u, '! dt_iswin "$C"', 5), log(t)[-600:])
+      waitfor(t, '! dt_iswin "$C"', 5), log(t)[-600:])
 
 # The fixture, in two windows: a row acts on the window it was built for,
 # in the app's own process.
@@ -386,24 +377,18 @@ check("nothing about menus, lists or dialogs refused, late or unread",
                                     "did not answer", "which is pushed", "after its time")),
       log(t)[-1500:])
 
-# What a menu rebuild costs the desktop: hosted (the last push built again,
-# the app asked afresh) against in-process (the app's own _menus).
-do(t, "dt_rthost calc")
-waitfor(t, '[ -n "${DT_RTHOST[calc]-}" ]')
-for term in (t, u):
-    do(term, "C := dt_new Calculator 16 24 4 40 calc")
+# What a menu rebuild costs the desktop, hosted: the last push built again,
+# the app asked afresh.
+do(t, "C := dt_new Calculator 16 24 4 40 calc")
 waitfor(t, '[ -n "${DT_RVMENU[menus:calc]["n"]-}" ]')
 # Twenty at a time: a hundred held the desktop past the stall budget.
 PER = 'T0=${EPOCHREALTIME/./}; for i in {1..20}; do dt_menus; done; echo $(( (${EPOCHREALTIME/./} - T0) / 20 ))'
 ph = [int(result(t, PER) or 0) for _ in range(7)]
-pu = [int(result(u, PER) or 0) for _ in range(7)]
-print("a menu rebuild, Calculator focused, us (median of 7 x 20): hosted %d, in-process %d"
-      % (statistics.median(ph), statistics.median(pu)))
+print("a menu rebuild, Calculator focused, us (median of 7 x 20): hosted %d"
+      % statistics.median(ph))
 
-u.close()
 t.close()
-for f in (MFX, SAID, t.mark, u.mark, SAID + ".pend",
-          scratch("hostmenus-hosted.hibr"), scratch("hostmenus-inproc.hibr")):
+for f in (MFX, SAID, t.mark, SAID + ".pend", scratch("hostmenus-hosted.hibr")):
     if os.path.exists(f):
         os.unlink(f)
-report(25)
+report(24)
