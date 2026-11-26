@@ -412,17 +412,10 @@ fn dt_rvsend(int id, int seq, kind, ...words) {
 # Bar's Escape among them). An input method's keys are taken before the
 # window while it holds a word, and never after it, as dt_keyassigned says.
 fn dt_rvwithheld(key) {
-	local knorm an
+	local knorm
 
 	knorm := dt_keynorm "$key"
-	for an in "${!DT_KEYS[@]}"; do
-		case $an in ime*) continue ;; esac
-		dt_keyin "${DT_KEYS["$an"]}" "$knorm" && return 0
-	done
-	for an in "${!DT_APPKEY[@]}"; do
-		dt_keyin "${DT_APPKEY["$an"]}" "$knorm" && return 0
-	done
-	return 1
+	dt_keybound "$knorm"
 }
 
 # The person's input to a hosted window, numbered as an ask so its answer
@@ -478,6 +471,7 @@ fn dt_rvcall(int id, cb, ...args) {
 	key)
 		seq := dt_rvinput "$id" key
 		[ -z "$DT_INANS" ] || dt_inhosted "$seq" "$id"
+		[ -z "$DT_INANS" ] || { DT_RVAWAIT=$id; DT_RVAWAITT=$((${EPOCHREALTIME/./} / 1000)); }
 		# One the desktop also acts on once a window declines it, from
 		# the one call whose decline does that (DT_RVFALL, wm/input.hibr):
 		# the desktop's action and everything the person does after it
@@ -535,6 +529,7 @@ fn dt_rvcall(int id, cb, ...args) {
 			case ${args[0]##*-} in press | release) seq := dt_rvinput "$id" "$kind" ;; esac
 		fi
 		[ "$seq" = 0 ] || [ -z "$DT_INANS" ] || dt_inhosted "$seq" "$id"
+		[ "$seq" = 0 ] || [ -z "$DT_INANS" ] || { DT_RVAWAIT=$id; DT_RVAWAITT=$((${EPOCHREALTIME/./} / 1000)); }
 		console cells input "w$id"
 		dt_rvsend "$id" "$seq" "$kind" "${args[@]}"
 		;;
@@ -576,6 +571,22 @@ fn dt_rvclose(int id) {
 	fi
 	[ -z "$c" ] || [ -z "${DT_RVCLOSE[$id]-}" ] || [ "${DT_RVCLOSE[$id]}" = done ] || return 1
 	dt_rvforget "$id"
+	return 0
+}
+
+# The window whose app's own process was handed the person's input and has
+# not drawn its answer yet, and when (ms): the frame that input would draw
+# waits for that answer, DT_RVAWAITMS at most (dt_rvawaiting).
+DT_RVAWAIT=
+DT_RVAWAITT=0
+DT_RVAWAITMS="${DT_RVAWAITMS-40}"
+fn dt_rvawaiting(int now) {
+	[ -n "$DT_RVAWAIT" ] || return 1
+	if [ -n "${DT_RVDIRTY[$DT_RVAWAIT]+x}" ] || [ -z "${DT_RVC[$DT_RVAWAIT]-}" ] ||
+		[ $((now - DT_RVAWAITT)) -ge "$DT_RVAWAITMS" ]; then
+		DT_RVAWAIT=
+		return 1
+	fi
 	return 0
 }
 
@@ -695,6 +706,8 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
 		read -r kind id end _ <<< "${DT_RVASK["$seq"]}"
 		unset DT_RVASK["$seq"]
 		[ -z "${DT_INHOST["$seq"]+x}" ] || dt_inhtook "$seq" "$st"
+		# Declined: no answer will be drawn, so no frame waits for one.
+		[ "$st" = 0 ] || [ "$DT_RVAWAIT" != "$id" ] || DT_RVAWAIT=
 	fi
 	if [ "$kind" = handed ]; then
 		x=${DT_RVTHENQ["$seq"]-}

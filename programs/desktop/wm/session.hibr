@@ -753,11 +753,19 @@ dt_run() {
 					# so that answer ends it.
 					DT_QWAIT=1
 					dt_answering "$now" && DT_QWAIT=
+				elif [ "${#DT_RTCELLC[@]}" != 0 ] && dt_rvtakes && dt_rvawaiting "$now"; then
+					# The person's input went to a window its app's
+					# own process draws, and the answer -- the echo
+					# -- has not come yet: the frame waits for it,
+					# DT_RVAWAITMS at most, listening, so the one
+					# frame shows the key and the echo together. A
+					# frame drawn at once showed nothing new and held
+					# the echo behind it (9 ms of a 21 ms echo).
+					DT_WANT=
+					DT_WHO=awaiting
+					dt_want $((DT_RVAWAITMS - now + DT_RVAWAITT))
+					DT_WHO=
 				else
-					# What app processes drew since the wait, taken
-					# before the frame, so it is in this frame and
-					# not the next (wm/rtview.hibr).
-					[ "${#DT_RTCELLC[@]}" = 0 ] || dt_rvtakes
 					t0=${EPOCHREALTIME/./}
 					dt_draw
 					DT_RVUNSHOWN=
