@@ -1907,7 +1907,10 @@ dt_rtrun() {
 			dt_rtcalled "$l"
 		done
 		dt_rtderived
-		[ -n "$DT_RTFROZEN" ] || dt_tickers
+		# The tickers only while there is a desktop to answer to: run
+		# after its end, an app's ticker wrote once more after the
+		# desktop and whoever started it had gone.
+		[ -n "$DT_RTFROZEN" ] || [ "$st" = 1 ] || dt_tickers
 		[ -n "${DT_RTMORE["$DT_RTFD"]+x}" ] && dt_want 0
 		if [ "$st" = 1 ]; then
 			console unwatch "$DT_RTFD"
