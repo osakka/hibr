@@ -489,7 +489,10 @@ deadline = time.time() + 4
 while time.time() < deadline and result('echo "${DT_RVC[%s]-none}"' % tid3) != "-":
     t.collect(0.2)
 alive2 = ppid2 and not gone(ppid2)
-do("dt_del %s" % tid3)
+# A Reopen that opened no window leaves nothing to close: never dt_del with
+# no id, whose shell error would stand in for the check that names it.
+if tid3:
+    do("dt_del %s" % tid3)
 deadline = time.time() + 6
 while time.time() < deadline and not gone(ppid2):
     t.collect(0.2)
