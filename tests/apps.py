@@ -6937,6 +6937,11 @@ if shutil.which("ffmpeg"):
         d = tempfile.mkdtemp(prefix="hibr-camfake-")
         p = os.path.join(d, "ffmpeg")
         open(p, "w").write(r'''#!/bin/bash
+case " $* " in *" -sources "*)
+	echo 'Auto-detected sources for video4linux2,v4l2:'
+	echo '* %(d)s/video0 [Stand-in Camera]'
+	exit 0 ;;
+esac
 echo "$*" >> %(d)s/args
 case " $* " in *" -list_formats "*)
 	echo '[video4linux2,v4l2 @ 0x5] Compressed:  mjpeg :  Motion-JPEG : 1920x1080 1280x720 640x480' >&2
@@ -6963,12 +6968,11 @@ exec %(real)s "${a[@]}"
 
     camd = camfake()
     camcfg = tempfile.mkdtemp(prefix="hibr-camcfg-")
-    # The device is a node in a folder of the camera's own (CAM_DEVDIR),
-    # which its process reads as it reads /dev.
-    open(os.path.join(camd, "video0"), "w").close()
+    # The device is the one the stand-in ffmpeg lists, as the real one lists
+    # what video4linux has: the camera asks ffmpeg, not /dev.
     campre = ""
     camenv2 = {"HOME": camh, "HIBR_MEDIA_AUDIO": "none", "PATH": camd + ":" + os.environ["PATH"],
-               "DT_CONF": os.path.join(camcfg, "desktop.json"), "CAM_DEVDIR": camd}
+               "DT_CONF": os.path.join(camcfg, "desktop.json")}
 
     def camargs():
         f = os.path.join(camd, "args")

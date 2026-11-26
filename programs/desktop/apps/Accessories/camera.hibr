@@ -36,52 +36,62 @@ command -v dt_keep > /dev/null && dt_keep CAM_SIZE CAM_SOUND
 # Where the frames are written: one file a window, in the runtime folder.
 CAM_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
 
-# Where video4linux's device nodes are: /dev, or a folder of its own, as
-# Stickies takes its folder from the environment.
-CAM_DEVDIR="${CAM_DEVDIR-/dev}"
+# The cameras this machine has, for a job: ffmpeg's own list of the
+# video4linux sources it can open, a line each -- ffmpeg is what reads the
+# camera, so what it finds is what can be opened.
+fn cam_sources() {
+	ffmpeg -hide_banner -sources v4l2 2>&1
+	return 0
+}
 
-# The cameras this machine has, a line each: video4linux's device nodes,
-# or AVFoundation's first camera on a Mac.
-cam_devs() {
-	local d out=
+# The list of cameras has come: keep each device it names and start the first.
+fn cam_found(int n, int st) {
+	local id=${DTJ[$n]["tag"]} f l d k=0
 
-	if [ "${OSTYPE-}" = darwin ] || [ "$(uname -s 2> /dev/null)" = Darwin ]; then
-		ret "0"
+	[ -n "${CAM[$id]["n"]-}" ] || return 0
+	f := dt_jobfile "$n"
+	while IFS= read -r l; do
+		l=${l#\*}
+		read -r d _ <<< "$l"
+		case $d in
+		/*) CAM[$id]["d$k"]=$d; k=$((k + 1)) ;;
+		esac
+	done 2> /dev/null < "$f"
+	CAM[$id]["n"]=$k
+	if [ "$k" = 0 ]; then
+		CAM[$id]["err"] := dt_tr "No camera is connected to this computer"
 		return 0
 	fi
-	for d in "$CAM_DEVDIR"/video*; do
-		[ -e "$d" ] || continue
-		out+="${out:+$'\n'}$d"
-	done
-	ret "$out"
+	cam_start "$id" 0
 }
 
 fn camera_open(int id, arg = "") {
-	local l all n=0
-
 	CAM[$id]["file"]="$CAM_DIR/hibr-camera-$$-$id.jpg"
 	CAM[$id]["err"]=
 	CAM[$id]["shot"]=
 	CAM[$id]["iw"]=
 	CAM[$id]["focus"]=
-	all := cam_devs
-	while IFS= read -r l; do
-		[ -n "$l" ] || continue
-		CAM[$id]["d$n"]=$l
-		n=$((n + 1))
-	done <<< "$all"
-	# A source given by hand -- the suites' test pattern -- is a camera.
-	if [ -n "${CAMERA_SRC-}" ] && [ "$n" = 0 ]; then
-		CAM[$id]["d0"]=test
-		n=1
-	fi
-	CAM[$id]["n"]=$n
+	CAM[$id]["n"]=0
 	CAM[$id]["at"]=0
-	if [ "$n" = 0 ]; then
-		CAM[$id]["err"] := dt_tr "No camera is connected to this computer"
+	# A source given by hand -- the suites' test pattern -- is the camera.
+	if [ -n "${CAMERA_SRC-}" ]; then
+		CAM[$id]["d0"]=test
+		CAM[$id]["n"]=1
+		cam_start "$id" 0
 		return 0
 	fi
-	cam_start "$id" 0
+	# A Mac has AVFoundation's first camera.
+	if [ "${OSTYPE-}" = darwin ] || [ "$(uname -s 2> /dev/null)" = Darwin ]; then
+		CAM[$id]["d0"]=0
+		CAM[$id]["n"]=1
+		cam_start "$id" 0
+		return 0
+	fi
+	if ! command -v ffmpeg > /dev/null; then
+		CAM[$id]["err"] := dt_tr "The camera needs ffmpeg, which is not installed"
+		return 0
+	fi
+	dt_job camera "$id" cam_found cam_sources > /dev/null
 }
 
 # What video4linux says device dev offers, for a job: ffmpeg prints it and
