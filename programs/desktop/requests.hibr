@@ -10,6 +10,11 @@
 
 strict
 
+# Told to the desktop, wm/strip.hibr.
+fn cs_modtoggle(name) {
+	dt_rtsend tell cs_modtoggle "$name"
+}
+
 # Declared to the desktop, wm/strip.hibr.
 fn cs_module(name, title, w = "") {
 	dt_rtsend declare cs_module "$name" "$title" "$w"
@@ -95,11 +100,6 @@ fn dt_bariright(name, ...cmd) {
 	dt_rtsend tell dt_bariright "$name" "${cmd[@]}"
 }
 
-# Declared to the desktop, wm/bar.hibr.
-fn dt_barishown(name) {
-	dt_rtsend declare dt_barishown "$name"
-}
-
 # Told to the desktop, wm/bar.hibr.
 fn dt_baristop(name, fn) {
 	dt_rtsend tell dt_baristop "$name" "$fn"
@@ -128,11 +128,6 @@ fn dt_bariwheel(name, fn) {
 # Told to the desktop, wm/bar.hibr.
 fn dt_barmenu(name, who, id = "") {
 	dt_rtsend tell dt_barmenu "$name" "$who" "$id"
-}
-
-# Declared to the desktop, wm/bar.hibr.
-fn dt_bellglyph(style) {
-	dt_rtsend declare dt_bellglyph "$style" && ret -k
 }
 
 # Told to the desktop, wm/standby.hibr.
@@ -673,11 +668,6 @@ fn dt_sticky(int id, on = "") {
 # Declared to the desktop, wm/bar.hibr.
 fn dt_swflip(var) {
 	dt_rtsend declare dt_swflip "$var"
-}
-
-# Declared to the desktop, wm/bar.hibr.
-fn dt_swon(var) {
-	dt_rtsend declare dt_swon "$var"
 }
 
 # Told to the desktop, wm/handlers.hibr.
