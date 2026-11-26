@@ -2179,6 +2179,16 @@ again, unasked and in a loop if it crashed on start. Its file read again --
 reopened, a rescan -- brings it back. `dt_rthost` and `dt_rthostf` start no
 second process for an app or a file on its way or up.
 
+**A setting arriving is an event an app may answer** (2026-11-26). What
+follows a setting however it was set -- Task Manager's title saying its
+filter -- is done as the setting arrives in the app's process, never looked
+for every frame (an ask there is a round trip a frame, `FRAMEASKS`): the
+runtime tells each of its apps that defines `<prefix>_setting NAME` each
+name that arrived whole, once a batch, after what the state derives
+(`dt_rtderived`). Task Manager's `tasks_setting` retitles its windows for
+`TK_FILTER`, so a bare `dt_set`, the Control Panel and its own menu retitle
+alike, and the pane sets the setting and nothing else.
+
 ### The CONVERT slices (2026-11-22)
 
 - **Where a dialog opens** (`DT_DLGR`, `DT_DLGC`, `DT_DLGH`, `DT_DLGW`):
