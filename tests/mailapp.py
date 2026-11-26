@@ -355,7 +355,7 @@ check("an account that never had one still reads as following the address",
       lg is not None and "(from the address)" in sc.row(lg[0])
       and "sam@example.com" not in sc.row(lg[0]), sc)
 t.quit(b"qy", 1.5)
-out = subprocess.run([sx.HIBR, "-c", "%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\nbuiltin . %s/mailset.hibr\n"
+out = subprocess.run([sx.HIBR, "-c", "%s. %s\ndt_regload %s\nCP_PANEDIRS+=(\"%s\")\ncp_panes\nown_=%s/mailset.hibr; DT_LOADING=$own_ builtin . $own_\n"
                       "n := mailset_rows 1; i=0; while [ $i -lt $n ]; do echo \"${CP[1][$i][\"text\"]}|${CP[1][$i][\"val\"]}\"; i=$((i + 1)); done"
                       % (load("email"), tree("programs/desktop/desktop.hibr"), tree("programs/desktop/system/panel.hibr"),
                          tree("programs/desktop/control-panel"), tree("programs/desktop/control-panel"))],
@@ -409,7 +409,7 @@ check("a message from one of my other addresses still reads as me",
 t.quit(b"qy", 1.5)
 
 out = subprocess.run([sx.HIBR, "-c",
-                      "%s. %s\nbuiltin . %s\nml_accounts\n"
+                      "%s. %s\nown_=%s; DT_LOADING=$own_ builtin . $own_\nml_accounts\n"
                       "echo \"many=[${MLADDR[Aliased]}]\"\n"
                       "echo \"mine=${#MLMINE[@]}\"\n"
                       % (load("email", "db"), tree("programs/desktop/desktop.hibr"),

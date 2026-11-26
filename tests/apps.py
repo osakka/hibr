@@ -422,7 +422,7 @@ def folderlook():
     for nm in ("a.txt", "b.png", "c.pdf"):
         open(os.path.join(fd, nm), "w").write("x\n")
     vf = fd + "-views"
-    body = ('. %s\nbuiltin . %s\nFB_VIEWFILE=%s\ndeclare -gA FB_VIEWS FB_DIRSET\n'
+    body = ('. %s\nown_=%s; DT_LOADING=$own_ builtin . $own_\nFB_VIEWFILE=%s\ndeclare -gA FB_VIEWS FB_DIRSET\n'
             'fb_viewload\n'
             'names() { local i o=; for ((i = 0; i < ${FB[7][n]}; i++)); do o+="${FL[7][$i][name]} "; done; echo "$1: $o"; }\n'
             'FB[7][dir]=%s; FB[7][hidden]=; FB[7][view]=list\nfb_dirapply 7 "${FB[7][dir]}"\n'
@@ -468,7 +468,7 @@ def folderlook():
     for nm in (".git", "Downloads", "Projects"):
         os.mkdir(os.path.join(kd, nm))
     want.update({".git/": "git", "Downloads/": "downloads", "Projects/": "folder"})
-    ko = subprocess.run([sx.HIBR, "-c", '. %s\nbuiltin . %s\nFB[7][dir]=%s; FB[7][hidden]=1; FB[7][view]=list\n'
+    ko = subprocess.run([sx.HIBR, "-c", '. %s\nown_=%s; DT_LOADING=$own_ builtin . $own_\nFB[7][dir]=%s; FB[7][hidden]=1; FB[7][view]=list\n'
         'fb_scan 7; for ((i = 0; i < ${FB[7][n]}; i++)); do k := fb_fkind 7 $i; '
         'n=${FL[7][$i][name]}; [ "${FL[7][$i][dir]}" = 1 ] && n="$n/"; echo "$n=$k"; done\n'
         % (tree("programs/desktop/desktop.hibr"), tree("programs/desktop/apps/files.hibr"), kd)],
@@ -580,7 +580,7 @@ def cpextra(extra):
     for a in extra:
         f = "%s/%s.hibr" % (appdir(a), a)
         out += ('dt_regload %s\nunset DT_RTHOST["%s"] DT_RTREAD["%s"]\n'
-                'DT_LOADING=%s\nbuiltin . %s\nDT_LOADING=\n' % (f, f, f, f, f))
+                'DT_LOADING=%s\nown_=%s; DT_LOADING=$own_ builtin . $own_\nDT_LOADING=\n' % (f, f, f, f, f))
     return out
 
 
@@ -2710,7 +2710,7 @@ def adminaccess_checks():
         os.chmod(os.path.join(FAKEPK, pkprog), 0o755)
     open(os.path.join(FAKEPK, "set"), "w").write("org.test.one never - -\n")
     AASCRIPT = (
-        '. %s\n. %s\nbuiltin . %s/adminaccess.hibr\n'
+        '. %s\n. %s\nown_=%s/adminaccess.hibr; DT_LOADING=$own_ builtin . $own_\n'
         'dt_ask() { echo "ask: $5" >&2; pk_pwgive secret; }\n'
         'dt_note() { echo "note: $*"; }; dt_notep() { echo "note: $*"; }\n'
         'AA_SETTINGS=%s\n'
@@ -2770,7 +2770,7 @@ def loginmgr_checks():
     cfg = os.path.join(d, "login.json")
     open(cfg, "w").write('{"theme": "meadow", "saver": "matrix"}\n')
     script = (
-        '. %s\n. %s\nbuiltin . %s/loginmgr.hibr\n'
+        '. %s\n. %s\nown_=%s/loginmgr.hibr; DT_LOADING=$own_ builtin . $own_\n'
         'dt_ask() { echo "ask: $5" >&2; pk_pwgive secret; }\n'
         'dt_note() { echo "note: $*"; }; dt_notep() { echo "note: $*"; }\n'
         'LM_FILE=%s\n'
@@ -2849,7 +2849,7 @@ def loginmgr_checks():
         json.dump({"url": url, "token": "tok123"}, open(cf, "w"))
         os.chmod(cf, 0o600)
         probe = (
-            '. %s\n. %s\nbuiltin . %s/loginmgr.hibr\n'
+            '. %s\n. %s\nown_=%s/loginmgr.hibr; DT_LOADING=$own_ builtin . $own_\n'
             'dt_jobfile() { ret %s/probe; }\n'
             'lm_blitprobe > %s/probe; lm_blitdone 1 0; echo "says=[$LM_BLIT] [$LM_BLITSAYS]"\n'
             % (tree("programs/desktop/desktop.hibr"), tree("programs/desktop/system/panel.hibr"),
@@ -3054,7 +3054,7 @@ check("n starts a new game, resetting the move count",
 
 WINSCRIPT = os.path.join(S, "puzzle-win.hibr")
 open(WINSCRIPT, "w").write('''. %s
-builtin . %s
+own_=%s; DT_LOADING=$own_ builtin . $own_
 id=1
 i=0
 while [ "$i" -lt 14 ]; do
@@ -5982,26 +5982,21 @@ check("and not of one without",
       "with full access?" not in sc.text(), sc)
 os.remove(SHEET)
 
-# A containment that says it holds and then cannot contain a run is
-# reported once, and the sheet is worked out again as a dry run -- never a
-# sheet whose every cell fails. On a kernel with Landlock the same session
-# is genuinely contained, and the formula's answer is all there is to see.
-SHNOTE = []
-
-
-def shfell(s):
-    """The note is up for a moment, and the answer comes after it: remember
-    seeing the one while waiting for the other."""
-    if "could not contain" in s.text():
-        SHNOTE.append(1)
-    return "hi" in shcells(s, 1) and (SHNOTE or shmode(s) == "contained")
-
-
+# What contains a sheet's formulas is the machine's: Sheet asks the contain
+# module once, by containing a run, in its own process (ADR 0050) -- where
+# that holds, a formula is contained; where nothing can contain, the sheet
+# is worked out as a dry run and the status line says so, never a sheet
+# whose every cell fails. The machine is asked here the same way, so the
+# check holds what this machine's Sheet must do.
+CJ = subprocess.run([sx.HIBR, "-c", "need contain && contain probe"], capture_output=True,
+                    text=True, env=dict(os.environ, HOME=tempfile.mkdtemp(prefix="hibr-cj-"))).returncode == 0
 sc = shrun(shk("=echo hi") + [b"\r"], wait=0.1,
-           pre="SS_CJ='landlock 9'", until=shfell)
-check("a containment that fails falls back to a dry run, and says so",
-      "hi" in shcells(sc, 1) and
-      ((SHNOTE and shmode(sc) == "dry run") or shmode(sc) == "contained"), sc)
+           until=lambda s: shmode(s) in ("contained", "dry run") and
+           ("hi" in shcells(s, 1) or shmode(s) == "dry run"))
+check("a formula is contained where the machine can contain it, and a dry run, said "
+      "so, where it cannot",
+      shmode(sc) == ("contained" if CJ else "dry run") and
+      ("hi" in shcells(sc, 1) if CJ else "#ERR" not in shcells(sc, 1)), (CJ, sc))
 os.remove(SHEET)
 sc = shrun(shk("2") + [b"\r"] + shk("=$((A1 * 3))") + [b"\r", b"\x1b[A",
                                                         b"\x1b[A", b"\x1b[21~",

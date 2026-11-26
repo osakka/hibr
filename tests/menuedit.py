@@ -74,7 +74,7 @@ PANEF = tree("programs/desktop/control-panel/menuedit.hibr")
 DUMPFN = ('dt_dump() { local k; for k in "${!DT_APPS[@]}"; do case $k in prog:*) '
         'printf "%%s|%%s|%%s\\n" "$k" "${DT_APPS[$k]["title"]}" "${DT_APPS[$k]["dir"]}";; '
         'esac; done > %s; }\n' % DUMP)
-SHOW = "builtin . %s\n" % PANEF + DUMPFN
+SHOW = "own_=%s; DT_LOADING=$own_ builtin . $own_\n" % PANEF + DUMPFN
 
 
 def hibr(body, env=None):
@@ -153,6 +153,8 @@ open(p, "w").write("%s. %s\nDT_APPDIRS=()\ndt_apps\ndt_regload %s\n%sdt_open\ndt
                    "dt_run\ndt_dump\ndt_close\n"
                    % (load("console"), tree("programs/desktop/desktop.hibr"), PANEF, DUMPFN))
 t = Term(p, env=ENV, settle=1.0)
+# The dialog is the pane's process's, which starts first: type once it is up.
+t.until("Runs in:", 80)
 t.keys([b"Clock", b"\t", b"myclock --face", b"\t", b"\x7f" * 5 + b"Tools/Time/", b"\t",
         b"\x1b[C", b"\t", b"\r"])
 t.quit(b"q", 1.0)
