@@ -4257,9 +4257,14 @@ sc = run("files", FW, [b"\x1b[B"] * 2 + [b"\r"], pre=PRE,
 check("opening a file with no registered handler asks first",
       sc.find("Unregistered extension .txt") is not None, sc)
 
+# Its `hibr` is this build's, first on PATH, never the one installed.
+HBIN = tempfile.mkdtemp(prefix="hibr-bin-")
+os.symlink(os.path.abspath(sx.HIBR), os.path.join(HBIN, "hibr"))
 sc = run("files", FW, [b"\x1b[B"] * 2 + [b"\r", b"y"], pre=PRE,
          extra=["term"], end=None, wait=1.2,
+         env={"PATH": HBIN + ":" + os.environ["PATH"]},
          until=lambda s: s.find("\u2502~") is not None)
+shutil.rmtree(HBIN, True)
 tw = sc.find("\u2524 Terminal [file00.txt] \u251c")
 check("opening a file opens a terminal window called by its name",
       tw is not None and sc.find_from("\u2502x ", tw[0]) is not None and
