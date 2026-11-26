@@ -786,12 +786,12 @@ dt_rvtakes() {
 # module or an item for DT_TESTGRACEMS after its answer (a pane sends a
 # frame only when something changed), and calls queued for a process being
 # started, and a launch that is not a resident's, for the process. Each
-# for DT_TESTSETTLEMS at most -- a launch and the calls kept for it for as
-# long as the launch is given, DT_RTLAUNCHSECS: past it the marker is given
-# anyway and what it waited for is logged, so a slow app is seen and never
-# hangs a suite.
+# for as long as the desktop gives a launch, DT_RTLAUNCHSECS -- one number:
+# a frame owed by a process that has only just said hello is that launch's
+# time, not a second, shorter one that a loaded machine runs past -- and
+# past it the marker is given anyway and what it waited for is logged, so a
+# slow app is seen and never hangs a suite.
 # A real session never sets any of it.
-DT_TESTSETTLEMS="${DT_TESTSETTLEMS-3000}"
 DT_TESTGRACEMS="${DT_TESTGRACEMS-250}"
 declare -gA DT_RVOWE DT_RVOWEC DT_RVLQT
 DT_RVUNSHOWN=
@@ -799,7 +799,7 @@ DT_RVUNSHOWN=
 # A frame owed by an app's process for view n, in a test session only.
 fn dt_rvowe(n) {
 	[ -n "$DT_TESTIDLE" ] || return 0
-	DT_RVOWE["$n"]=$((${EPOCHREALTIME/./} / 1000 + DT_TESTSETTLEMS))
+	DT_RVOWE["$n"]=$((${EPOCHREALTIME/./} / 1000 + DT_RTLAUNCHSECS * 1000))
 }
 
 # A row chosen from a menu or a list an app's process built (dt_mdo), in a
@@ -850,7 +850,12 @@ dt_rvsettled() {
 				{ unset DT_RVOWE["$n"]; continue; }
 			s=${DT[$id]["app"]-}
 			if [ -n "${lau["a:$s"]+x}${lau["f:${DT_APPS["$s"]["src"]-}"]+x}" ]; then
-				DT_RVOWE["$n"]=$((now + DT_TESTSETTLEMS))
+				DT_RVOWE["$n"]=$((now + DT_RTLAUNCHSECS * 1000))
+				# Still owed meanwhile, a resident's launch as much as any
+				# (whose launch the loop below leaves alone): the marker
+				# waits, asking again soon.
+				end=$((now + 100))
+				[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
 				continue
 			fi
 		elif [[ $n == pend:* ]]; then
@@ -867,7 +872,7 @@ dt_rvsettled() {
 			# A window's named by its app as well, so the line says whose.
 			s=
 			[[ $n != w+([0-9]) ]] || s=" of ${DT[${n#w}]["app"]-?}"
-			dt_log "test idle: no frame of $n$s from its app's process in $DT_TESTSETTLEMS ms; the marker given all the same"
+			dt_log "test idle: no frame of $n$s from its app's process in $DT_RTLAUNCHSECS s; the marker given all the same"
 			unset DT_RVOWE["$n"]
 			continue
 		fi
@@ -884,16 +889,16 @@ dt_rvsettled() {
 	for s in "${!DT_RVASK[@]}"; do
 		read -r kind id end t0 _ <<< "${DT_RVASK["$s"]}"
 		if [[ $t0 == +([0-9]) ]]; then
-			end=$((t0 / 1000 + DT_TESTSETTLEMS))
+			end=$((t0 / 1000 + DT_RTLAUNCHSECS * 1000))
 		else
-			end=$((end - DT_HOLDMS + DT_TESTSETTLEMS))
+			end=$((end - DT_HOLDMS + DT_RTLAUNCHSECS * 1000))
 		fi
 		if [ "$now" -ge "$end" ]; then
 			# Named by its app as well, when it is a window's, so the line
 			# says whose stall it was.
 			n=
 			[[ $id != +([0-9]) ]] || n=" of ${DT[$id]["app"]-?}"
-			dt_rvonce "settle:ask:$s" "test idle: $kind $id$n asked of an app's process has no answer in $DT_TESTSETTLEMS ms; the marker given all the same"
+			dt_rvonce "settle:ask:$s" "test idle: $kind $id$n asked of an app's process has no answer in $DT_RTLAUNCHSECS s; the marker given all the same"
 			continue
 		fi
 		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
