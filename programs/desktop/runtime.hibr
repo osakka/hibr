@@ -667,7 +667,11 @@ fn dt_rtcall(seq, target, name, ...args) {
 			# this window -- Next Spelling, Previous Spelling -- ahead
 			# of the window, which would only type them, as the
 			# desktop's dt_event has them for its own.
-			if [ -n "$DT_IMEPRE" ] && dt_imeaction "${args[0]-}"; then
+			# Teach Word is not carried from here: its box is the
+			# desktop's, and the box's answer would run there, away from
+			# the word held here, which would be lost (ADR 0050).
+			if [ -n "$DT_IMEPRE" ] && ! dt_keyis imeteach "${args[0]-}" &&
+			   dt_imeaction "${args[0]-}"; then
 				name=
 				st=0
 				DT_RTVNEW["w$target"]=1
@@ -701,7 +705,7 @@ fn dt_rtcall(seq, target, name, ...args) {
 					args=("${args[2]-0}" "${args[3]-0}" "${args[1]-left}")
 				fi
 				;;
-			*)
+			drag | release)
 				case ${DT_RTGRAB["w$target"]-} in
 				wg)
 					dt_wgdrag "${args[0]##*-}" "${args[2]-0}" "${args[3]-0}" || true

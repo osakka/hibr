@@ -498,7 +498,7 @@ fn dt_rttoken() {
 fn dt_rtissue(app, file = "") {
 	local t
 
-	t := dt_rttoken
+	t := dt_rttoken || return 1
 	DT_RTLAUNCH["$t"]=$app
 	DT_RTLFILE["$t"]=$file
 	DT_RTLTIME["$t"]=$EPOCHSECONDS
@@ -631,7 +631,7 @@ fn dt_rtspawn(app, file, ...run) {
 	local t x d a l
 
 	dt_rtzstart || return 1
-	t := dt_rtissue "$app" "$file"
+	t := dt_rtissue "$app" "$file" || return 1
 	# When its process read its file: current while none of its files is
 	# newer (dt_rtappcurrent). Named by its launch, kept by its connection.
 	DT_RTLSTAMP["$t"]=${DT_RTPATH%.rt}.l-$t
@@ -1160,7 +1160,7 @@ fn dt_rtmsg(int c, line) {
 		# And a one-time token for its cells channel, should it draw: given
 		# here, on a connection already proved this launch's, never in any
 		# environment (wm/rtview.hibr).
-		t := dt_rttoken
+		t := dt_rttoken || return 1
 		DT_RTCELLTOK["$t"]=$c
 		# And the other files of its process -- its parts and the members
 		# `# needs:` joins it with -- as this desktop works them out

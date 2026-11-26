@@ -883,8 +883,9 @@ fn dt_tipset(x, int r, int c) {
 # regions and their tips are there, and the desktop never asks. Shown as
 # a tip of the desktop's own is, while the pointer is still over it.
 fn dt_wintip(int id, text = "") {
+	[ "$DT_HOVERT" = "hw:$id" ] || return 0
 	DT_TIPTXT=
-	[ "$DT_HOVERT" = "hw:$id" ] && [ "$DT_TIPS" = 1 ] && [ -n "$text" ] || return 0
+	[ "$DT_TIPS" = 1 ] && [ -n "$text" ] || return 0
 	dt_tipset "$text" "$DT_PTRR" "$DT_PTRC"
 }
 

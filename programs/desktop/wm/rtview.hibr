@@ -287,7 +287,7 @@ fn dt_rvstashall(dir) {
 		DT_RSZKEEP=1
 		for c in "${!DT_RTC[@]}"; do
 			[ "${DT_RTC["$c"]}" != - ] && dt_rtappcurrent "$c" || continue
-			x := dt_rttoken
+			x := dt_rttoken || continue
 			DT_RSKEEPC["$c"]=$x
 			DT_RVSEQ=$((DT_RVSEQ + 1))
 			DT_RVKEEP[$DT_RVSEQ]="carry $c $((${EPOCHREALTIME/./} / 1000 + DT_RVKEEPMS))"
@@ -488,7 +488,7 @@ fn dt_rvcall(int id, cb, ...args) {
 		# A window that asked for a key's whole life is told its phase and
 		# codes with the key (wm/keyphase.hibr) -- the releases it is told
 		# as it loses the keys too, when the keys have gone elsewhere.
-		if [ "${DT[$id]["phases"]-}" = 1 ]; then
+		if [ "${DT[$id]["phases"]-}" = 1 ] || [ "$DT_KEYPHASE" != press ]; then
 			x := dt_rtline with DT_KEYPHASE "$DT_KEYPHASE" DT_KEYCODE "$DT_KEYCODE" \
 				DT_KEYBASE "$DT_KEYBASE" DT_KEYMODS "$DT_KEYMODS"
 			dt_rtsay "${DT_RVC[$id]}" "$x"
