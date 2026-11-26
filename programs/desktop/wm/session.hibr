@@ -423,6 +423,11 @@ fn dt_hwdone(int n, int st) {
 dt_close() {
 	dt_ctlclose
 	dt_rtclose
+	# Ending: what letting the processes go started again is not listened
+	# for -- a socket made again at the same path, which a filesystem may
+	# give the inode just freed, read to an app as this desktop still
+	# listening, and its last frame's broken pipe as a cut-off.
+	DT_RTCLOSING=1
 	dt_has dt_natquit && dt_natquit
 	dt_hwstop
 	dt_snapdrop
