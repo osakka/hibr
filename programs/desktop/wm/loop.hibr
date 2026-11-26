@@ -198,7 +198,7 @@ fn dt_want(int ms) {
 fn dt_cellpx(int id, int r, int c, int cw, int ch) {
 	local x=$((cw / 2)) y=$((ch / 2)) g gk tw th ox oy wa
 
-	if [ -n "$DT_PX" ] && [ -n "${DT[$id]["col"]}" ] && g := console gfx 2> /dev/null; then
+	if [ -n "$DT_PX" ] && [ -n "${DT[$id]["col"]}" ] && g := dt_imggfx; then
 		read -r gk tw th <<< "$g"
 		# A window with no frame counts its columns from one left of
 		# itself, as a click on it does.

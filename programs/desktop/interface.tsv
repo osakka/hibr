@@ -90,8 +90,8 @@ local	dt_tip	widgets/hit.hibr	13	1	told	-	dt_tip(id, tag, text)	-	-
 local	tb_scroll	widgets/textarea.hibr	12	6	told	-	tb_scroll(int id, int d)	-	-
 local	tb_seltext	widgets/textarea.hibr	12	8	asked	-	tb_seltext(int id)	-	-
 local	dt_akeyis	wm/keymatch.hibr	12	3	waited	-	dt_akeyis(app, act, key)	-	-
-local	cs_dropopen	widgets/dropdown.hibr	12	6	told	cs_dropopen > dt_dropat > dt_context_open	cs_dropopen(int r, int c, cb, ...rest)	-	-
 local	dt_jobrunning	wm/jobs.hibr	11	5	asked	-	dt_jobrunning(kind, tag = "")	-	-
+local	cs_dropopen	widgets/dropdown.hibr	11	6	told	cs_dropopen > dt_dropat > dt_context_open	cs_dropopen(int r, int c, cb, ...rest)	-	-
 local	dt_searchfree	widgets/search.hibr	10	8	told	-	dt_searchfree(int id)	-	-
 local	dt_hidden	wm/winfacts.hibr	10	7	waited	-	dt_hidden(int id)	-	-
 local	tb_draw	widgets/textarea.hibr	10	8	told	-	tb_draw(int id, int r0, int c0, int h, int w, ink, face, selink = "", act = "")	-	-
@@ -299,6 +299,7 @@ request	dt_busoff	wm/bus.hibr	8	4	told	-	dt_busoff(w, fn)	-	-
 request	dt_baristop	wm/bar.hibr	8	8	told	-	dt_baristop(name, fn)	-	-
 request	dt_vwcopy	wm/vault.hibr	7	3	told	-	dt_vwcopy(field, id)	-	-
 request	dt_baripop	wm/bar.hibr	7	7	told	-	dt_baripop(name, who, int h, int w)	-	-
+request	dt_offers	wm/apps.hibr	7	5	waited	-	dt_offers(fn)	0.99.560	-
 request	dt_resize	wm/windows.hibr	6	4	waited	-	dt_resize(int id, int h, int w)	-	-
 request	dt_live	wm/loop.hibr	6	2	told	-	dt_live(int id, on = "")	-	-
 request	dt_termhere	wm/handlers.hibr	6	2	told	-	dt_termhere(dir)	-	-
@@ -310,7 +311,6 @@ request	dt_progdrop	wm/programs.hibr	6	2	told	-	dt_progdrop(key)	0.99.555	-
 request	dt_notehist_clear	wm/notify.hibr	6	4	told	-	dt_notehist_clear(prio)	-	-
 request	dt_statadd	wm/budget.hibr	6	6	told	-	dt_statadd(key)	0.99.555	-
 request	dt_clipdel	wm/clip.hibr	6	2	told	-	dt_clipdel(int id)	-	-
-request	dt_offers	wm/apps.hibr	6	4	waited	-	dt_offers(fn)	0.99.560	-
 request	dt_vwmatch	wm/vault.hibr	5	1	asked	-	dt_vwmatch(host)	-	-
 request	dt_pointerlock	wm/input.hibr	5	1	waited	-	dt_pointerlock(int id, on)	-	-
 request	dt_baripress	wm/bar.hibr	5	5	told	-	dt_baripress(name, fn)	-	-
@@ -344,10 +344,10 @@ request	dt_rescan	wm/apps.hibr	4	2	told	-	dt_rescan()	-	-
 request	dt_clippin	wm/clip.hibr	4	2	told	-	dt_clippin(int id)	-	-
 request	dt_notehist_del	wm/notify.hibr	4	2	told	-	dt_notehist_del(int hid)	-	-
 request	dt_shot	wm/shot.hibr	4	2	told	-	dt_shot()	-	-
+request	dt_instcall	wm/apps.hibr	4	3	told	-	dt_instcall(fn, ...args)	0.99.560	-
 request	dt_vwget	wm/vault.hibr	3	1	asked	-	dt_vwget(field, id)	-	-
 request	dt_vwfill	wm/vault.hibr	3	1	told	-	dt_vwfill(win = "")	-	-
 request	cs_modwidth	wm/strip.hibr	3	3	told	-	cs_modwidth(name, int w)	0.99.555	-
-request	dt_instcall	wm/apps.hibr	3	2	told	-	dt_instcall(fn, ...args)	0.99.560	-
 request	fp_go	wm/filepick.hibr	3	1	waited	-	fp_go(int id, d)	-	-
 request	dt_place	wm/place.hibr	2	2	asked	-	dt_place(int h, int w)	-	-
 request	dt_wincolours	wm/windows.hibr	2	2	told	-	dt_wincolours(int id, bg, fg)	0.99.555	-

@@ -2,10 +2,11 @@
 #
 # theme -- a Control Strip module cycling the desktop's own colour theme,
 # by its own name rather than a first letter or a swatch -- a click opens
-# every theme as a dropdown, reusing Appearance's own cp_theme() and
-# CP_THEMES rather than a second copy of the list of themes. If Control
-# Panel is not loaded there is nothing to offer, so a click does nothing,
-# honestly, rather than switching only some of the colours.
+# every theme as a dropdown, the Appearance pane's own list, opened and
+# applied in that pane's process (cp_themedrop) rather than from a second
+# copy of the list of themes. Where that pane is not installed there is
+# nothing to offer, so a click does nothing, honestly, rather than
+# switching only some of the colours.
 
 strict
 
@@ -18,14 +19,9 @@ fn theme_draw(int row, int col) {
 	console put "$row" "$col" "Theme"
 }
 
+# The themes are the Appearance pane's, read and applied in its own process
+# (ADR 0050): asked there, it opens their list where this module is.
 fn theme_click(int? row = "", int? col = "") {
-	command -v cp_theme > /dev/null || return 0
-	command -v cs_dropopen > /dev/null || return 0
-	DT_POPCURNEXT=${CP_THEME-}
-	cs_dropopen "$row" "$col" theme_pick "${CP_THEMES[@]}"
-}
-
-fn theme_pick(theme = "") {
-	command -v cp_theme > /dev/null || return 0
-	cp_theme "$theme" && dt_save
+	dt_offers cp_themedrop || return 0
+	dt_instcall cp_themedrop "$row" "$col"
 }

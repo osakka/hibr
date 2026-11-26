@@ -274,6 +274,18 @@ fn cp_themes() {
 }
 cp_themes
 
+# The themes as a list opened at a place on the screen -- for the Control
+# Strip's Theme module, which asks it here (dt_instcall): this pane's process
+# has them, and applies the one taken.
+fn cp_themedrop(int row, int col) {
+	DT_POPCURNEXT=${CP_THEME-}
+	cs_dropopen "$row" "$col" cp_themepick "${CP_THEMES[@]}"
+}
+
+fn cp_themepick(theme = "") {
+	cp_theme "$theme" && dt_save
+}
+
 # Apply a theme: its colours and every setting it carries, as one change.
 # Its layout is the buttons in the order it names, the title among them;
 # a button it does not name goes after them, switched off.

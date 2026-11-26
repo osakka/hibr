@@ -445,8 +445,9 @@ fn dt_rtask(name, ...args) {
 }
 
 # What the desktop said: shared state (json, jsonk, unsetk), a call into
-# this app (call), the views it draws in (view, again, forget) and a
-# revoked call. Anything else is not carried yet, and says so.
+# this app (call), the views it draws in (view, again, forget), a revoked
+# call, and where the pointer was in pixels for the input that follows
+# (ptr). Anything else is not carried yet, and says so.
 fn dt_rtcalled(line) {
 	local -a w a
 	local x name
@@ -460,6 +461,14 @@ fn dt_rtcalled(line) {
 		;;
 	answer)
 		dt_log "app runtime: an answer to ask ${w[1]-?} came after its time; dropped"
+		return 0
+		;;
+	ptr)
+		# The pixel of the mouse report the next input came with (DT_PX,
+		# DT_PY, which an app reads beside the cell it is told), told
+		# with that input alone: never every movement to every process.
+		DT_PX := dt_rtdec "${w[1]-}"
+		DT_PY := dt_rtdec "${w[2]-}"
 		return 0
 		;;
 	call | view | again | forget | revoke) ;;
