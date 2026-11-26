@@ -4,7 +4,6 @@ declare	dt_keep	wm/settings.hibr	209	60	told	-	dt_keep()	-	-
 declare	dt_keepstate	wm/restart.hibr	68	34	told	-	dt_keepstate(app, ...maps)	-	-
 declare	dt_editmenu	wm/menus.hibr	65	60	told	-	dt_editmenu()	-	-
 declare	cs_module	wm/strip.hibr	32	16	told	-	cs_module(name, title, w = "")	-	-
-declare	dt_clocktext	wm/bar.hibr	16	6	asked	-	dt_clocktext(fmt, int when)	-	-
 declare	dt_appaction	wm/keys.hibr	12	3	told	-	dt_appaction(app, act, name, key = "")	-	-
 declare	dt_trashask	wm/menus.hibr	8	2	told	-	dt_trashask()	-	-
 declare	cs_relist	wm/strip.hibr	6	3	told	-	cs_relist()	-	-
@@ -76,6 +75,7 @@ local	dt_hot	widgets/hit.hibr	17	7	waited	-	dt_hot(id, tag)	-	-
 local	dt_buttons	widgets/button.hibr	16	4	told	-	dt_buttons(id, int r, int c, focus, ...pairs)	-	-
 local	dt_searchshut	widgets/search.hibr	16	10	told	-	dt_searchshut(int id)	-	-
 local	tb_insert	widgets/textarea.hibr	16	8	told	-	tb_insert(int id, text)	-	-
+local	dt_clocktext	wm/lang.hibr	16	6	asked	-	dt_clocktext(fmt, int when)	-	-
 local	dt_searchkey	widgets/search.hibr	15	14	waited	-	dt_searchkey(int id, key)	-	-
 local	dt_ptyjob	wm/jobs.hibr	15	4	asked	-	dt_ptyjob(kind, tag, then, prompt, ...cmd)	-	-
 local	dt_imggfx	wm/picmode.hibr	14	12	asked	-	dt_imggfx()	-	-

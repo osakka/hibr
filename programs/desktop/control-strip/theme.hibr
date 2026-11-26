@@ -24,4 +24,5 @@ fn theme_draw(int row, int col) {
 fn theme_click(int? row = "", int? col = "") {
 	dt_offers cp_themedrop || return 0
 	dt_instcall cp_themedrop "$row" "$col"
+	return 0
 }

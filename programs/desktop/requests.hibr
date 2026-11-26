@@ -200,11 +200,6 @@ fn dt_clipuse(int id) {
 	dt_rtsend tell dt_clipuse "$id"
 }
 
-# Declared to the desktop, wm/bar.hibr.
-fn dt_clocktext(fmt, int when) {
-	dt_rtsend declare dt_clocktext "$fmt" "$when" && ret -k
-}
-
 # Told to the desktop, wm/windows.hibr.
 dt_close_focused() {
 	dt_rtsend tell dt_close_focused "$@"
