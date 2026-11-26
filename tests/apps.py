@@ -4876,22 +4876,35 @@ TASKS = ("tasks", "16 50 4 4")
 # resize -- and not on every frame another window asks for (0.99.399). On
 # the owner's mini PC a playing video asked for 27 frames a second and the
 # list was laid out again on each, 8.7 ms a frame for numbers that change
-# once a second. A ticker asks for a frame every 40 ms, as a film does, and
-# writes down how often the list has been drawn.
-TKCOUNT = os.path.join(S, "tk-draws-%d" % os.getpid())
+# once a second. A ticker of the desktop's asks for a frame every 40 ms, as
+# a film does, and counts them; Task Manager's window is read off the screen
+# every tenth of a second, from outside, and changes once a scan.
+TKCOUNT = os.path.join(S, "tk-frames-%d" % os.getpid())
 TKTICK = ('TKN=0\n'
           'fn tk_frames() {\n'
           '    TKN=$((TKN + 1))\n'
-          '    echo "${TK[1]["draws"]:-0} $TKN" > %s\n'
+          '    echo "$TKN" > %s\n'
           '    dt_want 40\n'
           '}\n'
           'dt_ticker tk_frames\n' % TKCOUNT)
-sc = run(*TASKS, pre=TKTICK, feed=[3.0])
-tkd = open(TKCOUNT).read().split() if os.path.exists(TKCOUNT) else []
+TKSEEN = []
+
+
+def tk_look(s):
+    """The Task Manager window's text as the screen shows it now."""
+    t = "\n".join(s.row(r)[5:53] for r in range(5, 19))
+    if not TKSEEN or TKSEEN[-1] != t:
+        TKSEEN.append(t)
+    return b""
+
+
+sc = run(*TASKS, pre=TKTICK, feed=[1.0] + [tk_look, 0.1] * 30,
+         ready=lambda s: s.find("PID") is not None)
+tkn = open(TKCOUNT).read().split() if os.path.exists(TKCOUNT) else []
 if os.path.exists(TKCOUNT):
     os.unlink(TKCOUNT)
 check("Task Manager is drawn once a scan, not on every frame another window asks for",
-      len(tkd) == 2 and 1 <= int(tkd[0]) <= 8 and int(tkd[1]) >= 20, tkd)
+      1 <= len(TKSEEN) <= 8 and tkn and int(tkn[0]) >= 20, (len(TKSEEN), tkn))
 
 sc = run(*TASKS)
 check("the task manager lists processes under a header",
@@ -5623,16 +5636,38 @@ tinypng(os.path.join(CVD, "Ee", "cover.png"), (40, 40, 200))
 open(os.path.join(CVD, "Dd.game", "cover.png"), "w").write("not a picture\n")
 CPRE = "FB_DIR=%s\nFB_DEFAULTVIEW=icons\ndt_regload %s\n" % (CVD, BAPPF)
 PIX = dict(cell=(8, 16), env={"HIBR_GFX": "kitty"})
-sc = run("files", "20 70 2 2", [0.5], pre=CPRE, end=None, **PIX)
+# Files runs in a process of its own, and outside a held session an app's
+# process draws a picture as cells, never as pixels (ADR 0050, "Pictures, by
+# hold"): so here a cover is half blocks in its tile where a glyph would be.
+# The pixel path, an app's picture through hold to every display, is held
+# in tests/hostpix.py ("an app's frames reach both displays' Blits...", and
+# "outside a held session an app's picture is drawn as cells").
+
+
+def cover(sc, name):
+    """Whether the tile above name holds a picture drawn as half blocks."""
+    at = sc.find(name)
+    if not at:
+        return False
+    for r in range(max(3, at[0] - 8), at[0]):
+        if any(ch in "\u2580\u2584" for ch in sc.row(r)[max(0, at[1] - 3):at[1] + len(name) + 3]):
+            return True
+    return False
+
+
+sc = run("files", "20 70 2 2", [0.5], pre=CPRE, end=None, **PIX,
+         until=lambda s: cover(s, "Aa.game") and cover(s, "Bb"))
 pl = [a for a in sc.apc if "a=T" in a]
-check("in icons, a bundle's cover and a folder's .cover.png are drawn as pictures",
-      len(pl) == 2, (len(pl), sc))
+check("in icons, a bundle's cover and a folder's .cover.png are drawn, as cells "
+      "where the app's process is not held",
+      not pl and cover(sc, "Aa.game") and cover(sc, "Bb") and
+      not cover(sc, "Cc") and not cover(sc, "Ee"), (len(pl), sc))
 check("the rest keep their glyphs, and tiles grow to fit the pictures",
       sc.find("Cc") is not None and sc.find("Cc")[0] == 8 and
       sc.find("Ee") is not None, sc)
 sc = run("files", "20 70 2 2", [0.5], pre=CPRE + "FB_COVER=small\n", end=None, **PIX)
 check("Cover Size small keeps the 3-row tile, the picture in the glyph's place",
-      len([a for a in sc.apc if "a=T" in a]) == 2 and
+      not [a for a in sc.apc if "a=T" in a] and cover(sc, "Aa.game") and
       sc.find("Cc") is not None and sc.find("Cc")[0] == 4, sc)
 sc = run("files", "20 70 2 2", [0.5], pre=CPRE + "FB_USECOVER=0\n", end=None, **PIX)
 check("Use Covers off keeps every glyph and the 3-row tile, pixels or not",
@@ -6833,18 +6868,20 @@ else:
 # says it moves at the camera's rate, and what ffmpeg lists says which sizes
 # a real camera offers, with none on the machine that runs this.
 if shutil.which("ffmpeg"):
-    camf = os.path.join(camh, "shown")
+    # Read from outside: the camera's window off the screen every tenth of a
+    # second, its picture's colours and all, for four seconds.
+    CAMSEEN = set()
+
+    def camlook(s):
+        CAMSEEN.add(repr([s.p[r][3:62] for r in range(3, 21)]))
+        return b""
     sc = run("camera", "22 64 2 2",
              env={"HOME": camh, "HIBR_MEDIA_AUDIO": "none",
                   "CAMERA_SRC": "-re -f lavfi -i testsrc=size=640x360:rate=30"},
-             pre='ck() { local k p; local -A i; for k in "${!CAM[@]}"; do p=${CAM[$k]["p"]}; '
-                 '[ -n "$p" ] || continue; i := media info "$p"; echo "${i["shown"]}" >> %s; '
-                 'done; dt_want 30; }\ndt_ticker ck' % camf,
-             feed=[4.0], ready=lambda s: any("▀" * 20 in s.row(r) for r in range(3, 20)),
+             feed=[camlook, 0.1] * 40, ready=lambda s: any("▀" * 20 in s.row(r) for r in range(3, 20)),
              tries=80)
-    seen = set(open(camf).read().split()) if os.path.exists(camf) else set()
     check("and it moves: many different frames in a few seconds, not one a second",
-          len(seen) >= 12, len(seen))
+          len(CAMSEEN) >= 12, len(CAMSEEN))
     t = ("[video4linux2,v4l2 @ 0x5] Raw       :     yuyv422 :           YUYV 4:2:2 : 640x480 320x240\n"
          "[video4linux2,v4l2 @ 0x5] Compressed:       mjpeg :          Motion-JPEG : 3840x2160 1920x1080 1280x720 640x480\n")
     r = subprocess.run([sx.HIBR, "-c", '. %s\ncam_formats 1 0 "$1"\necho "${CAM[1]["fmt0"]}|${CAM[1]["size0"]}|${CAM[1]["sizes0"]}"'
@@ -6911,14 +6948,14 @@ case " $* " in *" -list_formats "*)
 	exit 1 ;;
 esac
 exec 9> %(d)s/lock
-flock -n 9 || { echo "/dev/videofake: Device or resource busy" >&2; exit 1; }
+flock -n 9 || { echo "%(d)s/video0: Device or resource busy" >&2; exit 1; }
 a=() z=640x360
 while [ $# -gt 0 ]; do
 	case $1 in
 	-f) [ "$2" = v4l2 ] && { shift 2; continue; } ;;
 	-input_format) shift 2; continue ;;
 	-video_size) z=$2; shift 2; continue ;;
-	-i) [ "$2" = /dev/videofake ] && { a+=(-re -f lavfi -i "testsrc=size=$z:rate=30"); shift 2; continue; } ;;
+	-i) [ "$2" = %(d)s/video0 ] && { a+=(-re -f lavfi -i "testsrc=size=$z:rate=30"); shift 2; continue; } ;;
 	-c:v) [ "$2" = copy ] && { a+=(-c:v mjpeg -q:v 4); shift 2; continue; } ;;
 	esac
 	a+=("$1")
@@ -6931,9 +6968,12 @@ exec %(real)s "${a[@]}"
 
     camd = camfake()
     camcfg = tempfile.mkdtemp(prefix="hibr-camcfg-")
-    campre = 'cam_devs() { ret /dev/videofake; }\n'
+    # The device is a node in a folder of the camera's own (CAM_DEVDIR),
+    # which its process reads as it reads /dev.
+    open(os.path.join(camd, "video0"), "w").close()
+    campre = ""
     camenv2 = {"HOME": camh, "HIBR_MEDIA_AUDIO": "none", "PATH": camd + ":" + os.environ["PATH"],
-               "DT_CONF": os.path.join(camcfg, "desktop.json")}
+               "DT_CONF": os.path.join(camcfg, "desktop.json"), "CAM_DEVDIR": camd}
 
     def camargs():
         f = os.path.join(camd, "args")

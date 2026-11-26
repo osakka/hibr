@@ -113,10 +113,17 @@ try:
     def status(sc):
         return sc.row(21)[3:70]
 
+    # The reader runs in a process of its own, and outside a held session an
+    # app's process draws a picture as cells (ADR 0050, "Pictures, by hold"):
+    # where the terminal takes pixels, an unheld reader still sends none. The
+    # pixel path through hold is tests/hostpix.py's ("an app's frames reach
+    # both displays' Blits under the id its slot was granted").
     sc, t = reader({"HIBR_GFX": "kitty", "DT_IMGMODE": "pixels"}, cell=(8, 16))
-    check("where the terminal takes pixels the page is a picture, titled by the document",
-          len(sc.images) == 1 and sc.find("PDF Reader [hibr test document]") is not None
-          and "Page 1 of 2" in status(sc), (sc.images, sc))
+    pblocks = sum(sc.row(r)[3:70].count("\u2580") + sc.row(r)[3:70].count("\u2584")
+                  for r in range(2, 21))
+    check("where the terminal takes pixels an unheld reader's page is cells, titled by the document",
+          not sc.images and pblocks > 200 and sc.find("PDF Reader [hibr test document]") is not None
+          and "Page 1 of 2" in status(sc), (sc.images, pblocks, sc))
     sc, t = reader()
     blocks = sum(sc.row(r)[3:70].count("▀") + sc.row(r)[3:70].count("▄")
                  for r in range(2, 21))

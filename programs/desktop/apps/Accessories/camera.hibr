@@ -16,7 +16,7 @@
 
 strict
 
-app camera "The computer's camera in a window, and photos taken with it" 2.1.2
+app camera "The computer's camera in a window, and photos taken with it" 2.1.3
 # modules: media pty
 # part: control-panel/camset.hibr
 
@@ -36,6 +36,10 @@ command -v dt_keep > /dev/null && dt_keep CAM_SIZE CAM_SOUND
 # Where the frames are written: one file a window, in the runtime folder.
 CAM_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
 
+# Where video4linux's device nodes are: /dev, or a folder of its own, as
+# Stickies takes its folder from the environment.
+CAM_DEVDIR="${CAM_DEVDIR-/dev}"
+
 # The cameras this machine has, a line each: video4linux's device nodes,
 # or AVFoundation's first camera on a Mac.
 cam_devs() {
@@ -45,7 +49,7 @@ cam_devs() {
 		ret "0"
 		return 0
 	fi
-	for d in /dev/video*; do
+	for d in "$CAM_DEVDIR"/video*; do
 		[ -e "$d" ] || continue
 		out+="${out:+$'\n'}$d"
 	done
