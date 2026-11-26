@@ -40,8 +40,11 @@ fn dt_new(title, int h, int w, int row, int col, ap = "", arg = "") {
 	# (wm/rtserve.hibr's dt_rtowns, the window table shared by owner).
 	[ -z "${DT_RTFROM-}" ] || [ "$ap" = "$DT_CALLER" ] || DT[$id]["rtown"]=$DT_CALLER
 	# What a terminal window runs goes with the window, in its own record,
-	# so its _open reads it in whichever process runs it (dt_newcmd).
-	[ "${#DT_OPENCMD[@]}$DT_OPENSELF$DT_OPENSHELL" = 0 ] || dt_newcmd "$id"
+	# so its _open reads it in whichever process runs it (dt_newcmd) -- a
+	# terminal's alone: a window of another app opened first, as Files
+	# beside the terminal it drops on, leaves it for the terminal, as
+	# term_open taking it in-process did.
+	[ "$ap" != term ] || [ "${#DT_OPENCMD[@]}$DT_OPENSELF$DT_OPENSHELL" = 0 ] || dt_newcmd "$id"
 	# Drawn by its app's own process, or not, decided once (wm/rtview.hibr).
 	dt_rvnew "$id" "$ap"
 	dt_hooks "$id" "$ap"
