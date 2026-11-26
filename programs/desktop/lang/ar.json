@@ -353,6 +353,7 @@
   "Could not look for networks: %s": "تعذّر البحث عن الشبكات: %s",
   "Could not make a folder in %s": "تعذّر إنشاء مجلد في %s",
   "Could not make a folder: %s": "تعذّر إنشاء مجلد: %s",
+  "Could not list %s: %s": "تعذّر عرض محتوى %s: %s",
   "Could not make the answer": "تعذّر إعداد الرد",
   "Could not make the contact: %s": "تعذّر إنشاء جهة الاتصال: %s",
   "Could not make the event: %s": "تعذّر إنشاء الحدث: %s",

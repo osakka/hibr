@@ -353,6 +353,7 @@
   "Could not join %s: %s": "⟪Could not join %s: %s⟫",
   "Could not keep the event": "⟪Could not keep the event⟫",
   "Could not leave %s: %s": "⟪Could not leave %s: %s⟫",
+  "Could not list %s: %s": "⟪Could not list %s: %s⟫",
   "Could not look for networks: %s": "⟪Could not look for networks: %s⟫",
   "Could not make a folder in %s": "⟪Could not make a folder in %s⟫",
   "Could not make a folder: %s": "⟪Could not make a folder: %s⟫",

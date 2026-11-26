@@ -310,7 +310,7 @@ fn fb_lsdone(tag, st, why, j) {
 	dt_want 0
 	if [ "$st" != 0 ] || ! json parse lsr <<< "$j" 2> /dev/null; then
 		t := fb_locname "$d"
-		dt_notep high "$t: $why"
+		dt_notep high "Could not list %s: %s" "$t" "$why"
 		return 0
 	fi
 	fb_lsfill "$id" "$d" lsr
