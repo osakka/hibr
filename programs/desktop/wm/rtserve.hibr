@@ -472,26 +472,22 @@ dt_rttick() {
 	return 0
 }
 
-# A launch: a token no one can guess from outside, recorded as app's until
-# a hello spends it. Answered with ret.
-# A one-time token: 32 random hex digits, for a launch or a cells channel.
-# Answered with ret. Read by the shell itself, never by a program: Blit's
-# guest has no od, and a token that came back empty launched nothing. The
-# kernel's random bytes are read a block at a time and only those that are
-# themselves a hex digit kept -- each of the sixteen equally likely, so the
-# digits are as random as the bytes -- about 32 tokens a block (2 ms), kept
-# for the next. Never a short token: read again until there is a whole one.
-DT_RTHEX=
+# A one-time token: 32 hex digits, for a launch or a cells channel,
+# answered with ret: 16 bytes of the kernel's randomness, each encoded as
+# two digits (zygote token) -- never random bytes filtered for hex digits,
+# whose strength rested on what a pattern made of a byte, and which once
+# kept an overlong form (C0 B6, a "6" that is not one) in a token. A token
+# is a boundary, so what it is made of is checked as well: 32 hex digits,
+# by =~.
 fn dt_rttoken() {
-	local x t
+	local t
 
-	while [ "${#DT_RTHEX}" -lt 32 ]; do
-		x=
-		read -r -N 16384 x < /dev/urandom || [ -n "$x" ] || { dt_log "app runtime: /dev/urandom cannot be read; no token"; return 1; }
-		DT_RTHEX+=${x//[!0-9a-f]/}
-	done
-	t=${DT_RTHEX:0:32}
-	DT_RTHEX=${DT_RTHEX:32}
+	need zygote 2> /dev/null || { dt_log "app runtime: no zygote module; no token"; return 1; }
+	t := zygote token || { dt_log "app runtime: no randomness to make a token of; none given"; return 1; }
+	if ! [[ $t =~ ^[0-9a-f]{32}$ ]]; then
+		dt_log "app runtime: a token was not 32 hex digits; none given"
+		return 1
+	fi
 	ret "$t"
 }
 

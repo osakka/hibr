@@ -9,6 +9,8 @@
    builtin can receive.
 
      zygote pair                    a connected pair of channels, "A B"
+     zygote token                   32 hex digits: 16 bytes of the kernel's
+                                    randomness, each as two digits
      zygote send FD TEXT [XFD...]   one message, with descriptors
      zygote recv FD [-t MS] [VAR]   the next message into RET, its
                                     descriptors into VAR; status 3 when none
@@ -30,6 +32,7 @@
 #include "hibr.h"
 #include "fdmsg.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -139,6 +142,38 @@ int m_zygote(sh *s, int ac, char **av)
 		s_num(&o, a);
 		s_ch(&o, ' ');
 		s_num(&o, b);
+		zg_ret(s, o.p);
+		s_free(&o);
+		return HIBR_OK;
+	}
+	/* A one-time token (the app runtime's launches and cells channels):
+	   the bytes encoded, never filtered, so its length is fixed and its
+	   strength is the kernel's, whatever a pattern makes of a byte. */
+	if (!strcmp(sub, "token")) {
+		unsigned char rb[16];
+		size_t got = 0;
+		ssize_t k;
+		int rfd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+
+		while (rfd >= 0 && got < sizeof rb) {
+			k = read(rfd, rb + got, sizeof rb - got);
+			if (k < 0 && errno == EINTR)
+				continue;
+			if (k <= 0)
+				break;
+			got += (size_t)k;
+		}
+		if (rfd >= 0)
+			close(rfd);
+		if (got < sizeof rb) {
+			lg(HIBR_LERR, "zygote token: /dev/urandom cannot be read");
+			return HIBR_FAIL;
+		}
+		s_init(&o);
+		for (i = 0; i < (int)sizeof rb; i++) {
+			s_ch(&o, "0123456789abcdef"[rb[i] >> 4]);
+			s_ch(&o, "0123456789abcdef"[rb[i] & 15]);
+		}
 		zg_ret(s, o.p);
 		s_free(&o);
 		return HIBR_OK;

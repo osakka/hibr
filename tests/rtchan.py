@@ -8,7 +8,7 @@ name; and the words cross whole, blanks, percents and empty ones included.
 
     python3 tests/rtchan.py
 """
-import os, sys, time
+import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
 from screen import Term, check, report, load, tree, scratch, expect
@@ -250,9 +250,16 @@ def issue(app):
         os.unlink(SAID + ".tok")
     do('x := dt_rtissue %s; echo "$x" > %s.tok' % (app, SAID))
     deadline = time.time() + 10
-    while time.time() < deadline and not (os.path.exists(SAID + ".tok") and open(SAID + ".tok").read().strip()):
+    while time.time() < deadline and not (os.path.exists(SAID + ".tok") and open(SAID + ".tok", "rb").read().strip()):
         time.sleep(0.05)
-    return open(SAID + ".tok").read().strip()
+    # Read as bytes: a token is the desktop's to make whole, and one that
+    # is not hex is a finding, never a decoding error here.
+    raw = open(SAID + ".tok", "rb").read().strip() if os.path.exists(SAID + ".tok") else b""
+    TOKENS.append(raw)
+    return raw.decode("ascii", "replace")
+
+
+TOKENS = []
 
 
 def client(name, tok=None):
@@ -291,7 +298,7 @@ except OSError as e:
 check("a client that says hello and goes before the answer does not end the desktop",
       alive and "signal 13" not in log(), log()[-400:])
 if not alive:
-    report(78)
+    report(79)
 
 # Half a line, then nothing for three seconds: the desktop must not wait.
 half = client("demo")
@@ -1133,4 +1140,10 @@ for f in (GOOD, BAD, ZMOD, p, MARK, SAID, SAID + ".bad", SAID + ".path", SAID + 
           SAID + ".pid", SAID + ".pings", SAID + ".end", SAID + ".tok", SAID + ".tokenv", SAID + ".show", SAID + ".win", SAID + ".gl", SAID + ".list", SAID + ".app", SAID + ".attr", SAID + ".notes", SAID + ".wrote", SAID + ".new", SAID + ".slow", LOOP, FIFO, FRESH, scratch("rtchan-quitter.hibr")):
     if os.path.exists(f):
         os.unlink(f)
-report(78)
+# Every launch token the desktop gave out is 32 or more hex digits and
+# nothing else: a token is a boundary, and when it was made by filtering
+# random bytes an overlong UTF-8 form (C0 B6, a "6" that is not one) got in.
+check("every launch token issued is 32 or more hex digits and nothing else",
+      TOKENS and all(re.fullmatch(rb"[0-9a-f]{32,}", x) for x in TOKENS),
+      [x for x in TOKENS if not re.fullmatch(rb"[0-9a-f]{32,}", x)][:5])
+report(79)
