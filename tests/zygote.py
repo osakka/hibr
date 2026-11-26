@@ -37,7 +37,15 @@ WM = tree("programs/desktop/desktop.hibr")
 # The Terminal from a copy of its file, so a check can make it newer than
 # its process -- an update to the app -- without touching the tree.
 TERM = scratch("zygote-term.hibr")
-open(TERM, "w").write(open(tree("programs/desktop/apps/term.hibr")).read())
+# And a knob of the test's own on it: while SLOWTERM exists, the copy's
+# process spends 600 ms before it reads the rest of its file, so when a
+# restart starts it beside another app's, the other is taken up first --
+# the order that once removed the files the Terminal's window was carried
+# in before its own process asked for them.
+SLOWTERM = scratch("zygote-slowterm")
+open(TERM, "w").write(
+    '[ -e %s ] && { zy_t=$((${EPOCHREALTIME/./} + 600000)); while [ "${EPOCHREALTIME/./}" -lt "$zy_t" ]; do :; done; }\n'
+    % SLOWTERM + open(tree("programs/desktop/apps/term.hibr")).read())
 SAID = scratch("zygote-said")
 PIDF = scratch("zygote-prog")
 WRITER = scratch("zygote-writer.sh")
@@ -349,6 +357,7 @@ stamp = result('echo "$DT_RTZSTAMP"')
 if stamp and os.path.exists(stamp):
     os.utime(stamp, (1, 1))
 n0 = len(log())
+open(SLOWTERM, "w").close()
 do("dt_restart")
 deadline = time.time() + 20
 nzpid = napid2 = ""
@@ -377,6 +386,7 @@ while time.time() < deadline and len(opens()) < 2:
 check("and the other app's process is replaced too, its window opened afresh there",
       keeperpid() not in ("", kpid) and len(opens()) == 2 and opens()[1][0] == keeperpid(),
       (kpid, keeperpid(), opens()))
+os.unlink(SLOWTERM)
 do("dt_del %s" % kid)
 apid, zpid = napid2, nzpid
 

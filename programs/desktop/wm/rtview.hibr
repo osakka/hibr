@@ -271,7 +271,8 @@ fn dt_rvstashall(dir) {
 # An answer to a carry, a stash or a resume, or its time up (st empty). A
 # process that did not take its carry is replaced after all, its windows
 # opened fresh. The last carry or stash answered lets the restart go on;
-# the last resume, the files the windows were carried in go.
+# the last resume, the files the windows were carried in go -- once no
+# window still waits to be asked (dt_rvresumedone).
 fn dt_rvkept(seq, st = "") {
 	local kind id k
 
@@ -293,8 +294,26 @@ fn dt_rvkept(seq, st = "") {
 		DT_RSKEPT=1
 		dt_restart
 	elif [ "$kind" = resume ]; then
-		rm -f "$DT_RSDIR"/term-*.save "$DT_RSDIR"/rt-*.json 2> /dev/null
+		dt_rvresumedone
 	fi
+	return 0
+}
+
+# The files a restart carried windows in go once every window has taken
+# them up: none asked and not yet answered, and none still waiting for its
+# app's process to bind its view and be asked (DT_RVRESUME). Each app has
+# a process of its own, started together, and one ready sooner answered
+# while another's window had not been asked yet, which then found its file
+# gone and opened as nothing it had held -- a Terminal its own program and
+# its kind of window lost, so the program's end closed it (tests/zygote.py).
+dt_rvresumedone() {
+	local k
+
+	[ "${#DT_RVRESUME[@]}" = 0 ] || return 0
+	for k in "${DT_RVKEEP[@]}"; do
+		[ "${k%% *}" != resume ] || return 0
+	done
+	rm -f "$DT_RSDIR"/term-*.save "$DT_RSDIR"/rt-*.json 2> /dev/null
 	return 0
 }
 
@@ -487,6 +506,11 @@ fn dt_rvforget(int id) {
 	local c=${DT_RVC[$id]-} fd i p x
 
 	unset DT_RVC[$id] DT_RVGEN[$id] DT_RVARGS[$id] DT_RVDIRTY[$id] DT_RVUNC[$id] DT_RVOPEN[$id] DT_RVCLOSE[$id]
+	# A window gone before it was taken up waits for its file no longer.
+	if [ -n "${DT_RVRESUME[$id]+x}" ]; then
+		unset DT_RVRESUME[$id]
+		dt_rvresumedone
+	fi
 	unset DT_RVLATE[$id] DT_RVBUSY[$id] DT_RVMARK[$id]
 	if [ "$c" = - ]; then
 		dt_rvletgo "$id"
