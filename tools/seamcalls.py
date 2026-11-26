@@ -316,7 +316,7 @@ def assigned(lines, i, v):
 # What a site calls, as a kind: a window's own callback (_draw, _key...), a
 # bar item's (bar:press...), a pane row's (row:set, row:vname), a callback
 # an app handed the desktop (handed), or a registered hook (hook:LIST).
-HANDED = ("FP[", "DTA[", "DTJ[", "VWP[", "DT_CONFIRM_CMD", "param", "MI[", "DT_NOTEHIST[")
+HANDED = ("FP[", "DTA[", "DTJ[", "DT_LOCQ[", "VWP[", "DT_CONFIRM_CMD", "param", "MI[", "DT_NOTEHIST[")
 # A callback handed in as a parameter, by the function it is handed to: the
 # input method types into the window's own _key, which its callers read
 # from DT[$id]["key"].
