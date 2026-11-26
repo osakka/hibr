@@ -4560,12 +4560,20 @@ os.mkdir(os.path.join(HD2, "sub"))
 open(os.path.join(HD2, "note.txt"), "w").write("hello\n")
 H2PRE = "FB_DIR=%s\nDT_FBOPENWITH=0" % HD2
 H2TWO = [("Files", "12 34 2 40", "files")]
-H2INTO = [press(3, 44), press(3, 44)]
+H2INTO = [press(3, 44) + press(3, 44)]
+
+
+def h2at(text):
+    """A press on a row of the context menu the app's process built, once
+    it is there."""
+    return lambda s: press(s.find(text)[0], s.find(text)[1] + 1) if s.find(text) else b""
+
 
 sc = run("files", FW,
-         H2INTO + [press(4, 10, 2), press(7, 12), press(4, 44, 2),
-                   press(9, 46)],
-         pre=H2PRE, also=H2TWO)
+         H2INTO + [Wait("Files [sub]"), press(4, 10, 2), Wait("Cut"), h2at("Cut"),
+                   press(4, 44, 2), Wait("Paste"), h2at("Paste")],
+         pre=H2PRE, also=H2TWO,
+         until=lambda s: os.path.exists(os.path.join(HD2, "sub", "note.txt")))
 check("Cut, then Paste elsewhere, moves the file rather than copying it",
       os.path.exists(os.path.join(HD2, "sub", "note.txt")) and
       not os.path.exists(os.path.join(HD2, "note.txt")), sc)
@@ -4751,8 +4759,12 @@ check("and Control Panel > Files can have new windows show them",
 sc = run("files", "12 40 2 2", [b"\x1bo", 0.8], pre=HPRE)
 check("alt-o opens a folder in a new window",
       sc.find("Files [sub]") is not None and sc.find("plain") is not None, sc)
-sc = run("files", "12 40 2 2", [press(3, 6, 8), release(3, 6, 8), 0.2,
-                                press(3, 6, 8), release(3, 6, 8), 0.8], pre=HPRE)
+# The two clicks arrive as a person's do, together: each sent on its own
+# waits for the window's process to answer the first before the second
+# goes, which can be longer than a double click lasts.
+sc = run("files", "12 40 2 2", [press(3, 6, 8) + release(3, 6, 8) +
+                                press(3, 6, 8) + release(3, 6, 8), 0.8], pre=HPRE,
+         until="Files [sub]")
 check("and so does a double click with alt",
       sc.find("Files [sub]") is not None and sc.find("plain") is not None, sc)
 sc = run("files", "12 40 2 2", [press(5, 6, 8), drag(6, 8, 8), drag(8, 12, 8),
@@ -6920,7 +6932,7 @@ exec %(real)s "${a[@]}"
 
     sc = run("camera", "22 64 2 2", pre=campre, env=camenv2, tries=80,
              feed=[b"\x1b[21~", 0.3, b"\x1b[C", b"\x1b[C", b"\x1b[C", 0.3,
-                   lambda s: press(*s.find("640x480")), 2.5],
+                   lambda s: press(*s.find("640x480")) if s.find("640x480") else b"", 2.5],
              ready=lambda s: any("▀" * 20 in s.row(r) for r in range(3, 20)))
     ca = camargs()
     check("a size chosen on the Camera menu reaches the camera, which was let go of first",
