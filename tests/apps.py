@@ -1278,21 +1278,32 @@ for lb, lg, tr in (("fr_FR", "French", "France"), ("de_DE", "German", "Germany")
 LREC = os.path.join(LSRC, "ran")
 locf2, locenv2 = locsys("LANG=en_GB.UTF-8\n")
 locenv2["DT_LOCSRC"] = LSRC
+# The helper is what polkit names (pkaction), asked in the pane's own
+# process, so a pkaction first on PATH names a stand-in that runs nothing;
+# the command as an administrator is the desktop's dt_termrun, stubbed to
+# record what it was asked.
+LHELP = os.path.join(LSRC, "hibr-locale")
+open(LHELP, "w").write("#!/bin/sh\nexit 0\n")
+os.chmod(LHELP, 0o755)
+LBIN = os.path.join(LSRC, "bin")
+os.makedirs(LBIN)
+open(os.path.join(LBIN, "pkaction"), "w").write(
+    "#!/bin/sh\necho '  exec.path -> %s'\n" % LHELP)
+os.chmod(os.path.join(LBIN, "pkaction"), 0o755)
+locenv2["PATH"] = LBIN + ":" + locenv2["PATH"]
+LSTUB = ('fn dt_termrun(how = "", arg = "", ...cmd) { echo "${cmd[*]}" > %s; }\n'
+         % LREC)
 sc = cprun(reach("language", "Add a Language") + [2.0, b"\r", 2.0, b"f", b"r"],
-           env=locenv2, end=None,
-           post='dt_lochelper() { ret /h/hibr-locale; }\n'
-                'fn dt_locrun(...cmd) { echo "${cmd[*]}" > %s; }\n' % LREC)
+           env=locenv2, end=None, post=LSTUB)
 check("Add a Language lists what the system can make and has not, by name, "
       "narrowed as it is typed",
       sc.find("French (France) (fr_FR.UTF-8)") is not None and
       sc.find("German") is None and sc.find("English (United Kingdom) (") is None, sc)
 sc = cprun(reach("language", "Add a Language") + [2.0, b"\r", 2.0, b"f", b"r", b"\r", 1.0],
-           env=locenv2,
-           post='dt_lochelper() { ret /h/hibr-locale; }\n'
-                'fn dt_locrun(...cmd) { echo "${cmd[*]}" > %s; }\n' % LREC)
+           env=locenv2, post=LSTUB)
 lran = open(LREC).read().strip() if os.path.exists(LREC) else ""
 check("and the one chosen goes to hibr's helper under pkexec, nothing else run",
-      lran == "pkexec /h/hibr-locale gen fr_FR.UTF-8", lran)
+      lran == "pkexec %s gen fr_FR.UTF-8" % LHELP, lran)
 shutil.rmtree(LSRC, True)
 check("and a format set on its own changes that one, the others as they were",
       loclog.strip().split() and
