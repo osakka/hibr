@@ -51,7 +51,7 @@ def bindir(*names):
 
 def session(body, env=None, rows=24, cols=80, pre="", extension=True):
     sess = os.path.join(D, "session.hibr")
-    ext = "DT_LOADING=%s\n. \"$DT_LOADING\"\nDT_LOADING=\n. %s\n" % (
+    ext = "dt_regload %s\ndt_regload %s\n" % (
         tree("programs/desktop/apps/archives.hibr"),
         tree("programs/desktop/control-panel/archiveset.hibr"))
     open(sess, "w").write(
@@ -112,6 +112,7 @@ def into(t, name):
     """Move the cursor to an entry and press enter on it."""
     sc = t.until(name)
     at = sc.find(name)
+    assert at, "%s is not in the window:\n%s\n%s" % (name, sc.text(), t.log and open(t.log).read()[-3000:])
     t.keys([b"\x1b[B"] * (at[0] - 3) + [b"\r"], settle=0.3)
 
 
