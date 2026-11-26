@@ -373,7 +373,8 @@ fn term_draw(int id, int h, int w, int row, int col) {
 		fi
 	elif [ -n "${TW[$id]["ptitle"]}" ]; then
 		TW[$id]["ptitle"]=
-		command -v dt_retitle > /dev/null && dt_retitle "$id" "${TW[$id]["otitle"]-}"
+		local ot=${TW[$id]["otitle"]-}
+		command -v dt_retitle > /dev/null && dt_retitle "$id" "$ot"
 	fi
 	if c := term clip "$t" && [ "$DT_TERMCLIP" = 1 ]; then
 		if command -v dt_clipset > /dev/null; then
