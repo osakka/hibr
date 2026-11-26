@@ -2125,6 +2125,25 @@ with `.` and with `source` and works it through its window: nothing of it
 defined in the desktop, 6*7 makes 42 (on f50361c8: its functions defined in
 the desktop, and no window).
 
+**`DT_LOADING` set by hand is no file behind a registration** (the
+coordinator, 2026-11-26: the last second path). `dt_regowned` takes
+`DT_LOADING` only when it names the file being read now (`DT_REGREADING`,
+which `dt_regread` sets around each registration it makes), a file the
+desktop read (`DT_RTREAD`), or a platform file the desktop sources as its
+own through `dt_platsrc` -- the one way, which `dt_regload` and the menu
+bar's platform items take. `DT_LOADING=F dt_app ...` written in a session is
+refused like any registration written there, and every suite registers its
+fixtures as files read by `dt_regload`.
+
+**A killed or crashed installable is not started again by its own hook**
+(the owner's choice, kept for Reopen rather than respawned, 2026-11-26).
+The bar hook a read file registered runs in its process; when that process
+ends, or never starts, the hook goes with it (`dt_rvhookgo`) rather than
+back on the desktop's list, whose next call would have started the process
+again, unasked and in a loop if it crashed on start. Its file read again --
+reopened, a rescan -- brings it back. `dt_rthost` and `dt_rthostf` start no
+second process for an app or a file on its way or up.
+
 ### The CONVERT slices (2026-11-22)
 
 - **Where a dialog opens** (`DT_DLGR`, `DT_DLGC`, `DT_DLGH`, `DT_DLGW`):
