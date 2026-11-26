@@ -1,7 +1,7 @@
 # file	line	function	seam	callback	kind	use	how	met -- tools/seamcalls.py --write (ADR 0050)
-runtime.hibr	823	dt_rtbuild	dt_appfn	"${ap}_menus"	_menus	none	-	push
-runtime.hibr	825	dt_rtbuild	dt_appfn	"${ap}_context"	_context	none	-	push
-runtime.hibr	1052	dt_rtidle	dt_appfn	"${ap}_idle"	_idle	none	-	tell
+runtime.hibr	852	dt_rtbuild	dt_appfn	"${ap}_menus"	_menus	none	-	push
+runtime.hibr	854	dt_rtbuild	dt_appfn	"${ap}_context"	_context	none	-	push
+runtime.hibr	1081	dt_rtidle	dt_appfn	"${ap}_idle"	_idle	none	-	tell
 savers/saver.hibr	146	sv_begin	sv_call	_start	saver_start	none	-	push
 savers/saver.hibr	172	sv_frame	sv_call	_frame	saver_frame	none	-	push
 system/panel.hibr	442	panel_draw	dt_prefixfn	_draw	pane_draw	status	tail	push
@@ -126,8 +126,8 @@ wm/restart.hibr	304	dt_rswrite	dt_appfn	"${ap}_stash"	_stash	none	-	ask
 wm/restart.hibr	497	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
 wm/restart.hibr	505	dt_restore	dt_appfn	"${ap}_resume"	_resume	none	-	tell
 wm/restart.hibr	507	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
-wm/rtkinds.hibr	299	dt_rvrowsask	dt_appfn	"${pane}_rowtext"	_rowtext	none	-	tell
-wm/rtview.hibr	1432	dt_rvbarctx	dt_appfn	"${who}_context"	_context	none	-	push
+wm/rtkinds.hibr	305	dt_rvrowsask	dt_appfn	"${pane}_rowtext"	_rowtext	none	-	tell
+wm/rtview.hibr	1477	dt_rvbarctx	dt_appfn	"${who}_context"	_context	none	-	push
 wm/saver.hibr	210	dt_saverawake	dt_appfn	"${ap}_awake"	_awake	status	tested	push
 wm/session.hibr	407	dt_hwstop	dt_instfn	dt_sndstop	inst	none	-	tell
 wm/session.hibr	408	dt_hwstop	dt_instfn	dt_netstop	inst	none	-	tell
@@ -135,18 +135,18 @@ wm/session.hibr	409	dt_hwstop	dt_instfn	dt_btstop	inst	none	-	tell
 wm/session.hibr	505	dt_answer	dt_appfn	"${ap}_idle"	_idle	none	-	tell
 wm/session.hibr	507	dt_answer	dt_appfn	"${ap}_dirty"	_dirty	status	tail	push
 wm/session.hibr	920	dt_idlecall	dt_appfn	${DT[$id]["idle"]}	_idle	none	-	tell
-wm/strip.hibr	126	cs_relist	dt_prefixfn	_shown	strip_shown	status	tested	push
-wm/strip.hibr	155	cs_modtoggle	dt_appfn	"$f"	strip:sfn	none	-	tell
-wm/strip.hibr	503	dt_stripdraw	dt_prefixfn	_draw	strip_draw	none	-	push
-wm/strip.hibr	549	cs_press	dt_prefixfn	_click	strip_click	none	-	tell
+wm/strip.hibr	129	cs_relist	dt_prefixfn	_shown	strip_shown	status	tested	push
+wm/strip.hibr	159	cs_modtoggle	dt_appfn	"$f"	strip:sfn	none	-	tell
+wm/strip.hibr	507	dt_stripdraw	dt_prefixfn	_draw	strip_draw	none	-	push
+wm/strip.hibr	553	cs_press	dt_prefixfn	_click	strip_click	none	-	tell
 wm/vault.hibr	169	dt_vwjobdone	dt_appfn	"$then"	handed	none	-	ask
 wm/vault.hibr	421	dt_vwpick	dt_appfn	"$callback"	handed	none	-	ask
 wm/vault.hibr	514	vwp_choose	dt_appfn	"$cb"	handed	status	tail	ask
 wm/vault.hibr	531	dt_vwfill	dt_appfn	"$cb"	_signin	value	:=	ask
 wm/vault.hibr	558	dt_vwfilled	dt_appfn	"$cb"	_signfill	none	-	tell
-wm/windows.hibr	56	dt_new	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
-wm/windows.hibr	170	dt_del	dt_appfn	${DT[$id]["close"]}	_close	none	-	ask
-wm/windows.hibr	1164	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
+wm/windows.hibr	59	dt_new	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
+wm/windows.hibr	173	dt_del	dt_appfn	${DT[$id]["close"]}	_close	none	-	ask
+wm/windows.hibr	1167	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
 #kind	_about	tell	-
 #kind	_appname	push	its registered name
 #kind	_awake	push	asleep: the saver may start
