@@ -1801,12 +1801,6 @@ fn dt_rtmirrored(...w) {
 		json parse "$name" <<< "$v" ||
 			dt_log "app runtime: the desktop sent $name as JSON this app could not read; kept the old"
 		varwatch add "$name"
-		# A setting (a name sent whole) may be what a window's _draw reads,
-		# as the desktop's own windows are drawn whole after a setting:
-		# every window this process draws is drawn again.
-		for k in "${!DT_RTV[@]}"; do
-			[[ $k != w* ]] || DT_RTVNEW["$k"]=1
-		done
 		;;
 	jsonk)
 		k := dt_rtdec "${w[2]-}"
@@ -1823,6 +1817,14 @@ fn dt_rtmirrored(...w) {
 		;;
 	esac
 	varwatch apply off
+	# What changed -- a setting sent whole, or one entry of a map, a
+	# clipboard entry pinned -- may be what a window's _draw reads, as the
+	# desktop's own windows are drawn after it changes: every window this
+	# process draws is drawn again. An entry alone redrew nothing, so the
+	# Clipboard's pin and Use showed only once something else drew.
+	for k in "${!DT_RTV[@]}"; do
+		[[ $k != w* ]] || DT_RTVNEW["$k"]=1
+	done
 	return 0
 }
 
