@@ -63,7 +63,11 @@ fn fw_draw(int id, int h, int w, int row, int col) {
 }
 command -v dt_app > /dev/null && dt_app fw "Fill" 24 80
 '''
-PROGRAMS = ('"$HIBR"', "top -d 1", "vmstat 1")
+# Each through sh -c, which takes the empty word 0.99.559's Terminal put
+# after a window's command as its own $1: given to top or to the shell
+# itself, that word made each exit at once, and the case measured three
+# terminals with nothing running.
+PROGRAMS = ("sh -c 'exec \"$HIBR\"' sh", "sh -c 'exec top -d 1' sh", "sh -c 'exec vmstat 1' sh")
 WRITER = "perl -e '$|=1; for ($i=0;;$i++) { print \"line $i\\n\"; select(undef,undef,undef,0.01) }'"
 
 
