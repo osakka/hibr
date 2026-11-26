@@ -270,12 +270,26 @@ void lx_brace(lex *l, part *p, const char *b, const char *e, int lit)
 		p->op |= V_INDF;
 }
 
+/* The quote closing the run that opens at r, before e, or the last byte
+   before e: a subscript's ] inside quotes is key text, not its end. A
+   backslash escapes inside double quotes only. */
+const char *lx_qend(const char *r, const char *e)
+{
+	char qc = *r;
+
+	for (r++; r < e && *r != qc; r++)
+		if (qc == '"' && *r == '\\' && r + 1 < e)
+			r++;
+	return r < e ? r : e - 1;
+}
+
 /* Parse the interior of a brace expansion into a variable part. lit is
    the enclosing lx_dol's own quote state, threaded through to every
-   lx_sub call below -- the subscript, the default/alternate/pattern
-   text, and the search/replace halves of ${x/a/b} are all re-lexed as
-   their own word, and every one needs to know whether a bare apostrophe
-   in it is real or, like here, just text. */
+   lx_sub call below but the subscript's -- the default/alternate/pattern
+   text, and the search/replace halves of ${x/a/b} are re-lexed as their
+   own word, and each needs to know whether a bare apostrophe in it is
+   real or, like here, just text. A subscript's quotes are always quotes,
+   as in bash: "${m['k]']}" is the entry k], found whole. */
 void lx_brace1(lex *l, part *p, const char *b, const char *e, int lit)
 {
 	const char *q = b;
@@ -304,7 +318,11 @@ void lx_brace1(lex *l, part *p, const char *b, const char *e, int lit)
 		int d = 1;
 		word *ix;
 		while (r < e && d) {
-			if (*r == '[')
+			if (*r == '\\' && r + 1 < e)
+				r++;
+			else if (*r == '\'' || *r == '"')
+				r = lx_qend(r, e);
+			else if (*r == '[')
 				d++;
 			else if (*r == ']')
 				d--;
@@ -317,7 +335,7 @@ void lx_brace1(lex *l, part *p, const char *b, const char *e, int lit)
 			return;
 		}
 		p->arr = 1;
-		ix = lx_sub(l, q + 1, r, lit);
+		ix = lx_sub(l, q + 1, r, 0);
 		if (!ix)
 			ix = ar_alloc(l->a, sizeof *ix);
 		*it = ix;

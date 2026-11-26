@@ -942,32 +942,31 @@ void v_list(sh *s, const char *nm, char **ks, int nk, vec *out, int keys)
 		v_add(out, keys ? e->k : (e->s ? e->s : ""));
 }
 
-/* Put values into an array from index nx on, a [key]=value element setting
-   that key and moving a numeric next index past it. */
-void v_arrput(sh *s, const char *k, vec *vals, long nx)
+/* Put values into an array from index nx on; where keys (parallel to
+   vals, or null) has a key, that value sets that key and a numeric one
+   moves the next index past it. A value is never read for a [key]= of its
+   own: read -a, mapfile and a function's rest list hand over data. */
+void v_arrput(sh *s, const char *k, vec *vals, vec *keys, long nx)
 {
 	size_t i;
 	str ix;
-	char *kv, *q, *end, *key;
+	char *end, *key;
 	long at;
 
 	s_init(&ix);
 	for (i = 0; i < vals->n; i++) {
-		kv = (char *)vals->p[i];
-		if (kv[0] == '[' && (q = strstr(kv, "]=")) != 0) {
-			*q = 0;
-			key = kv + 1;
+		key = keys && i < keys->n ? (char *)keys->p[i] : 0;
+		if (key) {
 			at = strtol(key, &end, 10);
 			if (*key && !*end)
 				nx = at + 1;
-			v_setp(s, k, &key, 1, q + 2);
-			*q = ']';
+			v_setp(s, k, &key, 1, (char *)vals->p[i]);
 			continue;
 		}
 		ix.n = 0;
 		s_num(&ix, nx++);
 		key = ix.p;
-		v_setp(s, k, &key, 1, kv);
+		v_setp(s, k, &key, 1, (char *)vals->p[i]);
 	}
 	s_free(&ix);
 }
@@ -1006,6 +1005,12 @@ long v_arrnext(sh *s, const char *nm)
 /* Replace a variable with an array of values. */
 void v_arr(sh *s, const char *k, vec *vals)
 {
+	v_arrk(s, k, vals, 0);
+}
+
+/* Replace a variable with an array of values, keyed where keys says. */
+void v_arrk(sh *s, const char *k, vec *vals, vec *keys)
+{
 	var *e;
 
 	if (hibr_set(s, k, "", 0) != HIBR_OK)
@@ -1017,7 +1022,7 @@ void v_arr(sh *s, const char *k, vec *vals)
 		return;
 	v_free_el(e);
 	e->am = 1;
-	v_arrput(s, k, vals, 0);
+	v_arrput(s, k, vals, keys, 0);
 	lg(HIBR_LDBG, "map %s has %lu entries", k, (unsigned long)e->n);
 }
 

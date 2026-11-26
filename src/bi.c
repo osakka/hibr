@@ -248,42 +248,113 @@ int b_exp(sh *s, int ac, char **av)
 	return HIBR_OK;
 }
 
+/* Add the key from r to end, the subscript's own text, to ks: resolved as
+   a subscript of word, a negative index counted back from its last. */
+void bi_key1(sh *s, char *word, char *r, char *end, const char *mk, vec *ks)
+{
+	char *k;
+
+	*end = 0;
+	k = xkey_q(s, word, r, mk ? mk + (r - word) : 0);
+	k = ar_dup(s->xa, k, k == r ? (size_t)(end - r) : strlen(k));
+	v_add(ks, k);
+	if (k[0] == '-' && isdigit((unsigned char)k[1]) && !xassoc(s, word))
+		ks->p[ks->n - 1] = xneg(s, word, (char **)ks->p, (int)ks->n - 1);
+	*end = ']';
+}
+
+/* Read the subscripts from just past br to the end of word into ks, each
+   ending where xsubend says or, flat, at the next ]; 1 when they take the
+   whole of it, else 0 with ks as it was. */
+int bi_chain(sh *s, char *word, char *br, const char *mk, vec *ks, int flat)
+{
+	char *r = br + 1, *end;
+	size_t n0 = ks->n;
+
+	for (;;) {
+		end = flat ? strchr(r, ']') :
+			     xsubend(r, mk ? mk + (r - word) : 0);
+		if (!end)
+			break;
+		bi_key1(s, word, r, end, mk, ks);
+		r = end + 1;
+		if (*r != '[')
+			break;
+		r++;
+	}
+	if (end && !*r)
+		return 1;
+	ks->n = n0;
+	return 0;
+}
+
 /* Split name[sub]... into its name and key path, honouring a quoted
-   subscript. The name is left truncated at the bracket the caller restores. */
+   subscript: where each subscript ends is xsubend's, so a ] or = a key
+   holds is the key's. The name is left truncated at the bracket the
+   caller restores. A target given as text can be read that way and not
+   take the whole word -- unset S[$x] with x='p[q' -- and then it is read
+   again as each subscript ending at the next ], and failing that as one
+   key from the first [ to the last ]: the old reading kept, and bash's
+   unset's. With no ] at the end it is no subscript: 0, the word as it
+   was, which a caller reports as not a valid identifier. */
 char *bi_keys(sh *s, char *word, const char *mk, vec *ks)
 {
 	char *br = strchr(word, '[');
-	char *r, *end, *k;
+	size_t n;
 
 	if (!br)
 		return 0;
 	*br = 0;
-	for (r = br + 1; r && *r;) {
-		end = strchr(r, ']');
-		if (!end)
-			break;
-		*end = 0;
-		k = xkey_q(s, word, r, mk ? mk + (r - word) : 0);
-		k = ar_dup(s->xa, k, strlen(k));
-		v_add(ks, k);
-		if (k[0] == '-' && isdigit((unsigned char)k[1]) &&
-		    !xassoc(s, word))
-			ks->p[ks->n - 1] =
-				xneg(s, word, (char **)ks->p, (int)ks->n - 1);
-		*end = ']';
-		r = end + 1;
-		if (*r == '[')
-			r++;
-		else
-			break;
+	if (bi_chain(s, word, br, mk, ks, 0))
+		return br;
+	if (bi_chain(s, word, br, mk, ks, 1)) {
+		lg(HIBR_LDBG, "%s[%s: each subscript to the next ]", word, br + 1);
+		return br;
 	}
-	return br;
+	n = strlen(br + 1);
+	if (n && br[n] == ']') {
+		lg(HIBR_LDBG, "%s[%s: one key, to the last ]", word, br + 1);
+		bi_key1(s, word, br + 1, br + n, mk, ks);
+		return br;
+	}
+	lg(HIBR_LDBG, "%s[%s: no subscript ends there", word, br + 1);
+	*br = '[';
+	return 0;
+}
+
+/* Assign a value to a name or to name[sub]..., the target split as
+   bi_keys splits it: read and printf -v reach a variable this one way. */
+int bi_setk(sh *s, char *nm, const char *mk, const char *val)
+{
+	vec *ks;
+	char *br;
+	int rc = HIBR_OK;
+
+	if (!strchr(nm, '['))
+		return v_assign(s, nm, val, 0, 1);
+	ks = vb_get(s);
+	br = bi_keys(s, nm, mk, ks);
+	if (br) {
+		v_refused = 0;
+		v_setp(s, nm, (char **)ks->p, (int)ks->n, val);
+		if (v_refused)
+			rc = HIBR_FAIL;
+		*br = '[';
+	} else {
+		lg(HIBR_LERR, "`%s': not a valid identifier", nm);
+		rc = HIBR_FAIL;
+	}
+	vb_put(s, ks);
+	return rc;
 }
 
 /* What a command name changes about how its own arguments expand:
    1 = it reads their quote mask, 2 = its name=value words are assignments,
    4 = a name=(...) array is assigned before it runs rather than after, which
-   readonly and export need and the declaring builtins must not have.
+   readonly and export need and the declaring builtins must not have,
+   8 = it reads them only when its first argument is a literal -v and the
+   next a subscripted target (printf -v h["a-b"] is the key a-b), so no
+   other printf builds a mask.
    One switch, called once per command, because every command pays for it. */
 int bi_argk(const char *nm)
 {
@@ -306,6 +377,8 @@ int bi_argk(const char *nm)
 		return !strcmp(nm, "export") ? 6 : 0;
 	case 'j':
 		return !strcmp(nm, "json") ? 1 : 0;
+	case 'p':
+		return !strcmp(nm, "printf") ? 8 : 0;
 	}
 	return 0;
 }
@@ -1289,9 +1362,12 @@ int b_read(sh *s, int ac, char **av)
 		return rv;
 	}
 	if (exact && i < ac) {
-		v_assign(s, av[i], b.p ? b.p : "", 0, 1);
+		if (bi_setk(s, av[i], s->amask ? s->amask[i] : 0,
+			    b.p ? b.p : "") != HIBR_OK)
+			rv = HIBR_FAIL;
 		for (i++; i < ac; i++)
-			hibr_set(s, av[i], "", 0);
+			if (bi_setk(s, av[i], s->amask ? s->amask[i] : 0, "") != HIBR_OK)
+				rv = HIBR_FAIL;
 		s_free(&b);
 		if (mp)
 			free((char *)mp);
@@ -1326,19 +1402,11 @@ int b_read(sh *s, int ac, char **av)
 		st = fs;
 		{
 			char svc = b.p ? b.p[fe] : 0;
-			vec *ks = vb_get(s);
-			char *br;
 			if (b.p)
 				b.p[fe] = 0;
-			br = bi_keys(s, av[i], s->amask ? s->amask[i] : 0, ks);
-			if (br) {
-				v_setp(s, av[i], (char **)ks->p, (int)ks->n,
-				       b.p ? b.p + st : "");
-				*br = '[';
-			} else {
-				v_assign(s, av[i], b.p ? b.p + st : "", 0, 1);
-			}
-			vb_put(s, ks);
+			if (bi_setk(s, av[i], s->amask ? s->amask[i] : 0,
+				    b.p ? b.p + st : "") != HIBR_OK)
+				rv = HIBR_FAIL;
 			if (b.p)
 				b.p[fe] = svc;
 		}

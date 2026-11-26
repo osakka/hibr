@@ -1298,19 +1298,37 @@ int asg_hide(sh *s, vec *old, const char *k)
 /* Assign an array clause, name=(...), from a command's words.  Those after
    a declaration builtin run after it, so `declare -A m=(...)` makes m a
    local map first and fills it second.  A [key]=value element is expanded
-   as an assignment is, never split or globbed; the rest split as words. */
+   as an assignment is, never split or globbed; the rest split as words.
+   Which elements are keyed is the word's to say, and where the key ends
+   is xsubend's over the marked expansion: a value that merely reads
+   [k]=v, or a key holding ]=, is never taken apart again. */
 void ex_arrasg(sh *s, node *f)
 {
-	vec *el = vb_get(s);
+	vec *el = vb_get(s), *ks = 0;
 	size_t nl = strlen(f->s);
 	word *w;
+	char *kv, *mk, *e;
 
-	for (w = f->w; w; w = w->nx)
+	for (w = f->w; w; w = w->nx) {
 		if (w->p && w->p->k == P_TXT && !w->p->q && w->p->n &&
-		    w->p->t[0] == '[')
-			v_add(el, xone(s, w));
-		else
+		    w->p->t[0] == '[') {
+			kv = xone_fq(s, w, &mk, HIBR_XONE | HIBR_XSUB);
+			e = xsubend(kv + 1, mk ? mk + 1 : 0);
+			if (e && e[1] == '=') {
+				*e = 0;
+				if (!ks)
+					ks = vb_get(s);
+				while (ks->n < el->n)
+					v_add(ks, 0);
+				v_add(el, e + 2);
+				v_add(ks, kv + 1);
+			} else {
+				v_add(el, kv);
+			}
+		} else {
 			xwb(s, w, el);
+		}
+	}
 	if (nl > 1 && f->s[nl - 1] == '+') {
 		const char *nm = ar_dup(s->xa, f->s, nl - 1);
 		var *v = v_findr(s, &nm);
@@ -1319,18 +1337,22 @@ void ex_arrasg(sh *s, node *f)
 			lg(HIBR_LERR, "%s: readonly variable", nm);
 			s->st = 1;
 			v_refused = 1;
+			if (ks)
+				vb_put(s, ks);
 			vb_put(s, el);
 			return;
 		}
 		next = v_arrnext(s, nm);
-		v_arrput(s, nm, el, next);
+		v_arrput(s, nm, el, ks, next);
 		if (!el->n && !v_find(s, nm)) {
 			vec empty = { 0, 0, 0 };
 			v_arr(s, nm, &empty);
 		}
 	} else {
-		v_arr(s, f->s, el);
+		v_arrk(s, f->s, el, ks);
 	}
+	if (ks)
+		vb_put(s, ks);
 	vb_put(s, el);
 }
 
@@ -1397,8 +1419,10 @@ int asg_wasex(vec *old)
 /* Where an expanded assignment's name ends: the = after the name and every
    [subscript] it has, not merely the first = in the word -- a key may hold
    one, and `m["a=b"]=1` split at the first emptied the whole map. bash
-   splits after the subscript too. */
-char *asg_eq(char *kv)
+   splits after the subscript too. Each subscript ends where xsubend says,
+   with mk marking what was quoted or expanded, so a key's own ] or ]= is
+   the key's. */
+char *asg_eq(char *kv, const char *mk)
 {
 	char *p = kv;
 
@@ -1408,7 +1432,7 @@ char *asg_eq(char *kv)
 	if (p == kv)
 		return strchr(kv, '=');
 	while (*p == '[') {
-		char *e = strchr(p, ']');
+		char *e = xsubend(p + 1, mk ? mk + (p + 1 - kv) : 0);
 
 		if (!e)
 			return strchr(kv, '=');
@@ -1435,7 +1459,7 @@ void asg_push(sh *s, vec *asg, vec *old, vec *env, int sc)
 
 	for (i = 0; i < asg->n; i++) {
 		kv = (char *)asg->p[i];
-		q = asg_eq(kv);
+		q = asg_eq(kv, 0);
 		if (!q)
 			continue;
 		*q = 0;
@@ -1703,8 +1727,8 @@ void asg_cat(sh *s, var *v, const char *old, const char *add, str *out)
 /* Apply a name=value assignment to the shell variable table. */
 int ex_asg(sh *s, char *kv, const char *mask, int ex_flag)
 {
-	char *q = asg_eq(kv);
-	char *br, *r, *plus = 0;
+	char *q = asg_eq(kv, mask);
+	char *br, *plus = 0;
 	vec *ks;
 	str cat;
 	var *rv;
@@ -1740,18 +1764,13 @@ int ex_asg(sh *s, char *kv, const char *mask, int ex_flag)
 		return rc;
 	}
 	ks = vb_get(s);
-	*br = 0;
-	for (r = br + 1; r && *r;) {
-		char *end = strchr(r, ']');
-		if (!end)
-			break;
-		*end = 0;
-		v_add(ks, xkey_q(s, kv, r, mask ? mask + (r - kv) : 0));
-		r = end + 1;
-		if (*r == '[')
-			r++;
-		else
-			break;
+	if (!bi_keys(s, kv, mask, ks)) {
+		lg(HIBR_LERR, "`%s': not a valid identifier", kv);
+		vb_put(s, ks);
+		if (plus)
+			*plus = '+';
+		*q = '=';
+		return HIBR_FAIL;
 	}
 	v_refused = 0;
 	if (plus) {
@@ -1817,7 +1836,8 @@ void ex_trace(sh *s, char **av, int ac)
    A plain name is bound straight from n->s, because that is every := in a
    tight loop and it must cost nothing. A subscripted target is a word, so
    the subscript is expanded first, then split by the one helper everything
-   else splits with -- through xone_q, so a quoted key stays literal. */
+   else splits with, its expansions marked (HIBR_XSUB) so a quoted key
+   stays literal and a key's own ] stays the key's. */
 void ex_bind(sh *s, node *n)
 {
 	char *w, *mk = 0, *br;
@@ -1829,7 +1849,7 @@ void ex_bind(sh *s, node *n)
 	}
 	if (!n->bw)
 		return;
-	w = xone_q(s, n->bw, &mk);
+	w = xone_fq(s, n->bw, &mk, HIBR_XONE | HIBR_XSUB);
 	if (!w || !*w)
 		return;
 	if (!strchr(w, '[')) {
@@ -1995,7 +2015,8 @@ int ex_cmd(sh *s, node *n)
 			fr = 1;
 		}
 		for (w = n->aw; w && !s->xerr; w = w->nx) {
-			char *mk = 0, *kv = xone_fq(s, w, &mk, HIBR_XONE | HIBR_XASG);
+			char *mk = 0, *kv = xone_fq(s, w, &mk, HIBR_XONE | HIBR_XASG |
+						    w->p->arr * HIBR_XSUB);
 			if (s->xerr)
 				break;
 			if (ac) {
@@ -2970,7 +2991,7 @@ int cx_prim(struct cx *c)
 			word *aw = c->it[c->i - 1];
 			char *mk = 0, *nm;
 			nm = aw->p && aw->p->op == -2 ? a :
-						       xone_q(c->s, aw, &mk);
+						       xone_fq(c->s, aw, &mk, HIBR_XONE | HIBR_XSUB);
 			return t_isset(c->s, nm, mk);
 		}
 		r = t_one(op, a);

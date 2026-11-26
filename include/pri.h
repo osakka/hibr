@@ -151,15 +151,23 @@ const char *sk_cmd(lex *l, const char *p);
 #ifndef HIBR_XBRK
 #define HIBR_XBRK 16
 #endif
+#ifndef HIBR_XSUB
+#define HIBR_XSUB 32
+#endif
+#ifndef X_MEXP
+#define X_MEXP 4
+#endif
 extern unsigned x_brkn;
 node *p_list(lex *l);
 const char *sk_brace(lex *l, const char *p, int *d);
 char *lx_arrow(lex *l);
 word *lx_sub(lex *l, const char *b, const char *e, int dq);
 void lx_brace1(lex *l, part *p, const char *b, const char *e, int dq);
+const char *lx_qend(const char *r, const char *e);
 void lx_here(lex *l, redir *r, word *d);
 
 char *w_lit(word *w);
+int w_subx(word *w);
 int w_asg(word *w);
 node *hibr_parse(sh *s, const char *src, int *more);
 node *p_line(lex *l);
@@ -268,6 +276,9 @@ int xassoc(sh *s, const char *nm);
 const char *xbyname(sh *s, const char *r);
 const char *xgetk(sh *s, const char *nm, char **ks, int nk);
 char *xkey_q(sh *s, const char *nm, char *t, const char *mk);
+char *xsubend(const char *r, const char *mk);
+void xpartsub(sh *s, part *p, str *b, str *m);
+const char *ax_qend(const char *p);
 char *xquote(sh *s, const char *v, int bs);
 int xqsafe(int c, int first);
 char *xneg(sh *s, const char *nm, char **ks, int lvl);
@@ -319,7 +330,7 @@ void b_unexp(sh *s, const char *nm);
 int gcmp(const void *a, const void *b);
 
 int ex_asg(sh *s, char *kv, const char *mask, int ex_flag);
-char *asg_eq(char *kv);
+char *asg_eq(char *kv, const char *mk);
 int ex(sh *s, node *n);
 int rd_isfd(const char *t);
 int rd_do(sh *s, redir *r, vec *sv);
@@ -411,6 +422,9 @@ extern const size_t u8wtab_n;
 size_t u8n(const char *t, size_t n);
 size_t u8off(const char *t, size_t n, size_t c);
 char *bi_keys(sh *s, char *word, const char *mk, vec *ks);
+void bi_key1(sh *s, char *word, char *r, char *end, const char *mk, vec *ks);
+int bi_chain(sh *s, char *word, char *br, const char *mk, vec *ks, int flat);
+int bi_setk(sh *s, char *nm, const char *mk, const char *val);
 void b_decl1(sh *s, var *v, str *o, int set);
 void b_qval(sh *s, str *o, const char *v, int set);
 void b_qkey(sh *s, str *o, const char *k, int assoc);
@@ -518,7 +532,8 @@ void ex_noshebang(sh *s, const char *path, char **av, char **env);
 #ifndef HIBR_SHEBANGN
 #define HIBR_SHEBANGN 80
 #endif
-void v_arrput(sh *s, const char *k, vec *vals, long nx);
+void v_arrput(sh *s, const char *k, vec *vals, vec *keys, long nx);
+void v_arrk(sh *s, const char *k, vec *vals, vec *keys);
 int b_getopts(sh *s, int ac, char **av);
 int b_disown(sh *s, int ac, char **av);
 int b_let(sh *s, int ac, char **av);

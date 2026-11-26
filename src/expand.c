@@ -1362,36 +1362,23 @@ char *xquote(sh *s, const char *v, int bs)
 	return r;
 }
 
-/* Read the variable a piece of text names, subscripts and all; each key is copied out, never cut in place, since the text is a variable's own value (Gitea #471). */
+/* Read the variable a piece of text names, subscripts and all, split as
+   bi_keys splits any target given as text; on a copy, never cut in place,
+   since the text is a variable's own value (Gitea #471). */
 const char *xbyname(sh *s, const char *r)
 {
-	const char *br = strchr(r, '[');
+	char *w, *br;
 	const char *v;
 	vec *ks;
-	str nm;
-	const char *q, *end;
 
-	if (!br)
+	if (!strchr(r, '['))
 		return xval(s, r);
-	s_init(&nm);
-	s_add(&nm, r, (size_t)(br - r));
+	w = ar_dup(s->xa, r, strlen(r));
 	ks = vb_get(s);
-	q = br + 1;
-	while (q && *q) {
-		end = strchr(q, ']');
-		if (!end)
-			break;
-		v_add(ks, xkey(s, nm.p, ar_dup(s->xa, q, (size_t)(end - q))));
-		q = end + 1;
-		if (*q == '[')
-			q++;
-		else
-			break;
-	}
-	v = hibr_getp(s, nm.p ? nm.p : "", (char **)ks->p, (int)ks->n);
+	br = bi_keys(s, w, 0, ks);
+	v = br ? hibr_getp(s, w, (char **)ks->p, (int)ks->n) : 0;
 	lg(HIBR_LTRC, "indirect %s reached %s", r, v ? v : "(unset)");
 	vb_put(s, ks);
-	s_free(&nm);
 	return v;
 }
 
@@ -1701,6 +1688,30 @@ void xpart(sh *s, part *p, str *b, str *m)
 		a = xnum(s, ax_text(s, p));
 		XV(s, p, b, m, a, strlen(a));
 		return;
+	}
+}
+
+/* Expand the rest of a word's parts, marking each [ and ] an expansion
+   made (X_MEXP) beside its quoting, so a subscript's own brackets can be
+   told from a key's: those two are all that decide where one ends, and a
+   quoted part's bytes are marked by its quoting already. A
+   statement's assignment asks for this only when the parser found an
+   unquoted expansion in its subscript (w_subx, kept as arr on its first
+   part), so x=$i and m["k$i"]=v never come here. */
+void xpartsub(sh *s, part *p, str *b, str *m)
+{
+	size_t b0;
+	char *t;
+
+	for (; p; p = p->nx) {
+		b0 = b->n;
+		xpart(s, p, b, m);
+		if (p->k == P_TXT || p->q || b->n == b0 ||
+		    (!memchr(b->p + b0, '[', b->n - b0) &&
+		     !memchr(b->p + b0, ']', b->n - b0)))
+			continue;
+		for (t = b->p + b0; (t = strpbrk(t, "[]")) != 0; t++)
+			m->p[t - b->p] |= X_MEXP;
 	}
 }
 
@@ -2286,14 +2297,42 @@ void xpad(vec *out, vec *outm)
 		v_add(outm, 0);
 }
 
-/* Resolve a subscript, treating one holding a quoted byte as a literal key. */
+/* The ] that closes the subscript opened just before r, or null: a byte
+   the mask marks -- quoted, or what an expansion made -- is key text and
+   never closes or opens anything, and a [ written in the key nests, as in
+   bash, so m["a]b"] and m[x[y]z] are each one key. mk is aligned with r,
+   whose [ is r[-1]; a [ that is itself quoted, as in unset 'm[k]', opens
+   a target written whole in quotes, read as plain text the way bash
+   reads one. */
+char *xsubend(const char *r, const char *mk)
+{
+	const char *p = strchr(r, ']');
+	int d = 0;
+
+	if (mk && mk[-1])
+		mk = 0;
+	if (p && !memchr(r, '[', (size_t)(p - r)) && (!mk || !mk[p - r]))
+		return (char *)p;
+	for (p = r; (p = strpbrk(p, "[]")) != 0; p++) {
+		if (mk && mk[p - r])
+			continue;
+		if (*p == '[')
+			d++;
+		else if (!d--)
+			return (char *)p;
+	}
+	return 0;
+}
+
+/* Resolve a subscript, treating one holding a quoted byte as a literal key;
+   a byte an unquoted expansion made (X_MEXP alone) is not quoted. */
 char *xkey_q(sh *s, const char *nm, char *t, const char *mk)
 {
 	size_t i;
 
 	if (mk)
 		for (i = 0; t[i]; i++)
-			if (mk[i]) {
+			if (mk[i] && mk[i] != X_MEXP) {
 				lg(HIBR_LTRC, "subscript '%s' quoted, literal", t);
 				return t;
 			}
@@ -2466,10 +2505,13 @@ void xsplit(sh *s, str *b, str *m, vec *out, vec *outm, int brk)
 void xunbrk(str *m)
 {
 	size_t i;
+	unsigned char c;
 
-	for (i = 0; i < m->n; i++)
-		if ((unsigned char)m->p[i] >= 2)
-			m->p[i] = (char)(m->p[i] == 2);
+	for (i = 0; i < m->n; i++) {
+		c = (unsigned char)m->p[i] & (unsigned char)~X_MEXP;
+		if (c >= 2)
+			m->p[i] = (char)((c == 2) | (m->p[i] & X_MEXP));
+	}
 }
 
 /* True if a word carries any quoted part. */
@@ -2769,8 +2811,11 @@ normal:
 		xpart(s, &first, b, m);
 		p = p->nx;
 	}
-	for (; p; p = p->nx)
-		xpart(s, p, b, m);
+	if (fl & HIBR_XSUB)
+		xpartsub(s, p, b, m);
+	else
+		for (; p; p = p->nx)
+			xpart(s, p, b, m);
 	brk = x_brkn != brk0;
 	if (brk && (fl & (HIBR_XPAT | HIBR_XONE)) && !(fl & HIBR_XBRK))
 		xunbrk(m);
@@ -3160,6 +3205,8 @@ char **xargv(sh *s, word *w, int *ac, char ***am)
 	char **r, **q = 0;
 	size_t i;
 	int first = 1, decl = 0, plain = !sh_ifs(s);
+	char *t;
+	part *p;
 
 	for (; w; w = w->nx) {
 		int fl = decl && w_assign(w) ? HIBR_XONE | HIBR_XASG : 0;
@@ -3188,6 +3235,12 @@ char **xargv(sh *s, word *w, int *ac, char ***am)
 					   "quoting, masking", c0);
 					om = vb_get(s);
 				}
+				if ((k & 8) && !om && w->nx && w->nx->nx &&
+				    (t = w_lit(w->nx)) && t[0] == '-' &&
+				    t[1] == 'v' && !t[2] && (p = w->nx->nx->p) &&
+				    p->k == P_TXT && !p->q &&
+				    memchr(p->t, '[', p->n))
+					om = vb_get(s);
 			}
 		}
 		if (om)
@@ -3407,7 +3460,11 @@ int ax_name(struct ax *a, str *nm)
 		a->p++;
 	while (*a->p == '[') {
 		for (d = 1, a->p++; *a->p && d; a->p++) {
-			if (*a->p == '[')
+			if (*a->p == '\\' && a->p[1])
+				a->p++;
+			else if (*a->p == '\'' || *a->p == '"')
+				a->p = ax_qend(a->p);
+			else if (*a->p == '[')
 				d++;
 			else if (*a->p == ']')
 				d--;
@@ -3419,6 +3476,15 @@ int ax_name(struct ax *a, str *nm)
 	}
 	s_add(nm, b, (size_t)(a->p - b));
 	return 1;
+}
+
+/* The closing quote of the quoted run opening at p, or the last byte when
+   it never closes, so a subscript's ] inside quotes is key text. */
+const char *ax_qend(const char *p)
+{
+	const char *e = strchr(p + 1, *p);
+
+	return e ? e : p + strlen(p) - 1;
 }
 
 /* Value of one digit in a base, using bash's alphabet above ten. */

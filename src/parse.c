@@ -67,6 +67,36 @@ int w_asg(word *w)
 	return 0;
 }
 
+/* Whether an assignment word's target has an unquoted expansion inside
+   its subscript, the one case where what the expansion makes could be
+   taken for the word's own ] (p_simple marks the word for HIBR_XSUB).
+   Read from the word's own text: a [ or ] written in it nests, and the
+   first = outside every bracket ends the target. */
+int w_subx(word *w)
+{
+	part *p;
+	const char *t, *te;
+	int d = 0;
+
+	for (p = w->p; p; p = p->nx) {
+		if (p->k != P_TXT) {
+			if (d && !p->q)
+				return 1;
+			continue;
+		}
+		if (p->q)
+			continue;
+		for (t = p->t, te = t + p->n; t < te; t++)
+			if (*t == '[')
+				d++;
+			else if (*t == ']')
+				d -= d > 0;
+			else if (*t == '=' && !d)
+				return 0;
+	}
+	return 0;
+}
+
 /* True if the word is an assignment with nothing after the equals sign. */
 int w_asgbare(word *w)
 {
@@ -346,6 +376,7 @@ node *p_simple(lex *l)
 				continue;
 			}
 			if (!got && w_asg(w)) {
+				w->p->arr = (unsigned)w_subx(w);
 				*at = w;
 				at = &w->nx;
 				continue;

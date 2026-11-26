@@ -899,7 +899,8 @@ void pf_one(str *o, const char *spec, char cv, const char *arg, int *bad)
 int b_printf(sh *s, int ac, char **av)
 {
 	str o, spec;
-	const char *p, *into = 0;
+	const char *p;
+	char *into = 0;
 	int i = 2, used, bad = 0;
 
 	if (ac > 2 && !strcmp(av[1], "-v")) {
@@ -1044,9 +1045,11 @@ int b_printf(sh *s, int ac, char **av)
 		}
 	} while (i < ac && used);
 	hibr_set(s, "RET", o.p ? o.p : "", 0);
-	if (into)
-		v_assign(s, into, o.p ? o.p : "", 0, 1);
-	else if (!s->bind) {
+	if (into) {
+		if (bi_setk(s, into, s->amask ? s->amask[2] : 0,
+			    o.p ? o.p : "") != HIBR_OK)
+			bad = 2;
+	} else if (!s->bind) {
 		if (rd_gone("printf")) {
 			bad = 1;
 		} else {
@@ -1055,7 +1058,7 @@ int b_printf(sh *s, int ac, char **av)
 		}
 	}
 	s_free(&o);
-	return bad ? HIBR_FAIL : HIBR_OK;
+	return bad == 2 ? 2 : bad ? HIBR_FAIL : HIBR_OK;
 }
 
 /* Release the trap tables. */

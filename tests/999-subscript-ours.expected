@@ -1,0 +1,16 @@
+0
+[val:one] [val:two] n=2
+[1] [2] 2
+[val:three]
+[read in] [read again]
+status 0 [printed]
+status 0
+status 0
+status 0 n=6
+hibr: `S[open': not a valid identifier
+status 1
+hibr: `S[open': not a valid identifier
+status 2
+plain array keys: a-b c-d
+left: y
+n=6 [printed]
