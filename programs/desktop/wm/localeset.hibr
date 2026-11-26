@@ -1,0 +1,126 @@
+# wm/localeset -- the system's locale as the desktop holds it (wm/locale,
+# shared, names and shows it in every process): read from the system's own
+# file when the desktop starts and after every change, put into the
+# environment of everything the desktop starts, the desktop's own language
+# taken from it unless a session chose one, and changed through localectl
+# as a job of the desktop's, its own polkit agent answering. What it read
+# is shared with every app's process (DT_LOC), so the Language pane, which
+# runs in a process of its own (ADR 0050), shows what the system has: a
+# change it asks for is made, and read again, here.
+#
+# Part of the window manager; desktop.hibr sources it. It only defines
+# functions and sets state, so it can be read on its own and is never run.
+
+strict
+
+# The system's locale into DT_LOC, from the first of DT_LOCFILES there is.
+# Status 1 when there is none, and DT_LOC is then empty.
+dt_locread() {
+	local f l k v
+	local -a fs
+
+	DT_LOC=()
+	read -ra fs <<< "$DT_LOCFILES"
+	for f in "${fs[@]}"; do
+		[ -r "$f" ] || continue
+		while IFS= read -r l || [ -n "$l" ]; do
+			case $l in "#"* | "") continue ;; esac
+			k=${l%%=*}
+			v=${l#*=}
+			v=${v#\"}
+			v=${v%\"}
+			case $k in LANG | LANGUAGE | LC_[A-Z]*) DT_LOC["$k"]=$v ;; esac
+		done < "$f"
+		return 0
+	done
+	return 1
+}
+
+# Read the system's and put it into effect: the environment, the desktop's
+# own language unless a session chose one, and the formats the desktop
+# draws itself.
+dt_locload() {
+	dt_locread || return 0
+	dt_locexport
+	if [ -z "${DT_LANGENV-}" ]; then
+		DT_LANG := dt_loclang
+	fi
+	return 0
+}
+
+# Change the system's locale: name=value pairs over what it has now, the
+# whole of it handed to localectl, which drops whatever it is not given.
+# localectl asks polkit, and the desktop's own agent asks for the password.
+fn dt_locset(...pairs) {
+	local p k v n
+	local -A want
+	local -a a
+
+	if ! command -v localectl > /dev/null; then
+		dt_notep normal "This computer has no localectl, so its language cannot be changed from here"
+		return 1
+	fi
+	if dt_jobrunning loc:set > /dev/null; then
+		dt_notep low "A change of language is already being made"
+		return 1
+	fi
+	for k in "${!DT_LOC[@]}"; do
+		want["$k"]=${DT_LOC["$k"]}
+	done
+	# A new language drops LANGUAGE, gettext's list, which would otherwise
+	# go on speaking the old one over it; a format changed keeps it.
+	for p in "${pairs[@]}"; do
+		[ "${p%%=*}" = LANG ] && unset want["LANGUAGE"]
+	done
+	for p in "${pairs[@]}"; do
+		k=${p%%=*}
+		v=${p#*=}
+		if [ -n "$v" ]; then
+			want["$k"]=$v
+		else
+			unset want["$k"]
+		fi
+	done
+	for k in "${!want[@]}"; do
+		a+=("$k=${want["$k"]}")
+	done
+	[ "${#a[@]}" -gt 0 ] || return 1
+	dt_pkstart && DT_LOCPK=1
+	n := dt_job loc:set "" dt_locsetdone dt_jobmerge localectl set-locale "${a[@]}" || {
+		[ "$DT_LOCPK" = 1 ] && dt_pkstop
+		DT_LOCPK=
+		return 1
+	}
+	dt_log "locale: localectl set-locale ${a[*]}"
+	return 0
+}
+
+fn dt_locsetdone(int n, int st) {
+	local f l why=
+
+	[ "$DT_LOCPK" = 1 ] && dt_pkstop
+	DT_LOCPK=
+	if [ "$st" != 0 ]; then
+		f := dt_jobfile "$n"
+		while IFS= read -r l; do
+			[ -n "$l" ] && why=$l
+		done < "$f"
+		DT_LOCWHY=$why
+		dt_log "locale: localectl said $st: $why"
+		dt_notep high "The language was not changed: %s" "${why:-status $st}"
+		return 0
+	fi
+	DT_LOCWHY=
+	dt_locload
+	dt_has dt_langapply && dt_langapply
+	DT_MENUIN=
+	dt_want 10
+	dt_notep low "Language & Region changed; programs started from now on use it"
+	return 0
+}
+
+
+dt_locload
+# What of this file's state every app process that reads it is sent (ADR
+# 0050, wm/rtwire.hibr).
+dt_share DT_LOC

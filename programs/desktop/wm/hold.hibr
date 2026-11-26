@@ -6,6 +6,19 @@
 
 strict
 
+# The display's answer taken for the desktop and its apps, once a frame: a
+# reattach or a terminal's late answer to what it was asked changes it, and
+# an unchanged one is sent to no app (the variable table reports only a
+# change). The desktop's frame's own: an app's process reads the answer
+# shared from here (wm/picmode.hibr's dt_imggfx).
+dt_imggfxtake() {
+	local g
+
+	command -v console > /dev/null || return 0
+	g := console gfx 2> /dev/null || g="none 0 0"
+	[ "$g" = "$DT_GFX" ] || DT_GFX=$g
+}
+
 # Detach only works when the desktop is a held session.  A session calls
 # dt_autohold once, before dt_open, to make sure it always is: if it is not
 # already held, this restarts it -- the same command, the same arguments --

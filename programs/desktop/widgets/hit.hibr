@@ -172,24 +172,6 @@ fn dt_hotpen(id, tag, fg, bg, ...attrs) {
 	fi
 }
 
-# What the pointer was over in a window when it was last drawn, so a window
-# left alone because nothing in it changed is drawn again when what is lit
-# in it has (a _dirty answering "clean" knows nothing of the pointer).
-fn dt_hotmark(int id) {
-	if [ "$DT_HOTWIN" = "$id" ]; then
-		DT[$id]["hotdrawn"]=$DT_HOTTAG
-	else
-		DT[$id]["hotdrawn"]=
-	fi
-}
-
-fn dt_hotmoved(int id) {
-	local now=
-
-	[ "$DT_HOTWIN" = "$id" ] && now=$DT_HOTTAG
-	[ "${DT[$id]["hotdrawn"]-}" != "$now" ]
-}
-
 # Where a registered widget is, as "row col": for opening its list from the
 # keyboard where a click on it would, in a window that is not a pane of rows.
 # Status 1 for a tag nothing registered.

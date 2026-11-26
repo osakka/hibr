@@ -45,29 +45,6 @@ DT_LOCHELP=
 # declared here so dt_locexport sets it rather than creating it.
 declare -g LANG="${LANG-}"
 
-# The system's locale into DT_LOC, from the first of DT_LOCFILES there is.
-# Status 1 when there is none, and DT_LOC is then empty.
-dt_locread() {
-	local f l k v
-	local -a fs
-
-	DT_LOC=()
-	read -ra fs <<< "$DT_LOCFILES"
-	for f in "${fs[@]}"; do
-		[ -r "$f" ] || continue
-		while IFS= read -r l || [ -n "$l" ]; do
-			case $l in "#"* | "") continue ;; esac
-			k=${l%%=*}
-			v=${l#*=}
-			v=${v#\"}
-			v=${v%\"}
-			case $k in LANG | LANGUAGE | LC_[A-Z]*) DT_LOC["$k"]=$v ;; esac
-		done < "$f"
-		return 0
-	done
-	return 1
-}
-
 # Give programs the desktop starts the system's locale: LANG and each format
 # as the system has them, a format it does not set taken away so LANG
 # speaks for it. Nothing changes where there is no system file to go by.
@@ -97,18 +74,6 @@ dt_loclang() {
 	case $l in "" | C | POSIX | en) ret ""; return 0 ;; esac
 	f := dt_langfile "$l" 2> /dev/null || { ret ""; return 0; }
 	ret "$l"
-}
-
-# Read the system's and put it into effect: the environment, the desktop's
-# own language unless a session chose one, and the formats the desktop
-# draws itself.
-dt_locload() {
-	dt_locread || return 0
-	dt_locexport
-	if [ -z "${DT_LANGENV-}" ]; then
-		DT_LANG := dt_loclang
-	fi
-	return 0
 }
 
 # What a locale is called: "English (United Kingdom)" from what the system
@@ -331,77 +296,3 @@ fn dt_locinstall(name) {
 fn dt_locrun(...cmd) {
 	dt_termrun self "" "${cmd[@]}"
 }
-
-# Change the system's locale: name=value pairs over what it has now, the
-# whole of it handed to localectl, which drops whatever it is not given.
-# localectl asks polkit, and the desktop's own agent asks for the password.
-fn dt_locset(...pairs) {
-	local p k v n
-	local -A want
-	local -a a
-
-	if ! command -v localectl > /dev/null; then
-		dt_notep normal "This computer has no localectl, so its language cannot be changed from here"
-		return 1
-	fi
-	if dt_jobrunning loc:set > /dev/null; then
-		dt_notep low "A change of language is already being made"
-		return 1
-	fi
-	for k in "${!DT_LOC[@]}"; do
-		want["$k"]=${DT_LOC["$k"]}
-	done
-	# A new language drops LANGUAGE, gettext's list, which would otherwise
-	# go on speaking the old one over it; a format changed keeps it.
-	for p in "${pairs[@]}"; do
-		[ "${p%%=*}" = LANG ] && unset want["LANGUAGE"]
-	done
-	for p in "${pairs[@]}"; do
-		k=${p%%=*}
-		v=${p#*=}
-		if [ -n "$v" ]; then
-			want["$k"]=$v
-		else
-			unset want["$k"]
-		fi
-	done
-	for k in "${!want[@]}"; do
-		a+=("$k=${want["$k"]}")
-	done
-	[ "${#a[@]}" -gt 0 ] || return 1
-	dt_pkstart && DT_LOCPK=1
-	n := dt_job loc:set "" dt_locsetdone dt_jobmerge localectl set-locale "${a[@]}" || {
-		[ "$DT_LOCPK" = 1 ] && dt_pkstop
-		DT_LOCPK=
-		return 1
-	}
-	dt_log "locale: localectl set-locale ${a[*]}"
-	return 0
-}
-
-fn dt_locsetdone(int n, int st) {
-	local f l why=
-
-	[ "$DT_LOCPK" = 1 ] && dt_pkstop
-	DT_LOCPK=
-	if [ "$st" != 0 ]; then
-		f := dt_jobfile "$n"
-		while IFS= read -r l; do
-			[ -n "$l" ] && why=$l
-		done < "$f"
-		DT_LOCWHY=$why
-		dt_log "locale: localectl said $st: $why"
-		dt_notep high "The language was not changed: %s" "${why:-status $st}"
-		return 0
-	fi
-	DT_LOCWHY=
-	dt_locload
-	dt_has dt_langapply && dt_langapply
-	DT_LOCINFO=
-	DT_MENUIN=
-	dt_want 10
-	dt_notep low "Language & Region changed; programs started from now on use it"
-	return 0
-}
-
-dt_locload

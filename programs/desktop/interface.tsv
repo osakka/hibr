@@ -136,7 +136,6 @@ local	dt_openertitle	wm/namefacts.hibr	6	4	asked	-	dt_openertitle(name, ext = ""
 local	dt_btnhidden	wm/orders.hibr	6	4	waited	-	dt_btnhidden(k)	-	-
 local	dt_isblank	wm/winfacts.hibr	6	2	waited	-	dt_isblank(nm)	-	-
 local	dt_locbyname	wm/locale.hibr	6	2	asked	-	dt_locbyname(name)	-	-
-local	dt_locset	wm/locale.hibr	6	2	told	dt_locset > dt_notep	dt_locset(...pairs)	-	-
 local	dt_locname	wm/locale.hibr	6	2	asked	-	dt_locname(l)	-	-
 local	dt_trn	lib/tr.hibr	6	4	asked	-	dt_trn(int n, one, many, ...rest)	-	-
 local	dt_pwitems	wm/powerlist.hibr	6	4	told	dt_pwitems > dt_pwdo	dt_pwitems()	-	-
@@ -237,7 +236,6 @@ local	pk_helper	lib/pkrun.hibr	2	2	asked	-	pk_helper(action)	-	-
 local	dt_vwhost	wm/vaultfacts.hibr	2	2	asked	-	dt_vwhost(addr)	-	-
 local	dt_bellglyph	wm/glyphs.hibr	2	2	asked	-	dt_bellglyph(style)	-	-
 local	dt_barishown	wm/orders.hibr	2	2	waited	-	dt_barishown(name)	-	-
-local	dt_davclear	wm/servers.hibr	2	2	told	dt_davclear > dt_notep	dt_davclear()	-	-
 local	dt_keylabel	wm/keymatch.hibr	2	2	asked	-	dt_keylabel(what)	-	-
 local	dt_appnames	wm/namefacts.hibr	2	2	asked	-	dt_appnames()	-	-
 local	dt_kblabel	wm/keymatch.hibr	2	2	asked	-	dt_kblabel(int n)	-	-
@@ -307,6 +305,7 @@ request	dt_termhere	wm/handlers.hibr	6	2	told	-	dt_termhere(dir)	-	-
 request	dt_fileop	wm/copying.hibr	6	2	told	-	dt_fileop(op, dst, ...rest)	-	-
 request	dt_openlink	wm/apps.hibr	6	4	told	-	dt_openlink(u)	-	-
 request	dt_vwlock	wm/vault.hibr	6	4	told	-	dt_vwlock()	-	-
+request	dt_locset	wm/localeset.hibr	6	2	told	-	dt_locset(...pairs)	-	-
 request	dt_progdrop	wm/programs.hibr	6	2	told	-	dt_progdrop(key)	0.99.555	-
 request	dt_notehist_clear	wm/notify.hibr	6	4	told	-	dt_notehist_clear(prio)	-	-
 request	dt_statadd	wm/budget.hibr	6	6	told	-	dt_statadd(key)	0.99.555	-
@@ -377,6 +376,7 @@ request	dt_baritoggle	wm/bar.hibr	2	2	told	-	dt_baritoggle(name)	-	-
 request	dt_progload	wm/programs.hibr	2	2	told	-	dt_progload()	-	-
 request	dt_proghide	wm/programs.hibr	2	2	told	-	dt_proghide(key, on = "")	0.99.555	-
 request	dt_progput	wm/programs.hibr	2	2	told	-	dt_progput(key, name, cmd, dir, term, hidden)	0.99.555	-
+request	dt_davclear	wm/remote.hibr	2	2	told	-	dt_davclear()	-	-
 request	dt_pwdo	wm/machine.hibr	2	2	told	-	dt_pwdo(what)	-	-
 request	dt_walldisp	wm/wallpaper.hibr	2	2	told	-	dt_walldisp(name, img = "", mode = "", pic = "")	-	-
 request	dt_wallforget	wm/wallpaper.hibr	2	2	told	-	dt_wallforget(name)	0.99.555	-

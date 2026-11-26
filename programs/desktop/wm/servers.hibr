@@ -27,31 +27,6 @@ DT_DAVTIMEOUT="${DT_DAVTIMEOUT-15}"
 
 declare -gA DSV
 
-# Forget every copy and the cache itself -- Control Panel's Clear Cache.
-# A copy with an edit not yet uploaded is kept, and says so.
-dt_davclear() {
-	local f kept=0
-
-	if [ "$DR_LIVE" -gt 0 ]; then
-		dt_notep high "Wait for the transfers running to finish first"
-		return 0
-	fi
-	for f in "${!DRW[@]}"; do
-		if [ -e "$f" ] && [ "$f" -nt "${DRW["$f"]["stamp"]}" ]; then
-			kept=$((kept + 1))
-			continue
-		fi
-		unset DRW["$f"]
-	done
-	if [ "$kept" -gt 0 ]; then
-		dt_notep high "%s edited file(s) not yet saved to a server were kept" "$kept"
-		return 0
-	fi
-	command rm -rf -- "$DT_DAVCACHE" 2> /dev/null
-	DR_READY=
-	dt_notep low "The remote file cache is empty"
-}
-
 # The server a location is on: dav://NAME/x gives NAME.
 fn dt_davname(p) {
 	p=${p#dav://}

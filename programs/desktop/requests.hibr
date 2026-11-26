@@ -225,6 +225,11 @@ fn dt_context_open(who, id, int r, int c) {
 	dt_rtsend tell dt_context_open "$who" "$id" "$r" "$c"
 }
 
+# Told to the desktop, wm/remote.hibr.
+dt_davclear() {
+	dt_rtsend tell dt_davclear "$@"
+}
+
 # Told to the desktop, wm/windows.hibr.
 fn dt_del(int id) {
 	dt_rtsend tell dt_del "$id"
@@ -363,6 +368,11 @@ fn dt_loccan(p, op) {
 # Asked of the desktop, wm/locations.hibr.
 fn dt_locof(p) {
 	dt_rtsend ask dt_locof "$p" && ret -k
+}
+
+# Told to the desktop, wm/localeset.hibr.
+fn dt_locset(...pairs) {
+	dt_rtsend tell dt_locset "${pairs[@]}"
 }
 
 # Declared to the desktop, wm/menus.hibr.

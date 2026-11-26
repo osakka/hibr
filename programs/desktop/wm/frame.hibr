@@ -145,6 +145,26 @@ fn dt_btnat(int id, int c) {
 	ret ""
 }
 
+# What the pointer was over in a window when it was last drawn, so a window
+# left alone because nothing in it changed is drawn again when what is lit
+# in it has (a _dirty answering "clean" knows nothing of the pointer). The
+# window table is the desktop's, so this is the desktop's frame's own, never
+# an app's process's (ADR 0050).
+fn dt_hotmark(int id) {
+	if [ "$DT_HOTWIN" = "$id" ]; then
+		DT[$id]["hotdrawn"]=$DT_HOTTAG
+	else
+		DT[$id]["hotdrawn"]=
+	fi
+}
+
+fn dt_hotmoved(int id) {
+	local now=
+
+	[ "$DT_HOTWIN" = "$id" ] && now=$DT_HOTTAG
+	[ "${DT[$id]["hotdrawn"]-}" != "$now" ]
+}
+
 # Whether this window can be left exactly as it is this frame: its app has
 # to offer a _dirty and say nothing has changed, no window drawn under it
 # this frame may overlap it, shadow included (dt_under; any overlap at all

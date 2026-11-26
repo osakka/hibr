@@ -52,18 +52,6 @@ dt_imggfx() {
 	ret "$g"
 }
 
-# The display's answer taken for the desktop and its apps, once a frame: a
-# reattach or a terminal's late answer to what it was asked changes it, and
-# an unchanged one is sent to no app (the variable table reports only a
-# change).
-dt_imggfxtake() {
-	local g
-
-	command -v console > /dev/null || return 0
-	g := console gfx 2> /dev/null || g="none 0 0"
-	[ "$g" = "$DT_GFX" ] || DT_GFX=$g
-}
-
 # The -m argument for the mode chosen, as an array since it is two words or
 # none, and a strict file cannot split a string into them. mode is the
 # Pictures setting unless a caller names another -- the wallpaper names

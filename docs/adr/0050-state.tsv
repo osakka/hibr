@@ -198,7 +198,7 @@ DT_KBLOCAL	2	0	wm/kbd.hibr	shared
 DT_KBRES	2	0	wm/kbd.hibr	shared
 DT_KEYORDER	2	0	wm/keys.hibr	shared
 DT_LIVEMS	2	0	wm/settings.hibr	shared
-DT_LOC	2	0	wm/locale.hibr	local
+DT_LOC	2	0	wm/locale.hibr	shared
 DT_LOCEX	2	0	wm/locale.hibr	local
 DT_LOCINFO	2	0	wm/locale.hibr	local
 DT_LOCKAFTER	2	0	wm/lock.hibr	shared

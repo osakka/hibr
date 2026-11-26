@@ -167,6 +167,46 @@ dt_kbtick() {
 }
 command -v dt_ticker > /dev/null && dt_ticker dt_kbtick
 
+# Once a frame, before anything is drawn: the input method follows the
+# keyboard, and text held for a window that no longer has the keys is
+# committed there. The desktop's frame's own (wm/ime.hibr is shared, and
+# its state is the desktop's, which an app's process only reads).
+dt_imecheck() {
+	local m= h k=
+
+	# The keyboard as it stands; nothing to do while it has not moved and
+	# nothing is held for a window that lost the keys.
+	[ "${DT_KBCUR:--1}" -ge 0 ] && k="$DT_KBCUR ${DT_KB[$DT_KBCUR]["variant"]-}"
+	if [ "$k" = "$DT_IMEKB" ]; then
+		[ -n "$DT_IMEPRE" ] && [ "$DT_FOCUS" != "$DT_IMEWIN" ] && dt_imedone
+		return 0
+	fi
+	DT_IMEKB=$k
+	m := dt_imemethod || m=
+	if [ "$m" != "$DT_IME" ]; then
+		# A word being taught goes back to its own engine first, which is
+		# the one committed and closed below; the box, answered later,
+		# still teaches the method it was asked for.
+		dt_imeback
+		dt_imedone
+		[ -n "$DT_IMEH" ] && dt_imeclose
+		DT_IME=
+		DT_IMEH=
+		if [ -n "$m" ]; then
+			if h := dt_imeopen "$m"; then
+				DT_IME=$m
+				DT_IMEH=$h
+				dt_log "ime: typing through $m"
+			else
+				DT_IMEBAD+=" $m"
+				dt_notep low "The %s input method is not installed" "$m"
+			fi
+		fi
+	fi
+	[ -n "$DT_IMEPRE" ] && [ "$DT_FOCUS" != "$DT_IMEWIN" ] && dt_imedone
+	return 0
+}
+
 # What of this file's state every app process that reads it is sent (ADR
 # 0050, wm/rtwire.hibr).
 dt_share DT_KBCUR DT_KBLOC DT_KBN DT_KBRES

@@ -32,6 +32,7 @@ BYFILE = {
     "wm/windows.hibr": "request", "wm/notify.hibr": "request", "wm/clip.hibr": "request",
     "wm/handlers.hibr": "request", "wm/workspaces.hibr": "request",
     "wm/confirm.hibr": "request", "wm/ask.hibr": "request", "wm/filepick.hibr": "request",
+    "wm/localeset.hibr": "request",
 }
 # One function at a time, where its file says nothing (a file of mixed roles).
 OVERRIDE = {
@@ -112,6 +113,8 @@ for _n in "dt_offers dt_instcall".split():
     OVERRIDE[_n] = "request"
 # The one way an installable changes a kept setting (ADR 0050).
 OVERRIDE["dt_set"] = "request"
+# The remote copies are the desktop's (wm/remote.hibr): Clear Cache asks.
+OVERRIDE["dt_davclear"] = "request"
 OVERRIDE["dt_sbscan"] = "request"
 # What only the platform's own windows reach for: no installable calls
 # these once the runtime exists.
@@ -1129,7 +1132,7 @@ def main():
                 fails += 1
         for f in listed:
             for t in toplevel(f, cls):
-                if not re.search(r"\bdt_ticker dt_jobtick\b|^dt_glyphs |^dt_locload$", t):
+                if not re.search(r"\bdt_ticker dt_jobtick\b|^dt_glyphs ", t):
                     print("FAIL %s, part of the app interface, registers at load: %s" % (f, t[:80]))
                     fails += 1
         if not os.path.isdir(APPS):

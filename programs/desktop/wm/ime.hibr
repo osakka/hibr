@@ -75,44 +75,6 @@ fn dt_imemethod() {
 	ret "$v"
 }
 
-# Once a frame, before anything is drawn: the method follows the keyboard,
-# and text held for a window that no longer has the keys is committed there.
-dt_imecheck() {
-	local m= h k=
-
-	# The keyboard as it stands; nothing to do while it has not moved and
-	# nothing is held for a window that lost the keys.
-	[ "${DT_KBCUR:--1}" -ge 0 ] && k="$DT_KBCUR ${DT_KB[$DT_KBCUR]["variant"]-}"
-	if [ "$k" = "$DT_IMEKB" ]; then
-		[ -n "$DT_IMEPRE" ] && [ "$DT_FOCUS" != "$DT_IMEWIN" ] && dt_imedone
-		return 0
-	fi
-	DT_IMEKB=$k
-	m := dt_imemethod || m=
-	if [ "$m" != "$DT_IME" ]; then
-		# A word being taught goes back to its own engine first, which is
-		# the one committed and closed below; the box, answered later,
-		# still teaches the method it was asked for.
-		dt_imeback
-		dt_imedone
-		[ -n "$DT_IMEH" ] && dt_imeclose
-		DT_IME=
-		DT_IMEH=
-		if [ -n "$m" ]; then
-			if h := dt_imeopen "$m"; then
-				DT_IME=$m
-				DT_IMEH=$h
-				dt_log "ime: typing through $m"
-			else
-				DT_IMEBAD+=" $m"
-				dt_notep low "The %s input method is not installed" "$m"
-			fi
-		fi
-	fi
-	[ -n "$DT_IMEPRE" ] && [ "$DT_FOCUS" != "$DT_IMEWIN" ] && dt_imedone
-	return 0
-}
-
 # Commit whatever is held into the window it was typed in, as typing, and
 # hold nothing; a window that has gone loses it.
 dt_imedone() {
