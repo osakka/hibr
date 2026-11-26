@@ -156,6 +156,7 @@ DT_BTNS	2	0	wm/settings.hibr	shared
 DT_BTNSHADOW	2	0	wm/settings.hibr	shared
 DT_BUSFD	2	0	wm/bus.hibr	local
 DT_CH	2	0	wm/clip.hibr	shared
+DT_CHCUR	2	0	wm/clip.hibr	shared
 DT_CHECKS	2	0	wm/settings.hibr	shared
 DT_CLIPKEEP	2	0	wm/clip.hibr	shared
 DT_CLIPMAX	2	0	wm/clip.hibr	shared
@@ -319,7 +320,6 @@ DTW_C	1	0	wm/winfacts.hibr	local
 DTW_H	1	0	wm/winfacts.hibr	local
 DTW_R	1	0	wm/winfacts.hibr	local
 DTW_W	1	0	wm/winfacts.hibr	local
-DT_CHCUR	1	0	wm/clip.hibr	shared
 DT_FITLINES	1	0	widgets/textfit.hibr	local
 DT_FORCEONCE	0	1	wm/draw.hibr	gone
 DT_IMEAT	1	0	wm/ime.hibr	local

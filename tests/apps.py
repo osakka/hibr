@@ -548,7 +548,10 @@ cp_loadpane() {
 	[ -n "$f" ] || return 0
 	x := dt_rtpartfiles "$f" || x=
 	# What the desktop read of every installable's functions is the
-	# desktop's alone: a pane's own process knows its own.
+	# desktop's alone: a pane's own process knows its own -- and asks the
+	# desktop whether another installable offers a function (dt_offers, a
+	# request), which answers from all of it.
+	for m in "${!DT_REGFN[@]}"; do CPOFFERS["$m"]=1; done
 	DT_REGFN=()
 	cp_srcf "$f"
 	while IFS= read -r m; do
@@ -556,6 +559,8 @@ cp_loadpane() {
 	done <<< "$x"
 	CP_PANE_LIST=("${CPKEEP[@]}")
 }
+declare -gA CPOFFERS
+dt_offers() { [ -n "${CPOFFERS["$1"]+x}" ] || command -v "$1" > /dev/null; }
 cp_must() { command -v "$1_rows" > /dev/null || command -v "$1_draw" > /dev/null && return 0; echo "apps.py: no $1_rows or $1_draw in the helper's process" >&2; exit 97; }
 '''
 # Every pane's and bar item's code at once, for a helper that asks several

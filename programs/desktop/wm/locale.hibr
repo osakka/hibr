@@ -31,6 +31,9 @@ DT_LOCFMT=(LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER)
 declare -ga DT_LOCLIST
 declare -gA DT_LOCNAMES DT_LOCEX
 DT_LOCINFO=
+# The system's locale that was read for: what is read again when it
+# changes, since the examples are of the formats it names.
+DT_LOCINFOK=
 DT_LOCPK=
 DT_LOCWHY=
 # Locales the system can make and has not (part two of #526): glibc's own
@@ -175,12 +178,18 @@ dt_locinfo() {
 	return 0
 }
 
-# Read what the pane shows, once, again after a change, and again when a
-# locale has been made since -- glibc's own folder newer than the last read,
-# a test with no program behind it, so asking every frame costs nothing.
+# Read what the pane shows, once, again after a change -- the system's
+# locale not the one it was read for, which the desktop changes and shares
+# (DT_LOC), wherever this runs -- and again when a locale has been made
+# since -- glibc's own folder newer than the last read, a test with no
+# program behind it, so asking every frame costs nothing.
 dt_locinfostart() {
-	local n
+	local n k=
 
+	for n in "${DT_LOCFMT[@]}" LANG; do
+		k+="${DT_LOC["$n"]-} "
+	done
+	[ "$DT_LOCINFO" != ok ] || [ "$k" = "$DT_LOCINFOK" ] || DT_LOCINFO=
 	if [ "$DT_LOCINFO" = ok ] && [ -n "${DTJ_DIR-}" ] && [ -e "$DTJ_DIR/locread" ] &&
 	   { [ "$DT_LOCDIR" -nt "$DTJ_DIR/locread" ] ||
 	     [ "$DT_LOCDIR/locale-archive" -nt "$DTJ_DIR/locread" ]; }; then
@@ -189,6 +198,7 @@ dt_locinfostart() {
 	fi
 	[ -z "$DT_LOCINFO" ] || return 0
 	DT_LOCINFO=run
+	DT_LOCINFOK=$k
 	dt_jobdir && : > "$DTJ_DIR/locread"
 	n := dt_jobvars loc:info "" dt_locinfodone dt_locinfo DT_LOCLIST DT_LOCNAMES DT_LOCEX || { DT_LOCINFO=; return 0; }
 	return 0

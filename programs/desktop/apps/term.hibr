@@ -553,7 +553,9 @@ fn term_mousepx(int id) {
 
 	TERM_PX=
 	[ -n "$DT_PX" ] || return 0
-	g := console gfx 2> /dev/null || return 0
+	# What the desktop's display says of its cells (dt_imggfx, shared):
+	# this process's own console draws into cells alone and has none.
+	g := dt_imggfx || return 0
 	read -r gk cw ch <<< "$g"
 	[ "${cw:-0}" -gt 1 ] && [ "${ch:-0}" -gt 1 ] || return 0
 	TERM_PX="$((DT_PX - (${DT[$id]["col"]} + 1) * cw)) $((DT_PY - (${DT[$id]["row"]} + 1) * ch))"

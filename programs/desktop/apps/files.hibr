@@ -2967,7 +2967,10 @@ fn files_context(int id) {
 		fi
 		dt_item "Copy" c dt_edit copy
 	fi
-	if [ -n "$DT_CLIP" ] && fb_can "$id" write; then
+	# Whether the clipboard holds anything: the entry of its history it is
+	# (DT_CHCUR, shared), since the clipboard's own text is handed only to
+	# what it is pasted into and never to this process (ADR 0050).
+	if [ -n "$DT_CHCUR" ] && fb_can "$id" write; then
 		dt_item "Paste" v dt_edit paste
 	else
 		dt_dim "Paste"
