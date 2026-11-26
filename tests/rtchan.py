@@ -65,8 +65,11 @@ dt_instcall dt_quit || :
 dt_location evil dt
 dt_instcall dt_quit || :
 fn demo_ls(...a) { return 0; }
+fn rdav_ls(...a) { return 0; }
+fn dt_ls(...a) { return 0; }
 dt_location sneak rdav
 dt_location dav demo
+dt_location sly dt
 dt_notep low "second note"
 ''' % (HERE, SAID, SAID))
 # An app with a loop of its own (dt_rtrun): it says hello, records its pid,
@@ -199,18 +202,20 @@ check("nor through a location it registered whose prefix spells a desktop functi
       and sc.find("second note") is not None, log()[-600:])
 
 # Nor by naming another's prefix, which would hand it every call made of
-# that location -- the desktop's own WebDAV, here -- or another's scheme,
-# which would hand it every path in it: both refused and said, and the
-# desktop's own location left as it was.
+# that location -- the desktop's own WebDAV, here, and the desktop's own
+# functions, even by an app that defines the prefix's _ls itself -- or
+# another's scheme, which would hand it every path in it: each refused and
+# said, and the desktop's own location left as it was.
 LOCS = scratch("rtchan-locs")
-do('printf "%%s\\t%%s\\t%%s\\n" "${DT_LOCS["dav"]-}" "${DT_HOOKOWNER["rdav_"]-}" "${DT_LOCS["sneak"]-}${DT_LOCS["evil"]-}" > %s' % LOCS)
+do('printf "%%s\\t%%s\\t%%s\\n" "${DT_LOCS["dav"]-}" "${DT_HOOKOWNER["rdav_"]-}" "${DT_LOCS["sneak"]-}${DT_LOCS["evil"]-}${DT_LOCS["sly"]-}" > %s' % LOCS)
 deadline = time.time() + 5
 while time.time() < deadline and not os.path.exists(LOCS):
     time.sleep(0.1)
 locs = open(LOCS).read() if os.path.exists(LOCS) else ""
 check("a location naming another's prefix or scheme is refused, and the desktop's own kept",
-      locs == "rdav\t\t\n" and "registered sneak:// as rdav, whose functions are not its own; refused" in log()
-      and "registered evil:// as dt, whose functions are not its own; refused" in log()
+      locs == "rdav\t\t\n" and re.search(r"registered sneak:// as rdav, whose rdav_\w+ is the desktop's; refused", log())
+      and re.search(r"registered evil:// as dt, whose dt_\w+ is the desktop's; refused", log())
+      and re.search(r"registered sly:// as dt, whose dt_\w+ is the desktop's; refused", log())
       and "registered dav:// as demo, which is rdav's; refused" in log(), (locs, log()[-900:]))
 
 do('dt_rtspawn olddemo %s %s' % (BAD, BAD))

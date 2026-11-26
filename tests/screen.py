@@ -57,16 +57,28 @@ def imestand():
         import subprocess
         src = os.path.join(ROOT, "tests", "imestand.c")
         inc = os.path.join(ROOT, "include")
-        if subprocess.run([os.path.join(ROOT, "tools", "tccld"), "-shared", "-fPIC", "-I" + inc,
-                           "-o", so, src], capture_output=True).returncode != 0:
-            subprocess.run(["cc", "-shared", "-fPIC", "-I" + inc, "-o", so, src], check=True)
+        for cc in ([os.path.join(ROOT, "tools", "tccld")], ["cc"]):
+            try:
+                if subprocess.run(cc + ["-shared", "-fPIC", "-I" + inc, "-o", so, src],
+                                  capture_output=True).returncode == 0:
+                    break
+            except OSError:
+                continue
+        else:
+            raise RuntimeError("screen.py: no compiler built the input-method stand-in, tests/imestand.c")
     return d
 
 
-IME_STANDIN = ('export HIBR_MODPATH="%s:$HIBR_MODPATH"\n'
-               'DT_KB[0]["layout"]=us; DT_KB[0]["variant"]=; DT_KB[0]["name"]=US\n'
-               'DT_KB[1]["layout"]=xx; DT_KB[1]["variant"]=shout; DT_KB[1]["name"]=Shout\n'
-               'DT_KBN=2; DT_KBCUR=1\n') % imestand()
+def __getattr__(name):
+    """IME_STANDIN, built the first time a suite asks for it: the session
+    lines that put the stand-in first on the module path and give the
+    session its second keyboard."""
+    if name != "IME_STANDIN":
+        raise AttributeError(name)
+    return ('export HIBR_MODPATH="%s:$HIBR_MODPATH"\n'
+            'DT_KB[0]["layout"]=us; DT_KB[0]["variant"]=; DT_KB[0]["name"]=US\n'
+            'DT_KB[1]["layout"]=xx; DT_KB[1]["variant"]=shout; DT_KB[1]["name"]=Shout\n'
+            'DT_KBN=2; DT_KBCUR=1\n') % imestand()
 FAIL = []
 # And nothing a run makes outlives it (Gitea #359). Left in /tmp, the
 # suites' folders and Chromium's profiles were 43,766 entries by 0.99.294,

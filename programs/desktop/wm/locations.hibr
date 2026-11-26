@@ -53,17 +53,33 @@ declare -gA DT_LOCS DT_LOCAPP
 # Register a location: paths beginning scheme:// are answered by prefix's
 # functions, while app, when one is named, is registered. An installable's
 # prefix is its own -- its file or a part of its process defines the
-# prefix's _ls -- and its scheme one no other prefix holds: whatever names
-# another's prefix (rdav, or dt) would be handed every call made of that
-# one, run as its own, and one naming another's scheme every path in it.
-# Either is refused, and said in the log; the platform's own, read with no
-# owner, are the desktop's.
+# prefix's _ls, the desktop defines none of the prefix's verbs, and no one
+# else holds the prefix already -- and its scheme one no other prefix
+# holds: whatever names another's prefix (rdav, or dt) would be handed
+# every call made of that one, run as its own, and one naming another's
+# scheme every path in it. Either is refused, and said in the log; the
+# platform's own, read with no owner, are the desktop's.
+DT_LOCVERBS=(ls ok norm top title can open mkdir mv delete copyplan copyrun)
 fn dt_location(scheme, prefix, app = "") {
-	local own=${DT_LOADING:-$DT_CALLER} was=${DT_LOCS["$scheme"]-}
+	local own=${DT_LOADING:-$DT_CALLER} was=${DT_LOCS["$scheme"]-} v h
 
-	if [ -n "$own" ] && ! dt_rvmine "$own" "${DT_REGFN["${prefix}_ls"]-}"; then
-		dt_log "locations: $own registered $scheme:// as $prefix, whose functions are not its own; refused"
-		return 1
+	if [ -n "$own" ]; then
+		for v in "${DT_LOCVERBS[@]}"; do
+			declare -F "${prefix}_$v" > /dev/null || continue
+			dt_log "locations: $own registered $scheme:// as $prefix, whose ${prefix}_$v is the desktop's; refused"
+			return 1
+		done
+		if [ -n "${DT_HOOKOWNER["${prefix}_"]+x}" ]; then
+			h=${DT_HOOKOWNER["${prefix}_"]}
+			if [ -z "$h" ] || { h := dt_rvsrc "$h"; ! dt_rvmine "$own" "$h"; }; then
+				dt_log "locations: $own registered $scheme:// as $prefix, which is ${DT_HOOKOWNER["${prefix}_"]:-the desktop}'s; refused"
+				return 1
+			fi
+		fi
+		if ! dt_rvmine "$own" "${DT_REGFN["${prefix}_ls"]-}"; then
+			dt_log "locations: $own registered $scheme:// as $prefix, whose functions are not its own; refused"
+			return 1
+		fi
 	fi
 	if [ -n "$was" ] && [ "$was" != "$prefix" ] && dt_has "${was}_ls"; then
 		dt_log "locations: ${own:-the desktop} registered $scheme:// as $prefix, which is $was's; refused"

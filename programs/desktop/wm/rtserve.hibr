@@ -958,8 +958,8 @@ dt_rtclose() {
 	local c
 
 	[ -n "$DT_RTLFD" ] || return 0
-	# Closing: what letting a process go would start again -- a bar
-	# item's, a resident's -- is not started, nor listened for again.
+	# While closing: what letting a process go would start again -- a
+	# bar item's, a resident's -- is not started, nor listened for again.
 	DT_RTCLOSING=1
 	# The listener goes first: a kept process told to join the restarted
 	# desktop reconnects at once, and one that reached this desktop before
@@ -973,6 +973,7 @@ dt_rtclose() {
 	for c in "${!DT_RTC[@]}"; do
 		dt_rtdrop "$c" closing
 	done
+	DT_RTCLOSING=
 	return 0
 }
 

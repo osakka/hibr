@@ -233,8 +233,10 @@ dt_noteq() {
 		# frames -- by a ticker, or told by an app's own process, whose
 		# dt_want asks its own loop and not this one -- otherwise waits
 		# for whatever draws next, and its time can run out first. Until
-		# it is drawn a test session's marker waits (wm/session.hibr).
-		DT_NOTEDUE=1
+		# it is drawn a test session's marker waits (wm/session.hibr),
+		# DT_TESTGRACEMS at most, as a frame that is skipped -- a drag's
+		# step -- draws no note.
+		[ -n "$DT_NOTEDUE" ] || DT_NOTEDUE=$((${EPOCHREALTIME/./} / 1000))
 		dt_want 30
 	else
 		unset DT_NOTEQ["$id"]
@@ -302,7 +304,7 @@ fn dt_notifyp(prio, text, ...rest) {
 	dt_noteq "$prio" "$text" "${rest[@]}"
 }
 
-# Whether a note was queued that no frame has drawn yet.
+# When a note no frame has drawn yet was queued, in milliseconds.
 DT_NOTEDUE=
 
 # Dismiss every note on screen at once -- what a single DT_NOTE= used to do
