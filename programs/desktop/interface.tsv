@@ -310,7 +310,7 @@ request	dt_locset	wm/localeset.hibr	6	2	told	-	dt_locset(...pairs)	-	-
 request	dt_progdrop	wm/programs.hibr	6	2	told	-	dt_progdrop(key)	0.99.555	-
 request	dt_notehist_clear	wm/notify.hibr	6	4	told	-	dt_notehist_clear(prio)	-	-
 request	dt_statadd	wm/budget.hibr	6	6	told	-	dt_statadd(key)	0.99.555	-
-request	dt_clipdel	wm/clip.hibr	6	2	told	-	dt_clipdel(int id)	-	-
+request	dt_clipdel	wm/clip.hibr	6	2	told	-	dt_clipdel(int n)	-	-
 request	dt_vwmatch	wm/vault.hibr	5	1	asked	-	dt_vwmatch(host)	-	-
 request	dt_pointerlock	wm/input.hibr	5	1	waited	-	dt_pointerlock(int id, on)	-	-
 request	dt_baripress	wm/bar.hibr	5	5	told	-	dt_baripress(name, fn)	-	-
@@ -342,7 +342,7 @@ request	dt_tile	wm/tile.hibr	4	2	told	-	dt_tile(int? n = "")	-	-
 request	dt_wsgo	wm/workspaces.hibr	4	2	told	-	dt_wsgo(int n)	-	-
 request	dt_pkstop	wm/polkit.hibr	4	2	told	-	dt_pkstop()	-	-
 request	dt_rescan	wm/apps.hibr	4	2	told	-	dt_rescan()	-	-
-request	dt_clippin	wm/clip.hibr	4	2	told	-	dt_clippin(int id)	-	-
+request	dt_clippin	wm/clip.hibr	4	2	told	-	dt_clippin(int n)	-	-
 request	dt_notehist_del	wm/notify.hibr	4	2	told	-	dt_notehist_del(int hid)	-	-
 request	dt_shot	wm/shot.hibr	4	2	told	-	dt_shot()	-	-
 request	dt_vwget	wm/vault.hibr	3	1	asked	-	dt_vwget(field, id)	-	-
@@ -383,7 +383,7 @@ request	dt_wallforget	wm/wallpaper.hibr	2	2	told	-	dt_wallforget(name)	0.99.555	
 request	dt_pkstart	wm/polkit.hibr	2	2	waited	-	dt_pkstart()	-	-
 request	dt_pwcrit	wm/machine.hibr	2	2	told	-	dt_pwcrit()	0.99.555	-
 request	dt_baridraw	wm/bar.hibr	2	2	told	-	dt_baridraw(name, fn)	-	-
-request	dt_clipuse	wm/clip.hibr	2	2	told	-	dt_clipuse(int id)	-	-
+request	dt_clipuse	wm/clip.hibr	2	2	told	-	dt_clipuse(int n)	-	-
 request	dt_clipkeep	wm/clip.hibr	2	2	told	-	dt_clipkeep(text, kind = text)	-	-
 request	dt_noteseen	wm/notify.hibr	2	2	told	-	dt_noteseen()	0.99.555	-
 request	dt_notehist_run	wm/notify.hibr	2	2	waited	-	dt_notehist_run(int hid)	-	-

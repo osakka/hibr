@@ -166,8 +166,8 @@ dt_clipclear() {
 }
 
 # Told to the desktop, wm/clip.hibr.
-fn dt_clipdel(int id) {
-	dt_rtsend tell dt_clipdel "$id"
+fn dt_clipdel(int n) {
+	dt_rtsend tell dt_clipdel "$n"
 }
 
 # Told to the desktop, wm/clip.hibr.
@@ -176,8 +176,8 @@ fn dt_clipkeep(text, kind = text) {
 }
 
 # Told to the desktop, wm/clip.hibr.
-fn dt_clippin(int id) {
-	dt_rtsend tell dt_clippin "$id"
+fn dt_clippin(int n) {
+	dt_rtsend tell dt_clippin "$n"
 }
 
 # Told to the desktop, wm/clip.hibr.
@@ -196,8 +196,8 @@ dt_cliptrim() {
 }
 
 # Told to the desktop, wm/clip.hibr.
-fn dt_clipuse(int id) {
-	dt_rtsend tell dt_clipuse "$id"
+fn dt_clipuse(int n) {
+	dt_rtsend tell dt_clipuse "$n"
 }
 
 # Told to the desktop, wm/windows.hibr.

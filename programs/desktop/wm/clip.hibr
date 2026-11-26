@@ -95,35 +95,38 @@ dt_cliptrim() {
 	DT_CHORDER=("${keep[@]}")
 }
 
-# Forget one entry.
-fn dt_clipdel(int id) {
+# Forget one entry, by its number in the history -- n, never id: a
+# request whose first word is id names a window (rtserve.hibr's DT_RTWIN),
+# and an app's own process asking with entry 0 was refused as asking of
+# window 0.
+fn dt_clipdel(int n) {
 	local o
 	local -a keep
 
-	unset "DT_CH[$id]"
+	unset "DT_CH[$n]"
 	for o in "${DT_CHORDER[@]}"; do
-		[ "$o" = "$id" ] || keep+=("$o")
+		[ "$o" = "$n" ] || keep+=("$o")
 	done
 	DT_CHORDER=("${keep[@]}")
 	dt_clipsave
 }
 
 # Pin an entry, or unpin it.
-fn dt_clippin(int id) {
-	if [ "${DT_CH[$id]["pin"]}" = 1 ]; then
-		DT_CH[$id]["pin"]=0
+fn dt_clippin(int n) {
+	if [ "${DT_CH[$n]["pin"]}" = 1 ]; then
+		DT_CH[$n]["pin"]=0
 		dt_cliptrim
 	else
-		DT_CH[$id]["pin"]=1
+		DT_CH[$n]["pin"]=1
 	fi
 	dt_clipsave
 }
 
 # Make an entry the clipboard again, and the newest.
-fn dt_clipuse(int id) {
-	local t=${DT_CH[$id]["text"]} k=${DT_CH[$id]["kind"]:-text}
+fn dt_clipuse(int n) {
+	local t=${DT_CH[$n]["text"]} k=${DT_CH[$n]["kind"]:-text}
 
-	dt_clipdel "$id"
+	dt_clipdel "$n"
 	dt_clipset "$t" copy "$k"
 	dt_notep low "On the clipboard: %s characters" "${#t}"
 }
