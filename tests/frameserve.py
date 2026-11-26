@@ -81,7 +81,7 @@ def keepok(c):
     for m in ("ctrl-", "alt-", "shift-", "super-"):
         if c.startswith(m) and len(c) > len(m):
             c = c[len(m):]
-    return (len(c) == 1 and (c.isalnum() or c in "`-=[]\;',./")) or c in KEEPNAMED
+    return (len(c) == 1 and (c.isalnum() or c in "`-=[]\\;',./")) or c in KEEPNAMED
 
 
 def note(**kw):
