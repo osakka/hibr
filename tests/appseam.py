@@ -219,7 +219,7 @@ check("what the desktop asks for itself runs as the desktop's",
 # An installable's hooks, each registered while its file loaded, run as
 # that file's: a bar hook, a mode hook (called once at registration), a bar
 # item's command, a strip module's drawing, a location's question.
-do('dt_bar; dt_barido initem left; dt_stripdraw; dt_loccan inl:///x read; true')
+do('dt_bar; dt_barido initem left; dt_stripdraw; dt_locjob inl:///x can : t read inl:///x; true')
 time.sleep(0.3)
 mine = [l for l in said() if l.split(" ")[-1:] == [INST]]
 do('dt_appfn ow ow_regtick')

@@ -61,10 +61,14 @@ fn dt_rvmine(who = "", f = "") {
 }
 
 # Whether who's process -- its file or one of its parts -- defines functions
-# of prefix p, as reading each file says (dt_regrec, kept between starts).
-fn dt_rvdefines(who = "", p = "") {
+# of prefix p, or, with fn, the function fn itself, as reading each file
+# says (dt_regrec, kept between starts).
+fn dt_rvdefines(who = "", p = "", fn = "") {
 	local m f i
 	local -a fs
+	# A reading of its own: a caller may be walking the desktop's, as
+	# dt_regread walks it while making a file's registrations.
+	local -A DT_REGREC
 
 	m := dt_rvsrc "$who"
 	[ -n "$m" ] && [ -n "$p" ] || return 1
@@ -75,7 +79,11 @@ fn dt_rvdefines(who = "", p = "") {
 	for f in "${fs[@]}"; do
 		[ -n "$f" ] && dt_regrec "$f" 2> /dev/null || continue
 		for i in "${!DT_REGREC["fns"][@]}"; do
-			[[ ${DT_REGREC["fns"][$i]} == "${p}_"* ]] && return 0
+			if [ -n "$fn" ]; then
+				[ "${DT_REGREC["fns"][$i]}" = "$fn" ] && return 0
+			else
+				[[ ${DT_REGREC["fns"][$i]} == "${p}_"* ]] && return 0
+			fi
 		done
 	done
 	return 1

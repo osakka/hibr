@@ -227,7 +227,7 @@ its own: its process defines the prefix's `_ls`, the desktop defines none of
 the prefix's verbs, nobody else holds the prefix, and no other live prefix
 holds the scheme -- otherwise `dt_location` is refused and logged. What the
 desktop cannot wait for -- the title, the top, a tidied path, what can be
-done (`dt_locdo` and `dt_loccan` answer 2) -- Files asks with the listing,
+done (`dt_locdo` and `dt_loccan` answer 3, not now) -- Files asks with the listing,
 through `dt_locjob`, and keeps; a listing not ready yet is status 3, and the
 window waits for `dt_changed`. interface.tsv's `reaches` lists every
 request a local function reaches, joined by `; `, since a file may make each.

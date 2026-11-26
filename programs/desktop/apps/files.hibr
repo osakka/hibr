@@ -329,11 +329,12 @@ fn fb_lsdone(tag, st, why, j) {
 	fi
 	# A location in an installable's own process names its folder, its
 	# top and what can be done there only when asked, never at once
-	# (dt_locdo and dt_loccan answer 2): each is asked for as the listing
+	# (dt_locdo and dt_loccan answer 3): each is asked for as the listing
 	# was, and the listing is put in once all are in (fb_lsfact).
 	FB[$id]["loctitle"]=
 	FB[$id]["loctop"]=
-	if ! dt_locdo "$d" title "$d" > /dev/null && dt_locof "$d" > /dev/null; then
+	dt_locdo "$d" title "$d" > /dev/null
+	if [ "$?" = 3 ]; then
 		FB[$id]["lsj"]=$j
 		FB[$id]["loading"]=1
 		dt_locjob "$d" title fb_lsfact "$id title ${FB[$id]["lsn"]}" "$d"
@@ -535,14 +536,14 @@ fn fb_can(int id, op) {
 }
 
 # Whether a location can do op at path p: asked of the desktop, or, for
-# one whose process cannot be waited on (status 2), what it answered when
+# one whose process cannot be waited on (status 3), what it answered when
 # p's folder -- or p itself, a folder -- was listed (fb_lsfact).
 fn fb_loccan(p, op) {
 	local st
 
 	dt_loccan "$p" "$op"
 	st=$?
-	[ "$st" = 2 ] || return "$st"
+	[ "$st" = 3 ] || return "$st"
 	[ "${FB_LOCCAN["$p|$op"]-}" = 1 ] || [ "${FB_LOCCAN["${p%/*}|$op"]-}" = 1 ]
 }
 
@@ -984,7 +985,7 @@ fn fb_go(int id, d) {
 	if dt_locof "$d" > /dev/null; then
 		if x := dt_locdo "$d" norm "$d"; then
 			d=$x
-		elif [ "$?" = 2 ]; then
+		elif [ "$?" = 3 ]; then
 			# Its process tidies it, when it answers (fb_godone).
 			dt_locjob "$d" norm fb_godone "$id" "$d"
 			return 0

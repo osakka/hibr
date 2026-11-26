@@ -1233,6 +1233,7 @@ fn dt_rtmsg(int c, line) {
 		dt_spent "${a[1]}" "$((${EPOCHREALTIME/./} - t0))" "$who"
 		;;
 	ask)
+		[ "${#DT_RVOWES[@]}" = 0 ] || dt_rvaskedby "$c"
 		dt_rtanswer "$c" "$who" "${a[@]:1}"
 		;;
 	has)

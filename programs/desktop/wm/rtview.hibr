@@ -752,10 +752,12 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "", why = "") {
 		# drawing has gone out (`shown SEQ`, dt_rtrun): a test session's
 		# marker waits for that, not for a grace a loaded machine runs
 		# past -- a check reading the screen then read the frame before.
+		# A second at most, said nowhere: an app that hangs on purpose
+		# (hostfail's) is a late window, which the log already says.
 		if [ -n "$DT_TESTIDLE" ] && [ "${st:-1}" = 0 ]; then
 			case $kind in
 			key | click | mouse | wheel | drop | paste)
-				DT_RVOWES["$seq"]="$c $((${EPOCHREALTIME/./} / 1000 + DT_RTLAUNCHSECS * 1000))"
+				DT_RVOWES["$seq"]="$c $((${EPOCHREALTIME/./} / 1000 + DT_RVSHOWNMS))"
 				;;
 			esac
 		fi
@@ -971,6 +973,20 @@ fn dt_rvsynced(int c) {
 	return 0
 }
 
+# How long a test session's marker waits for an input taken to be said
+# shown; and an app that asks the desktop something meanwhile is waiting
+# on the desktop, perhaps on the person (a dialog), so its owes end there.
+DT_RVSHOWNMS=1000
+fn dt_rvaskedby(int c) {
+	local n s
+
+	for n in "${!DT_RVOWES[@]}"; do
+		read -r s _ <<< "${DT_RVOWES["$n"]}"
+		[ "$s" = "$c" ] && unset DT_RVOWES["$n"]
+	done
+	return 0
+}
+
 # Input said shown by connection c's process (`shown SEQ...`): what it drew
 # for it is taken now, and the marker waits for it no longer.
 fn dt_rvshown(int c, ...seqs) {
@@ -1080,7 +1096,6 @@ dt_rvsettled() {
 			continue
 		fi
 		if [ "$now" -ge "$end" ]; then
-			dt_log "test idle: input $n of ${DT_RTC["$s"]} taken and not said shown in $DT_RTLAUNCHSECS s; the marker given all the same"
 			unset DT_RVOWES["$n"]
 			continue
 		fi
