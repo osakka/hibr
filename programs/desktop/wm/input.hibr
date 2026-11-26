@@ -217,14 +217,18 @@ dt_mouse() {
 					;;
 				esac
 			fi
-			if [ "$1" = left ] &&
-			   dt_sbpress "$id" $((mr - wr)) $((mc - wa)); then
+			# A window drawn by its own process has its scrollbars,
+			# fields and regions there: a left press goes there whole,
+			# as the mouse, and the process gives it to them first, as
+			# below (runtime.hibr's dt_rtcall); the button is held for
+			# that window until it comes up, _mouse or not.
+			if [ "$1" = left ] && [ -n "${DT_RVC[$id]+x}" ]; then
+				DT_MOUSE=$id
+				dt_wincall "$id" "${DT[$id]["app"]}_mouse" press left \
+					$((mr - wr)) $((mc - wa)) "$mods"
 				return 0
 			fi
-			if [ "$1" = left ] &&
-			   dt_fdpress "$id" $((mr - wr)) $((mc - wa)) "$mods"; then
-				return 0
-			fi
+			dt_wgpress "$id" "$1" $((mr - wr)) $((mc - wa)) "$mods" && return 0
 			# A sign-in form's key mark (dt_signmark) is the desktop's,
 			# so no app has to pass it on.
 			if [ "$1" = left ] && [ -n "${DT[$id]["signin"]}" ] &&
@@ -233,9 +237,6 @@ dt_mouse() {
 				dt_vwfill "$id" || true
 				return 0
 			fi
-			# A field that does not have the keys: the press is the app's,
-			# and the cursor goes there once the app has given it them.
-			[ "$1" = left ] && dt_fdlater "$id" $((mr - wr)) $((mc - wa)) || true
 			mo=${DT[$id]["mouse"]}
 			if [ -n "$mo" ]; then
 				DT_MOUSE=$id
@@ -248,15 +249,10 @@ dt_mouse() {
 					"$mr" "$mc"
 				return 0
 			fi
-			# A key named in a hint is a button for it (dt_khint), and a
-			# scrollbar the window drew is its own (dt_sbpress). A window
-			# drawn by its own process keeps its regions there, so its
-			# press goes there whole and is resolved there (runtime's
-			# dt_rtcall), even for a window with no _click of its own.
-			if [ "$1" = left ] && [ -n "${DT_RVC[$id]+x}" ] &&
-			   { [ -n "${DT[$id]["key"]-}" ] || dt_winhas "$id" scroll; }; then
-				[ -n "$ap" ] || dt_wincall "$id" "${DT[$id]["app"]}_click" $((mr - wr)) $((mc - wa)) "$1"
-			elif [ "$1" = left ] && [ -n "${DT[$id]["key"]-}" ]; then
+			# A key named in a hint is a button for it (dt_khint). A
+			# window drawn by its own process had its left press sent
+			# whole above, where its regions are.
+			if [ "$1" = left ] && [ -n "${DT[$id]["key"]-}" ]; then
 				if kt := dt_hit "$id" $((mr - wr)) $((mc - wa)) && [[ $kt == key:* ]]; then
 					dt_wincall "$id" "${DT[$id]["key"]}" "${kt#key:}"
 					return 0
@@ -380,14 +376,12 @@ dt_mouse() {
 			dt_iconmove "$act" "$mr" "$mc"
 			return 0
 		fi
-		# A scrollbar being held, whoever's window it is in.
-		if [ -n "$DT_SBDRAG" ]; then
-			dt_sbdrag "$act" "$mr" "$mc"
-			return 0
-		fi
-		# A selection being drawn out in a field.
-		if [ -n "$DT_FDRAG" ]; then
-			dt_fddrag "$act" "$mr" "$mc"
+		# A scrollbar being held, whoever's window it is in, or a
+		# selection being drawn out in a field.
+		if id := dt_wgheld; then
+			wa=0
+			[ -z "${DT[$id]["row"]+x}" ] || wa := dt_wapp "$id"
+			dt_wgdrag "$act" $((mr - ${DT[$id]["row"]:-0})) $((mc - wa))
 			return 0
 		fi
 		# A window that took the press with _mouse is told the rest of it,
@@ -400,6 +394,9 @@ dt_mouse() {
 			wa=${DT[$id]["col"]}
 			dt_capped "$id" && wa=$((wa - 1))
 			[ "$act" = release ] && DT_MOUSE=
+			# One drawn by its own process is told the rest of a
+			# left press it was sent, whatever took it there.
+			[ -n "$mo" ] || [ -z "${DT_RVC[$id]+x}" ] || mo=${DT[$id]["app"]}_mouse
 			[ -n "$mo" ] &&
 				dt_wincall "$id" "$mo" "$act" "$1" $((mr - wr)) $((mc - wa)) \
 					"$mods"
@@ -868,11 +865,27 @@ fn dt_tipfor(t, int r, int c) {
 		;;
 	esac
 	[ -n "$x" ] || return 0
+	dt_tipset "$x" "$r" "$c"
+}
+
+# The tooltip x, for the pointer at screen row r, column c: shown once it
+# has rested there DT_TIPMS.
+fn dt_tipset(x, int r, int c) {
 	DT_TIPTXT := dt_tr "$x"
 	DT_TIPAT=$((${EPOCHREALTIME/./} / 1000))
 	DT_TIPR=$r
 	DT_TIPC=$c
 	dt_want "$DT_TIPMS"
+}
+
+# What a window its app's own process draws says under the pointer, told
+# by that process whenever it changes (runtime.hibr's dt_rthover): its
+# regions and their tips are there, and the desktop never asks. Shown as
+# a tip of the desktop's own is, while the pointer is still over it.
+fn dt_wintip(int id, text = "") {
+	DT_TIPTXT=
+	[ "$DT_HOVERT" = "hw:$id" ] && [ "$DT_TIPS" = 1 ] && [ -n "$text" ] || return 0
+	dt_tipset "$text" "$DT_PTRR" "$DT_PTRC"
 }
 
 # Draw the tooltip, once the pointer has rested long enough: on the row

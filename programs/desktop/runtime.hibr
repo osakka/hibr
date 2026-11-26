@@ -661,25 +661,73 @@ fn dt_rtcall(seq, target, name, ...args) {
 			dt_rtedit "$seq" "$target" "$name" "${args[@]}"
 			return 0
 			;;
+		key)
+			# The input method's own keys while a word is held for
+			# this window -- Next Spelling, Previous Spelling -- ahead
+			# of the window, which would only type them, as the
+			# desktop's dt_event has them for its own.
+			if [ -n "$DT_IMEPRE" ] && dt_imeaction "${args[0]-}"; then
+				name=
+				st=0
+				DT_RTVNEW["w$target"]=1
+			fi
+			;;
 		lit)
 			# The pointer over the window, with no button held: what it
 			# is over lights, as the desktop lights its own (dt_hover).
 			dt_rthover "$target" "${args[0]:--1}" "${args[1]:--1}"
 			return 0
 			;;
-		click)
-			# A scrollbar the window drew (dt_sbpress), and a key named in
-			# a hint, which is a button for it (dt_khint): its regions are
-			# this process's, so a press is resolved here, as the desktop
-			# resolves one in a window of its own -- the bar's top told
-			# to the window's _scroll, the key to its _key. Anything else
-			# is the window's _click, and a window with none has nothing
-			# to do with it.
-			if [ "${args[2]-}" = left ] && dt_sbpress "$target" "${args[0]-}" "${args[1]-}"; then
-				name=
-				st=0
+		mouse)
+			# A left press, its drags and its release, sent here whole
+			# (wm/input.hibr), since what it lands on was drawn here: a
+			# scrollbar or a field takes it first, as the desktop's
+			# own windows have it (dt_wgpress), then the window's
+			# _mouse; a window with none has the press as a click.
+			# Whichever took the press is told the rest of it.
+			case ${args[0]##*-} in
+			press)
+				if [ "${args[1]-}" = left ] &&
+				   dt_wgpress "$target" left "${args[2]-0}" "${args[3]-0}" "${args[4]-}"; then
+					DT_RTGRAB["w$target"]=wg
+					name=
+					st=0
+				elif dt_has "${DT[$target]["app"]-}_mouse"; then
+					DT_RTGRAB["w$target"]=mouse
+				else
+					DT_RTGRAB["w$target"]=click
+					name=click
+					args=("${args[2]-0}" "${args[3]-0}" "${args[1]-left}")
+				fi
+				;;
+			*)
+				case ${DT_RTGRAB["w$target"]-} in
+				wg)
+					dt_wgdrag "${args[0]##*-}" "${args[2]-0}" "${args[3]-0}" || true
+					name=
+					st=0
+					;;
+				mouse) ;;
+				*)
+					dt_has "${DT[$target]["app"]-}_mouse" || { name=; st=1; }
+					;;
+				esac
+				[ "${args[0]##*-}" != release ] || unset DT_RTGRAB["w$target"]
+				;;
+			esac
+			if [ -z "$name" ]; then
 				DT_RTVNEW["w$target"]=1
-			elif [ "${args[2]-}" = left ] && k := dt_hit "$target" "${args[0]-}" "${args[1]-}" &&
+				DT_RTINAT["w$target"]=${EPOCHREALTIME/./}
+			fi
+			;;
+		esac
+		if [ "$name" = click ]; then
+			# A key named in a hint is a button for it (dt_khint): its
+			# regions are this process's, so a press is resolved here,
+			# as the desktop resolves one in a window of its own -- the
+			# key, to the window's _key. Anything else is the window's
+			# _click, and a window with none has nothing to do with it.
+			if [ "${args[2]-}" = left ] && k := dt_hit "$target" "${args[0]-}" "${args[1]-}" &&
 			   [[ $k == key:* ]] && dt_has "${DT[$target]["app"]-}_key"; then
 				name=key
 				args=("${k#key:}")
@@ -687,8 +735,7 @@ fn dt_rtcall(seq, target, name, ...args) {
 				name=
 				st=1
 			fi
-			;;
-		esac
+		fi
 		[ -z "$name" ] || fn=${DT[$target]["app"]-}_$name
 	else
 		dt_log "app runtime: the desktop called $name of window $target, which this process does not draw; refused"
@@ -743,6 +790,28 @@ fn dt_rtcall(seq, target, name, ...args) {
 		k := dt_rtline took "$seq" "$st" - "" "$why"
 	fi
 	send "$DT_RTFD" "$k" 2> /dev/null || dt_log "app runtime: the desktop has gone"
+	return 0
+}
+
+# The input method in this process (the owner, 2026-11-18: it runs in every
+# app's own process, beside the text it types into): an engine of its own,
+# opened for the method the desktop says is typing (DT_IME, shared, which
+# the desktop's dt_imecheck decides from the keyboard), and what it holds
+# committed in the window it was typed in once the keys leave that window,
+# as the desktop does for its own. The engine's state is this process's.
+DT_RTIME=
+dt_rtimecheck() {
+	if [ "${DT_IME-}" != "$DT_RTIME" ]; then
+		dt_imedone
+		[ -z "$DT_IMEH" ] || dt_imeclose
+		DT_IMEH=
+		DT_RTIME=${DT_IME-}
+		if [ -n "$DT_RTIME" ]; then
+			need ime 2> /dev/null || true
+			DT_IMEH := dt_imeopen "$DT_RTIME" || DT_IMEH=
+		fi
+	fi
+	[ -z "$DT_IMEPRE" ] || [ "$DT_FOCUS" = "$DT_IMEWIN" ] || dt_imedone
 	return 0
 }
 
@@ -849,6 +918,19 @@ fn dt_rtsizetell(int id) {
 	sz := "${ap}_size" 2> /dev/null || return 0
 	[[ $sz == +([0-9])\ +([0-9]) ]] || return 0
 	dt_rtsend tell dt_winsize "$id" "${sz% *}" "${sz#* }"
+}
+
+# The tooltip each window last told the desktop it has under the pointer.
+declare -gA DT_RTTIP
+# Where window id drew its fields, told to the desktop when it has changed
+# since the last told (DT_RTTAT), for the pointer's I-beam over them.
+declare -gA DT_RTTAT
+fn dt_rttextattell(int id) {
+	local t=${DT_TEXTAT["$id"]-}
+
+	[ -z "${DT_RTTAT[$id]+x}" ] || [ "${DT_RTTAT[$id]}" != "$t" ] || return 0
+	DT_RTTAT[$id]=$t
+	dt_rtsend tell dt_wintextat "$id" "$t"
 }
 
 fn dt_rtfieldtell(int id) {
@@ -1171,10 +1253,15 @@ dt_rtdraw() {
 		DT_NOTEWIN=
 		drew=1
 		dt_rtfieldtell "$id"
+		dt_rttextattell "$id"
 		dt_rtawaketell "$id" "$ap"
 	done
 	[ -z "$drew" ] || console flush > /dev/null
 	[ -z "$dirty" ] || DT_RTDRAWN=$now
+	# A press on a field that did not have the keys, which it has now:
+	# the cursor goes where it landed, after the draw, as the desktop's
+	# dt_draw has it.
+	[ -z "${DT_FDGO-}" ] || dt_fdgo
 	# The rest of a held frame is waited out quietly: what the app watches
 	# keeps in its own buffer meanwhile, and the desktop's socket, input,
 	# still ends the wait at once.
@@ -1191,6 +1278,10 @@ DT_RTQUIET=
 # When each window this process draws was last given input, in
 # microseconds: its output is not held for DT_ANSWERMS after.
 declare -gA DT_RTINAT
+# Who has each window's left press until its release (`call ... mouse`):
+# wg, a scrollbar or a field it drew; mouse, its _mouse; click, nobody
+# past the press.
+declare -gA DT_RTGRAB
 
 # Draw one view of another kind than a window, as the desktop draws it in
 # its own process, timed the same way; status 1 when nothing was due. A
@@ -1350,6 +1441,16 @@ fn dt_rthover(int id, int r, int c) {
 		DT_HOTTAG=$tag
 	fi
 	[ "$was" != "$DT_HOTWIN $DT_HOTTAG" ] || return 0
+	# What it says as a tooltip, which the desktop shows (dt_wintip), told
+	# when it changes; a pane of rows has none.
+	if [ -n "${DT_RTV["w$id"]+x}" ]; then
+		tag=
+		[ -z "$DT_HOTTAG" ] || tag=${WT[$id]["$DT_HOTTAG"]-}
+		if [ "${DT_RTTIP[$id]-}" != "$tag" ]; then
+			DT_RTTIP[$id]=$tag
+			dt_rtsend tell dt_wintip "$id" "$tag"
+		fi
+	fi
 	[ -z "${DT_RTV["w$id"]+x}" ] || DT_RTVNEW["w$id"]=1
 	[ -z "${was%% *}" ] || [ -z "${DT_RTV["w${was%% *}"]+x}" ] || DT_RTVNEW["w${was%% *}"]=1
 	return 0
@@ -1691,6 +1792,7 @@ dt_rtrun() {
 		for l in "${DT_RTHOOKS[@]}"; do
 			"$l"
 		done
+		dt_rtimecheck
 		# What this pass made due is drawn before the wait, so a key's
 		# echo goes out with the call that caused it.
 		[ -n "$DT_RTFROZEN" ] || dt_rtdraw

@@ -205,15 +205,15 @@ fn dt_sbto(int id, key, int r, int c) {
 	dt_want 10
 }
 
-# A drag or a release while a bar is held, at screen row mr, column mc.
-fn dt_sbdrag(act, int mr, int mc) {
-	local id key wa
+# A drag or a release while a bar is held, at row r, column c of the
+# window's pane.
+fn dt_sbdrag(act, int r, int c) {
+	local id key
 
 	read -r id key <<< "$DT_SBDRAG"
 	[ "$act" = release ] && DT_SBDRAG=
-	[ -n "${DT[$id]["row"]+x}" ] || { DT_SBDRAG=; return 0; }
-	wa := dt_wapp "$id"
-	dt_sbto "$id" "$key" $((mr - DT[$id]["row"])) $((mc - wa))
+	[ -n "${DT[$id]["app"]+x}" ] || { DT_SBDRAG=; return 0; }
+	dt_sbto "$id" "$key" "$r" "$c"
 }
 
 # Where a list with a selection starts this frame: brought to the selection

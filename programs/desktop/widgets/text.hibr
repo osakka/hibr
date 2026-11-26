@@ -127,7 +127,9 @@ DT_FIELDMAX=1024
 # draws it focused. A window left undrawn keeps what it had.
 fn dt_fieldstale(int id) {
 	[ "${DT_FIELD["id"]}" = "$id" ] && DT_FIELD["live"]=
-	DT_TEXTAT["$id"]=
+	# One drawn by its own process keeps what that process told
+	# (wm/rtcarry.hibr's dt_wintextat): its draw is there, not here.
+	[ -n "${DT_RVC[$id]+x}" ] || DT_TEXTAT["$id"]=
 	return 0
 }
 
@@ -741,14 +743,53 @@ fn dt_fdgo() {
 }
 
 # A drag or a release while a field's selection is being drawn out, at
-# screen row mr, column mc.
-fn dt_fddrag(act, int mr, int mc) {
-	local id=$DT_FDRAG wa
+# column c of the window's pane.
+fn dt_fddrag(act, int c) {
+	local id=$DT_FDRAG
 
 	[ "$act" = release ] && DT_FDRAG=
-	[ -n "${DT[$id]["col"]+x}" ] || { DT_FDRAG=; return 0; }
-	wa := dt_wapp "$id"
-	dt_fdmove "$id" $((mc - wa)) 1
+	[ -n "${DT[$id]["app"]+x}" ] || { DT_FDRAG=; return 0; }
+	dt_fdmove "$id" "$c" 1
+}
+
+# A press of button btn at row r, column c of window id's pane, with mods:
+# one of the widgets the window drew -- a scrollbar, its focused field --
+# takes it, in the process that drew them, since their regions and the
+# field's state are that process's (ADR 0050): the desktop's for a window
+# it draws (wm/input.hibr), an app's own for one its process draws
+# (runtime.hibr). A press on a field that does not have the keys is noted
+# for when it does, and is still the window's. Status 1 when the window
+# has the press.
+fn dt_wgpress(id, btn, int r, int c, mods = "") {
+	[ "$btn" = left ] || return 1
+	dt_sbpress "$id" "$r" "$c" && return 0
+	dt_fdpress "$id" "$r" "$c" "$mods" && return 0
+	dt_fdlater "$id" "$r" "$c" || true
+	return 1
+}
+
+# A drag or a release at row r, column c of the pane of the window whose
+# scrollbar or field took the press (dt_wgpress); status 1 when none did.
+fn dt_wgdrag(act, int r, int c) {
+	if [ -n "$DT_SBDRAG" ]; then
+		dt_sbdrag "$act" "$r" "$c"
+	elif [ -n "$DT_FDRAG" ]; then
+		dt_fddrag "$act" "$c"
+	else
+		return 1
+	fi
+	return 0
+}
+
+# The window a scrollbar or a field holds the button for, or status 1.
+dt_wgheld() {
+	if [ -n "$DT_SBDRAG" ]; then
+		ret "${DT_SBDRAG%% *}"
+	elif [ -n "$DT_FDRAG" ]; then
+		ret "$DT_FDRAG"
+	else
+		return 1
+	fi
 }
 
 # An app's own Cut on its focused field: the selected text, taken out of

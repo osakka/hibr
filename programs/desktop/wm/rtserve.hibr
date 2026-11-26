@@ -139,6 +139,10 @@ dt_rtlisten() {
 	DT_RTWIN[dt_winawake]=1
 	DT_RTALLOW[dt_winsize]=1
 	DT_RTWIN[dt_winsize]=1
+	DT_RTALLOW[dt_wintextat]=1
+	DT_RTWIN[dt_wintextat]=1
+	DT_RTALLOW[dt_wintip]=1
+	DT_RTWIN[dt_wintip]=1
 	DT_RTALLOW[panel_goto]=1
 	# Every shared name watched from now on (wm/rtwire.hibr, dt_share);
 	# what was true before the first app connected is what its hello sends.
@@ -447,19 +451,25 @@ dt_rttick() {
 
 # A launch: a token no one can guess from outside, recorded as app's until
 # a hello spends it. Answered with ret.
-# A one-time token: sixteen random bytes as hex, for a launch or a cells
-# channel. Answered with ret.
-# Read 32 at a time and kept: a fork each was 7 ms, twice a launch.
-declare -ga DT_RTTOKS=()
+# A one-time token: 32 random hex digits, for a launch or a cells channel.
+# Answered with ret. Read by the shell itself, never by a program: Blit's
+# guest has no od, and a token that came back empty launched nothing. The
+# kernel's random bytes are read a block at a time and only those that are
+# themselves a hex digit kept -- each of the sixteen equally likely, so the
+# digits are as random as the bytes -- about 32 tokens a block (2 ms), kept
+# for the next. Never a short token: read again until there is a whole one.
+DT_RTHEX=
 fn dt_rttoken() {
-	local t
+	local x t
 
-	if [ "${#DT_RTTOKS[@]}" = 0 ]; then
-		mapfile -t DT_RTTOKS < <(od -An -v -w16 -tx1 -N512 /dev/urandom) # fork: once each 32 tokens, never a frame
-	fi
-	t=${DT_RTTOKS[0]}
-	DT_RTTOKS=("${DT_RTTOKS[@]:1}")
-	ret "${t// /}"
+	while [ "${#DT_RTHEX}" -lt 32 ]; do
+		x=
+		read -r -N 16384 x < /dev/urandom || [ -n "$x" ] || { dt_log "app runtime: /dev/urandom cannot be read; no token"; return 1; }
+		DT_RTHEX+=${x//[!0-9a-f]/}
+	done
+	t=${DT_RTHEX:0:32}
+	DT_RTHEX=${DT_RTHEX:32}
+	ret "$t"
 }
 
 fn dt_rtissue(app, file = "") {
@@ -1015,6 +1025,8 @@ fn dt_rtmay(name) {
 	done
 	DT_RTMAY["$name dt_winawake"]=1
 	DT_RTMAY["$name dt_winsize"]=1
+	DT_RTMAY["$name dt_wintextat"]=1
+	DT_RTMAY["$name dt_wintip"]=1
 	DT_RTMAYOF["$name"]=$src
 	return 0
 }

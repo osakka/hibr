@@ -13,8 +13,11 @@ declare -gA DT_PW
 # loginctl, a name a test can put a stand-in at, only asks whether this
 # session is local. Asking logind whether it may, and doing it, is
 # lib/logind.hibr's, which the login screen shares (Gitea #389); its
-# LD_BUSCTL is busctl's own stand-in point.
+# LD_BUSCTL is busctl's own stand-in point. Taken here, as wm/lang.hibr
+# takes lib/tr.hibr: this file runs in every app's own process too, where
+# the libraries are only those the app's own file calls (ADR 0050).
 DT_PWCTL="${DT_PWCTL-loginctl}"
+[ -n "${LD_LIBDONE-}" ] || . "$DT_HERE/lib/logind.hibr"
 
 # Sleep, Restart and Shut Down, as rows of whatever menu is being built --
 # dimmed where this desktop is not the computer's own.

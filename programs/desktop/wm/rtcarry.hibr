@@ -101,6 +101,15 @@ fn dt_rvfield(id = "", what = field) {
 	[ "${DT_RVMENU["menus:$ap"]["id"]-}" = "$id" ] && [ "${DT_RVMENU["menus:$ap"]["$what"]-}" = 1 ]
 }
 
+# Where window id's app's own process drew its fields on its last draw
+# (runtime.hibr's dt_rttextattell), "row col width|" each, as dt_textdraw
+# notes them where it runs: the pointer is an I-beam over them here as over
+# a field of the desktop's own (dt_ptrat), and the desktop never asks.
+fn dt_wintextat(int id, at = "") {
+	DT_TEXTAT["$id"]=$at
+	return 0
+}
+
 # An app process with no window left whose time to end has come, still at
 # work of its own: anything in its jobs folder -- a job's files, there from
 # its start until its callback has run, so a job that has ended and whose

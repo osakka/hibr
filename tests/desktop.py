@@ -7190,14 +7190,14 @@ check("Select All selects the whole field, wherever it is",
 # column.
 def fxc(text, cur):
     return ('declare -gA FXC\n'
-            'FXCT=' + text + '\n'
+            'fn fxc_open(int id, ...rest) { FXC[$id]["t"]=' + text + '; FXC[$id]["c"]=' + cur + '; }\n'
             'fn fxc_draw(int id, int h, int w, int row, int col) {\n'
-            '    dt_textdraw "$id" 2 2 30 "${FXC[$id]["t"]-$FXCT}" "${FXC[$id]["c"]:-' + cur + '}" 1\n'
+            '    dt_textdraw "$id" 2 2 30 "${FXC[$id]["t"]}" "${FXC[$id]["c"]}" 1\n'
             '}\n'
             'fn fxc_key(int id, key) {\n'
             '    local r\n'
             '    case $key in q | y) return 1 ;; esac\n'
-            '    r := dt_textkey "${FXC[$id]["t"]-$FXCT}" "${FXC[$id]["c"]:-' + cur + '}" "$key" || return 1\n'
+            '    r := dt_textkey "${FXC[$id]["t"]}" "${FXC[$id]["c"]}" "$key" || return 1\n'
             '    FXC[$id]["t"]=${r% *}; FXC[$id]["c"]=${r##* }\n'
             '}\n'
             'dt_new "FXC" 8 40 2 4 fxc')
@@ -7222,9 +7222,8 @@ check("the cursor on beh keeps its fatha and shadda on it, where beh is drawn",
       sc.p[4][7] != sc.p[4][6], [sc.g[4][5:9]])
 # The textarea the same way: Stickies and the diagram editor step over a
 # letter and its mark at once, and draw the cursor on the two together.
-TBX = ('TBXT=' + ACUTE + '\n'
-       'fn tbx_draw(int id, int h, int w, int row, int col) {\n'
-       '    [ -n "${TB[$id]["n"]+x}" ] || tb_set "$id" "$TBXT"\n'
+TBX = ('fn tbx_draw(int id, int h, int w, int row, int col) {\n'
+       '    [ -n "${TB[$id]["n"]+x}" ] || tb_set "$id" ' + ACUTE + '\n'
        '    tb_draw "$id" 1 1 3 30 "$DT_INK" "$DT_FACE"\n'
        '}\n'
        'fn tbx_key(int id, key) {\n'
@@ -7258,25 +7257,42 @@ FXI = ('declare -gA FXI\n'
        '    FXI[$id]["t"]=${r% *}; FXI[$id]["c"]=${r##* }\n'
        '}\n')
 UP = b"\x1b[A"
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[b"s", b"a"], pre=IME)
+# The stand-in's engine is wherever an engine runs: the desktop's own, for
+# its windows, and each app's own process (the owner, 2026-11-18: the input
+# method runs in every app's process), so it is written into the app's file
+# beside its callbacks as well as given to the session.
+IMEENG = IME[IME.index("declare -gA IMEW"):]
+
+
+def imeapp(session):
+    """A session whose app's own process has the stand-in engine too."""
+    s = fixture(session)
+    m = re.search(r"dt_regload (\S+)", s)
+    if m:
+        open(m.group(1), "a").write(IMEENG)
+    return s
+
+
+sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[b"s", b"a"], pre=IME)
 check("a field shows what an input method holds at its cursor, underlined",
       sc.row(4)[6:10] == "<sa>" and sc.p[4][6] != sc.p[4][5], sc.row(4))
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[b"s", b"a", b" ", b"x", UP], pre=IME)
+sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[b"s", b"a", b" ", b"x", UP], pre=IME)
 check("a key it has no use for commits what it holds and then does its own job",
       sc.row(4)[6:15] == "<sa> <x> ", sc.row(4))
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[b"s", b"a", b"\x1b", UP, b"b", UP],
+sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[b"s", b"a", b"\x1b", UP, b"b", UP],
             pre=IME)
 check("and Escape drops what it holds",
       sc.row(4)[6:10] == "<b> ", sc.row(4))
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi\nFXI[$DT_FOCUS]["s"]=1',
+sc, _ = run(imeapp(FXI + 'fn fxi_open(int id, ...rest) { FXI[$id]["s"]=1; }\n'
+                   'dt_new "FXI" 8 40 2 4 fxi'),
             feed=[b"s", b"a", UP], pre=IME)
 check("a password field never asks it",
       sc.row(4)[6:9] == "sa " and "<" not in sc.row(4), sc.row(4))
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi\ndt_new "FXI" 8 40 12 4 fxi',
+sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi\ndt_new "FXI" 8 40 12 4 fxi'),
             feed=[b"s", b"a", press(5, 30), release(5, 30), UP], pre=IME)
 check("what it held goes to the window it was typed in when the keys move",
       sc.row(14)[6:10] == "<sa>" and "<" not in sc.row(4), [sc.row(4), sc.row(14)])
-sc, _ = run(TBX, feed=[b"s", b"a", b" ", UP], pre=IME)
+sc, _ = run(imeapp(TBX), feed=[b"s", b"a", b" ", UP], pre=IME)
 check("and the textarea takes it as typing",
       "<sa> xe\u0301y" in "".join(sc.g[3]), [sc.g[3][4:14]])
 # Cycle, or teach (hibr-ime #1). Next Spelling moves the word being typed
@@ -7287,29 +7303,29 @@ check("and the textarea takes it as typing",
 # commits as taught and reads so from then on; Escape there leaves the word
 # held as it was.
 CSP, F8, ALTT = b"\x00", b"\x1b[19~", b"\x1bt"
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi',
+sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'),
             feed=[b"s", b"a", CSP, b" ", b"s", b"a", CSP, CSP, CSP, b" ", UP], pre=IME)
 check("Next Spelling moves the word to another spelling, wraps round, and what shows commits",
       sc.row(4)[6:16] == "[sa] <sa> ", sc.row(4))
-sc, _ = run(FXI + 'DT_KEYS["imeback"]=f8\ndt_new "FXI" 8 40 2 4 fxi',
+sc, _ = run(imeapp(FXI + 'DT_KEYS["imeback"]=f8\ndt_new "FXI" 8 40 2 4 fxi'),
             feed=[b"s", b"a", F8, b" ", UP], pre=IME)
 check("and Previous Spelling goes the other way", sc.row(4)[6:11] == "{sa} ", sc.row(4))
 FXK = FXI.replace('case $key in q | y) return 1 ;; esac',
                   'case $key in q | y) return 1 ;; ctrl-space) FXI[$id]["t"]+=N; '
                   'FXI[$id]["c"]=$(( ${FXI[$id]["c"]:-0} + 1 )); return 0 ;; esac')
-sc, _ = run(FXK + 'dt_new "FXI" 8 40 2 4 fxi', feed=[CSP, b"s", b"a", CSP, b" ", UP], pre=IME)
+sc, _ = run(imeapp(FXK + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[CSP, b"s", b"a", CSP, b" ", UP], pre=IME)
 check("with no word held the key is the window's own",
       sc.row(4)[6:12] == "N[sa] ", sc.row(4))
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[b"s", b"a", ALTT], pre=IME)
+sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[b"s", b"a", ALTT], pre=IME)
 check("Teach Word asks what the word reads as, starting from what it reads as now",
       sc.find("sa reads as") is not None and sc.find("<sa>") is not None, sc)
 BS = b"\x7f"
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi',
+sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'),
             feed=[b"s", b"a", ALTT, BS, BS, BS, BS, b"z", b"z", b"\r", b" ", b"s", b"a", b" ", UP],
             pre=IME)
 check("and the word commits as taught, and reads so from then on",
       sc.row(4)[6:16] == "<zz> <zz> ", sc.row(4))
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi',
+sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'),
             feed=[b"s", b"a", ALTT, b"z", b"\x1b", b" ", UP], pre=IME)
 check("Escape in the box teaches nothing and leaves the word held as it was",
       sc.row(4)[6:11] == "<sa> " and sc.find("reads as") is None, sc)
@@ -7325,7 +7341,7 @@ check("away from Blit, typing is plain until a method is chosen, and the bar say
       sc.row(4)[6:9] == "sa " and " EN " in sc.row(0), [sc.row(0), sc.row(4)])
 d = tempfile.mkdtemp(prefix="hibr-kbloc-")
 kenv = {"XDG_CONFIG_HOME": d}
-sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[F9, b"s", b"a"], pre=LOCAL, env=kenv)
+sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[F9, b"s", b"a"], pre=LOCAL, env=kenv)
 conf = screen.conftext(os.path.join(d, "hibr", "desktop.json"))
 check("and Next Keyboard switches to it: the bar says its label, and it types",
       sc.row(4)[6:10] == "<sa>" and " SH " in sc.row(0) and "shout" in conf,
@@ -7350,9 +7366,11 @@ UF = ('declare -gA UF\n'
       '    r := dt_textkey "${UF[$id]["$k"]}" "${UF[$id]["$c"]}" "$key" || return 1\n'
       '    UF[$id]["$k"]=${r% *}; UF[$id]["$c"]=${r##* }\n'
       '}\n'
-      'uid := dt_new "UF" 10 40 2 4 uf\n'
-      'UF[$uid]["a"]="alpha beta"; UF[$uid]["ac"]=0\n'
-      'UF[$uid]["b"]="gamma delta"; UF[$uid]["bc"]=11\n')
+      'fn uf_open(int id, ...rest) {\n'
+      '    UF[$id]["a"]="alpha beta"; UF[$id]["ac"]=0\n'
+      '    UF[$id]["b"]="gamma delta"; UF[$id]["bc"]=11\n'
+      '}\n'
+      'dt_new "UF" 10 40 2 4 uf\n')
 sc, _ = run(UF, feed=[press(6, 12), release(6, 12), b"X"])
 check("a click on a field without the keys puts the cursor where it landed",
       "gamma Xdelta" in sc.row(6) and "alpha beta" in sc.row(4), sc)
@@ -7383,8 +7401,9 @@ check("a job's variables come back to the desktop, a nested map and a value "
 # the app goes on being drawn and handed its keys. The stall mark is
 # lowered for this session, and its `held:` lines are the point of the test
 # rather than a failure.
-# A slow app's input reaches the screen late as well (wm/latency.hibr).
-expect(r"(held|slow): win:slw|late: slw's window")
+# A slow app's input reaches the screen late as well (wm/latency.hibr), and
+# in a process of its own leaves the person's key unanswered past the mark.
+expect(r"(held|slow): win:slw|late: slw's window|held: input:slw has not answered")
 SLWMARK = scratch("desktop-slw-key")
 SLW = ('fn slw_draw(int id, int h, int w, int row, int col) {\n'
        '    sleep 0.3\n'
@@ -7399,7 +7418,10 @@ SLW = ('fn slw_draw(int id, int h, int w, int row, int col) {\n'
 if os.path.exists(SLWMARK):
     os.unlink(SLWMARK)
 slwp = scratch("desktop-slw.hibr")
-open(slwp, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, SLW)))
+slws = fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n" % (load(MOD), WM, SLW))
+# The app's own file, which its process reads: where its calls are.
+slwf = re.search(r"dt_regload (\S+)", slws).group(1)
+open(slwp, "w").write(slws)
 slt = Term(slwp, env={"DT_TICK": "60", "DT_HOLDMS": "100", "DT_HOLDBY": "wall"},
            rows=ROWS, cols=COLS, settle=0.6)
 # Long enough for the three stalls in a minute that used to pause it, and
@@ -7426,7 +7448,7 @@ check("and the log names the stall, for whoever wrote it", len(held) >= 1, held)
 # And names the call inside it that took the time, and where it is: the
 # owner's 8-second stalls said `held: win:video` and nothing more, and
 # nobody could say which engine call had waited (0.99.544).
-named = [l for l in held if "slowest call sleep, " in l and (slwp + ":") in l]
+named = [l for l in held if "slowest call sleep, " in l and (slwf + ":") in l]
 check("and the line names the slowest call inside the callback, and its file and line",
       len(named) >= 1, held)
 # And says how much of it was the shell's own work: the app slept, so
@@ -7579,7 +7601,7 @@ open(slp, "w").write(
     "declare -gA SLW\n"
     "fn slw_draw(int id, int h, int w, int row, int col) { console put -p \"w$id\" 1 1 \"got: ${SLW[$id]:-none}\"; }\n"
     "fn slw_key(int id, key) { SLW[$id]=$key; [ \"$key\" = s ] && dt_save\n"
-    "  if [ \"$key\" = k ]; then dt_clipset kept-text copy; DT_CLIPKEEP=0; dt_clipsave; fi; return 0; }\n"
+    "  if [ \"$key\" = k ]; then dt_clipset kept-text copy; dt_set DT_CLIPKEEP 0; dt_clipsave; fi; return 0; }\n"
     "dt_app slw \"Slow Disk\" 6 30\ndt_new \"Slow Disk\" 6 30 3 4 slw\n"
     "dt_run\ndt_close\n" % (load(MOD), WM)))
 # Under the sanitizers the preload comes before ASan's runtime, which ASan
@@ -7760,6 +7782,39 @@ sc, _ = run(ONE)
 check("neither is there unless asked for",
       re.search(HMON, sc.row(0)) is None and re.search(r"\d\d:\d\d", sc.row(0)), sc.row(0))
 
+def barrun(env, want, after=(), pre="", session=""):
+    """The screen once want is on it, and after that whatever after sends.
+    An item on the bar or the strip is its own process's (ADR 0050), which
+    starts beside the desktop and says what it shows once it has read what
+    it reads, so the screen is read when that has come, never at a guess."""
+    path = scratch("desktop-barrun.hibr")
+    open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, fixture(pre), fixture(session)))
+    t = Term(path, env=dict({"DT_TICK": "60"}, **env), rows=ROWS, cols=COLS,
+             settle=0.5)
+    sc = t.until(want, 50)
+    if after:
+        t.keys(after)
+        sc = t.screen()
+    t.quit(b"qy", 1.0)
+    os.unlink(path)
+    return sc
+
+
+def onbar(text):
+    """Whether text is on the bar."""
+    return lambda s: text in s.row(0)
+
+
+def atglyph(text, off, act):
+    """A press or a release on the first cell text is drawn at, off cells
+    into it, wherever that is on the screen as it stands."""
+    def at(s):
+        r, c = s.find(text) or (0, 0)
+        return act(r, c + off)
+    return at
+
+
 # Prayer times (#70, ADR 0035): the window lists the day's six in order,
 # the next lit with a countdown; the bar shows the next when asked; and a
 # moment passed since the last look gives a note.
@@ -7775,19 +7830,23 @@ check("Prayer Times lists the day's six times in order, the next with how long u
 # An item of its own since 0.99.361 (it rode in the clock's text before), a
 # part of Prayer Times; its one switch is the pane's, DT_PBAR.
 PBAR = "dt_regload %s\n" % tree("programs/desktop/menubar/prayer.hibr")
-sc, _ = run(ONE, env=dict(LDN, DT_PBAR="on"), pre=PBAR)
+PNEXT = r"(Fajr|Dhuhr|Asr|Maghrib|Isha) \d\d:\d\d"
+sc = barrun(dict(LDN, DT_PBAR="on"), lambda s: re.search(PNEXT, s.row(0)), pre=PBAR,
+            session=ONE)
 check("Next Prayer in the Menu Bar puts the next one on the bar",
       re.search(r"(Fajr|Dhuhr|Asr|Maghrib|Isha) \d\d:\d\d .*\d\d:\d\d", sc.row(0)) is not None, sc.row(0))
-sc, _ = run(ONE, env=dict(LDN, DT_PBAR="on", DT_BARHIDE="clock"), pre=PBAR)
+sc = barrun(dict(LDN, DT_PBAR="on", DT_BARHIDE="clock"),
+            lambda s: re.search(PNEXT, s.row(0)), pre=PBAR, session=ONE)
 check("and it is its own item: taking the clock off leaves it there",
       re.search(r"(Fajr|Dhuhr|Asr|Maghrib|Isha) \d\d:\d\d", sc.row(0)) is not None
       and len(re.findall(r"\d\d:\d\d", sc.row(0))) == 1, sc.row(0))
 # And the strip's Prayer module has one switch, the pane's DT_PSTRIP, which
 # Control Strip > Modules turns too: CS_HIDE, the list's own for modules
 # with none, does not reach it (0.99.361).
-sc, _ = run(ONE, env=dict(LDN, DT_PSTRIP="on", CS_HIDE="nextprayer cursor"),
+sc = barrun(dict(LDN, DT_PSTRIP="on", CS_HIDE="nextprayer cursor"),
+            lambda s: re.search(r"\[(Fajr|Dhuhr|Asr|Maghrib|Isha|Sunrise)", s.text()),
             pre='CS_MODDIRS+=("%s")\ncs_modules\n' % os.path.dirname(
-                tree("programs/desktop/control-strip/nextprayer.hibr")))
+                tree("programs/desktop/control-strip/nextprayer.hibr")), session=ONE)
 check("the strip's Prayer module follows its own switch, not the list's",
       re.search(r"\[(Fajr|Dhuhr|Asr|Maghrib|Isha|Sunrise)", sc.text()) is not None
       and "[Cursor]" not in sc.text(), sc)
@@ -9678,22 +9737,22 @@ PWENV = {"DT_POWERDIR": os.path.join(PWD_, "sys"), "DT_PWCTL": PWCTL,
 PWPRE = "dt_regload %s\n" % tree("programs/desktop/menubar/power.hibr")
 
 pwsupply(62, "Discharging")
-sc, _ = run("", env=PWENV, pre=PWPRE)
+sc = barrun(PWENV, onbar("62%"), pre=PWPRE)
 check("a battery is on the menu bar, its level and its charge",
       "\u2584 62%" in sc.row(0), sc.row(0))
 pwsupply(62, "Charging", ac=1)
-sc, _ = run("", env=PWENV, pre=PWPRE)
+sc = barrun(PWENV, onbar("62%"), pre=PWPRE)
 check("and a mark while it charges", "\u21af\u2584 62%" in sc.row(0), sc.row(0))
 # With the blit glyph set -- the one switch for "a Blit font is in use" --
 # the battery is one picture a state rather than a bolt beside a battery,
 # and Menu Bar > Menu Mark hui is the hibr menu's mark; with any other set
 # neither, whatever Blit says about itself (0.99.360).
-sc, _ = run("", env=dict(PWENV, DT_GLYPHSET="blit", BLIT_VERSION=None),
-            pre=PWPRE)
+sc = barrun(dict(PWENV, DT_GLYPHSET="blit", BLIT_VERSION=None), onbar("62%"),
+           pre=PWPRE)
 check("with the blit glyph set a charging battery is one picture",
       "\U00101302\U00101303 62%" in sc.row(0) and "\uf0e7" not in sc.row(0), sc.row(0))
-sc, _ = run("", env=dict(PWENV, DT_GLYPHSET="nerd", BLIT_VERSION="0.2.40"),
-            pre=PWPRE)
+sc = barrun(dict(PWENV, DT_GLYPHSET="nerd", BLIT_VERSION="0.2.40"), onbar("62%"),
+           pre=PWPRE)
 check("and with nerd it is the bolt and the battery, whatever Blit says",
       "\uf0e7\uf242 62%" in sc.row(0), sc.row(0))
 sc, _ = run("", env={"DT_GLYPHSET": "blit", "BLIT_VERSION": None,
@@ -9710,11 +9769,11 @@ check("and with another set the mark stays its own",
 # On mains it says so whether or not it charges (Gitea #395), and Level on
 # Menu Bar off leaves the glyph without the number, as the speaker's does.
 pwsupply(100, "Full", ac=1)
-sc, _ = run("", env=PWENV, pre=PWPRE)
+sc = barrun(PWENV, onbar("100%"), pre=PWPRE)
 check("a full battery on mains wears the plug", "\u2301\u2588 100%" in sc.row(0),
       sc.row(0))
 pwsupply(62, "Discharging")
-sc, _ = run("", env=dict(PWENV, DT_PWLEVEL="0"), pre=PWPRE)
+sc = barrun(dict(PWENV, DT_PWLEVEL="0"), onbar("\u2584"), pre=PWPRE)
 check("and with Level on Menu Bar off the glyph is there without its number",
       "\u2584" in sc.row(0) and "62%" not in sc.row(0), sc.row(0))
 # Power is not only a battery (the owner, 2026-10-27): with none, the
@@ -9726,15 +9785,14 @@ sc, _ = run("", env=PWNONE, pre=PWPRE)
 check("a remote desktop with no battery has no power item on the bar",
       "%" not in sc.row(0).replace("Desktop", "") and "\u23fb" not in sc.row(0),
       sc.row(0))
-sc, _ = run("", env=dict(PWNONE, XDG_SESSION_ID="7"), pre=PWPRE)
+sc = barrun(dict(PWNONE, XDG_SESSION_ID="7"), onbar("\u23fb"), pre=PWPRE)
 check("the computer's own desktop with no battery has the power symbol",
       "\u23fb" in sc.row(0) and "%" not in sc.row(0).replace("Desktop", ""),
       sc.row(0))
-_pc = sc.row(0).find("\u23fb")
 # The item is put up by the first read of the batteries, a frame or two
-# after the desktop starts, so the press waits for it.
-sc, _ = run("", [1.0, press(0, _pc), release(0, _pc), 0.4],
-            env=dict(PWNONE, XDG_SESSION_ID="7"), pre=PWPRE)
+# after the desktop starts, so the press waits for it, and lands on it.
+sc = barrun(dict(PWNONE, XDG_SESSION_ID="7"), onbar("\u23fb"),
+           [atglyph("\u23fb", 0, press), atglyph("\u23fb", 0, release), 0.4], pre=PWPRE)
 check("and its menu is Power: Sleep, Restart and Shut Down, no battery line",
       sc.find("Shut Down") is not None and sc.find("Sleep") is not None and
       sc.find("charged") is None, sc)
@@ -9742,16 +9800,13 @@ check("and its menu is Power: Sleep, Restart and Shut Down, no battery line",
 # and a click opens the same menu.
 PWSTRIP = PWPRE + 'CS_MODDIRS+=("%s")\ncs_modules\n' % os.path.dirname(
     tree("programs/desktop/control-strip/power.hibr"))
-sc, _ = run("", env=dict(PWNONE, XDG_SESSION_ID="7"), pre=PWSTRIP)
-_ps = sc.find("[\u23fb]")
-check("a Power strip module shows the power symbol", _ps is not None, sc)
-_ps = _ps or (0, 0)
-sc, _ = run("", [press(_ps[0], _ps[1] + 1), release(_ps[0], _ps[1] + 1), 0.4],
-            env=dict(PWNONE, XDG_SESSION_ID="7"), pre=PWSTRIP)
+sc = barrun(dict(PWNONE, XDG_SESSION_ID="7"), "[\u23fb]", pre=PWSTRIP)
+check("a Power strip module shows the power symbol", sc.find("[\u23fb]") is not None, sc)
+sc = barrun(dict(PWNONE, XDG_SESSION_ID="7"), "[\u23fb]",
+           [atglyph("[\u23fb]", 1, press), atglyph("[\u23fb]", 1, release), 0.4],
+           pre=PWSTRIP)
 check("and a click on it opens the Power menu",
       sc.find("Shut Down") is not None and sc.find("Restart") is not None, sc)
-
-
 def pwlive(feed, env, want, pre=""):
     """A desktop driven by feed, its screen read once want is on it."""
     path = scratch("desktop-power.hibr")
@@ -9914,27 +9969,26 @@ check("a playing window on show holds output frames 33 ms apart, and hidden, "
       got)
 
 # The answer to a key is not held (Gitea #501): for DT_ANSWERMS after the
-# person's input, output from the focused window draws at once when that
-# window says it has something new, and not when it has nothing, when the
-# input was long ago, or when the output is another window's.
+# person's input, output from the focused window draws at once, and not
+# when the input was long ago, or when the output is another window's. A
+# window its app's own process draws reads its descriptors there and says
+# nothing here about having something new, so it counts as having it, as
+# an app with no _dirty always did (ADR 0050).
 ansf = scratch("answer-hold.txt")
-run('declare -gA ANS\n'
-    'ans_draw() { :; }\nans_idle() { ANS[$1]=read; }\n'
-    'ans_dirty() { [ "${ANS["new"]-}" = 1 ]; }\n'
+run('ans_draw() { :; }\n'
     'dt_new "Ans" 8 30 6 10 ans\ndt_new "Other" 8 30 6 50\n'
     'n := dt_ms\nr=\n'
-    'DT_FOCUS=1 DT_INAT=$n ANS["new"]=1\n'
-    'dt_answer "$n" && r+=" yes" || r+=" no"; r+=":${ANS[1]-}"\n'
-    'ANS["new"]=0\ndt_answer "$n" && r+=" yes" || r+=" no"\n'
-    'ANS["new"]=1 DT_INAT=$((n - 1000))\ndt_answer "$n" && r+=" yes" || r+=" no"\n'
+    'DT_FOCUS=1 DT_INAT=$n\n'
+    'dt_answer "$n" && r+=" yes" || r+=" no"\n'
+    'DT_INAT=$((n - 1000))\ndt_answer "$n" && r+=" yes" || r+=" no"\n'
     'DT_INAT=$n DT_FOCUS=2\ndt_answer "$n" && r+=" yes" || r+=" no"\n'
     'printf "%s\\n" "$r" > ' + ansf + '\n')
 got = open(ansf).read().split() if os.path.exists(ansf) else None
 if os.path.exists(ansf):
     os.unlink(ansf)
-check("the focused window's answer to a key draws at once, read first; not "
-      "when it has nothing new, the key was a second ago, or the output is "
-      "a window with no app", got == ["yes:read", "no", "no", "no"], got)
+check("the focused window's answer to a key draws at once; not when the key "
+      "was a second ago, or the output is a window with no app",
+      got == ["yes", "no", "no"], got)
 
 # And only a key, a press, a release or the wheel is that input: a drag is
 # sixty reports a second, and counted, it let every frame a dragged window's
@@ -10556,20 +10610,17 @@ sc, _ = run('dt_new Notes 6 24 2 2\n', [lambda s: press(*s.find("#")),
 check("and a press on the plain Full Screen button takes the whole display",
       sc.find("┤ Notes ├") is None and sc.find("File") is None, sc)
 # The menu bar's battery is Blit's two-cell one where those glyphs are in
-# force, in each of its three states.
-_pwf = scratch("pw-bar.txt")
-_pws = ('. %s\ndt_baritem() { printf "%%s\\n" "$2" >> %s; }\ndt_bariright() { :; }\n'
-        'DT_PWBAR=1; DT_PWLEVEL=0\nDT_PW["n"]=1; DT_PW["pct"]=50; DT_PW["ac"]=0\n'
-        'DT_PW["state"]=discharging; dt_pwbar\nDT_PW["state"]=charging; dt_pwbar\n'
-        'DT_PW["state"]=full; DT_PW["ac"]=1; dt_pwbar\n'
-        % (tree("programs/desktop/menubar/power.hibr"), _pwf))
-if os.path.exists(_pwf):
-    os.unlink(_pwf)
-run(_pws, env={"DT_GLYPHSET": "blit"})
-_pwl = open(_pwf).read().split("\n") if os.path.exists(_pwf) else []
+# force, in each of its three states, read off the bar.
+_pwl = []
+for _st, _ac in (("Discharging", 0), ("Charging", 1), ("Full", 1)):
+    pwsupply(50, _st, ac=_ac)
+    sc = barrun(dict(PWENV, DT_GLYPHSET="blit", BLIT_VERSION=None, DT_PWLEVEL="0"),
+               lambda s: re.search("[\U001012F0-\U0010130F]", s.row(0)), pre=PWPRE)
+    _m = re.search("[\U001012F0-\U0010130F]+", sc.row(0))
+    _pwl.append(_m.group(0) if _m else sc.row(0))
 check("the bar's battery is Blit's two cells, charging and on mains too",
-      [ord(x[0]) for x in _pwl[:3] if x] == [0x1012F8, 0x101302, 0x101308] and
-      all(len(x) == 2 for x in _pwl[:3]), _pwl)
+      [ord(x[0]) for x in _pwl] == [0x1012F8, 0x101302, 0x101308] and
+      all(len(x) == 2 for x in _pwl), _pwl)
 
 
 # A window that asks for a key's whole life (Gitea #485): the one key event,
@@ -10630,7 +10681,9 @@ check("and a terminal with no key events goes on with presses alone",
 
 
 # Two displays side by side, the bar on the left, a window on each, the right
-# one in full screen: what a person working on the left one sees.
+# one in full screen: what a person working on the left one sees. Each window
+# is filled with its title's first letter, which its app reads from its own
+# window's record.
 def fsboth(body, feed):
     if os.path.exists(FSTOLD):
         os.unlink(FSTOLD)
@@ -10638,15 +10691,14 @@ def fsboth(body, feed):
     open(f, "w").write(
         fixture("%s. %s\n"
         "fsw_draw() { console pen \"$DT_INK\" \"$DT_FACE\"; "
-        "console fill -p \"w$1\" 0 0 \"$2\" \"$3\" \"${FSG[$1]:-#}\"; }\n"
+        "console fill -p \"w$1\" 0 0 \"$2\" \"$3\" \"${DT[$1][\"title\"]:0:1}\"; }\n"
         "fsw_fullscreen() { echo \"told $1 $2\" >> %s; }\n"
         "dt_app fsw \"Game\" 8 20\ndt_open\n"
         "DT_DISPLAYS=(\"0 0 24 40 self\" \"0 40 24 40 self\")\n"
         "DT_DISPNAMES=(a b)\nDT_PRIMARY_COL=0\nDT_PRIMARY_W=40\n"
         "DT_PRIMARY_ROW=0\nDT_PRIMARY_H=24\nDT_FULLEND=shortcut\n"
-        "declare -gA FSG\n"
         "L := dt_new Left 6 20 5 5 fsw\nR := dt_new Right 6 20 5 50 fsw\n"
-        "FSG[$L]=L\nFSG[$R]=R\n%s\ndt_run\ndt_close\n"
+        "%s\ndt_run\ndt_close\n"
         % (load(MOD), WM, FSTOLD, body)))
     t = Term(f, rows=24, cols=80, settle=1.0)
     t.collect(0.8)
@@ -10665,7 +10717,7 @@ sc, told = fsboth('dt_fullscreen "$R" on\ndt_fullscreen "$L" on', [0.4])
 check("each display has a full-screen window of its own at once",
       sc.g[3][10] == "L" and sc.g[3][60] == "R" and sc.g[0][10] == "L" and
       not any("off" in x for x in told), (sc, told))
-sc, told = fsboth('Q := dt_new Next 6 20 10 50 fsw\nFSG[$Q]=Q\n'
+sc, told = fsboth('Q := dt_new Quill 6 20 10 50 fsw\n'
                   'dt_fullscreen "$R" on\ndt_fullscreen "$Q" on', [0.4])
 check("and a second one on the same display takes the first one's place",
       sc.g[3][60] == "Q" and "told 2 off" in told, (sc, told))
