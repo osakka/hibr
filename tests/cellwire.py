@@ -21,7 +21,8 @@ underline's colour of every cell -- and the two must be the same file:
     take away;
   - a resize and a close while frames are in flight, and an app killed in
     the middle of one: the frame is let go, the connection is not;
-  - each of the socket's guards, against a hand-written stream.
+  - each of the socket's guards, against a hand-written stream, a band's
+    move (`m`) among them.
 """
 import os
 import re
@@ -235,7 +236,14 @@ for name, data in (
         ("a translucency it never named",
          S + b"r 0 0 0 0 200000 0 0 1 a\ne\n"),
         ("links past CN_CWLKB", b"".join(
-            b"l %d 2000 %s\n" % (i, b"u" * 2000) for i in range(1, 40)))):
+            b"l %d 2000 %s\n" % (i, b"u" * 2000) for i in range(1, 40))),
+        # A band moved (`m ROW COL H W UP N`, a terminal window's scroll):
+        # no width, an UP that is not 0 or 1, a move as long as the band
+        # or none at all.
+        ("a move of no width", S + b"m 0 0 4 0 1 1\ne\n"),
+        ("a move up neither up nor down", S + b"m 0 0 4 80 2 1\ne\n"),
+        ("a move as long as its band", S + b"m 0 0 4 80 1 4\ne\n"),
+        ("a move of no rows", S + b"m 0 0 4 80 1 0\ne\n")):
     tk, log = guard([data])
     check("%s drops the connection" % name, tk and tk[-1][3] == 2, log)
 for name, data in (
@@ -263,6 +271,15 @@ for name, size in (("larger", "2 30 100"), ("smaller", "2 10 40")):
           "asked for again, then a whole one applied" % name,
           tk and set(x[3] for x in tk) == {0} and
           sum(x[0] for x in tk) == 2 and "again w1" in log, log)
+# A move within the view is applied with the frame it comes in, the rows
+# after it drawn over it; one past the view's edge is let go and the frame
+# still applied, as a picture placed past it is.
+tk, log = guard([GOOD, b"w w1 1\nm 0 0 24 80 1 2\nr 22 0 0 0 0 0 0 2 ok\ne\n"])
+check("a move within the view is applied with its frame",
+      tk and set(x[3] for x in tk) == {0} and sum(x[0] for x in tk) == 2, log)
+tk, log = guard([GOOD, b"w w1 1\nm 20 0 10 80 1 2\nr 1 0 0 0 0 0 0 2 ok\ne\n"])
+check("a move past the view's edge is let go, its frame applied",
+      tk and set(x[3] for x in tk) == {0} and sum(x[0] for x in tk) == 2, log)
 tk, log = guard([GOOD * 1, (b"w w1 1\n" + b"r 0 0 0 0 0 0 0 78 " + b"b" * 78
                             + b"\ne\n") * 8000])
 by = [x[2] for x in tk if x[2]]
@@ -270,4 +287,4 @@ check("a pass reads at most CN_CWPASS and leaves the rest for the next",
       len(by) >= 3 and max(by) <= 262144 + 4096 and
       sum(x[0] for x in tk) == 8001, log)
 
-report(52)
+report(58)
