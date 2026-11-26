@@ -2352,6 +2352,40 @@ No new verb and no new line: each is a `call` of another callback or a
   (`DT_DBLMS`, with `dt_isdbl` in `wm/loop.hibr`), and a window of an app
   with no `_draw` is sent its blank face by its process.
 
+### What the desktop's session suite found (2026-11-26)
+
+No new verb and no new line; two runtime-made requests, as `dt_winawake`
+is (`dt_wintextat`, `dt_wintip`), and three names more in `with`.
+
+- **A widget's press is worked where the widget was drawn.** A left press
+  in a window an app's own process draws goes there whole, as the mouse,
+  and the process runs what the desktop runs for its own windows -- a
+  scrollbar, then the focused field, then a field without the keys noted
+  for later (`dt_wgpress`, shared) -- before the window's `_mouse`, or a
+  click; whichever took the press is told its drags and release, the
+  desktop holding the button for that window until it comes up. Where a
+  window drew its fields and the tooltip under the pointer are told when
+  they change, so the I-beam and tips need no ask.
+- **A file that registers two apps is one process for both.** The second
+  app's window records go to the connection (`DT_RTCAPPS`), and its
+  requests on its own windows are its own (`dt_rvappof`).
+- **Input before a window is bound is kept for it** (`dt_rvearlygo`), given
+  in order after its `_open`, never dropped.
+- **A strip module with a switch shows when the switch is on** (`dt_swon`
+  where the list is made), as a bar item does.
+- **The input method runs in each app's own process** (the owner's choice,
+  recorded in `tools/appcalls.py`): its engine follows `DT_IME`, held text
+  is committed when the keys leave its window, and Next and Previous
+  Spelling are taken before the window's `_key` (`dt_rtimecheck`).
+  Not carried: Teach Word from an app's process. Its box is the desktop's,
+  and the box's answer is a shared function (`dt_imetaught`) handed as the
+  callback, which the desktop runs in itself, since it has the function --
+  a shared function handed by an app should run in that app's process.
+- **Nothing a launch needs is a program on the PATH**: the launch token is
+  read from `/dev/urandom` by the shell (Blit's guest has no `od`), and
+  `wm/powerlist.hibr` takes `lib/logind.hibr` itself, as `wm/lang.hibr`
+  takes `lib/tr.hibr`.
+
 ## Pictures, by hold (2026-11-22, protocol 8)
 
 An app in a process of its own draws pictures as it always has -- `img draw
