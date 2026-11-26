@@ -165,13 +165,19 @@ command -v dt_keep > /dev/null && dt_keep DT_TERMEND
 DT_TERMTRANS="${DT_TERMTRANS-0}"
 command -v dt_keep > /dev/null && dt_keep DT_TERMTRANS
 
+# Whether a colour is the #rrggbb the emulator takes: a pattern, where a
+# regex was compiled for each of the two colours on every frame of every
+# terminal -- 0.54 M instructions a frame of three writing terminals.
+tw_hex() {
+	[[ $1 == \#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F] ]]
+}
+
 # The colours to hand the emulator for the setting above, or "off".
 tw_colours() {
 	local wm=
 
 	if [ "$DT_TERMCOLOURS" = theme ] &&
-	   match "$DT_INK" '^#[0-9a-fA-F]{6}$' &&
-	   match "$DT_FACE" '^#[0-9a-fA-F]{6}$'; then
+	   tw_hex "$DT_INK" && tw_hex "$DT_FACE"; then
 		# Translucent: the text keeps the theme's ink and OSC 10 still
 		# answers with it, while the background is left to the display
 		# -- a `-` rather than a colour, because the colour differs
@@ -195,8 +201,7 @@ tw_colours() {
 	# The wallpaper's own mode where the desktop has one (Gitea #275).
 	dt_has dt_wallimgmode && wm := dt_wallimgmode
 	if dt_has dt_imgwill && [ -n "$DT_WALLIMG" ] && dt_imgwill "$wm" &&
-	   [ "${DT_TERMTRANS:-0}" = 0 ] &&
-	   match "$DT_FACE" '^#[0-9a-fA-F]{6}$'; then
+	   [ "${DT_TERMTRANS:-0}" = 0 ] && tw_hex "$DT_FACE"; then
 		ret "- $DT_FACE"
 	fi
 	ret off
@@ -209,32 +214,34 @@ fn tw_fit(int id, int h, int w) {
 	local -a cmd
 
 	[ "$h" -lt 1 ] || [ "$w" -lt 1 ] && return 1
-	# What this window's own program is called in ps, for anyone looking
-	# for it from outside: the window's title and its id, which is the
-	# handle `desktop ctl windows` lists it under. Only a hibr child
-	# wears it -- hibr reads HIBR_PROCTITLE at startup and removes it, so
-	# a window running vim shows vim, which is what a person wants
-	# anyway (Gitea #111). Four shells in four windows all read `hibr`
-	# before this.
-	pt := dt_title "$id"
-	# Two names, because `ps` and `top` read different things and the
-	# second one gets 15 bytes (Gitea #168). The long one is the sentence;
-	# the short one is role first -- `term:Files:3` -- so a person
-	# scanning `top` sees which window each shell belongs to instead of
-	# `desktop [Termin` cut mid-word, and `pgrep term:` finds them all.
-	#
-	# The id goes last and is never dropped: it is the handle
-	# `desktop ctl windows` lists the window under, so it is the part that
-	# identifies it even when the title has to be cut to fit.
-	pn := dt_shortname term "$pt" "$id"
-	# The long one leads with the session, then which window of it this
-	# is and what that window is called: `term [work::5:Files]`. It said
-	# `desktop [Files 5]` before, which named the role of the process
-	# that *started* it rather than what it is (Gitea #213).
-	local tsess
-	tsess := dt_holdsess
-	pt := dt_procfull term "$tsess" "$id" "$pt"
+	# Only a program not yet started is named: every later draw only
+	# keeps its size.
 	if [ -z "${TW[$id]["t"]}" ]; then
+		# What this window's own program is called in ps, for anyone looking
+		# for it from outside: the window's title and its id, which is the
+		# handle `desktop ctl windows` lists it under. Only a hibr child
+		# wears it -- hibr reads HIBR_PROCTITLE at startup and removes it, so
+		# a window running vim shows vim, which is what a person wants
+		# anyway (Gitea #111). Four shells in four windows all read `hibr`
+		# before this.
+		pt := dt_title "$id"
+		# Two names, because `ps` and `top` read different things and the
+		# second one gets 15 bytes (Gitea #168). The long one is the sentence;
+		# the short one is role first -- `term:Files:3` -- so a person
+		# scanning `top` sees which window each shell belongs to instead of
+		# `desktop [Termin` cut mid-word, and `pgrep term:` finds them all.
+		#
+		# The id goes last and is never dropped: it is the handle
+		# `desktop ctl windows` lists the window under, so it is the part that
+		# identifies it even when the title has to be cut to fit.
+		pn := dt_shortname term "$pt" "$id"
+		# The long one leads with the session, then which window of it this
+		# is and what that window is called: `term [work::5:Files]`. It said
+		# `desktop [Files 5]` before, which named the role of the process
+		# that *started* it rather than what it is (Gitea #213).
+		local tsess
+		tsess := dt_holdsess
+		pt := dt_procfull term "$tsess" "$id" "$pt"
 		if [ -n "${DT[$id]["prog"]-}" ] && [ -z "${TW[$id]["took"]-}" ] && tw_takeback "$id" "$h" "$w"; then
 			:
 		elif [ -n "${TW[$id]["argvn"]}" ]; then
