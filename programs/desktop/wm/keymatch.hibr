@@ -144,7 +144,7 @@ fn dt_akeyof(app, act) {
 # deleting a word, vi's ctrl-w window commands -- so ctrl-w closes any
 # window but a terminal's, where it reaches the program.
 fn dt_keyassigned(key) {
-	local knorm an v
+	local knorm
 
 	case $key in
 	ctrl-* | alt-* | super-* | shift-f[0-9]* | f[0-9]* | button[0-9]* | shift-button[0-9]*) ;;
@@ -154,17 +154,46 @@ fn dt_keyassigned(key) {
 		case $key in ctrl-[a-z]) return 1 ;; esac
 	fi
 	knorm := dt_keynorm "$key"
-	for an in "${!DT_KEYS[@]}"; do
-		# An input method's keys are taken only while a word is held
-		# (dt_imeaction, before the window): otherwise a terminal keeps
-		# them, ctrl-space for emacs among them.
-		case $an in ime*) continue ;; esac
-		dt_keyin "${DT_KEYS["$an"]}" "$knorm" && return 0
-	done
-	for an in "${!DT_APPKEY[@]}"; do
-		dt_keyin "${DT_APPKEY["$an"]}" "$knorm" && return 0
-	done
-	return 1
+	# An input method's keys are taken only while a word is held
+	# (dt_imeaction, before the window): otherwise a terminal keeps them,
+	# ctrl-space for emacs among them -- dt_keybound leaves them out.
+	dt_keybound "$knorm"
+}
+
+# Whether a key, already through dt_keynorm, is a chord of any of the
+# desktop's own shortcuts or an app's launch key -- an input method's left
+# out, which are taken only while a word is held. Every chord of them all
+# is put through dt_keynorm once into a set, made again whenever either
+# table reads differently: asked of every key a window its app's own
+# process draws is given, the walk of thirty shortcuts it replaces cost
+# 3.7 ms a key.
+declare -gA DT_KEYSET
+DT_KEYSETSIG=
+fn dt_keybound(knorm) {
+	local sig an c n
+	local -a cs
+
+	sig="${!DT_KEYS[*]}|${DT_KEYS[*]}|${!DT_APPKEY[*]}|${DT_APPKEY[*]}"
+	if [ "$sig" != "$DT_KEYSETSIG" ]; then
+		DT_KEYSETSIG=$sig
+		DT_KEYSET=()
+		for an in "${!DT_KEYS[@]}"; do
+			case $an in ime*) continue ;; esac
+			read -ra cs <<< "${DT_KEYS["$an"]}"
+			for c in "${cs[@]}"; do
+				n := dt_keynorm "$c"
+				DT_KEYSET["$n"]=1
+			done
+		done
+		for an in "${!DT_APPKEY[@]}"; do
+			read -ra cs <<< "${DT_APPKEY["$an"]}"
+			for c in "${cs[@]}"; do
+				n := dt_keynorm "$c"
+				DT_KEYSET["$n"]=1
+			done
+		done
+	fi
+	[ -n "$knorm" ] && [ -n "${DT_KEYSET["$knorm"]+x}" ]
 }
 
 # Whether a key, already through dt_keynorm, is one of a shortcut's chords
@@ -227,10 +256,18 @@ fn dt_keyshow(k, short = "") {
 # placeholder modifier. A chord naming a modifier this does not know --
 # `mod-c`, from before 0.99.509 -- comes back as itself after a `?`, which
 # no key pressed ever is, so it matches nothing rather than a plain c.
+declare -gA DT_KEYNORMC
 fn dt_keynorm(k) {
 	local base=$k mods= out= c=0 a=0 s=0 u=0 w
 	local -a ws
 
+	# Each name worked out once: a plain key is compared with every
+	# shortcut's chords on its way to a window, 34 of these a key, each
+	# 37 us worked out afresh.
+	if [ -n "${DT_KEYNORMC["$k"]+x}" ]; then
+		ret "${DT_KEYNORMC["$k"]}"
+		return 0
+	fi
 	# A key that is itself a minus -- `-`, Volume Down's `mod--` -- ends
 	# in one: taking what follows the last dash made it no key at all,
 	# which matched every action left unbound, Quit among them.
@@ -249,7 +286,7 @@ fn dt_keynorm(k) {
 		shift) s=1 ;;
 		super) u=1 ;;
 		"") ;;
-		*) ret "?$k"; return 0 ;;
+		*) DT_KEYNORMC["$k"]="?$k"; ret "?$k"; return 0 ;;
 		esac
 	done
 	# A terminal with no kitty keyboard sends alt-shift-l as ESC L, which
@@ -261,6 +298,7 @@ fn dt_keynorm(k) {
 	[ "$a" = 1 ] && out="${out}alt-"
 	[ "$s" = 1 ] && out="${out}shift-"
 	[ "$u" = 1 ] && out="${out}super-"
+	DT_KEYNORMC["$k"]=$out$base
 	ret "$out$base"
 }
 
