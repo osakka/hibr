@@ -265,20 +265,23 @@ fn dt_appget(int id, cb, ...args) {
 }
 
 # Which app a ticker belongs to: the one whose file registered it, or "-"
-# when the desktop itself did.
+# when the desktop itself did. The desktop asks its registry (dt_rvsrcapp);
+# an app's own process, where every ticker with a file is its own file's,
+# answers with its own app (DT_RTPFX) -- so this shared code reads no
+# registry, and the app table goes only to a process whose code reads it
+# (ADR 0050: it was sent to every process, 18.6 KB and 3.1 M instructions
+# a hello, for this one question).
 fn dt_tickowner(f) {
-	local src a
+	local a
 
 	if [ -z "${DT_TICKAPP["$f"]+x}" ]; then
 		DT_TICKAPP["$f"]=-
-		src=${DT_TICKSRC["$f"]-}
-		if [ -n "$src" ]; then
-			for a in "${!DT_APPS[@]}"; do
-				if [ "${DT_APPS[$a]["src"]-}" = "$src" ]; then
-					DT_TICKAPP["$f"]=$a
-					break
-				fi
-			done
+		if [ -n "${DT_TICKSRC["$f"]-}" ]; then
+			if [ "${#DT_RTPFX[@]}" -gt 0 ]; then
+				DT_TICKAPP["$f"]=${DT_RTPFX[0]}
+			elif dt_has dt_rvsrcapp && a := dt_rvsrcapp "${DT_TICKSRC["$f"]}"; then
+				DT_TICKAPP["$f"]=$a
+			fi
 		fi
 	fi
 	ret "${DT_TICKAPP["$f"]}"
