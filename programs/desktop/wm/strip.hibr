@@ -118,12 +118,16 @@ cs_relist() {
 	fi
 	cs_ordered
 	for m in "${CS_MOD_ORD[@]}"; do
-		# A module with a switch of its own is that switch, through its
-		# _shown; CS_HIDE is for the rest, so the two never disagree.
-		if [ -z "${CS_MODS[$m]["svar"]-}" ]; then
+		# A module with a switch of its own is that switch, read here as
+		# the bar reads an item's (dt_swon): its process is never asked, so
+		# one drawn by its own process shows exactly when its switch is on.
+		# CS_HIDE is for the rest, so the two never disagree.
+		if [ -n "${CS_MODS[$m]["svar"]-}" ]; then
+			dt_swon "${CS_MODS[$m]["svar"]}" || continue
+		else
 			case " ${CS_HIDE-} " in *" $m "*) continue ;; esac
+			dt_has "${m}_shown" && ! dt_prefixfn "$m" shown && continue
 		fi
-		dt_has "${m}_shown" && ! dt_prefixfn "$m" shown && continue
 		CS_MOD_LIST+=("$m")
 	done
 	[ "${#DT_RVX[@]}" = 0 ] || dt_rvxstrips

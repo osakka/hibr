@@ -235,6 +235,32 @@ fn dt_rvbind(int id) {
 		[ -z "${DT[$id]["open"]-}" ] || dt_rvsend "$id" 0 open "${DT_RVOPEN[$id]}"
 		unset DT_RVOPEN[$id]
 	fi
+	dt_rvearlygo "$id"
+	return 0
+}
+
+# What the person gave a window before its process had it -- a click, a
+# key, a drop on the face it shows while its app starts: kept, a line each
+# with the callback and its words (dt_rtline's encoding), and given to it in
+# order once it is bound, after its _open. Never dropped for being early.
+declare -gA DT_RVEARLY
+fn dt_rvearlygo(int id) {
+	local l x
+	local -a w a
+
+	[ -n "${DT_RVEARLY[$id]-}" ] || return 0
+	x=${DT_RVEARLY[$id]}
+	unset DT_RVEARLY[$id]
+	while IFS= read -r l; do
+		[ -n "$l" ] || continue
+		read -ra w <<< "$l"
+		a=()
+		for l in "${w[@]:1}"; do
+			l := dt_rtdec "$l"
+			a+=("$l")
+		done
+		dt_rvcall "$id" "${a[@]}" || true
+	done <<< "$x"
 	return 0
 }
 
@@ -427,8 +453,15 @@ fn dt_rvcall(int id, cb, ...args) {
 
 	kind=${cb#"${ap}_"}
 	if [ -z "${DT_RVC[$id]}" ]; then
-		dt_rvonce "early:$id" "app runtime: window $id of $ap was given $kind before its view was bound; not sent"
-		return 1
+		# Given to it once it is bound (dt_rvearlygo). A key is answered as
+		# taken: what the desktop does with one a window declines must
+		# not run before the window has had it.
+		x := dt_rtline early "$cb" "${args[@]}"
+		DT_RVEARLY[$id]+=$x$'\n'
+		dt_want 10
+		# Close asked is held for the answer, as below.
+		[ "$kind" != canclose ]
+		return
 	fi
 	# Its app has gone: nothing to send to, and a key is declined, so the
 	# desktop's own action on it -- Close among them -- still runs.
@@ -561,7 +594,7 @@ fn dt_rvhotoff(keep = "") {
 fn dt_rvforget(int id) {
 	local c=${DT_RVC[$id]-} fd i p x
 
-	unset DT_RVC[$id] DT_RVGEN[$id] DT_RVARGS[$id] DT_RVDIRTY[$id] DT_RVUNC[$id] DT_RVOPEN[$id] DT_RVCLOSE[$id] DT_TEXTAT["$id"]
+	unset DT_RVC[$id] DT_RVGEN[$id] DT_RVARGS[$id] DT_RVDIRTY[$id] DT_RVUNC[$id] DT_RVOPEN[$id] DT_RVCLOSE[$id] DT_TEXTAT["$id"] DT_RVEARLY[$id]
 	# A window gone before it was taken up waits for its file no longer.
 	if [ -n "${DT_RVRESUME[$id]+x}" ]; then
 		unset DT_RVRESUME[$id]

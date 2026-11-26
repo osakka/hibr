@@ -496,11 +496,12 @@ fn dt_rtcalled(line) {
 		# alone, never every movement to every process (ADR 0050): the
 		# pixel of a pointer report (DT_PX, DT_PY, which an app reads
 		# beside the cell it is told), and a key's phase and codes for a
-		# window that asked for its whole life (wm/keyphase.hibr). These
-		# names and no others.
+		# window that asked for its whole life (wm/keyphase.hibr), and
+		# where in a strip module a press landed (CS_CLICKC). These names
+		# and no others.
 		for ((x = 1; x + 1 < ${#w[@]}; x += 2)); do
 			case ${w[$x]} in
-			DT_PX | DT_PY | DT_KEYPHASE | DT_KEYCODE | DT_KEYBASE | DT_KEYMODS)
+			DT_PX | DT_PY | DT_KEYPHASE | DT_KEYCODE | DT_KEYBASE | DT_KEYMODS | CS_CLICKC)
 				name := dt_rtdec "${w[$((x + 1))]}"
 				declare -g "${w[$x]}=$name"
 				;;

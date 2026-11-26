@@ -522,6 +522,12 @@ dt_rvpfn() {
 		return 0
 		;;
 	pane:click | pane:wheel | strip:click)
+		# Where in a strip module the press landed (CS_CLICKC, which the
+		# workspace numbers read) travels with the click.
+		if [ "$k" = strip ]; then
+			x := dt_rtline with CS_CLICKC "$CS_CLICKC"
+			dt_rtsay "$c" "$x"
+		fi
 		dt_rvxinput "$p" "$k" "${1-}"
 		x := dt_rvkinput "$c" kcall "$k:$p:$what"
 		dt_rvxsend "$c" "$x" "${p}_$what" "$@"
