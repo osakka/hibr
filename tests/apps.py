@@ -3271,6 +3271,8 @@ for _m in os.listdir(BUILT_MODS):
 _there = subprocess.run([sx.HIBR, "-c", "need img 2> /dev/null && echo there"],
                         capture_output=True, text=True,
                         env=dict(os.environ, HIBR_MODPATH=NOIMG)).stdout.strip()
+expect(r"mod: img: not found on the module path")
+expect(r"need: img: nothing offers it")
 sc = run_img(os.path.abspath("tests/img-2x2.png"), NOIMG)
 check("a missing img module says so, not \"cannot show\" the file",
       sc.find("Image support isn't installed") is not None,
@@ -3875,13 +3877,16 @@ shutil.rmtree(CB, True)
 # A notification from a program in a terminal window is the desktop's own
 # and is sent on; a bell is sent on and marks an unfocused window's title
 # until it is clicked; a link stays a link.
-NOTE9 = "DT_OPENCMD=(/bin/sh -c 'sleep 0.5; printf \"\\033]9;build done\\007\"; sleep 5')"
+# The program and its note stay while the check looks: a terminal's
+# process starting under load can take longer than a five-second program.
+NOTE9 = ("DT_OPENCMD=(/bin/sh -c 'sleep 0.5; printf \"\\033]9;build done\\007\"; sleep 30')\n"
+         "DT_NOTEMS=60000")
 sc = run(*TERM, pre=NOTE9, wait=1.5, end=None, until="build done")
 check("a program's notification shows on the desktop",
       sc.find("build done") is not None, sc)
 check("and is sent on to the real terminal", b"\x1b]9;" in sc.out and
       b"build done\x07" in sc.out, sc)
-BELL = "DT_OPENCMD=(/bin/sh -c 'sleep 0.5; printf \"\\007\"; sleep 5')"
+BELL = "DT_OPENCMD=(/bin/sh -c 'sleep 0.5; printf \"\\007\"; sleep 30')"
 sc = run("clock", "8 24 14 50", pre=BELL, wait=1.5, end=None,
          also=[("Term", TW, "term")], until="\u2022 Term")
 check("a bell from a window without focus rings the real terminal",
@@ -6938,7 +6943,8 @@ exec %(real)s "${a[@]}"
     check("a size chosen on the Camera menu reaches the camera, which was let go of first",
           len(ca) == 2 and "-video_size 1920x1080" in ca[0] and "-video_size 640x480" in ca[1] and
           sc.find("busy") is None and any("▀" * 20 in sc.row(r) for r in range(3, 20)), (ca, sc))
-    os.unlink(os.path.join(camd, "args"))
+    if os.path.exists(os.path.join(camd, "args")):
+        os.unlink(os.path.join(camd, "args"))
     sc = run("camera", "22 64 2 2", pre=campre, env=camenv2, tries=80,
              ready=lambda s: any("▀" * 20 in s.row(r) for r in range(3, 20)))
     ca = camargs()
