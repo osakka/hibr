@@ -1416,33 +1416,48 @@ int asg_wasex(vec *old)
 	return sv && sv->w && sv->w->ex;
 }
 
+/* Where the name at the start of an assignment ends; kv itself when it
+   does not start with one. */
+char *asg_name(char *kv)
+{
+	char *p = kv;
+	unsigned c;
+
+	while ((c = (unsigned char)*p) == '_' || (c | 32) - 'a' < 26 ||
+	       (c - '0' < 10 && p > kv))
+		p++;
+	return p;
+}
+
+/* The = of an assignment whose target ends at p: p itself, or the one of
+   a += there; else the first = in the word. */
+char *asg_at(char *kv, char *p)
+{
+	if (*p == '=')
+		return p;
+	if (*p == '+' && p[1] == '=')
+		return p + 1;
+	return strchr(kv, '=');
+}
+
 /* Where an expanded assignment's name ends: the = after the name and every
    [subscript] it has, not merely the first = in the word -- a key may hold
    one, and `m["a=b"]=1` split at the first emptied the whole map. bash
-   splits after the subscript too. Each subscript ends where xsubend says,
-   with mk marking what was quoted or expanded, so a key's own ] or ]= is
-   the key's. */
-char *asg_eq(char *kv, const char *mk)
+   splits after the subscript too. The subscripts are found by bi_chain,
+   the one scan bi_keys and ex_asg use, with mk marking what was quoted or
+   expanded, so a key's own ] or ]= is the key's. */
+char *asg_eq(sh *s, char *kv, const char *mk)
 {
-	char *p = kv;
+	char *p = asg_name(kv), *r;
 
-	while (*p == '_' || (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
-	       (p > kv && *p >= '0' && *p <= '9'))
-		p++;
-	if (p == kv)
-		return strchr(kv, '=');
-	while (*p == '[') {
-		char *e = xsubend(p + 1, mk ? mk + (p + 1 - kv) : 0);
-
-		if (!e)
-			return strchr(kv, '=');
-		p = e + 1;
+	if (p > kv && *p == '[') {
+		*p = 0;
+		r = bi_chain(s, kv, p, mk, 0, 0);
+		*p = '[';
+		if (r)
+			p = r;
 	}
-	if (*p == '+' && p[1] == '=')
-		return p + 1;
-	if (*p == '=')
-		return p;
-	return strchr(kv, '=');
+	return asg_at(kv, p);
 }
 
 /* Apply temporary assignments, remembering the previous values, and put in
@@ -1459,7 +1474,7 @@ void asg_push(sh *s, vec *asg, vec *old, vec *env, int sc)
 
 	for (i = 0; i < asg->n; i++) {
 		kv = (char *)asg->p[i];
-		q = asg_eq(kv, 0);
+		q = asg_eq(s, kv, 0);
 		if (!q)
 			continue;
 		*q = 0;
@@ -1724,16 +1739,24 @@ void asg_cat(sh *s, var *v, const char *old, const char *add, str *out)
 	s_cat(out, add);
 }
 
-/* Apply a name=value assignment to the shell variable table. */
+/* Apply a name=value assignment to the shell variable table. A target
+   with subscripts is split once, by bi_chain, which finds where each ends
+   and reads its key in place: that scan also says where the = is. When
+   the chain read by xsubend is not followed by one, it is read again with
+   each subscript ending at the next ], as bi_keys reads text. kv is the
+   expansion's own copy and is not read again, so a target that was
+   assigned is left cut where it was split. */
 int ex_asg(sh *s, char *kv, const char *mask, int ex_flag)
 {
-	char *q = asg_eq(kv, mask);
-	char *br, *plus = 0;
+	char *br = asg_name(kv), *q, *ke = 0, *plus = 0;
 	vec *ks;
 	str cat;
 	var *rv;
-	int ro;
+	int ro, how;
 
+	if (br > kv && *br == '[')
+		goto sub;
+	q = asg_at(kv, br);
 	if (!q)
 		return HIBR_OK;
 	if (s->sopt & O_ALLEXP)
@@ -1743,8 +1766,7 @@ int ex_asg(sh *s, char *kv, const char *mask, int ex_flag)
 		plus = q - 1;
 		*plus = 0;
 	}
-	br = strchr(kv, '[');
-	if (!br) {
+	{
 		int rc;
 		const char *tn = kv, *val = q + 1;
 
@@ -1758,22 +1780,35 @@ int ex_asg(sh *s, char *kv, const char *mask, int ex_flag)
 		val = cat.p ? cat.p : "";
 		rc = v_assign(s, kv, val, ex_flag, 1);
 		s_free(&cat);
-		if (plus)
-			*plus = '+';
+		*plus = '+';
 		*q = '=';
 		return rc;
 	}
+sub:
 	ks = vb_get(s);
-	if (!bi_keys(s, kv, mask, ks)) {
+	*br = 0;
+	for (how = 0; how < 2; how++) {
+		ke = bi_chain(s, kv, br, mask, ks, how);
+		if (ke && (*ke == '=' || (*ke == '+' && ke[1] == '=')))
+			break;
+		if (ke) {
+			bi_unkeys(br, ke);
+			*br = 0;
+			ks->n = 0;
+		}
+		ke = 0;
+	}
+	if (!ke) {
+		*br = '[';
 		lg(HIBR_LERR, "`%s': not a valid identifier", kv);
 		vb_put(s, ks);
-		if (plus)
-			*plus = '+';
-		*q = '=';
 		return HIBR_FAIL;
 	}
+	q = *ke == '+' ? ke + 1 : ke;
+	if (s->sopt & O_ALLEXP)
+		ex_flag = 1;
 	v_refused = 0;
-	if (plus) {
+	if (q != ke) {
 		const char *old = v_getp(s, kv, (char **)ks->p, (int)ks->n);
 		const char *tn = kv;
 
@@ -1781,7 +1816,6 @@ int ex_asg(sh *s, char *kv, const char *mask, int ex_flag)
 		asg_cat(s, v_findr(s, &tn), old, q + 1, &cat);
 		v_setp(s, kv, (char **)ks->p, (int)ks->n, cat.p ? cat.p : "");
 		s_free(&cat);
-		*plus = '+';
 	} else {
 		v_setp(s, kv, (char **)ks->p, (int)ks->n, q + 1);
 	}
@@ -1791,8 +1825,6 @@ int ex_asg(sh *s, char *kv, const char *mask, int ex_flag)
 
 		ro = (rv = v_findr(s, &rn)) && rv->ro;
 	}
-	*br = '[';
-	*q = '=';
 	return s->stop || ro || v_refused ? HIBR_FAIL : HIBR_OK;
 }
 
@@ -1840,7 +1872,7 @@ void ex_trace(sh *s, char **av, int ac)
    stays literal and a key's own ] stays the key's. */
 void ex_bind(sh *s, node *n)
 {
-	char *w, *mk = 0, *br;
+	char *w, *mk = 0, *br, *ke;
 	vec *ks;
 
 	if (n->s) {
@@ -1857,10 +1889,10 @@ void ex_bind(sh *s, node *n)
 		return;
 	}
 	ks = vb_get(s);
-	br = bi_keys(s, w, mk, ks);
+	br = bi_keys(s, w, mk, ks, &ke);
 	v_copyp(s, w, (char **)ks->p, (int)ks->n, "RET");
 	if (br)
-		*br = '[';
+		bi_unkeys(br, ke);
 	lg(HIBR_LDBG, "bound the result slot to %s", w);
 	vb_put(s, ks);
 }
@@ -2016,7 +2048,7 @@ int ex_cmd(sh *s, node *n)
 		}
 		for (w = n->aw; w && !s->xerr; w = w->nx) {
 			char *mk = 0, *kv = xone_fq(s, w, &mk, HIBR_XONE | HIBR_XASG |
-						    w->p->arr * HIBR_XSUB);
+						    (w->p->arr ? HIBR_XSUB : 0));
 			if (s->xerr)
 				break;
 			if (ac) {

@@ -1367,7 +1367,7 @@ char *xquote(sh *s, const char *v, int bs)
    since the text is a variable's own value (Gitea #471). */
 const char *xbyname(sh *s, const char *r)
 {
-	char *w, *br;
+	char *w, *br, *ke;
 	const char *v;
 	vec *ks;
 
@@ -1375,7 +1375,7 @@ const char *xbyname(sh *s, const char *r)
 		return xval(s, r);
 	w = ar_dup(s->xa, r, strlen(r));
 	ks = vb_get(s);
-	br = bi_keys(s, w, 0, ks);
+	br = bi_keys(s, w, 0, ks, &ke);
 	v = br ? hibr_getp(s, w, (char **)ks->p, (int)ks->n) : 0;
 	lg(HIBR_LTRC, "indirect %s reached %s", r, v ? v : "(unset)");
 	vb_put(s, ks);
@@ -1688,30 +1688,6 @@ void xpart(sh *s, part *p, str *b, str *m)
 		a = xnum(s, ax_text(s, p));
 		XV(s, p, b, m, a, strlen(a));
 		return;
-	}
-}
-
-/* Expand the rest of a word's parts, marking each [ and ] an expansion
-   made (X_MEXP) beside its quoting, so a subscript's own brackets can be
-   told from a key's: those two are all that decide where one ends, and a
-   quoted part's bytes are marked by its quoting already. A
-   statement's assignment asks for this only when the parser found an
-   unquoted expansion in its subscript (w_subx, kept as arr on its first
-   part), so x=$i and m["k$i"]=v never come here. */
-void xpartsub(sh *s, part *p, str *b, str *m)
-{
-	size_t b0;
-	char *t;
-
-	for (; p; p = p->nx) {
-		b0 = b->n;
-		xpart(s, p, b, m);
-		if (p->k == P_TXT || p->q || b->n == b0 ||
-		    (!memchr(b->p + b0, '[', b->n - b0) &&
-		     !memchr(b->p + b0, ']', b->n - b0)))
-			continue;
-		for (t = b->p + b0; (t = strpbrk(t, "[]")) != 0; t++)
-			m->p[t - b->p] |= X_MEXP;
 	}
 }
 
@@ -2637,14 +2613,22 @@ void xwm(sh *s, word *w, vec *out, int fl, vec *outm)
 #define xwm xwm_
 #endif
 
-/* Expand a word into zero or more fields. */
+/* Expand a word into zero or more fields. Under HIBR_XSUB each [ and ] an
+   unquoted expansion makes is marked X_MEXP beside its quoting, so a
+   subscript's own brackets can be told from a key's -- those two are all
+   that decide where one ends, and a quoted part is marked by its quoting
+   already. A statement's assignment asks for it only when the parser found
+   an unquoted expansion in its subscript (w_subx, kept as arr on the
+   word's first part: how many parts the target spans, the value's then
+   expanded plainly), so x=$i and m["k$i"]=v pay nothing for it. */
 void xwm(sh *s, word *w, vec *out, int fl, vec *outm)
 {
 	str *b, *m;
 	part *p;
-	size_t k;
+	size_t k, xb;
 	part first;
-	unsigned brk0;
+	unsigned brk0, xn;
+	char *xt;
 	int brk;
 
 	if (!w)
@@ -2811,11 +2795,22 @@ normal:
 		xpart(s, &first, b, m);
 		p = p->nx;
 	}
-	if (fl & HIBR_XSUB)
-		xpartsub(s, p, b, m);
-	else
-		for (; p; p = p->nx)
+	if (fl & HIBR_XSUB) {
+		xn = w->p->k == P_TXT && w->p->arr ? w->p->arr : (unsigned)-1;
+		for (; p; p = p->nx) {
+			xb = b->n;
 			xpart(s, p, b, m);
+			if (p->k != P_TXT && !p->q)
+				for (xt = b->p + xb; *(xt += strcspn(xt, "[]")); xt++)
+					m->p[xt - b->p] |= X_MEXP;
+			if (!--xn) {
+				p = p->nx;
+				break;
+			}
+		}
+	}
+	for (; p; p = p->nx)
+		xpart(s, p, b, m);
 	brk = x_brkn != brk0;
 	if (brk && (fl & (HIBR_XPAT | HIBR_XONE)) && !(fl & HIBR_XBRK))
 		xunbrk(m);
@@ -3326,13 +3321,13 @@ char *ax_unq(struct ax *a, const char *nm, char **mk)
    vec pool at all, since every arithmetic read of one would pay for it. */
 void ax_path(struct ax *a, const char *nm, char **base, vec *ks)
 {
-	char *w, *mk = 0;
+	char *w, *mk = 0, *ke;
 
 	if (strpbrk(nm, "\"'"))
 		w = ax_unq(a, nm, &mk);
 	else
 		w = ar_dup(a->s->xa, nm, strlen(nm));
-	bi_keys(a->s, w, mk, ks);
+	bi_keys(a->s, w, mk, ks, &ke);
 	*base = w;
 }
 

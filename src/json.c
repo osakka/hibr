@@ -369,13 +369,13 @@ short j_guess(const char *v)
 int j_parsep(sh *s, char *nm, ent *root)
 {
 	vec *ks = vb_get(s);
-	char *br = bi_keys(s, nm, s->amask ? s->amask[2] : 0, ks);
+	char *ke, *br = bi_keys(s, nm, s->amask ? s->amask[2] : 0, ks, &ke);
 	var *v;
 	ent *e;
 
 	if (!br || !ks->n) {
 		if (br)
-			*br = '[';
+			bi_unkeys(br, ke);
 		vb_put(s, ks);
 		return 0;
 	}
@@ -396,7 +396,7 @@ int j_parsep(sh *s, char *nm, ent *root)
 		mp_free(root->map);
 		free(root->s);
 	}
-	*br = '[';
+	bi_unkeys(br, ke);
 	vb_put(s, ks);
 	return 1;
 }

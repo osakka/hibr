@@ -248,74 +248,88 @@ int b_exp(sh *s, int ac, char **av)
 	return HIBR_OK;
 }
 
-/* Add the key from r to end, the subscript's own text, to ks: resolved as
-   a subscript of word, a negative index counted back from its last. */
-void bi_key1(sh *s, char *word, char *r, char *end, const char *mk, vec *ks)
+/* Put a split word back: the [ at br and every ] cut before ke. */
+void bi_unkeys(char *br, char *ke)
 {
-	char *k;
-
-	*end = 0;
-	k = xkey_q(s, word, r, mk ? mk + (r - word) : 0);
-	k = ar_dup(s->xa, k, k == r ? (size_t)(end - r) : strlen(k));
-	v_add(ks, k);
-	if (k[0] == '-' && isdigit((unsigned char)k[1]) && !xassoc(s, word))
-		ks->p[ks->n - 1] = xneg(s, word, (char **)ks->p, (int)ks->n - 1);
-	*end = ']';
+	*br = '[';
+	for (br++; (br += strlen(br)) < ke; br++)
+		*br = ']';
 }
 
-/* Read the subscripts from just past br to the end of word into ks, each
-   ending where xsubend says or, flat, at the next ]; 1 when they take the
-   whole of it, else 0 with ks as it was. */
-int bi_chain(sh *s, char *word, char *br, const char *mk, vec *ks, int flat)
+/* Read the subscripts from just past br into ks: the one scan of a
+   subscript chain. Each ends where xsubend says; how says how a target
+   given as text is read again when that does not take it whole -- 1, at
+   the next ]; 2, one subscript to the last ]. Each key is resolved as a
+   subscript of word, a negative index counted back from its last, and
+   read in place: its ] is cut to a NUL, never copied, so it lives as long
+   as the word, and bi_unkeys puts the ] back. The answer is the byte after
+   the last ], which is not a [; 0, with word and ks as they were, when one
+   does not close. With no ks the extent alone is found and nothing is
+   cut. The caller has cut the name at br. */
+char *bi_chain(sh *s, char *word, char *br, const char *mk, vec *ks, int how)
 {
-	char *r = br + 1, *end;
-	size_t n0 = ks->n;
+	char *r = br + 1, *end, *k;
+	size_t n0 = ks ? ks->n : 0;
 
 	for (;;) {
-		end = flat ? strchr(r, ']') :
-			     xsubend(r, mk ? mk + (r - word) : 0);
+		end = !how ? xsubend(r, mk ? mk + (r - word) : 0) :
+		      how == 1 ? strchr(r, ']') : strrchr(r, ']');
 		if (!end)
 			break;
-		bi_key1(s, word, r, end, mk, ks);
+		if (ks) {
+			*end = 0;
+			k = xkey_q(s, word, r, mk ? mk + (r - word) : 0);
+			v_add(ks, k);
+			if (k[0] == '-' && isdigit((unsigned char)k[1]) &&
+			    !xassoc(s, word))
+				ks->p[ks->n - 1] = xneg(s, word, (char **)ks->p,
+							(int)ks->n - 1);
+		}
 		r = end + 1;
 		if (*r != '[')
-			break;
+			return r;
 		r++;
 	}
-	if (end && !*r)
-		return 1;
-	ks->n = n0;
+	if (ks) {
+		bi_unkeys(br, r);
+		*br = 0;
+		ks->n = n0;
+	}
 	return 0;
 }
 
 /* Split name[sub]... into its name and key path, honouring a quoted
    subscript: where each subscript ends is xsubend's, so a ] or = a key
-   holds is the key's. The name is left truncated at the bracket the
-   caller restores. A target given as text can be read that way and not
-   take the whole word -- unset S[$x] with x='p[q' -- and then it is read
-   again as each subscript ending at the next ], and failing that as one
-   key from the first [ to the last ]: the old reading kept, and bash's
-   unset's. With no ] at the end it is no subscript: 0, the word as it
-   was, which a caller reports as not a valid identifier. */
-char *bi_keys(sh *s, char *word, const char *mk, vec *ks)
+   holds is the key's. The name is left cut at the [ and each key at its
+   ], read in place; *ke is where the chain ends, for bi_unkeys. A target
+   given as text can be read that way and not take the whole word --
+   unset S[$x] with x='p[q' -- and then it is read again as each
+   subscript ending at the next ], and failing that as one key from the
+   first [ to the last ]: the old reading kept, and bash's unset's. With
+   no ] at the end it is no subscript: 0, the word as it was, which a
+   caller reports as not a valid identifier. */
+char *bi_keys(sh *s, char *word, const char *mk, vec *ks, char **ke)
 {
-	char *br = strchr(word, '[');
-	size_t n;
+	char *br = strchr(word, '['), *r;
+	size_t n0 = ks->n;
+	int how;
 
 	if (!br)
 		return 0;
 	*br = 0;
-	if (bi_chain(s, word, br, mk, ks, 0))
-		return br;
-	if (bi_chain(s, word, br, mk, ks, 1)) {
-		lg(HIBR_LDBG, "%s[%s: each subscript to the next ]", word, br + 1);
-		return br;
-	}
-	n = strlen(br + 1);
-	if (n && br[n] == ']') {
-		lg(HIBR_LDBG, "%s[%s: one key, to the last ]", word, br + 1);
-		bi_key1(s, word, br + 1, br + n, mk, ks);
-		return br;
+	for (how = 0; how < 3; how++) {
+		r = bi_chain(s, word, br, mk, ks, how);
+		if (r && !*r) {
+			if (how)
+				lg(HIBR_LDBG, "%s: subscripts read as text (%d)", word, how);
+			*ke = r;
+			return br;
+		}
+		if (r) {
+			bi_unkeys(br, r);
+			*br = 0;
+			ks->n = n0;
+		}
 	}
 	lg(HIBR_LDBG, "%s[%s: no subscript ends there", word, br + 1);
 	*br = '[';
@@ -327,19 +341,19 @@ char *bi_keys(sh *s, char *word, const char *mk, vec *ks)
 int bi_setk(sh *s, char *nm, const char *mk, const char *val)
 {
 	vec *ks;
-	char *br;
+	char *br, *ke;
 	int rc = HIBR_OK;
 
 	if (!strchr(nm, '['))
 		return v_assign(s, nm, val, 0, 1);
 	ks = vb_get(s);
-	br = bi_keys(s, nm, mk, ks);
+	br = bi_keys(s, nm, mk, ks, &ke);
 	if (br) {
 		v_refused = 0;
 		v_setp(s, nm, (char **)ks->p, (int)ks->n, val);
 		if (v_refused)
 			rc = HIBR_FAIL;
-		*br = '[';
+		bi_unkeys(br, ke);
 	} else {
 		lg(HIBR_LERR, "`%s': not a valid identifier", nm);
 		rc = HIBR_FAIL;
@@ -442,11 +456,11 @@ int b_unset(sh *s, int ac, char **av)
 		}
 		{
 			vec *ks = vb_get(s);
-			char *br = bi_keys(s, av[i],
-					   s->amask ? s->amask[i] : 0, ks);
+			char *ke, *br = bi_keys(s, av[i],
+					   s->amask ? s->amask[i] : 0, ks, &ke);
 			if (br) {
 				if (vo && !isname(av[i])) {
-					*br = '[';
+					bi_unkeys(br, ke);
 					lg(HIBR_LERR, "unset: `%s': not a valid identifier", av[i]);
 					rc = HIBR_FAIL;
 				} else {
@@ -454,7 +468,7 @@ int b_unset(sh *s, int ac, char **av)
 					v_delp(s, av[i], (char **)ks->p, (int)ks->n);
 					if (v_refused)
 						rc = HIBR_FAIL;
-					*br = '[';
+					bi_unkeys(br, ke);
 				}
 				vb_put(s, ks);
 				continue;
@@ -1562,10 +1576,10 @@ int t_int(const char *a, long *v)
 int t_isset(sh *s, const char *w, const char *mk)
 {
 	vec *ks = vb_get(s);
-	char *nm = ar_dup(s->xa, w, strlen(w)), *br;
+	char *nm = ar_dup(s->xa, w, strlen(w)), *br, *ke;
 	int set;
 
-	br = bi_keys(s, nm, mk, ks);
+	br = bi_keys(s, nm, mk, ks, &ke);
 	set = br ? xgetk(s, nm, (char **)ks->p, (int)ks->n) != 0 :
 		   v_find(s, nm) != 0;
 	vb_put(s, ks);

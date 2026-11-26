@@ -69,19 +69,21 @@ int w_asg(word *w)
 
 /* Whether an assignment word's target has an unquoted expansion inside
    its subscript, the one case where what the expansion makes could be
-   taken for the word's own ] (p_simple marks the word for HIBR_XSUB).
+   taken for the word's own ] (p_simple marks the word for HIBR_XSUB):
+   0, or how many parts the target spans, so only those are marked.
    Read from the word's own text: a [ or ] written in it nests, and the
    first = outside every bracket ends the target. */
 int w_subx(word *w)
 {
 	part *p;
 	const char *t, *te;
-	int d = 0;
+	int d = 0, n = 0, x = 0;
 
 	for (p = w->p; p; p = p->nx) {
+		n++;
 		if (p->k != P_TXT) {
 			if (d && !p->q)
-				return 1;
+				x = 1;
 			continue;
 		}
 		if (p->q)
@@ -92,7 +94,7 @@ int w_subx(word *w)
 			else if (*t == ']')
 				d -= d > 0;
 			else if (*t == '=' && !d)
-				return 0;
+				return x ? n : 0;
 	}
 	return 0;
 }
