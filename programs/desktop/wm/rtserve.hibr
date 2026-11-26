@@ -27,6 +27,12 @@ strict
 DT_RTPATH=
 DT_RTLFD=
 declare -gA DT_RTC
+# And every app each connection's process draws for, each between tabs: the
+# one it said hello as, and each other its file registers once it says what
+# that app has (wm/rtview.hibr's dt_rvhas_in) -- one file may register
+# several, as Mail does its compose window. What is shared by owner (the
+# window table) goes to a connection for any of them.
+declare -gA DT_RTCAPPS
 # The launches the desktop has made and not yet heard from, token -> app:
 # a hello names its launch by the token the process was started with, and
 # the app is the launch's, never what the hello says of itself -- the point
@@ -193,8 +199,24 @@ fn dt_rtownof(name, key) {
 	ret "$o"
 }
 
+# Whether owners own (dt_rtownof's answer) names one of apps, a connection's
+# apps as DT_RTCAPPS holds them, or one app.
+fn dt_rtownin(own, apps) {
+	local a r
+
+	[[ $apps == $'\t'* ]] || apps=$'\t'"$apps"$'\t'
+	r=${apps#$'\t'}
+	while [ -n "$r" ]; do
+		a=${r%%$'\t'*}
+		r=${r#*$'\t'}
+		[ -z "$a" ] || [[ $own != *$'\t'"$a"$'\t'* ]] || return 0
+	done
+	return 1
+}
+
 # A shared name as JSON, the whole of it; for one shared by owner (dt_share
-# -o) only the entries that belong to app: one of its owner fields names it.
+# -o) only the entries that belong to app -- one app, or a connection's
+# apps (DT_RTCAPPS): one of its owner fields names it.
 fn dt_rtwhole(name, app = "") {
 	local j k o f=${DT_SHAREOWN["$name"]-}
 	local -A cp
@@ -203,7 +225,7 @@ fn dt_rtwhole(name, app = "") {
 		local -n m=$name
 		for k in "${!m[@]}"; do
 			o := dt_rtownof "$name" "$k"
-			[[ $o == *$'\t'"$app"$'\t'* ]] || continue
+			dt_rtownin "$o" "$app" || continue
 			j := dt_rtentry "$name" "$k"
 			json parse cp["$k"] "$j"
 		done
@@ -368,9 +390,9 @@ fn dt_rtsend1(e) {
 			# to every reader (unsetting a key it never had is nothing),
 			# and the whole to each, filtered.
 			if [ -n "$k" ]; then
-				[ -z "$own" ] || [[ $own == *$'\t'"${DT_RTC["$c"]}"$'\t'* ]] || continue
+				[ -z "$own" ] || dt_rtownin "$own" "${DT_RTCAPPS["$c"]:-${DT_RTC["$c"]}}" || continue
 			else
-				x := dt_rtcode "$n" "${DT_RTC["$c"]}"
+				x := dt_rtcode "$n" "${DT_RTCAPPS["$c"]:-${DT_RTC["$c"]}}"
 			fi
 		fi
 		dt_rtsay "$c" "$x"
@@ -862,7 +884,7 @@ fn dt_rtdrop(int c, why = "") {
 	# stamp the desktop after the exec takes over.
 	[ -z "${DT_RTCSTAMP["$c"]-}" ] || [ -n "${DT_RSKEEPC["$c"]+x}" ] || command rm -f -- "${DT_RTCSTAMP["$c"]}"
 	unset DT_RTCSTAMP["$c"]
-	unset DT_RTC["$c"] DT_RTBUF["$c"] DT_RTMORE["$c"] DT_RTPEND["$c"] DT_RTCTOK["$c"] DT_RTCFILE["$c"]
+	unset DT_RTC["$c"] DT_RTBUF["$c"] DT_RTMORE["$c"] DT_RTPEND["$c"] DT_RTCTOK["$c"] DT_RTCFILE["$c"] DT_RTCAPPS["$c"]
 	unset DT_RTPENDB["$c"] DT_RTPENDT["$c"] DT_RTCPID["$c"]
 	# Gone first, so nothing below says anything more to it: then its
 	# cells channel and its windows.
@@ -1120,6 +1142,7 @@ fn dt_rtmsg(int c, line) {
 		# yet been sent whole.
 		dt_rtpass force
 		DT_RTC["$c"]=$who
+		DT_RTCAPPS["$c"]=$'\t'"$who"$'\t'
 		DT_RTCTOK["$c"]=${a[4]}
 		DT_RTTOKC["${a[4]}"]=$c
 		DT_RTAPPS["$who"]=$((${DT_RTAPPS["$who"]:-0} + 1))

@@ -687,6 +687,18 @@ fn dt_rvhas_in(int c, ap = "", ...kinds) {
 	fi
 	DT_RTHAS["$ap"]=" ${kinds[*]} "
 	DT_RTHOST["$ap"]=$c
+	# Another app of its file's: what is shared by owner goes to it for this
+	# one too, and its windows' records so far go now, before they are bound.
+	if [[ ${DT_RTCAPPS["$c"]-} != *$'\t'"$ap"$'\t'* ]]; then
+		DT_RTCAPPS["$c"]+="$ap"$'\t'
+		local n x t=
+		for n in "${!DT_SHAREOWN[@]}"; do
+			dt_rtwants "$c" "$n" || continue
+			x := dt_rtcode "$n" "${DT_RTCAPPS["$c"]}"
+			t+=${t:+$'\n'}$x
+		done
+		[ -z "$t" ] || dt_rtsay "$c" "$t"
+	fi
 	dt_rvlazyflush "$c" "$who"
 	for id in "${!DT_RVC[@]}"; do
 		[ -z "${DT_RVC[$id]}" ] && [ "${DT[$id]["app"]-}" = "$ap" ] && dt_rvbind "$id"

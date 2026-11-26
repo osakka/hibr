@@ -64,7 +64,13 @@ fn dt_rvmine(who = "", f = "") {
 fn dt_rvappof(who, app = "") {
 	[ -n "$app" ] || return 1
 	[ "$app" = "$who" ] && return 0
-	[[ $who == */* ]] && [ "${DT_APPS["$app"]["src"]-}" = "$who" ]
+	if [[ $who == */* ]]; then
+		[ "${DT_APPS["$app"]["src"]-}" = "$who" ]
+		return
+	fi
+	# Another app the same file registers, which its process draws too
+	# (Mail's compose window beside Mail).
+	[ -n "${DT_APPS["$who"]["src"]-}" ] && [ "${DT_APPS["$app"]["src"]-}" = "${DT_APPS["$who"]["src"]}" ]
 }
 
 # Whether f is a file the desktop registered an installable from.
