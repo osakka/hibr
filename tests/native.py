@@ -277,6 +277,16 @@ if gl and gl[0] == 0:
         kbclick(sk, 0)
 back = wait(lambda: " US " in barrow(), 4)
 check("and choosing it again puts the name back", back, barrow())
+# A menu this left open -- one that opened after the wait above gave up,
+# as a context menu built in the item's own process can under load --
+# takes every key that follows, and the checks below each send the program
+# a key: one failure here failed 24 of them in a gate, and a menu left open
+# on purpose fails 27 the same way. Closed, so each check stands on its own.
+for _ in range(3):
+    if not scr().find("Show Keyboard Name"):
+        break
+    t.keys([b"\x1b"])
+    wait(lambda: not scr().find("Show Keyboard Name"), 2)
 open(blitlog + ".kbd", "w").write("us - English (US)\n")
 one = wait(lambda: blitkind("kbd", verb="changed") and " US " not in barrow()
            and " ARA " not in barrow(), 4)
