@@ -434,6 +434,9 @@ fn dt_rtask(name, ...args) {
 	x=$(((${EPOCHREALTIME/./} - t0) / 1000))
 	[ "$x" -lt "${DT_SLOWMS:-50}" ] || dt_log "asked: $name waited $x ms for the desktop"
 	[ -n "$got" ] || { [ "$st" = 1 ] || dt_log "app runtime: $name asked and not answered in $DT_RTASKMS ms"; return "$st"; }
+	# A window it made (dt_new, dt_launch) is opened here before the
+	# answer returns, as dt_new opens one in-process (dt_rtopened).
+	case $st:$kind:$name in 0:s:dt_new | 0:s:dt_launch) [[ $val != +([0-9]) ]] || dt_rtopened "$val" ;; esac
 	case $kind in
 	j)
 		json parse RET <<< "$val"
@@ -442,6 +445,31 @@ fn dt_rtask(name, ...args) {
 	s) [ "$st" = 0 ] && ret "$val" ;;
 	esac
 	return "$st"
+}
+
+# A window this process asked for and was given is open before the answer
+# returns, as dt_new opens one in-process before it returns: its view and
+# its _open, which came while the ask waited, run now, and every other
+# line kept stays kept, in order. Run after, the _open emptied what the
+# caller had just filled in -- an Edit Contact's fields, the Tour's sheet.
+fn dt_rtopened(int id) {
+	local l
+	local -a keep=() now=() w
+
+	for l in "${DT_RTQ[@]}"; do
+		read -ra w <<< "$l"
+		if { [ "${w[0]-}" = view ] && [ "${w[1]-}" = "w$id" ]; } ||
+		   { [ "${w[0]-}" = call ] && [ "${w[2]-}" = "$id" ] && [ "${w[3]-}" = open ]; }; then
+			now+=("$l")
+		else
+			keep+=("$l")
+		fi
+	done
+	DT_RTQ=("${keep[@]}")
+	for l in "${now[@]}"; do
+		dt_rtcalled "$l"
+	done
+	return 0
 }
 
 # What the desktop said: shared state (json, jsonk, unsetk), a call into
