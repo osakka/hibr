@@ -247,11 +247,25 @@ fn dt_rtopen(app) {
 	done
 }
 
-# What the desktop's state arriving derives, rebuilt once after a batch.
+# What the desktop's state arriving derives, rebuilt once after a batch;
+# and each setting that arrived whole told to this process's apps that ask
+# (<prefix>_setting NAME), once a batch, as an event: what follows a setting
+# however it was set -- a window's title saying it -- follows it here, never
+# looked for every frame.
+declare -gA DT_RTSETNEW
 dt_rtderived() {
+	local n p
+
 	[ -n "$DT_RTDERIVE" ] || return 0
 	DT_RTDERIVE=
 	dt_derive
+	for n in "${!DT_RTSETNEW[@]}"; do
+		unset DT_RTSETNEW["$n"]
+		for p in "${DT_RTPFX[@]}"; do
+			dt_has "${p}_setting" && "${p}_setting" "$n"
+		done
+	done
+	return 0
 }
 
 # One message to the desktop: tell, ask or declare, the function, and its
@@ -1766,6 +1780,7 @@ fn dt_rtmirrored(...w) {
 	varwatch apply on
 	case ${w[0]} in
 	json)
+		DT_RTSETNEW["$name"]=1
 		kind := dt_rtdec "${w[2]-}"
 		v := dt_rtdec "${w[3]-}"
 		case $kind in

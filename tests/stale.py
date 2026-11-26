@@ -359,8 +359,33 @@ check("a kept setting a window's _draw reads changes what the window shows, "
           stale, "\n".join(SHOWN), t.screen().text()))
 check("and put back, the window shows it again", CASES and not back,
       "left showing the new value: %s" % back)
+
+# The title follows the setting, not the path that set it: a bare dt_set of
+# the filter -- no menu, no pane -- retitles the Task Manager's window as the
+# setting arrives in its process (tasks_setting), and putting it back puts
+# the plain title back.
+def titled(want, secs=6.0):
+    """Whether the window's title is want, in its record and on its frame."""
+    end = time.time() + secs
+    while time.time() < end:
+        t.collect(0.2)
+        r, c, h, w = GEOM.get("tasks", (0, 0, 1, 1))
+        if result('echo "${DT[%s]["title"]-}"' % TKID) == want and want in t.screen().row(r):
+            return True
+    return False
+
+
+TKID = result('for i in "${DT_WINS[@]}"; do [ "${DT[$i]["app"]}" = tasks ] && echo "$i"; done')
+was = result('echo "$TK_FILTER"')
+do("dt_set TK_FILTER mine")
+mine = titled("Task Manager [Mine]")
+do("dt_set TK_FILTER %s" % shlex.quote(was or "everyone"))
+plain = titled("Task Manager")
+check("a filter set by a bare dt_set retitles the Task Manager's window, and "
+      "set back, the plain title is back", TKID and mine and plain,
+      (TKID, mine, plain, result('echo "${DT[%s]["title"]-}"' % TKID)))
 t.close()
 for f in (FOCUSAPP, MARK, SAID, p):
     if os.path.exists(f):
         os.unlink(f)
-report(5)
+report(6)

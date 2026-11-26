@@ -8,14 +8,14 @@ this tree.
 
 Each file is run once as its own process runs it -- the app runtime
 sourced, its libraries loaded, the file read with DT_LOADING set -- with
-every registration it makes written down as it makes it; and each is
-loaded twice in a desktop of its own, with the platform's files as a
-session loads them: once with those registrations made as written down,
-and once read. What each adds to the registries -- the apps, the Control
-Panel's panes, the strip's modules, the bar's items, the openers, the kept
-settings and each one's value -- must be the same, and reading must run
-nothing of the file: no function of its own defined, no line of its own
-run. A registration whose words are not written out cannot be read; each
+every registration it makes written down as it makes it, its own words and
+the value of each setting it keeps; and each is read once in a desktop of
+its own, with the platform's files as a session loads them. The
+registrations the desktop reads -- each one's name and words, in order --
+and each kept setting's value must be the file's own, as its process made
+them, and reading must run nothing of the file: no function of its own
+defined, no line of its own run. Nothing here makes a registration the
+reader's way by hand: the reader is the only one that reads. A registration whose words are not written out cannot be read; each
 one is named (they are the entries' changes to make: tools/hostaudit.py)
 and must be exactly the ones the parser says.
 """
@@ -81,6 +81,8 @@ declare -gA RR=()
 RN=0
 rr() {
 	local i=1 a
+	# The file's own, never a library's it loads first (DT_LOADING=lib).
+	[ "${DT_LOADING-}" = "$RRF" ] || return 0
 	RR[$RN][0]=$1
 	shift
 	for a in "$@"; do RR[$RN][$i]=$a; i=$((i + 1)); done
@@ -113,57 +115,65 @@ for f in %(plat)s; do dt_platsrc "$f" > /dev/null 2>&1; done
 case $1 in */lib/*) ;; *) dt_libs > /dev/null 2>&1 ;; esac
 before=$(for v in %(regs)s; do [ -n "${!v@a}" ] && json emit "$v" 2> /dev/null; echo; done; printf '%%s\n' "${DT_KEEP[@]}")
 fns0=$(declare -F | wc -l)
-if [ "$2" = read ]; then
-	dt_regread "$1" 2> regread.said > /dev/null
-else
-	declare -gA RR
-	json parse RR < "$3"
-	for ((i = 0; ${#RR[$i][@]} > 0; i++)); do
-		w=()
-		for ((j = 1; j < ${#RR[$i][@]}; j++)); do w+=("${RR[$i][$j]}"); done
-		if [ "${RR[$i][0]}" = dt_keep ]; then
-			for k in "${w[@]}"; do
-				[ -n "${!k+x}" ] || [ -z "${RR["v"]["$k"]+x}" ] || declare -g "$k=${RR["v"]["$k"]}"
-			done
-		fi
-		# Made the one way a registration is made from a file (ADR 0050):
-		# as dt_regread makes each, the file being read -- here with the
-		# words its own process made rather than the parser's.
-		DT_REGREADING=$1 DT_LOADING=$1 "${RR[$i][0]}" "${w[@]}" > /dev/null 2>&1
-	done
-fi
-for v in %(regs)s; do
-	if [ -n "${!v@a}" ]; then json emit "$v" 2> /dev/null; else echo null; fi
-	echo
+dt_regread "$1" 2> regread.said > /dev/null
+# What the reader took from the file, each registration's name and words,
+# a line each, the words split by a unit separator.
+for ((i = 0; ${#DT_REGREC["regs"][$i][@]} > 0; i++)); do
+	l=${DT_REGREC["regs"][$i][1]}
+	for ((j = 3; j < ${#DT_REGREC["regs"][$i][@]}; j++)); do l+=$'\x1f'${DT_REGREC["regs"][$i][$j]}; done
+	printf '%%s\n' "$l"
 done
 echo "@KEEP"
 for k in "${DT_KEEP[@]}"; do printf '%%s=%%s\n' "$k" "${!k-}"; done
 echo "@FNS $(( $(declare -F | wc -l) - fns0 ))"
-[ "$2" != read ] || grep -c "is not written out, so it cannot be read" regread.said
+grep -c "is not written out, so it cannot be read" regread.said
 '''
 
 
-def load(f, how, d):
-    script = BODY % {"desk": DESK, "plat": " ".join("'%s'" % p for p in PLAT), "regs": " ".join(REGS)}
+def env4(d):
     # A file run may write where it keeps its things: in a folder of this
     # file's own, the same for every load, never the tree or the person's.
-    env = dict(os.environ, HIBR_MODPATH=MODS, HOME=d, TMPDIR=d, XDG_CONFIG_HOME=d + "/config",
-               XDG_STATE_HOME=d + "/state", XDG_DATA_HOME=d + "/data", XDG_CACHE_HOME=d + "/cache")
-    args = [f, how]
-    if how == "process":
-        rec = os.path.join(d, "made.json")
-        p = subprocess.run([HIBR, "-c", PROC % {"desk": DESK, "names": " ".join(NAMES)}, "x", f, rec],
-                           capture_output=True, text=True, env=env, timeout=120, cwd=d)
-        if not os.path.exists(rec):
-            return ("no record: " + p.stderr[-300:], [], -1, 0)
-        args.append(rec)
-    p = subprocess.run([HIBR, "-c", script, "x"] + args, capture_output=True, text=True, env=env,
+    return dict(os.environ, HIBR_MODPATH=MODS, HOME=d, TMPDIR=d, XDG_CONFIG_HOME=d + "/config",
+                XDG_STATE_HOME=d + "/state", XDG_DATA_HOME=d + "/data", XDG_CACHE_HOME=d + "/cache")
+
+
+def made(f, d):
+    """What the file's own process makes: (registrations, each a tuple of
+    its name and words, in order; each kept setting's value), or a reason."""
+    rec = os.path.join(d, "made.json")
+    p = subprocess.run([HIBR, "-c", PROC % {"desk": DESK, "names": " ".join(NAMES)}, "x", f, rec],
+                       capture_output=True, text=True, env=env4(d), timeout=120, cwd=d)
+    if not os.path.exists(rec):
+        return "no record: " + p.stderr[-300:]
+    rr = json.load(open(rec))
+    # An array when every key is a number (nothing kept), a map otherwise.
+    if isinstance(rr, list):
+        rr = {str(i): e for i, e in enumerate(rr)}
+
+    def words(e):
+        return tuple(e) if isinstance(e, list) else tuple(e[str(j)] for j in range(len(e)))
+    regs = []
+    i = 0
+    while str(i) in rr:
+        regs.append(words(rr[str(i)]))
+        i += 1
+    return regs, dict(rr.get("v") or {})
+
+
+def read(f, d):
+    """What reading the file makes, in a desktop of its own: (registrations
+    as the reader took them, every kept setting's value after, the
+    functions of its own defined, whether it said a registration cannot
+    be read)."""
+    script = BODY % {"desk": DESK, "plat": " ".join("'%s'" % p for p in PLAT), "regs": " ".join(REGS)}
+    p = subprocess.run([HIBR, "-c", script, "x", f], capture_output=True, text=True, env=env4(d),
                        timeout=120, cwd=d)
-    out = p.stdout
-    regs, _, rest = out.partition("@KEEP\n")
+    regs, _, rest = p.stdout.partition("@KEEP\n")
     keep, _, fns = rest.partition("@FNS ")
     fl = fns.split()
-    return regs, sorted(keep.splitlines()), int(fl[0]) if fl else -1, int(fl[1]) if len(fl) > 1 else 0
+    kv = dict(l.split("=", 1) for l in keep.splitlines() if "=" in l)
+    return ([tuple(l.split("\x1f")) for l in regs.splitlines() if l], kv,
+            int(fl[0]) if fl else -1, int(fl[1]) if len(fl) > 1 else 0)
 
 
 def running(f):
@@ -193,7 +203,7 @@ def dynamic(f):
 def one(f):
     d = tempfile.mkdtemp(prefix="regread-")
     try:
-        a, b = load(f, "process", d), load(f, "read", d)
+        a, b = made(f, d), read(f, d)
     finally:
         shutil.rmtree(d, ignore_errors=True)
     return f, a, b, dynamic(f), running(f)
@@ -210,19 +220,25 @@ for f, a, b, dyn, run in res:
     if dyn:
         unread.append((rel, dyn))
         continue
-    if (a[0], a[1]) == (b[0], b[1]):
+    if isinstance(a, str):
+        differ.append((rel, a, ""))
+        continue
+    kept = {k: v for k, v in a[1].items()}
+    if a[0] == b[0] and all(b[1].get(k) == v for k, v in kept.items()):
         same.append(rel)
     elif run:
         byrun.append(rel)
     else:
-        differ.append((rel, [x for x in a[1] if x not in b[1]][:3], [x for x in b[1] if x not in a[1]][:3]))
+        differ.append((rel, [x for x in a[0] if x not in b[0]][:3] + [k for k, v in kept.items() if b[1].get(k) != v][:3],
+                       [x for x in b[0] if x not in a[0]][:3]))
 
 print("%d installables: %d read the same as their process makes them, %d not written out" % (len(FILES), len(same), len(unread)))
 for rel in byrun:
     print("  registers from a function of its own, left to its own process: %s" % rel)
 for rel, dyn in unread:
     print("  not written out: %s %s" % (rel, ", ".join("%s line %d" % d for d in dyn)))
-check("every installable in the tree registers the same read as its own process makes, registries and kept values alike",
+check("every installable in the tree is read to the registrations its own process makes, each name and its "
+      "words in order, and its kept settings to the values its process keeps",
       len(same) > 50 and not differ, differ[:6])
 check("and reading runs nothing of the file -- no function of its own is defined -- while it makes "
       "every registration", not ran and len(same) > 50, (ran[:6], len(same)))

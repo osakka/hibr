@@ -305,18 +305,25 @@ fn tasks_retitle(int id) {
 	dt_retitle "$id" "$lb"
 }
 
-# Choose whose processes to show: the setting, and every window following
-# it at once, its title saying the filter. The Control Panel's pane asks for
-# it here (dt_instcall), so its title follows a filter chosen there too.
+# Choose whose processes to show: the setting, which every window follows
+# however it was set (tasks_setting).
 fn tasks_filterset(f) {
+	dt_set TK_FILTER "$f"
+}
+
+# A setting arriving in this process (the runtime's dt_rtderived, once, as
+# it comes): the filter, however it was set -- here, the Control Panel, a
+# bare dt_set -- followed by every window, each title saying it.
+fn tasks_setting(name) {
 	local id
 
-	dt_set TK_FILTER "$f"
+	[ "$name" = TK_FILTER ] || return 0
 	for id in "${!TK[@]}"; do
 		case $id in *[!0-9]*) continue ;; esac
 		tasks_follow "$id" || :
 		tasks_retitle "$id"
 	done
+	return 0
 }
 
 # A window shown under another filter than the one in force: its scan time
@@ -326,7 +333,7 @@ fn tasks_filterset(f) {
 # (tasks_dirty) and as it is drawn, so a filter set from anywhere is never
 # shown stale. Its title is not made here: a retitle is a round trip to the
 # desktop, and this runs every frame (tools/appcalls.py's FRAMEASKS) -- the
-# title follows where the filter is chosen (tasks_filterset).
+# title follows the setting's arriving (tasks_setting).
 fn tasks_follow(int id) {
 	[ "${TK[$id]["filter"]-}" != "$TK_FILTER" ] || return 1
 	TK[$id]["filter"]=$TK_FILTER
