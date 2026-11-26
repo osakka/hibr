@@ -1834,9 +1834,32 @@ gate can run rather than a list somebody keeps.
   | three writers | 7.10, programs 0.70, 11.3 frames/s | 7.60 + apps 5.90, programs 1.20, 13.9 frames/s |
   | programs at rest (a shell, top, vmstat) | 0.40, programs 0.40, 0.4 frames/s | 1.00 + apps 0.30, programs 0.40, 2.0 frames/s (0.90 + 0.50 + 0.40 on 3fc14a40) |
 
-  The last is the 1%-of-a-core case and the flip is over it: 1.7% against
-  0.8%, at five times the frames. Why it draws five times the frames is not
-  yet attributed.
+  That programs row was wrong for 0.99.559: its Terminal put an empty word
+  after a window's command, top and the shell exited at once, and it
+  measured three empty terminals. Measured again with each program through
+  `sh -c`, both trees draw 2 frames a second.
+
+- **Second round (2026-11-26, fam-perf, 73ba7252 with its fixes, under the
+  lock, three alternated runs).** The frame a key would draw now waits for
+  the hosted window's echo (40 ms at most); a key's way to a window is one
+  look-up (`dt_keybound`, `dt_keynorm` kept); a word with no `%` crosses
+  the wire as itself; a hosted strip module is shown from its kept cells
+  straight; `dt_has` asks the PATH only for a bare name; a location's
+  listing, a new folder and a rename are jobs (`dt_locjob`), never a wait in
+  the desktop. Desktop / app processes / programs, % of a core:
+
+  | case | 0.99.559 | the flip |
+  |---|---|---|
+  | idle, two windows | 0.30 | 0.10, apps 0.00 |
+  | a key's echo | 10.6 / 11.5 ms median (two runs) | 10.1 / 15.3 ms median (two runs; the probe's own 9-13 ms) |
+  | a window redrawn 10/s | 3.4-3.7 at 7.8 frames/s | 3.7-4.4 + apps 1.3-1.6 at 9.8 frames/s |
+  | three writers | 6.6, programs 0.7 | 5.3-5.9 + apps 4.3-4.9, programs 0.9-1.0 |
+  | programs at rest | 0.8-1.0, programs 0.3-0.4 | 0.7-0.8 + apps 0.3, programs 0.3-0.4 |
+
+  The idle pass, settled over 160 passes: 0.99.559 12.22-12.44 M, the flip
+  10.50-10.64 M with 8 resident processes. What is left over 0.99.559 is
+  the Terminal's own process with programs writing (writers) and the
+  redraw case's app process, each drawing what the desktop drew before.
 
 ## The view kinds (2026-11-21, protocol 7)
 
