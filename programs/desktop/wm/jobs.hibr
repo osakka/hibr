@@ -56,6 +56,10 @@ DTJ_DIR=
 # each job's subshell as it ends.
 DTJ_WAKER=
 DTJ_WAKEW=
+# A job this process runs for the desktop (runtime.hibr's dt_rtjobrun), by
+# the desktop's number: its folder, until its end has been told
+# (dt_jobremote).
+declare -gA DTJ_REMOTE
 # How long a job on a pty may run, in seconds, before it is ended.
 DTJ_PTYMAX=180
 
@@ -121,9 +125,8 @@ fn dt_job(kind, tag, then, ...cmd) {
 		# file read and then sourced in this process is this process's.
 		dt_appfn "${DT_REGFN["${cmd[0]}"]}" dt_rtjobrun "$d" "$n" "$kind" "$tag" "${cmd[@]}"
 		DTJ[$n]["pid"]=
-		# Its end is another process's child's, so neither this process's
-		# SIGCHLD nor its wake socket says so: looked for (dt_jobtick).
-		command -v dt_want > /dev/null && dt_want 250
+		# Its end is that process's child's: that process tells this one
+		# (dt_jobended), on the connection this one's wait has in its set.
 	else
 		(
 			command -v dt_jobname > /dev/null && dt_jobname "$kind" "$tag"
@@ -309,7 +312,7 @@ fn dt_jobrunning(kind, tag = "") {
 # After every frame: hand each finished job to its callback, marked done
 # first, then forget it and its files. One comparison while none is live.
 dt_jobtick() {
-	local n st d=$DTJ_DIR ran= pty= remote=
+	local n st d=$DTJ_DIR ran= pty=
 	local -a ids
 
 	# What the jobs that ended wrote to the wake socket, read so its wait
@@ -319,16 +322,16 @@ dt_jobtick() {
 			read -r -N 1 -u "$DTJ_WAKER" n || break
 		done
 	fi
+	[ "${#DTJ_REMOTE[@]}" = 0 ] || dt_jobremote
 	[ "$DTJ_LIVE" -gt 0 ] || return 0
 	ids=("${!DTJ[@]}")
 	for n in "${ids[@]}"; do
 		[ -z "${DTJ[$n]["done"]}" ] || continue
 		[ -n "${DTJ[$n]["pty"]}" ] && [ ! -s "$d/$n.st" ] && dt_ptyjobtick "$n"
 		if [ ! -s "$d/$n.st" ]; then
-			if [ -n "${DTJ[$n]["pty"]}" ]; then
-				pty=1
-			elif [ -z "${DTJ[$n]["pid"]-}" ]; then
-				remote=1
+			# The soonest deadline of a job on a pty still running.
+			if [ -n "${DTJ[$n]["pty"]}" ] && { [ -z "$pty" ] || [ "${DTJ[$n]["until"]}" -lt "$pty" ]; }; then
+				pty=${DTJ[$n]["until"]}
 			fi
 			continue
 		fi
@@ -344,13 +347,31 @@ dt_jobtick() {
 	# may be about to ask for one.
 	[ -n "$ran" ] && command -v dt_want > /dev/null && dt_want 1
 	# A job on a pty ends when its time is up as well as when its program
-	# does, and only the clock says the first; a job run in an installable's
-	# own process ends as that process's child, which nothing here hears:
-	# both are looked for. Every other job's end is its wake socket's.
-	if command -v dt_want > /dev/null; then
-		[ -z "$remote" ] || dt_want 250
-		[ -z "$pty" ] || dt_want 5000
-	fi
+	# does: the first is a timer set for its deadline, the soonest of them,
+	# never a look every so often. Every other job's end is an event: its
+	# wake socket, or the line the process that ran it tells (dt_jobended).
+	[ -z "$pty" ] || ! command -v dt_want > /dev/null || dt_want $(((pty - EPOCHSECONDS) * 1000 + 50))
+	return 0
+}
+
+# The jobs this process ran for the desktop that have ended, each told to
+# it as a line on its connection (dt_rtsend, the runtime's), so its wait
+# ends on it as on anything it is told.
+dt_jobremote() {
+	local n
+
+	for n in "${!DTJ_REMOTE[@]}"; do
+		[ -s "${DTJ_REMOTE["$n"]}/$n.st" ] || continue
+		unset DTJ_REMOTE["$n"]
+		command -v dt_rtsend > /dev/null && dt_rtsend tell dt_jobended "$n"
+	done
+	return 0
+}
+
+# The desktop's side: a job an installable's process ran for it has ended,
+# its files written (dt_jobtick reads them, at once: a frame now).
+fn dt_jobended(int n) {
+	command -v dt_want > /dev/null && dt_want 0
 	return 0
 }
 

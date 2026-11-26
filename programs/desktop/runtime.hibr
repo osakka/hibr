@@ -1720,10 +1720,15 @@ fn dt_rtjobrun(d, int n, kind, tag, f, ...args) {
 		printf '127\n' > "$d/$n.st"
 		return 1
 	fi
+	# Its end wakes this process (its wake socket), which tells the desktop
+	# (dt_jobremote): nothing on either side looks for it.
+	dt_jobwake
+	DTJ_REMOTE["$n"]=$d
 	(
 		command -v dt_jobname > /dev/null && dt_jobname "$kind" "$tag"
 		"$f" "${args[@]}" > "$d/$n.out" 2> "$d/$n.err"
 		printf '%s\n' "$?" > "$d/$n.st"
+		[ -z "$DTJ_WAKEW" ] || printf . >&"$DTJ_WAKEW" 2> /dev/null
 	) &
 	return 0
 }

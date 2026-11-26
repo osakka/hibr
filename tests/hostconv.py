@@ -63,6 +63,10 @@ fn convapp_seen(int d) {
 	echo "${DT[$d]["title"]-none}" > %(s)s.seen
 	dt_retitle "$d" "Renamed By Its Asker"
 }
+fn convapp_job() {
+	sleep 0.4
+	echo "job $$ ${EPOCHREALTIME/./}"
+}
 ''' % {"s": SAID})
 
 SESSION = r'''%s. %s
@@ -79,6 +83,12 @@ tst_go() {
 	dt_want 30
 }
 dt_ticker tst_go
+cvjob_then() {
+	local l f
+	f := dt_jobfile "$1"
+	read -r l < "$f"
+	printf '%%s %%s %%s\n' "$2" "${EPOCHREALTIME/./}" "$l" > %s.jobd
+}
 dt_run
 dt_close
 '''
@@ -94,7 +104,7 @@ def clean():
 clean()
 MARK = scratch("hostconv-do")
 p = scratch("hostconv-session.hibr")
-open(p, "w").write(SESSION % (load(MOD), WM, APP, OTHER, MARK, MARK, MARK))
+open(p, "w").write(SESSION % (load(MOD), WM, APP, OTHER, MARK, MARK, MARK, SAID))
 t = Term(p, rows=30, cols=120, settle=0.6, env={"DT_BARTIME": "12:00"})
 
 
@@ -188,9 +198,22 @@ check("and its requests on that window are its own",
       waitfor('[ "${DT[%s]["title"]-}" = "Renamed By Its Asker" ]' % (mid or "0"), 5),
       (result('echo "${DT[%s]["title"]-}"' % (mid or "0")), log()[-300:]))
 
+# A job of the app's own function, asked for by the desktop, runs in the
+# app's process (dt_rtjobrun) and its end is told back (dt_jobended): its
+# callback runs here as soon as it has ended, nothing looking for it.
+apid = result('echo "${DT_RTCPID[${DT_RTHOST[convapp]}]-}"')
+do("n := dt_job cvjob '' cvjob_then convapp_job")
+got = read(".jobd", 8).split()
+late = (int(got[1]) - int(got[4])) / 1000.0 if len(got) == 5 and got[1].isdigit() and got[4].isdigit() else None
+print("a job in the app's process: its callback %s ms after it ended" % late)
+check("a job of the app's own function runs in its process, and its end is told back "
+      "at once: the callback within a second of it, nothing polled",
+      len(got) == 5 and got[0] == "0" and got[2] == "job" and got[3] == apid
+      and late is not None and 0 <= late < 1000, (got, apid, late, log()[-400:]))
+
 t.close()
 clean()
 for f in (APP, OTHER, MARK, p):
     if os.path.exists(f):
         os.unlink(f)
-report(7)
+report(8)

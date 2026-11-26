@@ -144,6 +144,9 @@ dt_rtlisten() {
 	DT_RTALLOW[dt_winawake]=1
 	DT_RTWIN[dt_winawake]=1
 	DT_RTALLOW[dt_winsize]=1
+	# A job a process ran for the desktop has ended (wm/jobs.hibr's
+	# dt_jobremote, dt_jobended): told, so its tick reads the job's files now.
+	DT_RTALLOW[dt_jobended]=1
 	DT_RTWIN[dt_winsize]=1
 	DT_RTALLOW[dt_wintextat]=1
 	DT_RTWIN[dt_wintextat]=1
