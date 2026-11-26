@@ -805,9 +805,10 @@ dt_run() {
 		fi
 		dt_passcheck
 		# Not while an app's own process owes the screen a frame (a
-		# window's first, the answer to a key): what the marker says is
-		# on screen would not be (wm/rtview.hibr, dt_rvsettled).
-		if [ -n "$DT_TESTIDLE" ] && { [ -z "$DT_RTLFD" ] || dt_rvsettled; }; then
+		# window's first, the answer to a key), nor while a note made
+		# since the last frame waits for the next: what the marker says
+		# is on screen would not be (wm/rtview.hibr, dt_rvsettled).
+		if [ -n "$DT_TESTIDLE" ] && [ -z "$DT_NOTEDUE" ] && { [ -z "$DT_RTLFD" ] || dt_rvsettled; }; then
 			k := console consumed
 			k=$((k + DT_INBASE))
 			printf '\e]7777;idle;%s;%s\a' "$k" "$frames"

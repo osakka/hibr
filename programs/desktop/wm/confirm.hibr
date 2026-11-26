@@ -109,6 +109,11 @@ dt_confirm_draw() {
 # cancels, the same as No.
 fn dt_confirm_key(key) {
 	local cmd=$DT_CONFIRM_CMD d own=$DT_CONFIRM_CALLER
+	# The answer is the person's input to whoever asked: an app's process
+	# is sent it numbered (dt_rvthenseq), as any input is, so it is
+	# awaited -- a test session's marker with it -- and its answer taken.
+	local DT_RVTHEN=
+	[ -z "$own" ] || DT_RVTHEN=:
 
 	if d := dt_focuskey "$key" 1; then
 		DT_CONFIRM_FOCUS := dt_focus "$DT_CONFIRM_FOCUS" "$d" y n

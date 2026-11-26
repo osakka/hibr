@@ -229,6 +229,13 @@ dt_noteq() {
 		DT_NOTEUNSEEN=$((DT_NOTEUNSEEN + 1))
 	if dt_noteok pop "${DT_NOTEQ[$id]["from"]}" "${DT_NOTEQ[$id]["prio"]}"; then
 		DT_NOTEQ_ORDER+=("$id")
+		# The frame that shows it, asked for here: a note made between
+		# frames -- by a ticker, or told by an app's own process, whose
+		# dt_want asks its own loop and not this one -- otherwise waits
+		# for whatever draws next, and its time can run out first. Until
+		# it is drawn a test session's marker waits (wm/session.hibr).
+		DT_NOTEDUE=1
+		dt_want 30
 	else
 		unset DT_NOTEQ["$id"]
 	fi
@@ -295,6 +302,9 @@ fn dt_notifyp(prio, text, ...rest) {
 	dt_noteq "$prio" "$text" "${rest[@]}"
 }
 
+# Whether a note was queued that no frame has drawn yet.
+DT_NOTEDUE=
+
 # Dismiss every note on screen at once -- what a single DT_NOTE= used to do
 # before the queue, and still the right thing when a modal dialog is about
 # to take over the screen (dt_confirm) or a keyboard grab hint is done
@@ -351,6 +361,8 @@ dt_note_draw() {
 	local id now age w h r c t n=0 top bar f used i k ar ac arows acols gx
 	local wmin wmax hmin hmax hopen
 	local col vl fr follow= ncap
+
+	DT_NOTEDUE=
 
 	# The frame every note is drawn in this frame: the windows' own unless
 	# one was chosen, and with the windows frameless a note still has one.

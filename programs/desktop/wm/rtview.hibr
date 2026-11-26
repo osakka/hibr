@@ -678,16 +678,17 @@ fn dt_rvthenseq(f, c = "", int ms) {
 
 # What waited on a handed call, run with its answer: the status, and the
 # kind and value it answered with (DT_RVTOOKST, DT_RVTOOKK, DT_RVTOOKV), a
-# status that is not 0 included -- each then decides what a no means.
-fn dt_rvthenrun(then, st, k = "", v = "") {
-	local DT_RVTOOKST=$st DT_RVTOOKK=$k DT_RVTOOKV=$v
+# status that is not 0 included -- each then decides what a no means --
+# and why it said no, where it said (DT_RVTOOKWHY).
+fn dt_rvthenrun(then, st, k = "", v = "", why = "") {
+	local DT_RVTOOKST=$st DT_RVTOOKK=$k DT_RVTOOKV=$v DT_RVTOOKWHY=$why
 	local -a w
 
 	read -ra w <<< "$then"
 	"${w[@]}"
 }
 
-fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
+fn dt_rvtook(int c, seq, st = "", t = "", v = "", why = "") {
 	local kind id end x
 	local -a w
 
@@ -712,7 +713,7 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
 	if [ "$kind" = handed ]; then
 		x=${DT_RVTHENQ["$seq"]-}
 		unset DT_RVTHENQ["$seq"] DT_RVTHENC["$seq"]
-		[ -z "$x" ] || dt_rvthenrun "$x" "${st:-1}" "$t" "$v"
+		[ -z "$x" ] || dt_rvthenrun "$x" "${st:-1}" "$t" "$v" "$why"
 		return 0
 	fi
 	# The person's input to a hosted pane, module, item or pop-up, answered;
@@ -747,6 +748,17 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
 		# what changed), and a hard owe held the marker its whole time.
 		[ -z "$DT_TESTIDLE" ] || [ -z "${DT_RTCELLS["$c"]-}" ] ||
 			DT_RVOWEC["${DT_RTCELLS["$c"]}"]=$((${EPOCHREALTIME/./} / 1000 + DT_TESTGRACEMS))
+		# Input it took, which its process says shown once that pass's
+		# drawing has gone out (`shown SEQ`, dt_rtrun): a test session's
+		# marker waits for that, not for a grace a loaded machine runs
+		# past -- a check reading the screen then read the frame before.
+		if [ -n "$DT_TESTIDLE" ] && [ "${st:-1}" = 0 ]; then
+			case $kind in
+			key | click | mouse | wheel | drop | paste)
+				DT_RVOWES["$seq"]="$c $((${EPOCHREALTIME/./} / 1000 + DT_RTLAUNCHSECS * 1000))"
+				;;
+			esac
+		fi
 		[ "$DT_RVHOLD" != "$seq" ] || dt_rvunhold "$seq" "$st"
 		[ "${DT_RVLATE[$id]-}" != "$seq" ] || dt_rvrelate "$id"
 		return 0
@@ -770,6 +782,12 @@ fn dt_rvhas_in(int c, ap = "", ...kinds) {
 	# own kind (wm/rtkinds.hibr). One prefix is never both in one file.
 	if [ -n "$ap" ] && [ -n "$src" ] && [ "${DT_APPS["$ap"]["src"]-}" != "$src" ]; then
 		dt_rvkinds_in "$c" "$who" "$ap" "${kinds[@]}" && return 0
+		# One of its own process's that this desktop registered nothing
+		# for -- a part's pane in a session with no Control Panel, where
+		# reading the part made no pane (dt_regread) -- is its own, with
+		# nowhere to be shown: nothing to bind, and nothing refused. A
+		# prefix whose functions are another's is still refused below.
+		dt_rvdefines "$who" "$ap" && return 0
 	fi
 	if [ -z "$ap" ] || [ -z "${DT_APPS["$ap"]["src"]-}" ] ||
 		[ "${DT_APPS["$ap"]["src"]}" != "$src" ]; then
@@ -917,13 +935,53 @@ dt_rvtakes() {
 # slow app is seen and never hangs a suite.
 # A real session never sets any of it.
 DT_TESTGRACEMS="${DT_TESTGRACEMS-250}"
-declare -gA DT_RVOWE DT_RVOWEC DT_RVLQT
+declare -gA DT_RVOWE DT_RVOWEC DT_RVLQT DT_RVOWES DT_RVSYNC DT_RVOWEP
 DT_RVUNSHOWN=
 
 # A frame owed by an app's process for view n, in a test session only.
 fn dt_rvowe(n) {
 	[ -n "$DT_TESTIDLE" ] || return 0
 	DT_RVOWE["$n"]=$((${EPOCHREALTIME/./} / 1000 + DT_RTLAUNCHSECS * 1000))
+}
+
+# Shared state sent this pass to processes that draw (DT_RVSYNC, a test
+# session's): each is asked to say when its next drawing has gone out
+# (`sync`, answered `synced`), and the marker waits for that -- a change
+# a pane shows, a confirm's answer moving a shortcut, was drawn after the
+# marker had been given.
+dt_rvsync() {
+	local c x end=$((${EPOCHREALTIME/./} / 1000 + DT_RTLAUNCHSECS * 1000))
+
+	x := dt_rtline sync
+	for c in "${!DT_RVSYNC[@]}"; do
+		[ -n "${DT_RTC["$c"]+x}" ] || continue
+		dt_rtsay "$c" "$x"
+		DT_RVOWEP["$c"]=$end
+	done
+	DT_RVSYNC=()
+}
+
+# Connection c's process has drawn what it was sent: what it drew is
+# taken, and the marker waits for it no longer.
+fn dt_rvsynced(int c) {
+	local fd=${DT_RTCELLS["$c"]-}
+
+	unset DT_RVOWEP["$c"]
+	[ -z "$fd" ] || dt_rvtake "$fd"
+	return 0
+}
+
+# Input said shown by connection c's process (`shown SEQ...`): what it drew
+# for it is taken now, and the marker waits for it no longer.
+fn dt_rvshown(int c, ...seqs) {
+	local s fd=${DT_RTCELLS["$c"]-}
+
+	for s in "${seqs[@]}"; do
+		[ -n "${DT_RVOWES["$s"]+x}" ] || continue
+		unset DT_RVOWES["$s"]
+		[ -z "$fd" ] || { dt_rvtake "$fd"; fd=; }
+	done
+	return 0
 }
 
 # A row chosen from a menu or a list an app's process built (dt_mdo), in a
@@ -998,6 +1056,32 @@ dt_rvsettled() {
 			[[ $n != w+([0-9]) ]] || s=" of ${DT[${n#w}]["app"]-?}"
 			dt_log "test idle: no frame of $n$s from its app's process in $DT_RTLAUNCHSECS s; the marker given all the same"
 			unset DT_RVOWE["$n"]
+			continue
+		fi
+		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
+	done
+	for n in "${!DT_RVOWEP[@]}"; do
+		end=${DT_RVOWEP["$n"]}
+		if [ -z "${DT_RTC["$n"]+x}" ]; then
+			unset DT_RVOWEP["$n"]
+			continue
+		fi
+		if [ "$now" -ge "$end" ]; then
+			dt_log "test idle: ${DT_RTC["$n"]} did not say it had drawn what it was sent in $DT_RTLAUNCHSECS s; the marker given all the same"
+			unset DT_RVOWEP["$n"]
+			continue
+		fi
+		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
+	done
+	for n in "${!DT_RVOWES[@]}"; do
+		read -r s end <<< "${DT_RVOWES["$n"]}"
+		if [ -z "${DT_RTC["$s"]+x}" ]; then
+			unset DT_RVOWES["$n"]
+			continue
+		fi
+		if [ "$now" -ge "$end" ]; then
+			dt_log "test idle: input $n of ${DT_RTC["$s"]} taken and not said shown in $DT_RTLAUNCHSECS s; the marker given all the same"
+			unset DT_RVOWES["$n"]
 			continue
 		fi
 		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end

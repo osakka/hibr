@@ -101,12 +101,28 @@ declare -gA DT_RTASK
 # DT_CALLER as a hosted process (dt_set's allowlist).
 DT_RTFROM=
 
+# The requests local function f reaches, from its row's paths (reaches,
+# "f > g > request; f > h > request"): each path's last word, a space
+# between them, into DT_RTREACH.
+fn dt_rtreachof(f, paths) {
+	local p o=
+	local -a ps
+
+	IFS=';' read -ra ps <<< "$paths"
+	for p in "${ps[@]}"; do
+		p=${p% }
+		o+="${o:+ }${p##* }"
+	done
+	DT_RTREACH["$f"]=$o
+}
+
 # Start listening for app processes, once: the socket beside the control
 # socket's, its path exported for what the desktop starts to inherit.
 dt_rtlisten() {
 	local p c f n a sg x
 
 	[ -n "$DT_RTLFD" ] && return 0
+	[ -z "$DT_RTCLOSING" ] || return 1
 	p := dt_ctlwhere
 	p=${p%.ctl}.rt
 	if ! [ -d "${p%/*}" ]; then
@@ -124,7 +140,7 @@ dt_rtlisten() {
 	DT_RTPATH=$p
 	export DT_RTSOCK=$p
 	while IFS=$'\t' read -r c f _ _ _ a x sg _; do
-		[ "$c" != local ] || [ "$x" = - ] || DT_RTREACH["$f"]=${x##* }
+		[ "$c" != local ] || [ "$x" = - ] || dt_rtreachof "$f" "$x"
 		[ "$c" = request ] || continue
 		case $a in
 		told) DT_RTALLOW["$f"]=1 ;;
@@ -363,6 +379,7 @@ fn dt_rtmoved(s, force = "") {
 		DT_RTSTIR["$e"]=1
 	done
 	[ "${#DT_RTHELD[@]}" = 0 ] || dt_want "$DT_RTSETTLE"
+	[ "${#DT_RVSYNC[@]}" = 0 ] || dt_rvsync
 	return 0
 }
 
@@ -400,6 +417,9 @@ fn dt_rtsend1(e) {
 			fi
 		fi
 		dt_rtsay "$c" "$x"
+		# A test session's marker waits for what this makes the app draw
+		# (dt_rvsettled): asked once the pass has sent everything.
+		[ -z "$DT_TESTIDLE" ] || [ -z "${DT_RTCELLS["$c"]-}" ] || DT_RVSYNC["$c"]=1
 	done
 	return 0
 }
@@ -933,10 +953,14 @@ fn dt_rtsay(int c, line) {
 # Stop listening, let every app process go, and take the socket away: at
 # Quit and before Restart Desktop's exec, as the control socket is. An app
 # process sees its connection end.
+DT_RTCLOSING=
 dt_rtclose() {
 	local c
 
 	[ -n "$DT_RTLFD" ] || return 0
+	# Closing: what letting a process go would start again -- a bar
+	# item's, a resident's -- is not started, nor listened for again.
+	DT_RTCLOSING=1
 	# The listener goes first: a kept process told to join the restarted
 	# desktop reconnects at once, and one that reached this desktop before
 	# its exec was taken in and then cut off by it. With nothing listening
@@ -993,7 +1017,9 @@ dt_rtrowsmay() {
 		[ -z "${has["$f"]+x}" ] || DT_RTROWSMAY+=("$f")
 	done
 	for f in "${!DT_RTREACH[@]}"; do
-		[ -z "${has["$f"]+x}" ] || DT_RTROWSMAY+=("${DT_RTREACH["$f"]}")
+		[ -z "${has["$f"]+x}" ] || continue
+		read -ra ws <<< "${DT_RTREACH["$f"]}"
+		DT_RTROWSMAY+=("${ws[@]}")
 	done
 }
 
@@ -1038,7 +1064,11 @@ fn dt_rtmay(name) {
 		[ -z "${has["$f"]+x}" ] || DT_RTMAY["$name $f"]=1
 	done
 	for f in "${!DT_RTREACH[@]}"; do
-		[ -z "${has["$f"]+x}" ] || DT_RTMAY["$name ${DT_RTREACH["$f"]}"]=1
+		[ -z "${has["$f"]+x}" ] || continue
+		read -ra ws <<< "${DT_RTREACH["$f"]}"
+		for t in "${ws[@]}"; do
+			DT_RTMAY["$name $t"]=1
+		done
 	done
 	# The settings it may change through dt_set: a kept one its own file
 	# names as a word (ADR 0050: accepted only for a setting it declares).
@@ -1208,9 +1238,13 @@ fn dt_rtmsg(int c, line) {
 		dt_rvhas_in "$c" "${a[@]:1}"
 		;;
 	took)
-		dt_rvtook "$c" "${a[1]-}" "${a[2]-}" "${a[3]-}" "${a[4]-}"
+		dt_rvtook "$c" "${a[1]-}" "${a[2]-}" "${a[3]-}" "${a[4]-}" "${a[5]-}"
+		;;
+	synced)
+		dt_rvsynced "$c"
 		;;
 	shown)
+		[ "${#DT_RVOWES[@]}" = 0 ] || dt_rvshown "$c" "${a[@]:1}"
 		dt_inshown "$c" "${a[@]:1}"
 		;;
 	menus | context)
@@ -1235,16 +1269,18 @@ fn dt_rtmsg(int c, line) {
 # a call the desktop made to it cannot hold either side.
 # The answer to ask seq of connection c that another app's process gave
 # (dt_instcall's, through dt_rvthenrun): its status, and its value as it
-# answered it -- a scalar, a map as JSON, or nothing. An app that has gone
-# meanwhile is told nothing.
+# answered it -- a scalar, a map as JSON, or nothing -- and why it said no
+# where it said. An app that has gone meanwhile is told nothing.
 fn dt_rtlater(int c, seq) {
 	local k
+	local -a why=()
 
 	[ -n "${DT_RTC["$c"]+x}" ] || return 0
 	dt_rtpass force
+	[ -z "${DT_RVTOOKWHY-}" ] || why=("$DT_RVTOOKWHY")
 	case ${DT_RVTOOKK-} in
-	s | j) k := dt_rtline answer "$seq" "${DT_RVTOOKST:-1}" "$DT_RVTOOKK" "${DT_RVTOOKV-}" ;;
-	*) k := dt_rtline answer "$seq" "${DT_RVTOOKST:-1}" - "" ;;
+	s | j) k := dt_rtline answer "$seq" "${DT_RVTOOKST:-1}" "$DT_RVTOOKK" "${DT_RVTOOKV-}" "${why[@]}" ;;
+	*) k := dt_rtline answer "$seq" "${DT_RVTOOKST:-1}" - "" "${why[@]}" ;;
 	esac
 	dt_rtsay "$c" "$k"
 }

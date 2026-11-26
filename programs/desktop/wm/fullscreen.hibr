@@ -283,6 +283,7 @@ dt_fullnote() {
 	local id now age t= keep_id=
 	local -a keep
 
+	DT_NOTEDUE=
 	now := dt_ms
 	for id in "${DT_NOTEQ_ORDER[@]}"; do
 		age=$((now - ${DT_NOTEQ[$id]["created"]}))

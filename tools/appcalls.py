@@ -295,8 +295,12 @@ def bodies():
 
 def reaches(cls):
     """Every local function that reaches a request through the platform's own
-    calls, with one path each: local code that sends one is fine if nothing
-    waits for the answer, and the ADR reads the rest."""
+    calls, with a path to each request it reaches, joined by "; " -- every
+    one, since what an installable may ask is read from them (rtserve's
+    DT_RTREACH), and one path a function dropped the requests on its others:
+    dt_locinstall's dt_termrun, refused to the pane that added a language.
+    Local code that sends one is fine if nothing waits for the answer, and
+    the ADR reads the rest."""
     body = bodies()
     calls = {n: set(w for w in re.findall(r"\b([a-z][a-z0-9]*_[a-z0-9_]+)\b", b) if w in body and w != n)
              for n, b in body.items()}
@@ -312,7 +316,7 @@ def reaches(cls):
                     continue
                 seen.add(y)
                 if cls.get(y) == "request":
-                    out.setdefault(n, " > ".join(path + [y]))
+                    out[n] = (out[n] + "; " if n in out else "") + " > ".join(path + [y])
                     continue
                 stack.append((y, path + [y]))
     return out
