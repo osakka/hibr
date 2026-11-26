@@ -492,6 +492,32 @@ fn dt_regload(file) {
 	return 0
 }
 
+# Whether a file is an installable's, as the scans find them: inside one of
+# the folders they read (DT_APPDIRS, DT_SYSDIRS), or a kind folder right
+# under one of the roots every scope has -- the shipped desktop, the
+# person's ~/.config and data folder, the machine's. Anchored at those
+# roots, never a kind folder's name anywhere in the path, so a tree that
+# itself sits under a folder called apps or system keeps its libraries.
+# A relative path, the file's or a root's, is taken from the working folder.
+fn dt_isinst(f) {
+	local d k s
+
+	[[ $f == /* ]] || f=$PWD/$f
+	for d in "${DT_APPDIRS[@]}" "${DT_SYSDIRS[@]}"; do
+		[[ $d == /* ]] || d=$PWD/$d
+		[[ $f == "$d"/* ]] && return 0
+	done
+	s := dt_sysdir ""
+	for d in "$DT_HERE" "${XDG_CONFIG_HOME:-$HOME/.config}/hibr" \
+		"${XDG_DATA_HOME:-$HOME/.local/share}/hibr" ${s:+"${s%/}"}; do
+		[[ $d == /* ]] || d=$PWD/$d
+		for k in apps system control-panel control-strip menubar savers; do
+			[[ $f == "$d/$k"/* ]] && return 0
+		done
+	done
+	return 1
+}
+
 # The scan itself, which a rescan runs again without the libraries: a
 # file already in DT_SRC is skipped, so a second pass sources only what
 # has arrived since.

@@ -74,7 +74,7 @@ dt_menuplat
 dt_tstamp "window manager"
 
 # Sourcing an installable is reading it (ADR 0050; the owner, 2026-11-26):
-# a file in a kind folder (dt_rtentof) -- an app, a pane, a strip module, a
+# a file in a kind folder (dt_isinst) -- an app, a pane, a strip module, a
 # bar item, a saver -- that a session or anything else in the desktop
 # sources goes the one way every installable does, dt_regload, so it is
 # registered by being read and runs in a process of its own, never here;
@@ -86,7 +86,7 @@ dt_tstamp "window manager"
 # the window manager above was sourced at the top level; the desktop's own
 # loaders that mean "source this" say `builtin .`.
 .() {
-	if dt_rtentof "${1-}"; then
+	if dt_isinst "${1-}"; then
 		[ -n "${DT_RTREAD["$1"]+x}" ] || dt_regload "$1"
 		return
 	fi
