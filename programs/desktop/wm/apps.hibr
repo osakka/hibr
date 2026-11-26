@@ -536,10 +536,12 @@ fn dt_instcall(fn, ...args) {
 		fi
 		local DT_RVTHEN="dt_rtlater ${DT_RTASKING% *}"
 		dt_instfn "$fn" "${args[@]}"
+		# Answered later: nothing to bind now, and none sent (DT_RTDEFER).
 		if [ -z "$DT_RVTHEN" ]; then
 			DT_RTDEFER=1
-			return 0
+			ret ""
 		fi
+		unset RET
 		return 1
 	fi
 	dt_instfn "$fn" "${args[@]}"

@@ -1610,9 +1610,11 @@ fn mlc_suggest(int id) {
 	t := mlc_token "${MC[$id]["$f"]}"
 	[ "${#t}" -ge 1 ] || return 0
 	p=${t,,}
-	# The address books first, asked of Contacts' own process (ADR 0050),
-	# then whoever Mail has seen, six at most, without repeats.
-	if dt_offers pe_suggest && x := dt_instcall pe_suggest "$t" && [ -n "$x" ]; then
+	# Finishing an address is Contacts': with it there, its address books
+	# first, asked of its own process (ADR 0050), then whoever Mail has
+	# seen, six at most, without repeats.
+	dt_offers pe_suggest || return 0
+	if x := dt_instcall pe_suggest "$t" && [ -n "$x" ]; then
 		mapfile -t hits <<< "$x"
 	fi
 	for k in "${hits[@]}"; do
