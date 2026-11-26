@@ -3923,24 +3923,105 @@ sc = run("mines", MW, feed=[b" "])
 check("the first cell opened is never a mine, and opens a region",
       sc.find("boom") is None and sc.find("[ ]") is not None, sc)
 
-# With 72 mines, only the first cell and its neighbours are clear, so the
-# first open is also the last one needed.
-sc = run("mines", MW, feed=[b" "], pre="MINES_COUNT=72")
+# The rest is played as a person plays it, through the window: the number
+# of mines and the layout are the game's own (ADR 0050: nothing a session
+# sets reaches the app's process), so a test reads the field and acts on
+# it. Cell i of the 9 by 9 field is drawn at row 5 + i // 9, its glyph at
+# column 5 + 3 * (i % 9), for a window at row 2, column 2.
+def mcell(i):
+    return 5 + i // 9, 5 + 3 * (i % 9)
+
+
+def mfield(s):
+    """The field as drawn: a glyph a cell."""
+    return [s.at(*mcell(i)) for i in range(81)]
+
+
+def mnear(i):
+    r, c = divmod(i, 9)
+    return [rr * 9 + cc for rr in range(r - 1, r + 2) for cc in range(c - 1, c + 2)
+            if (rr, cc) != (r, c) and 0 <= rr < 9 and 0 <= cc < 9]
+
+
+def mclick(i, button=0):
+    r, c = mcell(i)
+    return press(r, c - 1, button) + release(r, c - 1, button)
+
+
+def msolver():
+    """One step a call of a player who opens only what the numbers prove
+    safe, and starts a new game when they prove nothing or a mine went off;
+    nothing once the field is cleared."""
+    st = {"mines": set()}
+
+    def step(s):
+        if s.find("cleared!"):
+            return b""
+        if s.find("boom") or s.find("n for another") or st.get("stuck"):
+            st.clear()
+            st["mines"] = set()
+            return b"n"
+        f = mfield(s)
+        if "\u00b7" in f and all(g == "\u00b7" for g in f):
+            return mclick(40)
+        mines = st["mines"]
+        safe = set()
+        grew = True
+        while grew:
+            grew = False
+            for i, g in enumerate(f):
+                if not g.isdigit():
+                    continue
+                hid = [j for j in mnear(i) if f[j] == "\u00b7"]
+                left = [j for j in hid if j not in mines]
+                known = len(hid) - len(left)
+                if int(g) == known:
+                    safe |= set(left)
+                elif int(g) - known == len(left) and left:
+                    mines |= set(left)
+                    grew = True
+        safe -= mines
+        if not safe:
+            st["stuck"] = 1
+            return b""
+        return mclick(min(safe))
+    return step
+
+
+sc = run("mines", MW, feed=[msolver()] * 160,
+         until=lambda s: s.find("cleared!") is not None, tries=20)
 check("opening every clear cell wins", sc.find("cleared!") is not None, sc)
 
-# With 71, one clear cell is left among 72, and it was once, one run in 72,
-# the very corner opened first -- which won the game before a mine could be
-# hit. RANDOM=1 seeds the layout (assigning RANDOM seeds it, as in bash) so
-# the corners hold mines every time.
-UL = [b"\x1b[A"] * 4 + [b"\x1b[D"] * 4
-sc = run("mines", MW, feed=[b" "] + UL + [b" ", b"\x1b[C", b" "],
-         pre="RANDOM=1\nMINES_COUNT=71")
-check("a mine ends it and shows where the rest were",
-      sc.find("boom") is not None and sc.text().count("✱") >= 2, sc)
 
-sc = run("mines", MW, feed=[b" ", press(5, 4, 2)], pre="MINES_COUNT=71")
+def mhit():
+    """Open every cell still hidden, in order, until one is a mine."""
+    def step(s):
+        if s.find("boom"):
+            return b""
+        f = mfield(s)
+        i = next((i for i, g in enumerate(f) if g == "\u00b7"), None)
+        return b"" if i is None else mclick(40 if all(g == "\u00b7" for g in f) else i)
+    return step
+
+
+sc = run("mines", MW, feed=[mhit()] * 82)
+check("a mine ends it and shows where the rest were",
+      sc.find("boom") is not None and sc.text().count("\u2731") >= 2, sc)
+
+# A right click flags a cell still hidden once the game is under way: the
+# first open lays the field, and the flag is counted off the ten.
+fl = {}
+
+
+def mflag(s):
+    f = mfield(s)
+    fl["i"] = next((i for i, g in enumerate(f) if g == "\u00b7"), 0)
+    return mclick(fl["i"], 2)
+
+
+sc = run("mines", MW, feed=[b" ", mflag])
 check("a right click plants a flag",
-      sc.find("⚑ 70") is not None and sc.at(5, 5) == "⚑", sc)
+      sc.find("\u2691 9") is not None and sc.at(*mcell(fl.get("i", 0))) == "\u2691", sc)
 
 BW = "20 44 2 2"
 sc = run("bricks", BW)
