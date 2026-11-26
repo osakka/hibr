@@ -371,11 +371,12 @@ def flips(rows):
 
 
 # Asked requests reachable from a frame path, held to this many and only ever
-# lowered (54, then 41 once Switchboard 0.5.66 tested no note): an ask there
+# lowered (54, then 41 once Switchboard 0.5.66 tested no note, then 38 once
+# Files kept a location's name from its listing): an ask there
 # is a round trip each time the path runs. What is left
 # is conditional -- a title changed, a note on an error, a bell -- or waits on
 # the openers being declared data (dt_isbundle, dt_locof, dt_loccan).
-FRAMEASKS = 39
+FRAMEASKS = 38
 
 
 def kinds(rows):

@@ -190,7 +190,7 @@ mod load ls > /dev/null 2>&1
 # Entries past ["n"] are left over from a larger directory and never read,
 # because everything that walks the list stops there.
 fn fb_scan(int id) {
-	local f n=0 base d dirs files q=${FB[$id]["q"]} x
+	local d x
 
 	d=${FB[$id]["dir"]}
 	if x := dt_locof "$d"; then
@@ -199,6 +199,14 @@ fn fb_scan(int id) {
 		fb_lscan "$id" "$d"
 		return
 	fi
+	fb_dirscan "$id"
+}
+
+# Read window id's folder on this machine into FL, watching it for changes.
+fn fb_dirscan(int id) {
+	local f n=0 base d dirs files q=${FB[$id]["q"]}
+
+	d=${FB[$id]["dir"]}
 	fb_watchdir "$id"
 	if [ "$d" != / ] && [ "$FB_SHOWUP" = 1 ]; then
 		FL[$id][$n]["name"]=".."
@@ -290,6 +298,8 @@ fn fb_lscan(int id, d) {
 		return 1
 	fi
 	FB[$id]["dir"]=$d
+	FB[$id]["locdir"]=$d
+	FB[$id]["locname"] := fb_locname "$d"
 	top := dt_locdo "$d" top "$d" || top=
 	if { [ "$d" != "$top" ] || dt_loccan "$d" leave; } &&
 	   [ "$FB_SHOWUP" = 1 ]; then
@@ -760,7 +770,11 @@ fn fb_path(int id, int i) {
 fn fb_retitle(int id, t) {
 	local room
 
-	dt_locof "$t" && t := fb_locname "$t"
+	# A location's folder by the name it gave when it was listed
+	# (fb_lscan), never asked again as the window is drawn.
+	if dt_locof "$t"; then
+		[ "${FB[$id]["locdir"]-}" = "$t" ] && t=${FB[$id]["locname"]}
+	fi
 	case $t in
 	"$HOME") t="~" ;;
 	"$HOME"/*) t="~${t#$HOME}" ;;
@@ -3109,13 +3123,19 @@ command -v dt_ticker > /dev/null && dt_ticker fb_watch
 # Read the folder again for fb_watch: the selection on the same name, the
 # view where it was, and every name that was marked still marked.
 fn fb_autorefresh(int id) {
-	local top=${FB[$id]["top"]} i n m=0
+	local top=${FB[$id]["top"]} i n m=0 nm
 	local -A was
 
 	for ((i = 0; i < ${FB[$id]["n"]}; i++)); do
 		[ "${FL[$id][$i]["m"]-}" = 1 ] && was["${FL[$id][$i]["name"]}"]=1
 	done
-	files_refresh "$id"
+	# Only a folder on this machine is watched, so only one is read here:
+	# a location's folder is read again when asked (files_refresh).
+	i=${FB[$id]["sel"]}
+	nm=${FL[$id][$i]["name"]}
+	fb_dirscan "$id"
+	fb_selname "$id" "$nm"
+	fb_show "$id"
 	n=${FB[$id]["n"]}
 	for ((i = 0; i < n; i++)); do
 		if [ -n "${was["${FL[$id][$i]["name"]}"]-}" ]; then
@@ -3132,11 +3152,19 @@ fn fb_autorefresh(int id) {
 # Something changed on disk: read the folder again, keeping the selection
 # on the same name where it is still there.
 fn files_refresh(int id) {
-	local sel nm i n
+	local sel nm
 
 	sel=${FB[$id]["sel"]}
 	nm=${FL[$id][$sel]["name"]}
 	fb_scan "$id"
+	fb_selname "$id" "$nm"
+	fb_show "$id"
+}
+
+# The selection on the entry named nm, where window id's list still has it.
+fn fb_selname(int id, nm) {
+	local i n
+
 	n=${FB[$id]["n"]}
 	i=0
 	while [ "$i" -lt "$n" ]; do
@@ -3146,7 +3174,7 @@ fn files_refresh(int id) {
 		fi
 		i=$((i + 1))
 	done
-	fb_show "$id"
+	return 0
 }
 
 # The wheel moves the view and leaves the selection where it is, which is
