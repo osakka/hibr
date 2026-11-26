@@ -486,11 +486,15 @@ fn closer_close(int id) {
 for f in (".cpid", ".closed", ".rvc"):
     if os.path.exists(SAID + f):
         os.unlink(SAID + f)
+# The app is registered before dt_open, as a session's apps are: the
+# restarted desktop puts its windows back as it opens, and one of an app
+# not registered yet would be left closed whatever the restart wrote.
 p2 = scratch("hostfail-restart.hibr")
 open(p2, "w").write(SESSION.replace(
+    "dt_open\nDT_NOTEMS=60000\n"
     "DT_LOADING=%s dt_app victim \"Victim\" 6 40\nDT_LOADING=%s dt_app hanger \"Hanger\" 6 40\n"
-    "DT_LOADING=%s dt_app decliner \"Decliner\" 6 40\nDT_LOADING=%s . %s\n",
-    "DT_LOADING=%s dt_app closer \"Closer\" 6 40\n")
+    "DT_LOADING=%s dt_app decliner \"Decliner\" 6 40\nDT_LOADING=%s . %s\nDT_LOADING=\n",
+    "DT_LOADING=%s dt_app closer \"Closer\" 6 40\nDT_LOADING=\ndt_open\nDT_NOTEMS=60000\n")
     % (load(MOD), WM, CLOSER, t.mark, t.mark, t.mark))
 t = Term(p2, rows=30, cols=100, settle=0.6, env={"DT_BARTIME": "12:00"})
 t.mark = scratch("hostfail-do")
