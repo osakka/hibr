@@ -5393,7 +5393,9 @@ check("and a valid one is taken on enter",
 t.quit(None, 0.5); shutil.rmtree(d, True)
 
 t, d = dotrun(DTPANEL, keys=DOWN_DT)
-sc = t.screen()
+# The pane's rows are drawn by its own process a frame after its keys, as
+# above: the button is waited for, not read at once.
+sc = t.until("[ Change… ]", tries=80, step=0.1) or t.screen()
 ch = sc.find("[ Change… ]")
 t.keys([press(ch[0], ch[1] + 2)], settle=0.8)
 t.keys([b"u", b"t", b"c"], settle=0.3)
@@ -10585,10 +10587,10 @@ check("a release of a key it never saw go down is dropped", got == [], got)
 got = kprun([b"\x1b[1;1:1A", b"\x1b[1;1:3A", b"\x1b[15;1:1~", b"\x1b[15;1:3~", 0.3])
 check("and arrows and function keys report theirs in their own form",
       got == ["press 0 0 up", "release 0 0 up", "press 0 0 f5", "release 0 0 f5"], got)
-got = kprun([b"\x1b[97;1:1u", 0.3], body='kp_tick() { [ -s "$KPF" ] && [ -z "$KPT" ] && { KPT=1; dt_new Other 6 20 2 30; }; return 0; }\ndt_ticker kp_tick')
+got = kprun([b"\x1b[97;1:1u", 0.3], body='tk_kpwin() { [ -s "$KPF" ] && [ -z "$KPT" ] && { KPT=1; dt_new Other 6 20 2 30; }; return 0; }\ndt_ticker tk_kpwin')
 check("a window that loses the keys is told what it held went up",
       got == ["press 97 0 a", "release 97 0 a"], got)
-got = kprun([b"\x1b[97;1:1u", 0.3], body='dt_want 400\nkp_tick() { [ -s "$KPF" ] && [ -z "$KPT" ] && { KPT=1; dt_min "$KP"; }; return 0; }\ndt_ticker kp_tick')
+got = kprun([b"\x1b[97;1:1u", 0.3], body='dt_want 400\ntk_kpwin() { [ -s "$KPF" ] && [ -z "$KPT" ] && { KPT=1; dt_min "$KP"; }; return 0; }\ndt_ticker tk_kpwin')
 check("hiding it is the same", got == ["press 97 0 a", "release 97 0 a"], got)
 got = kprun([b"\x1b[97;1:1u", b"\x1b[O", 0.3])
 check("and so is the terminal saying it lost the focus",
