@@ -7295,42 +7295,26 @@ FXI = ('declare -gA FXI\n'
        '    FXI[$id]["t"]=${r% *}; FXI[$id]["c"]=${r##* }\n'
        '}\n')
 UP = b"\x1b[A"
-# The stand-in's engine is wherever an engine runs: the desktop's own, for
-# its windows, and each app's own process (the owner, 2026-11-18: the input
-# method runs in every app's process), so it is written into the app's file
-# beside its callbacks as well as given to the session.
-IMEENG = IME[IME.index("declare -gA IMEW"):]
-
-
-def imeapp(session):
-    """A session whose app's own process has the stand-in engine too."""
-    s = fixture(session)
-    m = re.search(r"dt_regload (\S+)", s)
-    if m:
-        open(m.group(1), "a").write(IMEENG)
-    return s
-
-
-sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[b"s", b"a"], pre=IME)
+sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[b"s", b"a"], pre=IME)
 check("a field shows what an input method holds at its cursor, underlined",
       sc.row(4)[6:10] == "<sa>" and sc.p[4][6] != sc.p[4][5], sc.row(4))
-sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[b"s", b"a", b" ", b"x", UP], pre=IME)
+sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[b"s", b"a", b" ", b"x", UP], pre=IME)
 check("a key it has no use for commits what it holds and then does its own job",
       sc.row(4)[6:15] == "<sa> <x> ", sc.row(4))
-sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[b"s", b"a", b"\x1b", UP, b"b", UP],
+sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[b"s", b"a", b"\x1b", UP, b"b", UP],
             pre=IME)
 check("and Escape drops what it holds",
       sc.row(4)[6:10] == "<b> ", sc.row(4))
-sc, _ = run(imeapp(FXI + 'fn fxi_open(int id, ...rest) { FXI[$id]["s"]=1; }\n'
-                   'dt_new "FXI" 8 40 2 4 fxi'),
+sc, _ = run(FXI + 'fn fxi_open(int id, ...rest) { FXI[$id]["s"]=1; }\n'
+                   'dt_new "FXI" 8 40 2 4 fxi',
             feed=[b"s", b"a", UP], pre=IME)
 check("a password field never asks it",
       sc.row(4)[6:9] == "sa " and "<" not in sc.row(4), sc.row(4))
-sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi\ndt_new "FXI" 8 40 12 4 fxi'),
+sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi\ndt_new "FXI" 8 40 12 4 fxi',
             feed=[b"s", b"a", press(5, 30), release(5, 30), UP], pre=IME)
 check("what it held goes to the window it was typed in when the keys move",
       sc.row(14)[6:10] == "<sa>" and "<" not in sc.row(4), [sc.row(4), sc.row(14)])
-sc, _ = run(imeapp(TBX), feed=[b"s", b"a", b" ", UP], pre=IME)
+sc, _ = run(TBX, feed=[b"s", b"a", b" ", UP], pre=IME)
 check("and the textarea takes it as typing",
       "<sa> xe\u0301y" in "".join(sc.g[3]), [sc.g[3][4:14]])
 # Cycle, or teach (hibr-ime #1). Next Spelling moves the word being typed
@@ -7341,29 +7325,29 @@ check("and the textarea takes it as typing",
 # commits as taught and reads so from then on; Escape there leaves the word
 # held as it was.
 CSP, F8, ALTT = b"\x00", b"\x1b[19~", b"\x1bt"
-sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'),
+sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi',
             feed=[b"s", b"a", CSP, b" ", b"s", b"a", CSP, CSP, CSP, b" ", UP], pre=IME)
 check("Next Spelling moves the word to another spelling, wraps round, and what shows commits",
       sc.row(4)[6:16] == "[sa] <sa> ", sc.row(4))
-sc, _ = run(imeapp(FXI + 'DT_KEYS["imeback"]=f8\ndt_new "FXI" 8 40 2 4 fxi'),
+sc, _ = run(FXI + 'DT_KEYS["imeback"]=f8\ndt_new "FXI" 8 40 2 4 fxi',
             feed=[b"s", b"a", F8, b" ", UP], pre=IME)
 check("and Previous Spelling goes the other way", sc.row(4)[6:11] == "{sa} ", sc.row(4))
 FXK = FXI.replace('case $key in q | y) return 1 ;; esac',
                   'case $key in q | y) return 1 ;; ctrl-space) FXI[$id]["t"]+=N; '
                   'FXI[$id]["c"]=$(( ${FXI[$id]["c"]:-0} + 1 )); return 0 ;; esac')
-sc, _ = run(imeapp(FXK + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[CSP, b"s", b"a", CSP, b" ", UP], pre=IME)
+sc, _ = run(FXK + 'dt_new "FXI" 8 40 2 4 fxi', feed=[CSP, b"s", b"a", CSP, b" ", UP], pre=IME)
 check("with no word held the key is the window's own",
       sc.row(4)[6:12] == "N[sa] ", sc.row(4))
-sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[b"s", b"a", ALTT], pre=IME)
+sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[b"s", b"a", ALTT], pre=IME)
 check("Teach Word asks what the word reads as, starting from what it reads as now",
       sc.find("sa reads as") is not None and sc.find("<sa>") is not None, sc)
 BS = b"\x7f"
-sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'),
+sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi',
             feed=[b"s", b"a", ALTT, BS, BS, BS, BS, b"z", b"z", b"\r", b" ", b"s", b"a", b" ", UP],
             pre=IME)
 check("and the word commits as taught, and reads so from then on",
       sc.row(4)[6:16] == "<zz> <zz> ", sc.row(4))
-sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'),
+sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi',
             feed=[b"s", b"a", ALTT, b"z", b"\x1b", b" ", UP], pre=IME)
 check("Escape in the box teaches nothing and leaves the word held as it was",
       sc.row(4)[6:11] == "<sa> " and sc.find("reads as") is None, sc)
@@ -7380,7 +7364,7 @@ check("away from Blit, typing is plain until a method is chosen, and the bar say
       sc.row(4)[6:9] == "sa " and " EN " in sc.row(0), [sc.row(0), sc.row(4)])
 d = tempfile.mkdtemp(prefix="hibr-kbloc-")
 kenv = {"XDG_CONFIG_HOME": d}
-sc, _ = run(imeapp(FXI + 'dt_new "FXI" 8 40 2 4 fxi'), feed=[F9, b"s", b"a"], pre=LOCAL, env=kenv)
+sc, _ = run(FXI + 'dt_new "FXI" 8 40 2 4 fxi', feed=[F9, b"s", b"a"], pre=LOCAL, env=kenv)
 conf = screen.conftext(os.path.join(d, "hibr", "desktop.json"))
 check("and Next Keyboard switches to it: the bar says its label, and it types",
       sc.row(4)[6:10] == "<sa>" and " SH " in sc.row(0) and "shout" in conf,

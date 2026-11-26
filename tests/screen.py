@@ -27,63 +27,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HIBR = os.environ.get("HIBR") or os.path.join(ROOT, "build/hibr")
 ROWS, COLS = 24, 80
 
-# A stand-in for hibr-ime's module, which these suites cannot depend on
-# (Gitea #543): a session that adds this has a second keyboard, current,
-# naming the method "shout", whose engine holds letters and commits them in
-# angle brackets -- "sa" then a space is "<sa>" and the space. It answers
-# in the module's own shape: what is held as the preedit, Escape dropping
-# it, and every other key committing what is held and passing. A word has
-# three spellings to cycle through, <sa> [sa] {sa}, and a word taught reads
-# as taught (hibr-ime #1); each engine is its own, as the module's are. It
-# replaces wm/ime.hibr's calls into the module, so everything above them is
-# the desktop's own code. hibr-ime's own tests drive the real module.
-IME_STANDIN = r"""DT_IMEMOD=1
-DT_KB[0]["layout"]=us; DT_KB[0]["variant"]=; DT_KB[0]["name"]=US
-DT_KB[1]["layout"]=xx; DT_KB[1]["variant"]=shout; DT_KB[1]["name"]=Shout
-DT_KBN=2; DT_KBCUR=1
-declare -gA IMEW IMEY IMEL
-IMEN=0
-fn imeform(w, y = 0) {
-	[ -n "$w" ] || { ret ""; return 0; }
-	case $y in
-	1) ret "[$w]" ;;
-	2) ret "{$w}" ;;
-	*) if [ -n "${IMEL["$w"]+x}" ]; then ret "${IMEL["$w"]}"; else ret "<$w>"; fi ;;
-	esac
-}
-fn dt_imeopen(m) { IMEN=$((IMEN + 1)); IMEW[$IMEN]=; IMEY[$IMEN]=0; ret "$IMEN"; }
-dt_imeclose() { return 0; }
-dt_imeflush() {
-	local t
-	t := imeform "${IMEW[$DT_IMEH]}" "${IMEY[$DT_IMEH]}"
-	IMEW[$DT_IMEH]=; IMEY[$DT_IMEH]=0
-	ret "$t"
-}
-fn dt_imefeed(key) {
-	local w=${IMEW[$DT_IMEH]}
-	DT_IMEC= DT_IMEP=0
-	case $key in
-	[a-z]) w+=$key; IMEY[$DT_IMEH]=0 ;;
-	backspace) if [ -n "$w" ]; then w=${w%?}; IMEY[$DT_IMEH]=0; else DT_IMEP=1; fi ;;
-	escape) if [ -n "$w" ]; then w=; else DT_IMEP=1; fi ;;
-	*) DT_IMEC := imeform "$w" "${IMEY[$DT_IMEH]}"; w=; IMEY[$DT_IMEH]=0; DT_IMEP=1 ;;
-	esac
-	IMEW[$DT_IMEH]=$w
-	DT_IMEPRE := imeform "$w" "${IMEY[$DT_IMEH]}"
-	return 0
-}
-fn dt_imespell(int step) {
-	IMEY[$DT_IMEH]=$(( (IMEY[$DT_IMEH] + step + 3) % 3 ))
-	DT_IMEPRE := imeform "${IMEW[$DT_IMEH]}" "${IMEY[$DT_IMEH]}"
-}
-dt_imeword() { ret "${IMEW[$DT_IMEH]}"; }
-fn dt_imeread(lat) { imeform "$lat"; ret -k; }
-dt_imepreedit() { imeform "${IMEW[$DT_IMEH]}" "${IMEY[$DT_IMEH]}"; ret -k; }
-fn dt_imelearn(m, lat, text) {
-	case $text in *" "*) return 1 ;; esac
-	IMEL["$lat"]=$text
-}
-"""
 
 # Somewhere of each run's own for anything a program under test saves --
 # the desktop's settings above all.  Without it a test that changes the
@@ -92,6 +35,38 @@ fn dt_imelearn(m, lat, text) {
 import atexit, shutil, tempfile, unicodedata
 HOME = tempfile.mkdtemp(prefix="hibr-screen-")
 atexit.register(lambda d=HOME, p=os.getpid(): os.getpid() == p and shutil.rmtree(d, True))
+
+# A stand-in for hibr-ime's module, which these suites cannot depend on
+# (Gitea #543): tests/imestand.c, built here into this run's own folder and
+# put first on the module path of a session that adds IME_STANDIN, so
+# `need ime` finds it wherever an engine runs -- the desktop's own process,
+# for its windows, and every app's process, for theirs (the owner,
+# 2026-11-18: the input method runs in every app's process) -- as it would
+# find the real one. The session then has a second keyboard, current,
+# naming the method "shout", whose engine holds letters and commits them in
+# angle brackets: "sa" then a space is "<sa>" and the space. A word has
+# three spellings to cycle through, <sa> [sa] {sa}, and a word taught reads
+# as taught (hibr-ime #1). Everything above the module's calls is the
+# desktop's own code; hibr-ime's own tests drive the real module.
+def imestand():
+    """The folder holding the stand-in ime.so, built once a run."""
+    d = os.path.join(HOME, "imestand")
+    so = os.path.join(d, "ime.so")
+    if not os.path.exists(so):
+        os.makedirs(d, exist_ok=True)
+        import subprocess
+        src = os.path.join(ROOT, "tests", "imestand.c")
+        inc = os.path.join(ROOT, "include")
+        if subprocess.run([os.path.join(ROOT, "tools", "tccld"), "-shared", "-fPIC", "-I" + inc,
+                           "-o", so, src], capture_output=True).returncode != 0:
+            subprocess.run(["cc", "-shared", "-fPIC", "-I" + inc, "-o", so, src], check=True)
+    return d
+
+
+IME_STANDIN = ('export HIBR_MODPATH="%s:$HIBR_MODPATH"\n'
+               'DT_KB[0]["layout"]=us; DT_KB[0]["variant"]=; DT_KB[0]["name"]=US\n'
+               'DT_KB[1]["layout"]=xx; DT_KB[1]["variant"]=shout; DT_KB[1]["name"]=Shout\n'
+               'DT_KBN=2; DT_KBCUR=1\n') % imestand()
 FAIL = []
 # And nothing a run makes outlives it (Gitea #359). Left in /tmp, the
 # suites' folders and Chromium's profiles were 43,766 entries by 0.99.294,
