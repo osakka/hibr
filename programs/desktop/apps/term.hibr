@@ -357,9 +357,13 @@ fn term_draw(int id, int h, int w, int row, int col) {
 		dt_tput "$id" 1 2 "[exited %s — close this window]" "$st"
 		return 0
 	fi
+	# The program's own title on the window while Show Program Titles is on
+	# (DT_TERMTITLE); turned off, the window's own title is put back, so the
+	# setting reaches a window already showing one.
 	if [ "$DT_TERMTITLE" = 1 ]; then
 		n := term title "$t"
 		if [ -n "$n" ] && [ "$n" != "${TW[$id]["ptitle"]}" ]; then
+			[ -n "${TW[$id]["otitle"]+x}" ] || TW[$id]["otitle"]=${DT[$id]["title"]-}
 			TW[$id]["ptitle"]="$n"
 			if command -v dt_retitle > /dev/null; then
 				local wt
@@ -367,6 +371,9 @@ fn term_draw(int id, int h, int w, int row, int col) {
 				dt_retitle "$id" "$wt"
 			fi
 		fi
+	elif [ -n "${TW[$id]["ptitle"]}" ]; then
+		TW[$id]["ptitle"]=
+		command -v dt_retitle > /dev/null && dt_retitle "$id" "${TW[$id]["otitle"]-}"
 	fi
 	if c := term clip "$t" && [ "$DT_TERMCLIP" = 1 ]; then
 		if command -v dt_clipset > /dev/null; then

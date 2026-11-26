@@ -1106,10 +1106,16 @@ fn dt_zoom(int id) {
 }
 
 # Give a window a new title; an app knows what it is showing better than
-# the menu that opened it does.
+# the menu that opened it does. A window its app's own process draws is
+# otherwise left alone until its cells change (dt_clean), and a title
+# asked for on its own -- a setting saying how titles read -- changes no
+# cell inside it: so a new title makes it due, and its frame is drawn again
+# with it (dt_contentonly's chrome check).
 fn dt_retitle(int id, title) {
 	dt_winok "$id" dt_retitle || return 1
+	[ "${DT[$id]["title"]}" != "$title" ] || return 0
 	DT[$id]["title"]="$title"
+	[ -z "${DT_RVC[$id]+x}" ] || DT_RVDIRTY[$id]=1
 }
 
 # A window's own colours, its face and its ink, for an app whose window is

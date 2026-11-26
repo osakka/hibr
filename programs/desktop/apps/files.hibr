@@ -782,6 +782,7 @@ fn fb_retitle(int id, t) {
 		FB[$id]["titlew"]=${DT[$id]["w"]-}
 		;;
 	esac
+	FB[$id]["titleas"]=${FB_TITLE:-name}
 	if command -v dt_retitle > /dev/null; then
 		local wt
 		wt := dt_wintitle Files "$t"
@@ -930,6 +931,9 @@ fn fb_dset(dir, key, value = "") {
 
 # Show a folder the way it was left: its order, its icons and background
 # from its own record where it has one, else from Control Panel > Files.
+# Its icons and background are left empty where it has none, so they are
+# read from Control Panel > Files when drawn: a default changed there
+# reaches a window already open, never only the next folder shown.
 fn fb_dirapply(int id, dir) {
 	local v
 
@@ -938,11 +942,11 @@ fn fb_dirapply(int id, dir) {
 	FB[$id]["sort"]=$v
 	v := fb_dget "$dir" sdir || v=asc
 	FB[$id]["sdir"]=$v
-	v := fb_dget "$dir" isz || v=$FB_ICONSIZE
+	v := fb_dget "$dir" isz || v=
 	FB[$id]["isz"]=$v
-	v := fb_dget "$dir" icol || v=$FB_ICONCOLOUR
+	v := fb_dget "$dir" icol || v=
 	FB[$id]["icol"]=$v
-	v := fb_dget "$dir" bg || v=$FB_BGDEF
+	v := fb_dget "$dir" bg || v=
 	FB[$id]["bg"]=$v
 	return 0
 }
@@ -1140,10 +1144,13 @@ fn fb_paint(int id, int h, int w, int row, int col) {
 	local t n sel pw=$w bw=0 q=${FB[$id]["q"]} on sx px srows bp
 
 	dt_wclear "$id"
-	# A title that fits the path to the window is fitted again when the
-	# window is a different width.
-	[ "${FB_TITLE:-name}" = pathend ] && [ "${FB[$id]["titlew"]-}" != "${DT[$id]["w"]-}" ] &&
+	# A title made under another Window Title (Control Panel > Files) is
+	# made again, and one that fits the path to the window is fitted again
+	# when the window is a different width.
+	if [ "${FB[$id]["titleas"]-}" != "${FB_TITLE:-name}" ] ||
+		{ [ "${FB_TITLE:-name}" = pathend ] && [ "${FB[$id]["titlew"]-}" != "${DT[$id]["w"]-}" ]; }; then
 		fb_retitle "$id" "${FB[$id]["dir"]}"
+	fi
 	# The search, when `/` has asked for it, takes the window's bottom
 	# row; the status row is the one above it.
 	srows := dt_searchrows "$id"
@@ -1152,7 +1159,7 @@ fn fb_paint(int id, int h, int w, int row, int col) {
 	# status row is the window's own, one bar in the theme's colours.
 	FB_FACENOW=
 	FB_INKNOW=
-	bp := fb_bgpair "${FB[$id]["bg"]-$FB_BGDEF}"
+	bp := fb_bgpair "${FB[$id]["bg"]:-$FB_BGDEF}"
 	if [ -n "$bp" ]; then
 		FB_FACENOW=${bp% *}
 		FB_INKNOW=${bp#* }
@@ -2561,7 +2568,7 @@ files_menus() {
 	for v in "${FB_BGS[@]}"; do
 		v=${v%%|*}
 		on=0
-		[ "${FB[$id]["bg"]-$FB_BGDEF}" = "$v" ] && on=1
+		[ "${FB[$id]["bg"]:-$FB_BGDEF}" = "$v" ] && on=1
 		dt_mark "$v" "" "$on" files_bg "$id" "$v"
 	done
 	dt_end
