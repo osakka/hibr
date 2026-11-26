@@ -64,7 +64,7 @@ for _n in """dt_vwstate dt_vwcopy dt_vwlock dt_vwacct dt_vwjob dt_vw dt_vwget
 for _n in """dt_changed dt_fopsave dt_fopundo dt_trash dt_fileop dt_locof dt_loccan
         dt_location dt_context_open dt_panelpane dt_vwdialog dt_chromeoff
         dt_imepre dt_imekey dt_imeflush
-        dt_pointer dt_pointerlock dt_ptrlockcan dt_sbauto dt_sbcall dt_tile
+        dt_pointer dt_pointerlock dt_ptrlockcan dt_hoverwant dt_sbauto dt_sbcall dt_tile
         dt_place dt_openlink dt_progload dt_progsave dt_deskscan dt_dnd dt_pwdo
         dt_pwgo dt_pkstart dt_pkstop dt_kbset dt_saverload dt_saverstart
         dt_colours dt_walldisp dt_shot dt_rescan dt_reinstate
@@ -140,6 +140,10 @@ for _n in "dt_keycap dt_keyclear".split():
 # the panel's search finds a pane drawn by its own process by its rows.
 OVERRIDE["dt_rvrowsfound"] = "request"
 ROWSTOLD = ("dt_rvrowsfound",)
+# What programs/desktop/WRITING.md offers a window of an app's own and no
+# installable calls yet: a row all the same, so an app that takes it up
+# finds it carried in its own process rather than missing there.
+PROMISED = ("dt_hoverwant",)
 # The panel's rows the app runtime runs for a pane of rows (runtime.hibr's
 # dt_rtrows), never its file: what they call is that pane's to ask.
 ROWSRUN = ("cp_rowsdraw", "cp_rowskey", "cp_rowsclick", "cp_rowsmouse", "cp_rowswheel")
@@ -992,6 +996,9 @@ def main():
             for f in rowsfiles:
                 use[n] += 1
                 users[n].add(f)
+    for n in PROMISED:
+        if n in where:
+            use[n] += 0
     ask = asked(installables(), set(use))
     ret = rets(where)
     rows = sorted(((classify(n, where[n]), n, where[n], use[n], len(users[n]),

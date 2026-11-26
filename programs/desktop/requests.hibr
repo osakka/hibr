@@ -285,6 +285,11 @@ fn dt_handlerdrop(ext) {
 	dt_rtsend tell dt_handlerdrop "$ext"
 }
 
+# Told to the desktop, wm/input.hibr.
+fn dt_hoverwant(int id, on) {
+	dt_rtsend tell dt_hoverwant "$id" "$on"
+}
+
 # Told to the desktop, wm/hold.hibr.
 fn dt_identify(name, int row, int col, int rows, int cols) {
 	dt_rtsend tell dt_identify "$name" "$row" "$col" "$rows" "$cols"

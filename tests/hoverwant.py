@@ -30,9 +30,14 @@ HW = ('declare -gA HW\n'
       'hw_hover() { HW["at"]="$2 $3"; }\n'
       'hw_key() { HW["key"]+=$2; }\n'
       'hw_draw() { console put -p "w$1" 2 3 "at ${HW["at"]:-none} key ${HW["key"]:-none}"; }\n'
-      'dt_app hw "Asker" 8 30\n'
-      'dt_new "Other" 8 30 6 45\n'
-      'dt_new "Asker" 8 30 6 10 hw')
+      'dt_app hw "Asker" 8 30\n')
+# The asker is an app of its own file, read as a scan reads one, so it runs
+# in its own process and asks across the wire, as any app does.
+APP = scratch("hoverwant-app.hibr")
+open(APP, "w").write(HW)
+OPEN = ('dt_regload %s\n'
+        'dt_new "Other" 8 30 6 45\n'
+        'dt_new "Asker" 8 30 6 10 hw' % APP)
 
 
 def hov(row, col):
@@ -44,7 +49,7 @@ def run(feed, env=None):
     screen and everything it sent."""
     path = scratch("hoverwant.hibr")
     open(path, "w").write("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
-                          % (load(MOD), WM, HW))
+                          % (load(MOD), WM, OPEN))
     t = Term(path, env=env, rows=ROWS, cols=COLS, settle=0.5, caps=[])
     if not t.idle:
         t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
@@ -72,4 +77,5 @@ check("focus moving to another window ends it, and the asker is told the "
 i = raw.find(b"\x1b[?1003h")
 check("and the terminal is asked for movement no more",
       i >= 0 and raw.find(b"\x1b[?1002h", i) > i, raw[-300:])
+os.unlink(APP)
 report(6)
