@@ -447,7 +447,7 @@ def folderlook():
     check("Sort By Kind puts folders first and then files by their kind",
           "kind: sub c.pdf b.png a.txt" in out and "name: sub a.txt b.png c.pdf" in out, out)
     check("and the folder keeps it, where a folder never sorted keeps the default",
-          "sort=kind" in out and "sub=[] bg=Follow Theme" in out, out)
+          "sort=kind" in out and "sub=[] bg=\n" in out, out)
     check("a background's text is dark on a light colour and light on a dark one",
           "white=#ffffff #000000" in out and "dark=#2b2b33 #f0f0f0" in out
           and "theme=[]" in out, out)

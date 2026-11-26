@@ -39,7 +39,7 @@ WPK_TYPES="Images:png jpg jpeg"
 # Where the picker starts: wherever it was left, or failing that wherever
 # the current wallpaper image already lives, or failing that home. Kept
 # across restarts the same way CP_THEME is, through dt_keep.
-WPK_DIR=
+WPK_DIR="${WPK_DIR-}"
 command -v dt_keep > /dev/null && dt_keep WPK_DIR
 
 # The image or the Mode for the display Control Panel > Wallpaper has
