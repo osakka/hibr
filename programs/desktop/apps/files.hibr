@@ -1054,8 +1054,10 @@ fn files_open(int id, d) {
 	fb_geomuse "$id" "$d"
 	FB[$id]["vis"]=1
 	FB[$id]["per"]=1
-	fb_retitle "$id" "$d"
+	# Read first: a location's folder is titled by the name its listing
+	# gave (fb_lscan).
 	fb_scan "$id"
+	fb_retitle "$id" "$d"
 	[ -n "$want" ] && fb_go "$id" "$want"
 	return 0
 }
