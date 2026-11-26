@@ -265,7 +265,7 @@ request	dt_save	wm/settings.hibr	46	10	told	-	dt_save()	-	-
 request	dt_ask	wm/ask.hibr	43	13	asked	-	dt_ask(title, label, value, then, hint = "", masked = "", int width = 54, cancelled = "")	-	-
 request	dt_note	wm/notify.hibr	42	19	told	-	dt_note(text, ...rest)	-	-
 request	dt_changed	wm/files.hibr	37	9	told	-	dt_changed()	-	-
-request	dt_locof	wm/locations.hibr	34	2	asked	-	dt_locof(p)	-	-
+request	dt_locof	wm/locations.hibr	33	2	asked	-	dt_locof(p)	-	-
 request	dt_wantclose	wm/windows.hibr	26	17	waited	-	dt_wantclose(int id)	-	-
 request	dt_panelpane	wm/context.hibr	24	17	told	-	dt_panelpane(pane)	-	-
 request	dt_opener	wm/handlers.hibr	20	11	told	-	dt_opener(name, title, types, how, app = "", kind = "")	-	-
