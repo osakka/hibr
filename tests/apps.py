@@ -1369,7 +1369,8 @@ sc = cprun(KB_CP + [b"\r", b"\x1c"], end=None)
 check("taking a key another action holds asks first, naming both",
       sc.find("ctrl-\\ is Detach's: give it to Control Panel?") is not None,
       sc)
-sc = cprun(KB_CP + [b"\r", b"\x1c", b"y"])
+sc = cprun(KB_CP + [b"\r", b"\x1c", b"y",
+                    Wait(lambda s: "ctrl-\\" not in brow(s, "Detach"))])
 check("yes moves it: the other action has none, this one has it",
       "ctrl-\\" not in brow(sc, "Detach") and
       "ctrl-\\" in brow(sc, "Control Panel"), sc)

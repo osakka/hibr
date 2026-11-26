@@ -515,12 +515,6 @@ fn dt_rtcalled(line) {
 		dt_rtmirrored "${w[@]}"
 		return 0
 		;;
-	# The desktop asking to be told when what it sent has been drawn (a
-	# test session's marker): said after the next pass's drawing.
-	sync)
-		DT_RTSYNCED=1
-		return 0
-		;;
 	answer)
 		dt_log "app runtime: an answer to ask ${w[1]-?} came after its time; dropped"
 		return 0
@@ -1366,8 +1360,6 @@ declare -gA DT_RTGRAB
 # The person's inputs taken since the last drawing went out, by number:
 # said `shown` after it.
 DT_RTSHOWSEQ=()
-# Whether the desktop asked to be told this pass's drawing has gone out.
-DT_RTSYNCED=
 
 # Draw one view of another kind than a window, as the desktop draws it in
 # its own process, timed the same way; status 1 when nothing was due. A
@@ -1937,10 +1929,6 @@ dt_rtrun() {
 			l := dt_rtline shown "${DT_RTSHOWSEQ[@]}"
 			DT_RTSHOWSEQ=()
 			send "$DT_RTFD" "$l" 2> /dev/null || dt_log "app runtime: the desktop has gone"
-		fi
-		if [ -n "$DT_RTSYNCED" ]; then
-			DT_RTSYNCED=
-			send "$DT_RTFD" "synced" 2> /dev/null || dt_log "app runtime: the desktop has gone"
 		fi
 		if [ -n "$DT_RTHADV" ] && [ "${#DT_RTV[@]}" = 0 ]; then
 			if [ -z "$DT_RTBARS" ] && ! dt_rtworking; then

@@ -937,40 +937,13 @@ dt_rvtakes() {
 # slow app is seen and never hangs a suite.
 # A real session never sets any of it.
 DT_TESTGRACEMS="${DT_TESTGRACEMS-250}"
-declare -gA DT_RVOWE DT_RVOWEC DT_RVLQT DT_RVOWES DT_RVSYNC DT_RVOWEP
+declare -gA DT_RVOWE DT_RVOWEC DT_RVLQT DT_RVOWES
 DT_RVUNSHOWN=
 
 # A frame owed by an app's process for view n, in a test session only.
 fn dt_rvowe(n) {
 	[ -n "$DT_TESTIDLE" ] || return 0
 	DT_RVOWE["$n"]=$((${EPOCHREALTIME/./} / 1000 + DT_RTLAUNCHSECS * 1000))
-}
-
-# Shared state sent this pass to processes that draw (DT_RVSYNC, a test
-# session's): each is asked to say when its next drawing has gone out
-# (`sync`, answered `synced`), and the marker waits for that -- a change
-# a pane shows, a confirm's answer moving a shortcut, was drawn after the
-# marker had been given.
-dt_rvsync() {
-	local c x end=$((${EPOCHREALTIME/./} / 1000 + DT_RTLAUNCHSECS * 1000))
-
-	x := dt_rtline sync
-	for c in "${!DT_RVSYNC[@]}"; do
-		[ -n "${DT_RTC["$c"]+x}" ] || continue
-		dt_rtsay "$c" "$x"
-		DT_RVOWEP["$c"]=$end
-	done
-	DT_RVSYNC=()
-}
-
-# Connection c's process has drawn what it was sent: what it drew is
-# taken, and the marker waits for it no longer.
-fn dt_rvsynced(int c) {
-	local fd=${DT_RTCELLS["$c"]-}
-
-	unset DT_RVOWEP["$c"]
-	[ -z "$fd" ] || dt_rvtake "$fd"
-	return 0
 }
 
 # How long a test session's marker waits for an input taken to be said
@@ -1072,19 +1045,6 @@ dt_rvsettled() {
 			[[ $n != w+([0-9]) ]] || s=" of ${DT[${n#w}]["app"]-?}"
 			dt_log "test idle: no frame of $n$s from its app's process in $DT_RTLAUNCHSECS s; the marker given all the same"
 			unset DT_RVOWE["$n"]
-			continue
-		fi
-		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
-	done
-	for n in "${!DT_RVOWEP[@]}"; do
-		end=${DT_RVOWEP["$n"]}
-		if [ -z "${DT_RTC["$n"]+x}" ]; then
-			unset DT_RVOWEP["$n"]
-			continue
-		fi
-		if [ "$now" -ge "$end" ]; then
-			dt_log "test idle: ${DT_RTC["$n"]} did not say it had drawn what it was sent in $DT_RTLAUNCHSECS s; the marker given all the same"
-			unset DT_RVOWEP["$n"]
 			continue
 		fi
 		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end

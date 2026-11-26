@@ -379,7 +379,6 @@ fn dt_rtmoved(s, force = "") {
 		DT_RTSTIR["$e"]=1
 	done
 	[ "${#DT_RTHELD[@]}" = 0 ] || dt_want "$DT_RTSETTLE"
-	[ "${#DT_RVSYNC[@]}" = 0 ] || dt_rvsync
 	return 0
 }
 
@@ -417,9 +416,6 @@ fn dt_rtsend1(e) {
 			fi
 		fi
 		dt_rtsay "$c" "$x"
-		# A test session's marker waits for what this makes the app draw
-		# (dt_rvsettled): asked once the pass has sent everything.
-		[ -z "$DT_TESTIDLE" ] || [ -z "${DT_RTCELLS["$c"]-}" ] || DT_RVSYNC["$c"]=1
 	done
 	return 0
 }
@@ -1241,9 +1237,6 @@ fn dt_rtmsg(int c, line) {
 		;;
 	took)
 		dt_rvtook "$c" "${a[1]-}" "${a[2]-}" "${a[3]-}" "${a[4]-}" "${a[5]-}"
-		;;
-	synced)
-		dt_rvsynced "$c"
 		;;
 	shown)
 		[ "${#DT_RVOWES[@]}" = 0 ] || dt_rvshown "$c" "${a[@]:1}"

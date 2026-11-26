@@ -210,13 +210,11 @@ of it failed on 739048f6 (every app's figures empty).
 
 **What a test session's marker waits for (2026-11-26).** The suites' idle
 marker (`DT_TESTIDLE`) is given only once nothing an app's process owes the
-screen is outstanding, and three things it owes are said by the app rather
-than guessed with a grace: an input it took with status 0, until its
-`shown SEQ`; a note queued since the last frame (`DT_NOTEDUE`, at most
-`DT_TESTGRACEMS`); and shared state sent to a process that draws, which the
-desktop follows with `sync` and the app answers `synced` after its next
-pass's drawing. `sync` is sent only in a test session; it is the marker's,
-as `DT_TESTIDLE` is, and changes nothing an app does. A confirm's answer to
+screen is outstanding, and two more of those are what the product already
+says: an input an app took with status 0, until its `shown SEQ` (a second at
+most, and not once that app asks the desktop something, since it may be
+waiting on the person); and a note queued since the last frame
+(`DT_NOTEDUE`, at most `DT_TESTGRACEMS`). A confirm's answer to
 an app is the person's input and is sent numbered. A late answer
 (`dt_rtlater`, `dt_lochanded`) carries the reason the other process gave
 (took's sixth word), and a map answered by a handed call is sent as JSON --
