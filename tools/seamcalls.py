@@ -77,6 +77,9 @@ KINDS = {
     "_hover": ("tell", "-"), "_focus": ("tell", "-"), "_drop": ("tell", "-"), "_fullscreen": ("tell", "-"),
     "_idle": ("tell", "-"), "_launch": ("tell", "-"), "_open": ("tell", "-"), "_refresh": ("tell", "-"),
     "_resume": ("tell", "-"), "_savefile": ("tell", "-"), "_signfill": ("tell", "-"),
+    # A job of an installable's own function, run in its process (dt_job): its
+    # files are its answer, read by the desktop's tick.
+    "_rtjobrun": ("tell", "-"),
     # A bar item's.
     "bar:draw": ("push", "its last cells"),
     "bar:popdraw": ("push", "its last cells"),

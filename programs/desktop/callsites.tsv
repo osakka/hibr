@@ -3,17 +3,17 @@ local	savers/saver.hibr	70	sv_call	"${name}_$what" "${rest[@]}"
 local	widgets/bidi.hibr	113	bd_put	"$pen" "$y"
 local	widgets/omnibox.hibr	78	dt_omniask	out := "$cb" "$id" "$text" || out=
 desktop	wm/apps.hibr	403	dt_regread	DT_LOADING=$file "$n" "${w[@]}" ||
-desktop	wm/apps.hibr	511	dt_instcall	"$fn" "${args[@]}" && ret -k
+desktop	wm/apps.hibr	501	dt_instcall	"$fn" "${args[@]}" && ret -k
 local	wm/budget.hibr	232	dt_appcall	"$cb" "$id" "${args[@]}"
 local	wm/budget.hibr	259	dt_appget	"$cb" "$id" "${args[@]}"
 desktop	wm/handlers.hibr	136	dt_runhandler	( "${DT_OPENCMD[@]}" "$path" >> "$DT_LOG" 2>&1 & )
 desktop	wm/hold.hibr	267	dt_autohold	"${HIBR:-hibr}" "$DT_HERE/lib/ctl.hibr" -s "$base" \
-local	wm/jobs.hibr	91	dt_job	"${cmd[@]}" > "$d/$n.out" 2> "$d/$n.err"
-local	wm/jobs.hibr	104	dt_jobmerge	"${cmd[@]}" 2>&1
-local	wm/jobs.hibr	125	dt_jobvarsrun	"$f" > /dev/null 2>&1
-local	wm/jobs.hibr	136	dt_jobvarsdone	[ -n "$then" ] && "$then" "$n" "$st"
-local	wm/jobs.hibr	207	dt_ptyjobtick	[ -n "${DTJ[$n]["prompt"]}" ] && { "${DTJ[$n]["prompt"]}" "$n" "$t" && r=0; }
-local	wm/jobs.hibr	284	dt_jobtick	"${DTJ[$n]["then"]}" "$n" "$st"
+local	wm/jobs.hibr	99	dt_job	"${cmd[@]}" > "$d/$n.out" 2> "$d/$n.err"
+local	wm/jobs.hibr	113	dt_jobmerge	"${cmd[@]}" 2>&1
+local	wm/jobs.hibr	134	dt_jobvarsrun	"$f" > /dev/null 2>&1
+local	wm/jobs.hibr	145	dt_jobvarsdone	[ -n "$then" ] && "$then" "$n" "$st"
+local	wm/jobs.hibr	216	dt_ptyjobtick	[ -n "${DTJ[$n]["prompt"]}" ] && { "${DTJ[$n]["prompt"]}" "$n" "$t" && r=0; }
+local	wm/jobs.hibr	293	dt_jobtick	"${DTJ[$n]["then"]}" "$n" "$st"
 local	wm/loop.hibr	167	dt_tickers	"$f"
 desktop	wm/native.hibr	296	dt_natver	v := "$b" --version 2> /dev/null
 local	wm/powerlist.hibr	44	dt_pwlocal	o=$("$DT_PWCTL" show-session "$XDG_SESSION_ID" -p Remote -p Seat 2> /dev/null)

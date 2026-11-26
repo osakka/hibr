@@ -86,12 +86,21 @@ fn dt_job(kind, tag, then, ...cmd) {
 	# job's files from before can be waiting under this number -- read as
 	# this job's at once, and evaluated by dt_jobvarsread.
 	rm -f "$d/$n.out" "$d/$n.err" "$d/$n.st" 2> /dev/null
-	(
-		command -v dt_jobname > /dev/null && dt_jobname "$kind" "$tag"
-		"${cmd[@]}" > "$d/$n.out" 2> "$d/$n.err"
-		printf '%s\n' "$?" > "$d/$n.st"
-	) &
-	DTJ[$n]["pid"]=$!
+	if [ -n "${DT_REGFN["${cmd[0]-}"]-}" ]; then
+		# An installable's own function -- a location's copy, Archives'
+		# (wm/copying.hibr) -- runs in that installable's process, which
+		# writes this job's files (runtime.hibr's dt_rtjobrun): the tick
+		# below reads them as any job's. Read, never run, here (ADR 0050).
+		dt_appfn "${DT_REGFN["${cmd[0]}"]}" dt_rtjobrun "$d" "$n" "$kind" "$tag" "${cmd[@]}"
+		DTJ[$n]["pid"]=
+	else
+		(
+			command -v dt_jobname > /dev/null && dt_jobname "$kind" "$tag"
+			"${cmd[@]}" > "$d/$n.out" 2> "$d/$n.err"
+			printf '%s\n' "$?" > "$d/$n.st"
+		) &
+		DTJ[$n]["pid"]=$!
+	fi
 	DTJ_LIVE=$((DTJ_LIVE + 1))
 	command -v dt_want > /dev/null && dt_want 100
 	ret "$n"
