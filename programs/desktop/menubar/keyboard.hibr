@@ -15,7 +15,7 @@
 
 strict
 
-app keyboard "The keyboard typing now, on the menu bar" 1.0.4
+app keyboard "The keyboard typing now, on the menu bar" 1.0.5
 
 # Whether the item says which keyboard beside its glyph (US, AR), or shows
 # the glyph alone: Control Panel > Language & Region > Typing, and the
@@ -99,5 +99,8 @@ fn kbd_context(id = "") {
 	done
 }
 
-# Put up what the list says now, the moment this is loaded.
+# Put up what the list says now, the moment this is loaded -- and, since
+# this file runs in a process of its own that nothing else starts at the
+# desktop's start (ADR 0050), the moment the desktop starts.
 dt_kbbar
+command -v dt_atstart > /dev/null && dt_atstart dt_kbbar
