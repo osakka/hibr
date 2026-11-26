@@ -532,7 +532,14 @@ def nextver():
 # since that tag is admitted. It goes at the next release, and an entry that
 # names another tag, or a row that did not change, fails as stale -- an
 # exception never outlives the break it admits (ADR 0050).
-BREAKS = {}
+BREAKS = {
+    # The parameter's name only, positions unchanged: id named a window to
+    # the desktop's guard (DT_RTWIN), so the Clipboard window's own Use and
+    # Pin were refused as acting on window 0. A caller is untouched.
+    "dt_clipdel": ("v0.99.559", "its entry is n, not a window's id"),
+    "dt_clippin": ("v0.99.559", "its entry is n, not a window's id"),
+    "dt_clipuse": ("v0.99.559", "its entry is n, not a window's id"),
+}
 
 
 def params(sig):
