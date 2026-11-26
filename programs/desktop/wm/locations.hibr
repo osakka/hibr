@@ -24,7 +24,9 @@
 #
 #   _ls DIR          a map of what DIR holds: each entry's name, dir (1 or
 #                    0), size and mtime, and etag and type where it has
-#                    them; status 1 with DT_WHY when it cannot be read
+#                    them; status 1 with DT_WHY when it cannot be read, 3
+#                    when it is not ready yet -- the window waits, and is
+#                    told to look again (dt_changed) when it is
 #   _ok              whether it can be reached at all now, DT_WHY if not
 #   _norm DIR        DIR tidied: no trailing slash, `..` resolved; a path on
 #                    this machine when `..` leaves the location
@@ -123,17 +125,21 @@ fn dt_locdo(p, what, ...args) {
 	local x
 
 	case $what in ok | norm | top | title | open | delete) ;; *) return 2 ;; esac
-	x := dt_locof "$p" || return 2
-	dt_has "${x}_$what" || return 2
+	x := dt_locof "$p" || { unset RET; return 2; }
+	dt_has "${x}_$what" || { unset RET; return 2; }
 	# A location an installable brings answers in its own process, which
 	# the desktop never waits for: what is only told goes there, and what
 	# would need its answer now is had without -- the path as it is, its
 	# own title, no top -- as for a location that has no such function.
 	if [ -n "${DT_HOOKOWNER["${x}_"]-}" ]; then
-		case $what in open | delete) dt_prefixfn "$x" "$what" "${args[@]}" > /dev/null; return 0 ;; esac
+		case $what in open | delete) dt_prefixfn "$x" "$what" "${args[@]}" > /dev/null; unset RET; return 0 ;; esac
+		# Nothing to bind: a caller asks it of dt_locjob instead.
+		unset RET
 		return 2
 	fi
 	dt_prefixfn "$x" "$what" "${args[@]}" && ret -k
+	unset RET
+	return 1
 }
 
 # A location's function that waits on the location itself -- ls, a
@@ -146,7 +152,7 @@ fn dt_locdo(p, what, ...args) {
 fn dt_locjob(p, what, then, tag, ...args) {
 	local x= n why
 
-	case $what in ls | mkdir | mv) x := dt_locof "$p" || x= ;; esac
+	case $what in ls | mkdir | mv | title | top | norm | can) x := dt_locof "$p" || x= ;; esac
 	if [ -n "$x" ] && dt_has "${x}_$what"; then
 		# A location an installable brings (Archives') is that process's
 		# to answer: asked there, never waited for, and its answer handed
@@ -186,7 +192,9 @@ fn dt_lochanded(int n) {
 	j) j=$DT_RVTOOKV ;;
 	*) j := dt_jstr "${DT_RVTOOKV-}" ;;
 	esac
-	[ "$st" = 0 ] || why := dt_tr "The location did not answer"
+	# Its own reason, where it gave one (DT_RVTOOKWHY, took's).
+	[ "$st" = 0 ] || why=${DT_RVTOOKWHY-}
+	[ "$st" = 0 ] || [ -n "$why" ] || why := dt_tr "The location did not answer"
 	dt_appfn "$own" "$then" "$tag" "$st" "$why" "$j"
 }
 
@@ -232,5 +240,9 @@ fn dt_loccan(p, op) {
 
 	x := dt_locof "$p" || return 0
 	dt_has "${x}_can" || return 1
+	# A location an installable brings answers in its own process, which
+	# the desktop never waits for: status 2, cannot tell now -- Files asks
+	# it with the listing (dt_locjob can) and keeps the answers.
+	[ -z "${DT_HOOKOWNER["${x}_"]-}" ] || return 2
 	dt_prefixfn "$x" can "$op" "$p"
 }

@@ -786,7 +786,7 @@ fn dt_rtcall(seq, target, name, ...args) {
 		fn=
 	fi
 	if [ -n "$fn" ]; then
-		RET=
+		unset RET
 		DT_WHY=
 		if [ "$target" = - ]; then
 			t0=${EPOCHREALTIME/./}
@@ -828,9 +828,13 @@ fn dt_rtcall(seq, target, name, ...args) {
 			[ "$name" != open ] || unset DT_RTWAITOPEN["w$target"]
 		fi
 		# A map answered goes as JSON, as a request's answer does.
+		# Emitted in place, never bound: `:=` empties the slot before the
+		# command runs, so a map answered was sent as "" -- Archives'
+		# listing reached Files empty.
 		k=${RET@a}
 		if [[ $k == *[aA]* ]]; then
-			v := json emit RET
+			json emit RET > /dev/null
+			v=$RET
 			k=j
 		else
 			v=$RET

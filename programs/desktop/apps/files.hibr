@@ -192,6 +192,12 @@ mod load ls > /dev/null 2>&1
 fn fb_scan(int id) {
 	local d x
 
+	# A location's folder still being listed is asked again, not the
+	# folder the window shows meanwhile: Archives' index done says so.
+	if [ -n "${FB[$id]["loading"]-}" ] && [ -n "${FB[$id]["lsfor"]-}" ]; then
+		fb_lscan "$id" "${FB[$id]["lsfor"]}" "${FB[$id]["lsthen"]-}"
+		return
+	fi
 	d=${FB[$id]["dir"]}
 	if x := dt_locof "$d"; then
 		FB[$id]["stamp"]=
@@ -292,7 +298,9 @@ fn fb_lscan(int id, d, then = "") {
 	FB[$id]["lsfor"]=$d
 	FB[$id]["lsthen"]=$then
 	FB[$id]["loading"]=1
-	dt_locjob "$d" ls fb_lsdone "$id" "$d"
+	# Which asking this is: an answer to one asked before is let go.
+	FB[$id]["lsn"]=$((${FB[$id]["lsn"]:-0} + 1))
+	dt_locjob "$d" ls fb_lsdone "$id ${FB[$id]["lsn"]}" "$d"
 	return 0
 }
 
@@ -300,20 +308,87 @@ fn fb_lscan(int id, d, then = "") {
 # done, if the window still wants that folder; said, if it could not be
 # made. The window stays where it was until then.
 fn fb_lsdone(tag, st, why, j) {
-	local id=$tag d t
+	local id=${tag%% *} d t
 	local -A lsr
 
-	[ -n "${FB[$id]["loading"]-}" ] || return 0
+	[ -n "${FB[$id]["loading"]-}" ] && [ "${tag#* }" = "${FB[$id]["lsn"]-}" ] || return 0
 	d=${FB[$id]["lsfor"]-}
 	FB[$id]["loading"]=
 	FB[$id]["lgen"]=$((${FB[$id]["lgen"]:-0} + 1))
 	dt_want 0
+	# Not ready yet (a location's status 3): the window waits, and is
+	# told to look again when it is (dt_changed, fb_scan).
+	if [ "$st" = 3 ]; then
+		FB[$id]["loading"]=1
+		return 0
+	fi
 	if [ "$st" != 0 ] || ! json parse lsr <<< "$j" 2> /dev/null; then
 		t := fb_locname "$d"
 		dt_notep high "Could not list %s: %s" "$t" "$why"
 		return 0
 	fi
-	fb_lsfill "$id" "$d" lsr
+	# A location in an installable's own process names its folder, its
+	# top and what can be done there only when asked, never at once
+	# (dt_locdo and dt_loccan answer 2): each is asked for as the listing
+	# was, and the listing is put in once all are in (fb_lsfact).
+	FB[$id]["loctitle"]=
+	FB[$id]["loctop"]=
+	if ! dt_locdo "$d" title "$d" > /dev/null && dt_locof "$d" > /dev/null; then
+		FB[$id]["lsj"]=$j
+		FB[$id]["loading"]=1
+		dt_locjob "$d" title fb_lsfact "$id title ${FB[$id]["lsn"]}" "$d"
+		return 0
+	fi
+	fb_lsput "$id" "$d" lsr
+}
+
+# A location's title or top for the listing fb_lsdone holds: kept, the
+# next asked, and the listing put in once both are in. One it could not
+# give is had without, as for a location with no such function.
+FB_CANOPS=(write mkdir rename delete open leave)
+declare -gA FB_LOCCAN
+fn fb_lsfact(tag, st, why, j) {
+	local id what n d x o
+	local -A v lsr
+
+	read -r id what n <<< "$tag"
+	[ -n "${FB[$id]["loading"]-}" ] && [ "$n" = "${FB[$id]["lsn"]-}" ] || return 0
+	d=${FB[$id]["lsfor"]-}
+	case $what in
+	can:*)
+		x=0
+		[ "$st" = 0 ] && x=1
+		FB_LOCCAN["$d|${what#can:}"]=$x
+		;;
+	*)
+		if [ "$st" = 0 ] && json parse v <<< "{\"v\":$j}" 2> /dev/null; then
+			FB[$id]["loc$what"]=${v["v"]}
+		fi
+		;;
+	esac
+	# The next of what Files asks a folder, in order.
+	x=
+	for o in title top "${FB_CANOPS[@]/#/can:}"; do
+		[ -z "$x" ] || { x=$o; break; }
+		[ "$o" = "$what" ] && x=-
+	done
+	if [ -n "$x" ] && [ "$x" != - ]; then
+		case $x in
+		can:*) dt_locjob "$d" can fb_lsfact "$id $x $n" "${x#can:}" "$d" ;;
+		*) dt_locjob "$d" "$x" fb_lsfact "$id $x $n" "$d" ;;
+		esac
+		return 0
+	fi
+	FB[$id]["loading"]=
+	dt_want 0
+	json parse lsr <<< "${FB[$id]["lsj"]}" 2> /dev/null || return 0
+	FB[$id]["lsj"]=
+	fb_lsput "$id" "$d" lsr
+}
+
+# A listing in: put into the window, and what was to follow done.
+fn fb_lsput(int id, d, rname) {
+	fb_lsfill "$id" "$d" "$rname"
 	case ${FB[$id]["lsthen"]-} in
 	go)
 		FB[$id]["q"]=
@@ -378,9 +453,13 @@ fn fb_lsfill(int id, d, rname) {
 
 	FB[$id]["dir"]=$d
 	FB[$id]["locdir"]=$d
-	FB[$id]["locname"] := fb_locname "$d"
-	top := dt_locdo "$d" top "$d" || top=
-	if { [ "$d" != "$top" ] || dt_loccan "$d" leave; } &&
+	if [ -n "${FB[$id]["loctitle"]-}" ]; then
+		FB[$id]["locname"]=${FB[$id]["loctitle"]}
+	else
+		FB[$id]["locname"] := fb_locname "$d"
+	fi
+	top := dt_locdo "$d" top "$d" || top=${FB[$id]["loctop"]-}
+	if { [ "$d" != "$top" ] || fb_loccan "$d" leave; } &&
 	   [ "$FB_SHOWUP" = 1 ]; then
 		FL[$id][$n]["name"]=".."
 		FL[$id][$n]["dir"]=1
@@ -452,7 +531,19 @@ fn fb_located(int id) {
 # Whether the folder a window shows can have op done to it: always on this
 # machine, and what its location says elsewhere (wm/locations.hibr).
 fn fb_can(int id, op) {
-	dt_loccan "${FB[$id]["dir"]}" "$op"
+	fb_loccan "${FB[$id]["dir"]}" "$op"
+}
+
+# Whether a location can do op at path p: asked of the desktop, or, for
+# one whose process cannot be waited on (status 2), what it answered when
+# p's folder -- or p itself, a folder -- was listed (fb_lsfact).
+fn fb_loccan(p, op) {
+	local st
+
+	dt_loccan "$p" "$op"
+	st=$?
+	[ "$st" = 2 ] || return "$st"
+	[ "${FB_LOCCAN["$p|$op"]-}" = 1 ] || [ "${FB_LOCCAN["${p%/*}|$op"]-}" = 1 ]
 }
 
 # What a window calls a location's folder: as the location names it.
@@ -467,7 +558,7 @@ fn fb_locopen(p, app = "") {
 	local st
 
 	dt_locof "$p" > /dev/null || return 1
-	if dt_loccan "$p" open; then
+	if fb_loccan "$p" open; then
 		dt_locdo "$p" open "$p" "$app"
 		st=$?
 		[ "$st" = 2 ] || return "$st"
@@ -481,7 +572,7 @@ fn fb_locopen(p, app = "") {
 # 1, with DT_WHY, when nothing can be renamed there.
 fn fb_locmv(old, new, int win) {
 	dt_locof "$old" > /dev/null || return 1
-	if dt_loccan "$old" rename; then
+	if fb_loccan "$old" rename; then
 		dt_locjob "$old" mv fb_mvdone "$win" "$old" "$new"
 		return 0
 	fi
@@ -891,7 +982,13 @@ fn fb_go(int id, d) {
 		d="$old/$d"
 	fi
 	if dt_locof "$d" > /dev/null; then
-		x := dt_locdo "$d" norm "$d" && d=$x
+		if x := dt_locdo "$d" norm "$d"; then
+			d=$x
+		elif [ "$?" = 2 ]; then
+			# Its process tidies it, when it answers (fb_godone).
+			dt_locjob "$d" norm fb_godone "$id" "$d"
+			return 0
+		fi
 		if dt_locof "$d" > /dev/null; then
 			fb_lscan "$id" "$d" go
 			return
@@ -923,6 +1020,26 @@ fn fb_go(int id, d) {
 	fb_dirapply "$id" "$d"
 	fb_retitle "$id" "$d"
 	fb_scan "$id"
+}
+
+# A location's path tidied in its own process: gone to, a location's
+# folder or the folder on this machine its .. leaves for; as it was when
+# it gave no answer.
+fn fb_godone(tag, st, why, j) {
+	local id=$tag d
+	local -A v
+
+	d=
+	if [ "$st" = 0 ] && json parse v <<< "{\"v\":$j}" 2> /dev/null; then
+		d=${v["v"]}
+	fi
+	[ -n "$d" ] || return 0
+	if dt_locof "$d" > /dev/null; then
+		fb_lscan "$id" "$d" go
+	else
+		fb_go "$id" "$d"
+	fi
+	return 0
 }
 
 # Keep the selection on screen after it moves.  Positions are items, and

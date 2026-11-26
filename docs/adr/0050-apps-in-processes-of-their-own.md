@@ -208,6 +208,30 @@ desktop's and the app's (`/proc/PID/schedstat`). `tests/inputlat.py`'s apps
 are files of their own now, each in its own process, and its seven checks
 of it failed on 739048f6 (every app's figures empty).
 
+**What a test session's marker waits for (2026-11-26).** The suites' idle
+marker (`DT_TESTIDLE`) is given only once nothing an app's process owes the
+screen is outstanding, and three things it owes are said by the app rather
+than guessed with a grace: an input it took with status 0, until its
+`shown SEQ`; a note queued since the last frame (`DT_NOTEDUE`, at most
+`DT_TESTGRACEMS`); and shared state sent to a process that draws, which the
+desktop follows with `sync` and the app answers `synced` after its next
+pass's drawing. `sync` is sent only in a test session; it is the marker's,
+as `DT_TESTIDLE` is, and changes nothing an app does. A confirm's answer to
+an app is the person's input and is sent numbered. A late answer
+(`dt_rtlater`, `dt_lochanded`) carries the reason the other process gave
+(took's sixth word), and a map answered by a handed call is sent as JSON --
+`v := json emit RET` had emptied the slot first and sent "".
+
+**A location in an installable's process (2026-11-26).** Its prefix must be
+its own: its process defines the prefix's `_ls`, the desktop defines none of
+the prefix's verbs, nobody else holds the prefix, and no other live prefix
+holds the scheme -- otherwise `dt_location` is refused and logged. What the
+desktop cannot wait for -- the title, the top, a tidied path, what can be
+done (`dt_locdo` and `dt_loccan` answer 2) -- Files asks with the listing,
+through `dt_locjob`, and keeps; a listing not ready yet is status 3, and the
+window waits for `dt_changed`. interface.tsv's `reaches` lists every
+request a local function reaches, joined by `; `, since a file may make each.
+
 **How it is shown (owner, 2026-11-19).** As live state, by the clock --
 what the person feels, where the log's rule decides blame: while the
 focused window has the person's input unanswered past a first mark, the

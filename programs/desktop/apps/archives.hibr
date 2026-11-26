@@ -44,7 +44,7 @@ DT_ARCOPEN="${DT_ARCOPEN-0}"
 command -v dt_keep > /dev/null && dt_keep DT_ARCFORMAT DT_ARCFOLDER DT_ARCOPEN
 
 
-declare -gA ARC_N ARC_RUN ARC_SEEN
+declare -gA ARC_N ARC_RUN ARC_SEEN ARC_BAD
 ARC_SEQ=${EPOCHSECONDS:-1}
 ARC_TMP=
 ARC_F=
@@ -376,13 +376,16 @@ fn arc_indexed(int n, int st) {
 	local f=${DTJ[$n]["arc"]} d
 
 	unset ARC_RUN["$f"]
-	# Files is another process: every window that shows a folder looks
-	# again (dt_changed), and one inside this archive is listed now.
+	# Files is another process: every window that shows a folder, or is
+	# waiting on one, looks again (dt_changed), and one inside this
+	# archive is listed now -- or told why it cannot be, once (arc_ls).
 	if [ "$st" = 0 ] && [ -f "${DTJ[$n]["idx"]}" ]; then
 		dt_changed
 		return 0
 	fi
-	arc_fail "$n" "${f##*/}"
+	d := arc_why "$n"
+	ARC_BAD["$f"]="${f##*/}: $d"
+	dt_changed
 	return 0
 }
 
@@ -411,8 +414,17 @@ fn arc_ls(d) {
 
 	arc_split "$d" || return 1
 	f=$ARC_F m=${ARC_M:-.}
+	# Its list could not be read: said once, and read again next time.
+	if [ -n "${ARC_BAD["$f"]-}" ]; then
+		DT_WHY=${ARC_BAD["$f"]}
+		unset ARC_BAD["$f"]
+		return 1
+	fi
+	# Not read yet: status 3, and the window is told when it is
+	# (arc_indexed), so it never shows an archive as empty meanwhile.
 	idx := arc_idx "$f" || return 1
-	[ -n "$idx" ] || { ret -k; return 0; }
+	[ -n "$idx" ] || return 3
+	unset RET
 	while IFS=$'\t' read -r par k s t nm; do
 		x=0
 		[ "$k" = d ] && x=1
