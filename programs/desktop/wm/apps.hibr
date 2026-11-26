@@ -66,13 +66,14 @@ dt_iconsagain() {
 # read -- dt_regread, dt_regload, the scans, and sourcing an installable's
 # file, which is reading it (desktop.hibr's `.`) -- or as an app process's
 # own request (DT_RTFROM); and the window manager's own windows, which are
-# the desktop, while desktop.hibr loads wm/ (DT_REGOWN). What is left is a
-# registration written in the session itself, or in a file it sourced from
-# outside every kind folder: its code would run here, so it is refused,
-# with a line the suites fail on. One way in, so nothing runs in-process.
+# the desktop, while desktop.hibr loads wm/ (DT_REGOWN). Any file can be
+# read, so sourcing one that registers reads it, wherever it lives; what is
+# left is a registration with no file behind it, written in the session's
+# own text: its code would run here, so it is refused, with a line the
+# suites fail on. One way in, so nothing runs in-process.
 fn dt_regowned(what) {
 	[ -z "${DT_LOADING-}${DT_REGOWN-}${DT_RTFROM-}" ] || return 0
-	dt_log "refused: $what, made by code the desktop did not read: put it in an installable's file and source or dt_regload that"
+	dt_log "refused: $what, made in the session's own text with no file behind it: put it in a file and source or dt_regload that"
 	return 1
 }
 
@@ -303,21 +304,32 @@ DT_REGNAMES=
 # declaration interface.tsv names, and the registrations an installable's
 # own process also makes as requests -- a pane, a bar item and its parts,
 # an opener -- which the desktop must know before any such process runs.
-# The one list; tools/hostaudit.py and tests/regread.py ask it here.
+# The one list; tools/hostaudit.py and tests/regread.py ask it here. Its
+# first part, DT_REGINST, is what registers an installable -- each of these
+# asks dt_regowned -- so a file making one at its top level is an
+# installable's, wherever it lives (dt_regmakes); the rest of it, a kept
+# setting, a start-up hook, a bar hook, is what such a file may also make.
+DT_REGINST=(dt_app cp_pane cs_module dt_baritem sv_saver dt_opener dt_openerverb dt_openerneeds)
 dt_regnames() {
-	local i j x='"cp_pane","sv_saver","dt_opener","dt_openerverb","dt_openerneeds"'
+	local i j x= n
 
 	[ -z "$DT_REGNAMES" ] || return 0
+	for n in "${DT_REGINST[@]}"; do
+		x+=",\"$n\""
+	done
 	while IFS=$'\t' read -r i j _; do
 		case $i:$j in
-		declare:* | request:dt_bari*) x+=",\"$j\"" ;;
+		declare:* | request:dt_bari*) [[ $x == *\"$j\"* ]] || x+=",\"$j\"" ;;
 		esac
 	done < "$DT_HERE/interface.tsv"
-	DT_REGNAMES="[$x]"
+	DT_REGNAMES="[${x#,}]"
 }
-fn dt_regread(file) {
-	local i j n st=0 k c
-	local -a w
+# What reading a file finds (dt_regparse), into DT_REGREC, from the copy
+# kept beside its path when the file has not changed since: the one read,
+# for dt_regread and for asking whether a file sourced into the desktop
+# registers anything (desktop.hibr's `.`, dt_regmakes).
+fn dt_regrec(file) {
+	local c
 
 	[ -r "$file" ] || { dt_log "registrations: cannot read $file"; return 1; }
 	dt_regnames
@@ -329,6 +341,28 @@ fn dt_regread(file) {
 		mkdir -p "${c%/*}" 2> /dev/null && json emit DT_REGREC > "$c.$$" 2> /dev/null &&
 			mv -f "$c.$$" "$c" 2> /dev/null
 	fi
+	return 0
+}
+
+# Whether a file registers an installable at its top level (DT_REGINST),
+# written out or not: an installable's file, wherever it lives, since any
+# file can be read. A file that only keeps a setting or hooks the start is
+# a session's helper, sourced as ever.
+fn dt_regmakes(file) {
+	local i
+
+	[ -r "$file" ] && dt_regrec "$file" || return 1
+	for i in "${!DT_REGREC["regs"][@]}"; do
+		[[ " ${DT_REGINST[*]} " == *" ${DT_REGREC["regs"][$i][1]} "* ]] && return 0
+	done
+	return 1
+}
+
+fn dt_regread(file) {
+	local i j n st=0 k
+	local -a w
+
+	dt_regrec "$file" || return 1
 	for i in "${!DT_REGREC["fns"][@]}"; do
 		DT_REGFN["${DT_REGREC["fns"][$i]}"]=$file
 	done

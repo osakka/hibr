@@ -2086,23 +2086,31 @@ own process like every other." Until then a file sourced into the desktop
 ran there, and its first registration was refused (`dt_regowned`, a
 `refused:` line): the app's callbacks were defined in the desktop and its
 window never opened. Now `.` and `source` in the desktop are one function,
-defined last in `desktop.hibr`: a file in a kind folder (`dt_rtentof`, the
-one list of them) goes to `dt_regload`, as a scan's does -- registered by
-reading, its code run only in its own process, one already read not read
-again -- and a `# platform:` file there (the Control Panel, the saver
-framework) is sourced by `dt_regload` as the desktop's own. Anything else is
-sourced as ever. The desktop's own loaders that mean "source this" say
-`builtin .`. An app's process never sources `desktop.hibr`, so it sources
-its own file as it did.
+defined last in `desktop.hibr`, and **any file can be read**: a file in a
+kind folder under a root the scans look in (`dt_isinst`), or a file
+anywhere that makes a registration at its top level (`dt_regmakes`, from
+the same cached reading `dt_regread` makes, over the one list of
+registrations, `DT_REGNAMES`), goes to `dt_regload`, as a scan's does --
+registered by reading, its code run only in its own process, one already
+read not read again -- and a `# platform:` file (the Control Panel, the
+saver framework) is sourced by `dt_regload` as the desktop's own. Anything
+else -- a library, a session's helper -- is sourced as ever. The desktop's
+own loaders that mean "source this" say `builtin .` (`dt_libs` among
+them). An app's process never sources `desktop.hibr`, so it sources its own
+file as it did. The suites register their own fixture apps this way, a
+file of the test's own read by `dt_regload` or `.`, and nothing compares a
+hosted app with an in-process twin any more: there is no in-process app to
+compare with, so each check holds the hosted result to a known answer.
 
 Two things this does not do, said plainly. A file sourced through the
 function is sourced inside it, so a `declare -A` at its top level is the
 function's; every file of the desktop's says `declare -gA`, and a session's
-own helper file that does not keeps its map local. And a registration
-written in the session itself, or in a file sourced from outside every kind
-folder, has no file the desktop can read: `dt_regowned` still refuses it,
-since its code would run in the desktop, and a window of an app nothing
-registered is refused as before. `tests/desktop.py` sources the Calculator
+own helper file that does not keeps its map local. And a registration with
+no file behind it -- written in the session's own text, `hibr -c '...
+dt_app x ...'` -- has nothing the desktop can read: `dt_regowned` still
+refuses it with its `refused:` line, since its code would run in the
+desktop, and a window of an app nothing registered is refused as before.
+`tests/desktop.py` sources the Calculator
 with `.` and with `source` and works it through its window: nothing of it
 defined in the desktop, 6*7 makes 42 (on f50361c8: its functions defined in
 the desktop, and no window).

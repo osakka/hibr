@@ -74,20 +74,31 @@ dt_menuplat
 dt_tstamp "window manager"
 
 # Sourcing an installable is reading it (ADR 0050; the owner, 2026-11-26):
-# a file in a kind folder (dt_isinst) -- an app, a pane, a strip module, a
-# bar item, a saver -- that a session or anything else in the desktop
-# sources goes the one way every installable does, dt_regload, so it is
-# registered by being read and runs in a process of its own, never here;
-# one already read is not read again, as a rescan does not read it again. A
-# `# platform:` file in one (the Control Panel, the saver framework) is the
-# desktop and dt_regload sources it. Anything else is sourced as ever, from
-# inside this function, so a `declare -A` at its top level is the
-# function's: the desktop's own files say `declare -gA`. Defined last, so
-# the window manager above was sourced at the top level; the desktop's own
-# loaders that mean "source this" say `builtin .`.
+# any file can be read, so a file a session or anything else in the desktop
+# sources that is an installable's -- in a kind folder (dt_isinst), or
+# wherever it lives when it makes a registration at its top level
+# (dt_regmakes: an app, a pane, a strip module, a bar item, a saver) -- goes
+# the one way every installable does, dt_regload: registered by being read,
+# run in a process of its own, never here; one already read is not read
+# again, as a rescan does not read it again. A `# platform:` file (the
+# Control Panel, the saver framework) is the desktop and dt_regload sources
+# it. Anything else is sourced as ever, from inside this function, so a
+# `declare -A` at its top level is the function's: the desktop's own files
+# say `declare -gA`. What is left refused (dt_regowned) is a registration
+# with no file behind it, written in the session's own text. Defined last,
+# so the window manager above was sourced at the top level; the desktop's
+# own loaders that mean "source this" say `builtin .`.
 .() {
+	if [ -n "${DT_RTREAD["${1-}"]+x}" ]; then
+		return 0
+	fi
 	if dt_isinst "${1-}"; then
-		[ -n "${DT_RTREAD["$1"]+x}" ] || dt_regload "$1"
+		dt_regload "$1"
+		return
+	fi
+	if dt_regmakes "${1-}" 2> /dev/null; then
+		dt_log "source: $1 registers an installable, so it is read, not run here: its code runs in a process of its own"
+		dt_regload "$1"
 		return
 	fi
 	builtin . "$@"

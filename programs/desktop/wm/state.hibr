@@ -112,8 +112,9 @@ dt_libs() {
 		# One the window manager already loaded (wm/machine.hibr
 		# takes lib/logind.hibr), or a rescan loaded before, is
 		# not loaded twice: a strict file refuses a function
-		# defined again from the same file.
-		[ -z "${!g-}" ] && . "$f"
+		# defined again from the same file. A library is sourced, never
+		# read as an installable's: `builtin .`.
+		[ -z "${!g-}" ] && builtin . "$f"
 	done
 	return 0
 }
