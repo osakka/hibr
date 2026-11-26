@@ -632,7 +632,8 @@ fn %(p)s_dirty(int id) {
 fn %(p)s_draw(int id, int h, int w, int row, int col) {
 	PU_D[$id]=
 	PU_N=$((PU_N + 1))
-	echo "$PU_N" > %(c)s
+	echo "$PU_N" > %(c)s.new
+	mv -f %(c)s.new %(c)s
 	console put -p "w$id" 1 1 "draws $PU_N"
 }
 fn %(p)s_close(int id) {
@@ -707,19 +708,13 @@ t = Term(p2, rows=30, cols=110, settle=0.6, env={"DT_BARTIME": "12:00", "HIBR_MO
 
 
 def drawn(f=None):
-    """How often the app's process has drawn, as it last wrote: read until
-    the file holds a whole number. The app writes it with `echo >`, which
-    empties the file before it writes it again, so a read can fall between
-    the two -- read as -1 once, which made a rate of -31 a second. Never a
-    count it did not write: None when no whole one comes."""
-    deadline = time.time() + 1.0
-    while True:
-        try:
-            return int(open(f or COUNT).read().split()[0])
-        except (OSError, ValueError, IndexError):
-            if time.time() >= deadline:
-                return None
-            time.sleep(0.01)
+    """How often the app's process has drawn, as it last wrote; None
+    before its first draw. The app writes the count to a new name and
+    renames it over the old, so a read sees one whole count or the last."""
+    try:
+        return int(open(f or COUNT).read())
+    except FileNotFoundError:
+        return None
 
 
 def drawrate(f, secs=3.0):

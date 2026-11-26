@@ -157,6 +157,16 @@ def _sweep(pid):
 atexit.register(_sweep, os.getpid())
 
 
+def _ended(sig, frame):
+    """A suite ended from outside -- a gate's timeout -- exits as one that
+    finished does, so its scratch homes and files go with it: Python runs
+    no atexit for a signal it leaves at the default."""
+    sys.exit(128 + sig)
+
+
+signal.signal(signal.SIGTERM, _ended)
+
+
 # Where the suites load modules from: this tree's build, or another build
 # of the same sources -- tests/asan.py points it at the sanitizer build.
 MODS = os.environ.get("HIBR_TESTMODS")

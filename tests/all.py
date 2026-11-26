@@ -12,6 +12,7 @@ screen it failed on in its log rather than only its name. What is printed
 here is one line each, and the failures. Exits non-zero if any suite failed.
 """
 import os
+import re
 import subprocess
 import sys
 import time
@@ -79,6 +80,12 @@ def leftovers():
     out = set()
     for n in names:
         if not n.startswith("hibr-") or n.startswith(keep):
+            continue
+        # A name carrying the pid of a process still running is that
+        # process's, which sweeps it when it exits (screen._sweep): another
+        # gate's suite, beside this one -- this run's own have all ended.
+        m = re.match(r"^hibr-.*-(\d+)(\.[A-Za-z0-9]+)?$", n)
+        if m and os.path.exists("/proc/" + m.group(1)):
             continue
         try:
             if os.lstat(os.path.join("/tmp", n)).st_uid == os.getuid():
