@@ -300,9 +300,9 @@ dt_ids() {
 	dt_rtsend ask dt_ids "$@" && ret -k
 }
 
-# Told to the desktop, wm/apps.hibr.
+# Asked of the desktop, wm/apps.hibr.
 fn dt_instcall(fn, ...args) {
-	dt_rtsend tell dt_instcall "$fn" "${args[@]}"
+	dt_rtsend ask dt_instcall "$fn" "${args[@]}" && ret -k
 }
 
 # Told to the desktop, wm/kbd.hibr.

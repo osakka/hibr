@@ -1233,6 +1233,24 @@ fn dt_rtmsg(int c, line) {
 # is; a refusal is answered (126) and logged, never left to the app's
 # timeout. The desktop never waits on an app, so an app asking from inside
 # a call the desktop made to it cannot hold either side.
+# The answer to ask seq of connection c that another app's process gave
+# (dt_instcall's, through dt_rvthenrun): its status, and its value as it
+# answered it -- a scalar, a map as JSON, or nothing. An app that has gone
+# meanwhile is told nothing.
+fn dt_rtlater(int c, seq) {
+	local k
+
+	[ -n "${DT_RTC["$c"]+x}" ] || return 0
+	dt_rtpass force
+	case ${DT_RVTOOKK-} in
+	s | j) k := dt_rtline answer "$seq" "${DT_RVTOOKST:-1}" "$DT_RVTOOKK" "${DT_RVTOOKV-}" ;;
+	*) k := dt_rtline answer "$seq" "${DT_RVTOOKST:-1}" - "" ;;
+	esac
+	dt_rtsay "$c" "$k"
+}
+
+DT_RTASKING=
+DT_RTDEFER=
 fn dt_rtanswer(int c, who, seq, until, name = "", ...args) {
 	local x k t0 st
 	local -a r
@@ -1261,6 +1279,11 @@ fn dt_rtanswer(int c, who, seq, until, name = "", ...args) {
 	DT_CALLER=$who
 	DT_RTFROM=$c
 	DT_WHY=
+	# A request that hands the asking on to another app's process says so
+	# (DT_RTDEFER, dt_instcall): that process's answer is this one's, sent
+	# when it comes (dt_rtlater), never waited for here.
+	DT_RTASKING="$c $seq $name"
+	DT_RTDEFER=
 	if [ "${DT_RTASK["$name"]}" = bind ]; then
 		x := "$name" "${args[@]}"
 		st=$?
@@ -1268,9 +1291,14 @@ fn dt_rtanswer(int c, who, seq, until, name = "", ...args) {
 		"$name" "${args[@]}"
 		st=$?
 	fi
+	DT_RTASKING=
 	DT_CALLER=
 	DT_RTFROM=
 	dt_spent "$name" "$((${EPOCHREALTIME/./} - t0))" "$who"
+	if [ -n "$DT_RTDEFER" ]; then
+		DT_RTDEFER=
+		return 0
+	fi
 	# What the request changed goes first, held or not.
 	dt_rtpass force
 	# Why it said no, where it says (DT_WHY): a sixth word, as a call's

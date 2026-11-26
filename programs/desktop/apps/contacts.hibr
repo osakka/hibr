@@ -16,7 +16,7 @@
 
 strict
 
-app contacts "The people in your address books, kept offline from CardDAV" 1.8.4
+app contacts "The people in your address books, kept offline from CardDAV" 1.8.5
 # part: control-panel/pimset.hibr
 # modules: dav db pim
 
@@ -77,11 +77,12 @@ fn pe_at(int id, int k) {
 
 # --- finishing an address, for Mail ---------------------------------------
 
-# The people whose name or address begins a word with what is typed: up to
-# six, "Name <address>" each, into PE_HITS -- from the address books, then
-# from whoever Mail has seen, without repeats.
+# The people in the address books whose name or address begins a word
+# with what is typed: up to six, "Name <address>" each, into PE_HITS and
+# answered a line each -- what Mail asks of this process (ADR 0050), adding
+# whoever it has seen itself.
 fn pe_suggest(prefix) {
-	local p=${prefix,,} i s r e nm a k seen= n=0
+	local p=${prefix,,} i s r e nm seen= n=0
 	local -a ems
 
 	PE_HITS=()
@@ -104,20 +105,9 @@ fn pe_suggest(prefix) {
 		done
 		i=$((i + 1))
 	done
-	if dt_has ml_people && [ "$n" -lt 6 ]; then
-		ml_people
-		for k in "${ML_TOP[@]}"; do
-			[ "$n" -lt 6 ] || break
-			a=${k##*<}
-			a=${a%>}
-			[[ " ${k,,}" == *" $p"* ]] || [[ " ${k,,}" == *"<$p"* ]] || [[ ${k,,} == "$p"* ]] || continue
-			case $seen in *$'\n'"${a,,}"$'\n'*) continue ;; esac
-			seen+=$'\n'"${a,,}"$'\n'
-			PE_HITS+=("$k")
-			n=$((n + 1))
-		done
-	fi
-	[ "$n" -gt 0 ]
+	[ "$n" -gt 0 ] || return 1
+	local IFS=$'\n'
+	ret "${PE_HITS[*]}"
 }
 
 # Add someone to the first address book of the first server chosen: from

@@ -816,11 +816,21 @@ fn dt_rtcall(seq, target, name, ...args) {
 			esac
 			[ "$name" != open ] || unset DT_RTWAITOPEN["w$target"]
 		fi
-		v=$RET
+		# A map answered goes as JSON, as a request's answer does.
+		k=${RET@a}
+		if [[ $k == *[aA]* ]]; then
+			v := json emit RET
+			k=j
+		else
+			v=$RET
+			k=s
+		fi
 		why=${DT_WHY-}
 	fi
 	[ "$seq" = 0 ] && return 0
-	if [ -n "$v" ]; then
+	if [ "${k-}" = j ]; then
+		k := dt_rtline took "$seq" "$st" j "$v" "$why"
+	elif [ -n "$v" ]; then
 		k := dt_rtline took "$seq" "$st" s "$v" "$why"
 	else
 		k := dt_rtline took "$seq" "$st" - "" "$why"

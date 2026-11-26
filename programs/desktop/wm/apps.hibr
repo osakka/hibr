@@ -515,7 +515,23 @@ fn dt_instcall(fn, ...args) {
 		dt_log "app runtime: ${DT_CALLER:-the desktop} called $fn, which no installable defines; not run"
 		return 1
 	fi
+	# Asked from an app's process, what fn answers is the answer: it goes
+	# to fn's own process as an ask, and the asking app is answered when
+	# that one is (dt_rtlater) -- never waited for here. One that did not
+	# go there -- refused, or the desktop's own -- is answered now, with
+	# what it left, nothing when refused.
+	if [[ ${DT_RTASKING-} == *" dt_instcall" ]]; then
+		local DT_RVTHEN="dt_rtlater ${DT_RTASKING% *}"
+		RET=
+		dt_instfn "$fn" "${args[@]}"
+		if [ -z "$DT_RVTHEN" ]; then
+			DT_RTDEFER=1
+			return 0
+		fi
+		ret -k
+	fi
 	dt_instfn "$fn" "${args[@]}"
+	return 0
 }
 
 # What every scan does with a file it finds (ADR 0050, Decision 3): a file

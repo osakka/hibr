@@ -16,7 +16,7 @@ declare	dt_barhook	wm/bar.hibr	3	3	told	-	dt_barhook(fn)	-	-
 declare	dt_swflip	wm/bar.hibr	1	1	told	-	dt_swflip(var)	-	-
 local	dt_item	wm/menubuild.hibr	694	80	told	-	dt_item()	-	-
 local	dt_tr	lib/tr.hibr	541	82	asked	-	dt_tr(key, ...rest)	-	-
-local	dt_has	wm/names.hibr	391	99	waited	-	dt_has(name)	-	-
+local	dt_has	wm/names.hibr	383	97	waited	-	dt_has(name)	-	-
 local	dt_tput	wm/lang.hibr	321	52	told	-	dt_tput(int id, int r, int c, text, ...rest)	-	-
 local	cp_choice	widgets/rows.hibr	300	73	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
 local	dt_want	wm/loop.hibr	258	75	waited	-	dt_want(int ms)	-	-
@@ -281,6 +281,7 @@ request	dt_bariright	wm/bar.hibr	14	12	told	-	dt_bariright(name, ...cmd)	-	-
 request	dt_raise	wm/windows.hibr	13	10	told	-	dt_raise(int id)	-	-
 request	dt_pointer	wm/input.hibr	13	3	told	-	dt_pointer(int id, shape = "")	-	-
 request	dt_bariswitch	wm/bar.hibr	13	13	told	-	dt_bariswitch(name, var, fn = "")	-	-
+request	dt_offers	wm/apps.hibr	13	8	waited	-	dt_offers(fn)	0.99.560	-
 request	dt_sticky	wm/workspaces.hibr	12	3	waited	-	dt_sticky(int id, on = "")	-	-
 request	dt_openerverb	wm/handlers.hibr	12	3	told	-	dt_openerverb(ext, label, app, call = "", test = "")	-	-
 request	dt_ids	wm/windows.hibr	12	8	asked	-	dt_ids()	-	-
@@ -289,6 +290,7 @@ request	dt_barikbd	wm/bar.hibr	12	6	told	-	dt_barikbd(name)	-	-
 request	dt_vwstate	wm/vault.hibr	10	5	asked	-	dt_vwstate()	-	-
 request	dt_openfile	wm/handlers.hibr	10	6	told	-	dt_openfile(path)	-	-
 request	dt_noteapp	wm/notify.hibr	10	2	told	-	dt_noteapp(from, pop, list, count)	0.99.555	-
+request	dt_instcall	wm/apps.hibr	10	6	asked	-	dt_instcall(fn, ...args)	0.99.560	-
 request	dt_clipset	wm/clip.hibr	9	4	told	-	dt_clipset(text, op = copy, kind = text, send = 1)	-	-
 request	dt_openwith	wm/handlers.hibr	8	4	told	-	dt_openwith(name, path)	-	-
 request	dt_openerneeds	wm/handlers.hibr	8	2	told	-	dt_openerneeds(exts, ...progs)	0.99.558	-
@@ -299,7 +301,6 @@ request	dt_busoff	wm/bus.hibr	8	4	told	-	dt_busoff(w, fn)	-	-
 request	dt_baristop	wm/bar.hibr	8	8	told	-	dt_baristop(name, fn)	-	-
 request	dt_vwcopy	wm/vault.hibr	7	3	told	-	dt_vwcopy(field, id)	-	-
 request	dt_baripop	wm/bar.hibr	7	7	told	-	dt_baripop(name, who, int h, int w)	-	-
-request	dt_offers	wm/apps.hibr	7	5	waited	-	dt_offers(fn)	0.99.560	-
 request	dt_resize	wm/windows.hibr	6	4	waited	-	dt_resize(int id, int h, int w)	-	-
 request	dt_live	wm/loop.hibr	6	2	told	-	dt_live(int id, on = "")	-	-
 request	dt_termhere	wm/handlers.hibr	6	2	told	-	dt_termhere(dir)	-	-
@@ -344,7 +345,6 @@ request	dt_rescan	wm/apps.hibr	4	2	told	-	dt_rescan()	-	-
 request	dt_clippin	wm/clip.hibr	4	2	told	-	dt_clippin(int id)	-	-
 request	dt_notehist_del	wm/notify.hibr	4	2	told	-	dt_notehist_del(int hid)	-	-
 request	dt_shot	wm/shot.hibr	4	2	told	-	dt_shot()	-	-
-request	dt_instcall	wm/apps.hibr	4	3	told	-	dt_instcall(fn, ...args)	0.99.560	-
 request	dt_vwget	wm/vault.hibr	3	1	asked	-	dt_vwget(field, id)	-	-
 request	dt_vwfill	wm/vault.hibr	3	1	told	-	dt_vwfill(win = "")	-	-
 request	cs_modwidth	wm/strip.hibr	3	3	told	-	cs_modwidth(name, int w)	0.99.555	-

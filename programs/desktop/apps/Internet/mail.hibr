@@ -21,7 +21,7 @@
 
 strict
 
-app mail "Email, offline, labels and conversations as Gmail has them" 2.5.7
+app mail "Email, offline, labels and conversations as Gmail has them" 2.5.8
 # part: control-panel/mailset.hibr
 # modules: db email html img
 
@@ -62,6 +62,8 @@ declare -gA MLMINE
 # with the value alone, so the window has to be remembered beside it.
 ML_ACCTS=()
 ML_TOP=()
+# An invitation's card, as Calendar answered it (ml_read).
+declare -gA ML_CARD
 
 # --- accounts and their stores --------------------------------------------
 
@@ -962,7 +964,7 @@ fn ml_text2html(t) {
 # here yet; unread ones marked read.
 fn ml_read(int id) {
 	local acct=${MW[$id]["acct"]} t key=${MW[$id]["open"]} w=$(( ${MW[$id]["w"]:-80} - ${MW[$id]["side"]:-0} - 4 ))
-	local i f n=0 r h lines k j d unread=0 html src part cache ext
+	local i f n=0 r h lines k j d unread=0 html src part cache ext card
 	local -a rows order
 
 	unset MLR["$id"]
@@ -1039,27 +1041,31 @@ fn ml_read(int id) {
 			done
 			part=0
 			while [ -n "${r["parts"][$part]["type"]+x}" ]; do
-				if [[ ${r["parts"][$part]["type"],,} == text/calendar* ]] && dt_has cv_card; then
+				# Calendar draws the card, asked of its own process (ADR
+				# 0050), told the address this account writes from.
+				if [[ ${r["parts"][$part]["type"],,} == text/calendar* ]] && dt_offers cv_card; then
 					cache="${f%.eml}.$part.ics"
 					[ -s "$cache" ] || email part "$f" "$part" "$cache" 2> /dev/null
-					if cv_card "$acct" "$cache"; then
+					if card := dt_instcall cv_card "$acct" "$cache" "${MLME["$acct"]}" &&
+					   [ -n "$card" ] && json parse ML_CARD <<< "$card" 2> /dev/null; then
 						MLR[$id][$n]["t"]=
 						MLR[$id][$n]["k"]=gap
 						n=$((n + 1))
-						MLR[$id][$n]["t"]=${CVCARD["title"]}
+						MLR[$id][$n]["t"]=${ML_CARD["title"]}
 						MLR[$id][$n]["k"]=invite
 						n=$((n + 1))
-						MLR[$id][$n]["t"]=${CVCARD["when"]}
+						MLR[$id][$n]["t"]=${ML_CARD["when"]}
 						MLR[$id][$n]["k"]=invdim
 						n=$((n + 1))
-						MLR[$id][$n]["t"]=${CVCARD["what"]}
+						MLR[$id][$n]["t"]=${ML_CARD["what"]}
 						MLR[$id][$n]["k"]=invdim
 						n=$((n + 1))
-						if [ -n "${CVCARD["acts"]}" ]; then
-							MLR[$id][$n]["t"]=${CVCARD["acts"]}
+						if [ -n "${ML_CARD["acts"]}" ]; then
+							MLR[$id][$n]["t"]=${ML_CARD["acts"]}
+							MLR[$id][$n]["l"]=${ML_CARD["labels"]}
 							MLR[$id][$n]["k"]=rsvp
 							MLR[$id][$n]["ics"]=$cache
-							MLR[$id][$n]["ps"]=${CVCARD["ps"]}
+							MLR[$id][$n]["ps"]=${ML_CARD["ps"]}
 							n=$((n + 1))
 						fi
 						part=$((part + 1))
@@ -1225,14 +1231,16 @@ fn ml_drawreadm(int id, int h, int w, int x0, int top, int n) {
 
 # An invitation's buttons, the answer already given lit.
 fn ml_drawrsvp(int id, int r, int c, int i) {
-	local a l
-	local -a acts
+	local a l j=0
+	local -a acts labs
 
 	read -ra acts <<< "${MLR[$id][$i]["t"]}"
+	IFS=$'\t' read -ra labs <<< "${MLR[$id][$i]["l"]-}"
 	for a in "${acts[@]}"; do
-		# Calendar names the action; without it the action is its own
-		# label, since an invitation still has to be answerable.
-		if dt_has cv_actlabel; then l := cv_actlabel "$a"; else l=$a; fi
+		# Calendar named each action with the card; one it did not name
+		# is its own label, since an invitation still has to be answerable.
+		l=${labs[$j]:-$a}
+		j=$((j + 1))
 		if [ "$a" = "${MLR[$id][$i]["ps"]}" ]; then
 			console pen "$DT_SELINK" "$DT_ACTIVE" bold
 		else
@@ -1247,8 +1255,10 @@ fn ml_drawrsvp(int id, int r, int c, int i) {
 # A button on an invitation pressed: the calendar acts, and the
 # conversation is laid out again to show it.
 fn ml_rsvp(int id, int i, act) {
-	dt_has cv_act || return 0
-	cv_act "${MW[$id]["acct"]}" "${MLR[$id][$i]["ics"]}" "$act" || return 0
+	local acct=${MW[$id]["acct"]}
+
+	dt_offers cv_act || return 0
+	dt_instcall cv_act "$acct" "${MLR[$id][$i]["ics"]}" "$act" "${MLME["$acct"]}" || return 0
 	ml_read "$id"
 }
 
@@ -1553,6 +1563,19 @@ ml_people() {
 	return 0
 }
 
+# The accounts and the address each writes from, as a map in their order:
+# what Calendar asks for, from its own process (ADR 0050).
+fn ml_accountmap() {
+	local a
+
+	ml_accounts || return 1
+	unset RET
+	for a in "${ML_ACCTS[@]}"; do
+		RET["$a"]=${MLME["$a"]}
+	done
+	ret -k
+}
+
 # The selected conversation's sender, added to Contacts.
 fn ml_addsender(int id) {
 	local acct=${MW[$id]["acct"]} i
@@ -1578,17 +1601,40 @@ fn mlc_token(text) {
 # Look for people matching what is being typed in an address field, and
 # keep them for mailc_draw to offer.
 fn mlc_suggest(int id) {
-	local f=${MC[$id]["focus"]} t
+	local f=${MC[$id]["focus"]} t p x k a seen=
+	local -a hits
 
 	MC[$id]["sugg"]=
 	MC[$id]["ssel"]=0
 	case $f in to | cc | bcc) ;; *) return 0 ;; esac
 	t := mlc_token "${MC[$id]["$f"]}"
 	[ "${#t}" -ge 1 ] || return 0
-	dt_has pe_suggest || return 0
-	pe_suggest "$t" || return 0
+	p=${t,,}
+	# The address books first, asked of Contacts' own process (ADR 0050),
+	# then whoever Mail has seen, six at most, without repeats.
+	if dt_offers pe_suggest && x := dt_instcall pe_suggest "$t" && [ -n "$x" ]; then
+		mapfile -t hits <<< "$x"
+	fi
+	for k in "${hits[@]}"; do
+		a=${k##*<}
+		a=${a%>}
+		seen+=$'\n'"${a,,}"$'\n'
+	done
+	if [ "${#hits[@]}" -lt 6 ]; then
+		ml_people
+		for k in "${ML_TOP[@]}"; do
+			[ "${#hits[@]}" -lt 6 ] || break
+			a=${k##*<}
+			a=${a%>}
+			[[ " ${k,,}" == *" $p"* ]] || [[ " ${k,,}" == *"<$p"* ]] || [[ ${k,,} == "$p"* ]] || continue
+			case $seen in *$'\n'"${a,,}"$'\n'*) continue ;; esac
+			seen+=$'\n'"${a,,}"$'\n'
+			hits+=("$k")
+		done
+	fi
+	[ "${#hits[@]}" -gt 0 ] || return 0
 	local IFS=$'\n'
-	MC[$id]["sugg"]="${PE_HITS[*]}"
+	MC[$id]["sugg"]="${hits[*]}"
 }
 
 # Take a suggestion: it replaces what was being typed, a comma after it for

@@ -105,6 +105,7 @@ fn dt_askok(int id) {
 
 # The answer taken: the dialog goes, and its cancel is not run.
 fn dt_askdone(int id) {
+	[ "${DT_RVTOOKST:-0}" = 0 ] || return 0
 	dt_iswin "$id" || return 0
 	DTA[$id]["answered"]=1
 	dt_del "$id"

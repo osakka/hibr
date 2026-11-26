@@ -649,6 +649,33 @@ fn dt_rvforget(int id) {
 # once nothing older of that window's is left unanswered; a handed
 # callback's yes runs what waits on it, however late (dt_rvappfn); an
 # edit's answer is said (dt_rvedited); one not awaited is dropped and said.
+# The number a call into an app's process goes under: 0, told; or, when a
+# caller keeps what follows in DT_RVTHEN, an ask whose `took` runs it
+# (dt_rvthenrun), from connection c -- or, for a call kept while that
+# process starts, from whichever answers it -- for ms at most before it is
+# said to be late. DT_RVTHEN is taken, so the caller knows it went.
+fn dt_rvthenseq(f, c = "", int ms) {
+	[ -n "${DT_RVTHEN-}" ] || { ret 0; return 0; }
+	DT_RVSEQ=$((DT_RVSEQ + 1))
+	DT_RVASK[$DT_RVSEQ]="handed $f $((${EPOCHREALTIME/./} / 1000 + ms))"
+	DT_RVTHENQ[$DT_RVSEQ]=$DT_RVTHEN
+	DT_RVTHENC[$DT_RVSEQ]=$c
+	DT_RVTHEN=
+	dt_want "$ms"
+	ret "$DT_RVSEQ"
+}
+
+# What waited on a handed call, run with its answer: the status, and the
+# kind and value it answered with (DT_RVTOOKST, DT_RVTOOKK, DT_RVTOOKV), a
+# status that is not 0 included -- each then decides what a no means.
+fn dt_rvthenrun(then, st, k = "", v = "") {
+	local DT_RVTOOKST=$st DT_RVTOOKK=$k DT_RVTOOKV=$v
+	local -a w
+
+	read -ra w <<< "$then"
+	"${w[@]}"
+}
+
 fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
 	local kind id end x
 	local -a w
@@ -658,7 +685,7 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
 		return 0
 	fi
 	[ -z "${DT_RVEDIT["$seq"]+x}" ] || dt_rvedited "$c" "$seq" "$st" "$t" "$v"
-	if [ -n "${DT_RVTHENQ["$seq"]+x}" ] && [ "${DT_RVTHENC["$seq"]-}" = "$c" ]; then
+	if [ -n "${DT_RVTHENQ["$seq"]+x}" ] && { [ -z "${DT_RVTHENC["$seq"]-}" ] || [ "${DT_RVTHENC["$seq"]}" = "$c" ]; }; then
 		kind=handed
 		unset DT_RVASK["$seq"]
 	elif [ -z "${DT_RVASK["$seq"]+x}" ]; then
@@ -672,9 +699,7 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "") {
 	if [ "$kind" = handed ]; then
 		x=${DT_RVTHENQ["$seq"]-}
 		unset DT_RVTHENQ["$seq"] DT_RVTHENC["$seq"]
-		[ "$st" = 0 ] && [ -n "$x" ] || return 0
-		read -ra w <<< "$x"
-		"${w[@]}"
+		[ -z "$x" ] || dt_rvthenrun "$x" "${st:-1}" "$t" "$v"
 		return 0
 	fi
 	# The person's input to a hosted pane, module, item or pop-up, answered;
@@ -1190,16 +1215,7 @@ fn dt_rvappfn(f = "", ...args) {
 		dt_rvlazy "$own" "$f" "${args[@]}"
 		return
 	fi
-	seq=0
-	if [ -n "${DT_RVTHEN-}" ]; then
-		DT_RVSEQ=$((DT_RVSEQ + 1))
-		seq=$DT_RVSEQ
-		DT_RVASK[$seq]="handed $f $((${EPOCHREALTIME/./} / 1000 + DT_HOLDMS))"
-		DT_RVTHENQ[$seq]=$DT_RVTHEN
-		DT_RVTHENC[$seq]=$c
-		DT_RVTHEN=
-		dt_want "$DT_HOLDMS"
-	fi
+	seq := dt_rvthenseq "$f" "$c" "$DT_HOLDMS"
 	dt_rtpass force
 	x := dt_rtline call "$seq" - "$f" "${args[@]}"
 	dt_rtsay "$c" "$x"
@@ -1247,14 +1263,16 @@ fn dt_rvlazy(own, f = "", ...args) {
 		# What the desktop changed goes first, as before every call: the
 		# keyboard's item, called as the keyboard moves, read the old one.
 		dt_rtpass force
-		x := dt_rtline call 0 - "$f" "${args[@]}"
+		x := dt_rvthenseq "$f" "$c" "$DT_HOLDMS"
+		x := dt_rtline call "$x" - "$f" "${args[@]}"
 		dt_rtsay "$c" "$x"
 		return 0
 	done
 	# What is drawn or asked again every frame -- a view's cells, its
 	# rows, whether it is shown -- comes with the view, never kept.
 	if [ -n "$f" ] && [[ $f != *_@(draw|dirty|rows|shown|frame|start|idle) ]]; then
-		x := dt_rtline call 0 - "$f" "${args[@]}"
+		x := dt_rvthenseq "$f" "" "$((DT_RTLAUNCHSECS * 1000))"
+		x := dt_rtline call "$x" - "$f" "${args[@]}"
 		DT_RVLQ["$own"]+=$x$'\n'
 		[ -n "${DT_RVLQT["$own"]+x}" ] || DT_RVLQT["$own"]=$((${EPOCHREALTIME/./} / 1000))
 	fi

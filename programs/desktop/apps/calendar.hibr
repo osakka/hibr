@@ -19,7 +19,7 @@
 
 strict
 
-app calendar "Your calendars, a month at a time, kept offline from CalDAV" 1.9.4
+app calendar "Your calendars, a month at a time, kept offline from CalDAV" 1.9.5
 # part: control-panel/pimset.hibr
 # modules: dav db email pim
 
@@ -1235,19 +1235,44 @@ fn cv_parse(date, hm = "00:00") {
 	ret "$t"
 }
 
+# The mail accounts, asked of Mail's own process (ADR 0050: it is another
+# installable): their names in Mail's order into CVACCTS, and the address
+# each writes from into CVME. Fails when Mail is not there or has none.
+declare -ga CVACCTS=()
+declare -gA CVME
+fn cv_accts() {
+	local a m
+
+	CVACCTS=()
+	CVME=()
+	dt_offers ml_accountmap || return 1
+	m := dt_instcall ml_accountmap || return 1
+	for a in "${!m[@]}"; do
+		CVACCTS+=("$a")
+		CVME["$a"]=${m["$a"]}
+	done
+	[ "${#CVACCTS[@]}" -gt 0 ]
+}
+
+# The address an account writes from, asking Mail once for the accounts.
+fn cv_addr(acct) {
+	[ -n "${CVME["$acct"]+x}" ] || cv_accts || :
+	ret "${CVME["$acct"]-}"
+}
+
 # The mail account an organiser's address belongs to; given no address,
 # the first account. Fails when there is none.
 fn cv_acct(addr = "") {
 	local a
 
-	dt_has ml_accounts && ml_accounts || return 1
+	cv_accts || return 1
 	if [ -n "$addr" ]; then
-		for a in "${ML_ACCTS[@]}"; do
-			[ "${MLME["$a"],,}" = "${addr,,}" ] && { ret "$a"; return 0; }
+		for a in "${CVACCTS[@]}"; do
+			[ "${CVME["$a"],,}" = "${addr,,}" ] && { ret "$a"; return 0; }
 		done
 		return 1
 	fi
-	ret "${ML_ACCTS[0]}"
+	ret "${CVACCTS[0]}"
 }
 
 # An account's address and name, as an organiser or attendee is written:
@@ -1255,8 +1280,11 @@ fn cv_acct(addr = "") {
 fn cv_me(acct) {
 	local r
 
+	local me
+
+	me := cv_addr "$acct"
 	r := email accounts 2> /dev/null
-	ret "${MLME["$acct"]};${r["$acct"]["name"]}"
+	ret "$me;${r["$acct"]["name"]}"
 }
 
 # Write the event and queue it for its calendar; with invitees, and the
@@ -1358,7 +1386,7 @@ fn cv_invite(srv, acct, ics, to, title, int st, method) {
 		printf '%s\n' "$title" > "$b"
 		;;
 	esac
-	from=${MLME["$acct"]}
+	from := cv_addr "$acct"
 	r := email accounts 2> /dev/null && [ -n "${r["$acct"]["name"]}" ] && from="${r["$acct"]["name"]} <$from>"
 	if ! email build "$m" -f "$from" -t "$to" -s "$subj" -T "$b" -C "$ics" -M "$method" > /dev/null 2>&1; then
 		dt_notep high "Could not make the message to %s" "$to"
@@ -1434,15 +1462,18 @@ fn cv_partstat(file, addr) {
 # -- ["uid"], and ["acts"], the buttons it wants: answers to an
 # invitation, recording an answer to one of this person's own, removing a
 # cancelled one. Fails for a part with no event in it.
-fn cv_card(acct, ics) {
-	local r me m st en ad a w ps= stored= who wh
+# Asked by Mail (dt_instcall), which says the address the account writes
+# from, since asking Mail back while it waits would wait on both: the card
+# as JSON, with each action's label beside it (tab-separated, "labels").
+fn cv_card(acct, ics, me = "") {
+	local r m st en ad a w ps= stored= who wh l
 	local -a sf
 
 	r := pim ics events "$ics" 2> /dev/null || return 1
 	[ -n "${r[0]["uid"]}" ] || return 1
 	m=${PIM_METHOD:-PUBLISH}
 	m=${m^^}
-	me=${MLME["$acct"]}
+	[ -n "$me" ] || me := cv_addr "$acct"
 	unset CVCARD
 	declare -gA CVCARD
 	CVCARD["method"]=$m
@@ -1502,7 +1533,14 @@ fn cv_card(acct, ics) {
 		[ -n "$stored" ] && CVCARD["acts"]=
 		;;
 	esac
-	return 0
+	CVCARD["labels"]=
+	read -ra sf <<< "${CVCARD["acts"]}"
+	for a in "${sf[@]}"; do
+		l := cv_actlabel "$a"
+		CVCARD["labels"]+="${CVCARD["labels"]:+$'\t'}$l"
+	done
+	l := json emit CVCARD
+	ret "$l"
 }
 
 # A button's label.
@@ -1537,11 +1575,11 @@ fn cv_dest(uid) {
 # answer an invitation (and keep it, unless the answer is no and it was
 # never kept), record an attendee's answer in this person's own copy,
 # remove a cancelled event, or add one sent for information.
-fn cv_act(acct, ics, act) {
-	local me uid dest srv coll name etag d f r org title st x
+fn cv_act(acct, ics, act, me = "") {
+	local uid dest srv coll name etag d f r org title st x
 	local -a ds
 
-	me=${MLME["$acct"]}
+	[ -n "$me" ] || me := cv_addr "$acct"
 	r := pim ics events "$ics" 2> /dev/null || return 1
 	uid=${r[0]["uid"]}
 	title=${r[0]["summary"]:-An event}
