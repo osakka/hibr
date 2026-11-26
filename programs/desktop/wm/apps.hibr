@@ -63,14 +63,16 @@ dt_iconsagain() {
 
 # Register an app the hibr menu can open: name, title, height, width.
 # Whether an installable may be registered here (ADR 0050): only by being
-# read -- dt_regread, dt_regload, the scans (DT_LOADING) -- or as an app
-# process's own request (DT_RTFROM); and the window manager's own windows,
-# which are the desktop, while desktop.hibr loads wm/ (DT_REGOWN). Anything
-# else is a file sourced into the desktop, which would run there: refused,
+# read -- dt_regread, dt_regload, the scans, and sourcing an installable's
+# file, which is reading it (desktop.hibr's `.`) -- or as an app process's
+# own request (DT_RTFROM); and the window manager's own windows, which are
+# the desktop, while desktop.hibr loads wm/ (DT_REGOWN). What is left is a
+# registration written in the session itself, or in a file it sourced from
+# outside every kind folder: its code would run here, so it is refused,
 # with a line the suites fail on. One way in, so nothing runs in-process.
 fn dt_regowned(what) {
 	[ -z "${DT_LOADING-}${DT_REGOWN-}${DT_RTFROM-}" ] || return 0
-	dt_log "refused: $what, registered by a file sourced into the desktop: read, not sourced -- put it where the scan looks, or dt_regload FILE"
+	dt_log "refused: $what, made by code the desktop did not read: put it in an installable's file and source or dt_regload that"
 	return 1
 }
 
@@ -470,7 +472,7 @@ fn dt_regload(file) {
 	done < "$file"
 	if [ -n "$pl" ]; then
 		DT_LOADING=$file
-		. "$file"
+		builtin . "$file"
 		DT_LOADING=
 		return 0
 	fi

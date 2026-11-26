@@ -162,7 +162,7 @@ dt_menuplat() {
 		[ -n "$pl" ] || continue
 		DT_BARSRC["$b"]=$f
 		DT_LOADING=$f
-		. "$f"
+		builtin . "$f"
 		DT_LOADING=
 	done
 	return 0

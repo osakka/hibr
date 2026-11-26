@@ -2853,6 +2853,20 @@ check("and they open a row down, clear of the shadow the menu bar casts",
 sc, _ = run("dt_launch calc", pre=PLACEAPPS + "\nDT_BARSHADOW=0")
 check("with the bar casting none, a window opens right under it",
       sc.find("┤ Calculator ├") == (1, 2), sc)
+# A session that sources an app's file has it read, the one way every
+# installable comes in (ADR 0050; the owner, 2026-11-26): registered by
+# reading, run in a process of its own -- nothing of it defined in the
+# desktop -- and worked through its window as a person works it.
+SRCMARK = scratch("sourced-calc")
+for how in (".", "source"):
+    sc, _ = run("dt_launch calc", [b"6", b"*", b"7", b"="],
+                pre='%s %s/calc.hibr\ncommand -v calc_key > /dev/null && echo ran > %s || echo read > %s'
+                % (how, ACC, SRCMARK, SRCMARK))
+    mark = open(SRCMARK).read().strip() if os.path.exists(SRCMARK) else None
+    check("an app's file a session sources with `%s` is read, not run in the desktop, "
+          "and its window works: 6*7 makes 42" % how,
+          mark == "read" and sc.find("┤ Calculator ├") is not None and sc.find("42") is not None,
+          (mark, sc))
 sc, _ = run(ONE, [press(6, 20), drag(1, 20), release(1, 20)])
 check("and a person can still put a window there",
       sc.find("┤ Hello ├")[0] == 1, sc)
@@ -10781,4 +10795,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1122)
+report(1124)

@@ -2068,6 +2068,35 @@ running can tell, so its process makes them). `tools/hostaudit.py` names a
 registration not written out as the change its entry needs; across the
 catalogue that is five (workspaces, longwire, wiretap twice).
 
+### Sourcing an installable is reading it (owner, 2026-11-26)
+
+"A session file that sources an app's file directly: through the one path
+-- sourcing an installable goes through the same reader, so it runs in its
+own process like every other." Until then a file sourced into the desktop
+ran there, and its first registration was refused (`dt_regowned`, a
+`refused:` line): the app's callbacks were defined in the desktop and its
+window never opened. Now `.` and `source` in the desktop are one function,
+defined last in `desktop.hibr`: a file in a kind folder (`dt_rtentof`, the
+one list of them) goes to `dt_regload`, as a scan's does -- registered by
+reading, its code run only in its own process, one already read not read
+again -- and a `# platform:` file there (the Control Panel, the saver
+framework) is sourced by `dt_regload` as the desktop's own. Anything else is
+sourced as ever. The desktop's own loaders that mean "source this" say
+`builtin .`. An app's process never sources `desktop.hibr`, so it sources
+its own file as it did.
+
+Two things this does not do, said plainly. A file sourced through the
+function is sourced inside it, so a `declare -A` at its top level is the
+function's; every file of the desktop's says `declare -gA`, and a session's
+own helper file that does not keeps its map local. And a registration
+written in the session itself, or in a file sourced from outside every kind
+folder, has no file the desktop can read: `dt_regowned` still refuses it,
+since its code would run in the desktop, and a window of an app nothing
+registered is refused as before. `tests/desktop.py` sources the Calculator
+with `.` and with `source` and works it through its window: nothing of it
+defined in the desktop, 6*7 makes 42 (on f50361c8: its functions defined in
+the desktop, and no window).
+
 ### The CONVERT slices (2026-11-22)
 
 - **Where a dialog opens** (`DT_DLGR`, `DT_DLGC`, `DT_DLGH`, `DT_DLGW`):

@@ -54,12 +54,15 @@ SV_COLS=0
 # Inside a desktop a saver's code is called through its seam (wm/seam.hibr,
 # ADR 0050) as the saver's own; run on its own (sv_main) there is no
 # desktop, and the saver is called directly. Decided once, when this loads.
-# Only inside a desktop is a saver's file an installable the desktop must
-# read rather than source (dt_regowned, ADR 0050): the login screen and
-# a saver run on its own have no desktop for it to run in, and source it
-# as this program's own.
+# Only inside the desktop itself is a saver's file an installable it must
+# read rather than source (dt_regload, dt_regowned, ADR 0050): the login
+# screen and a saver run on its own have no desktop for it to run in, and
+# source it as this program's own -- and a saver's own process has the seam
+# and no desktop, so that is a question of its own (SV_DESK), not SV_SEAM's.
 SV_SEAM=
 command -v dt_prefixfn > /dev/null && SV_SEAM=1
+SV_DESK=
+command -v dt_regload > /dev/null && SV_DESK=1
 fn sv_call(name, what, ...rest) {
 	if [ -n "$SV_SEAM" ]; then
 		dt_prefixfn "$name" "$what" "${rest[@]}"
@@ -69,7 +72,7 @@ fn sv_call(name, what, ...rest) {
 }
 
 fn sv_saver(name, title, int ms) {
-	[ -z "$SV_SEAM" ] || dt_regowned "sv_saver $name" || return 1
+	[ -z "$SV_DESK" ] || dt_regowned "sv_saver $name" || return 1
 	[ -n "${SV[$name]["ms"]}" ] || SV_LIST+=("$name")
 	[ -n "$SV_SEAM" ] && dt_hookown "${name}_"
 	SV_LAST=$name
@@ -118,7 +121,7 @@ fn sv_read(f) {
 	# In the desktop a saver is an installable, read and run in a process
 	# of its own (dt_regload); run on its own, with no desktop, it is
 	# this program's to run.
-	if [ -n "$SV_SEAM" ] && command -v dt_regload > /dev/null; then
+	if [ -n "$SV_DESK" ]; then
 		dt_regload "$f"
 	else
 		. "$f"
