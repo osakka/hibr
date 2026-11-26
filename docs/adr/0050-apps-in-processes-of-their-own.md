@@ -1861,6 +1861,20 @@ gate can run rather than a list somebody keeps.
   the Terminal's own process with programs writing (writers) and the
   redraw case's app process, each drawing what the desktop drew before.
 
+- **Third round (2026-11-26, fam-perf, f5c79004, under the lock).** A
+  key's echo, ten alternated runs: 0.99.559 15.2 ms median (10.0-16.3),
+  the flip 14.5 ms (10.3-16.1). Three writing terminals, five runs:
+  0.99.559 desktop 7.9% + programs 0.8% at 11.3 frames/s; the flip desktop
+  7.0% + the Terminal's process 6.4% + programs 1.0% at 14.0 frames/s. The
+  Terminal's process draws no frame the desktop does not take -- one take
+  per desktop frame, 140 of each in ten seconds -- and its cells cost the
+  wire about 400 bytes a frame for three windows; what it costs is drawing
+  the three windows into its own grid and diffing them, which the desktop
+  did into the screen's before, at the frame rate the desktop now keeps.
+  A window whose cells alone changed is shown and nothing more (dt_win),
+  470 us to 350 us a window a frame. The redraw case: desktop 4.0% + app
+  1.5% at 9.9 frames/s against 3.8% at 7.7.
+
 ## The view kinds (2026-11-21, protocol 7)
 
 A Control Panel pane, a Control Strip module and a screen saver are drawn by
