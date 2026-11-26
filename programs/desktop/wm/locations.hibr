@@ -48,25 +48,38 @@
 
 strict
 
-declare -gA DT_LOCS DT_LOCAPP
+declare -gA DT_LOCS DT_LOCAPP DT_LOCOWN
 
 # Register a location: paths beginning scheme:// are answered by prefix's
-# functions, while app, when one is named, is registered.
+# functions, while app, when one is named, is registered. One the desktop's
+# own code registers -- no installable's file being read (DT_REGREADING,
+# DT_LOADING) and no app's process asking (DT_RTFROM) -- is the desktop's
+# (DT_LOCOWN): WebDAV's, or a session's own.
 fn dt_location(scheme, prefix, app = "") {
 	DT_LOCS["$scheme"]=$prefix
 	DT_LOCAPP["$scheme"]=$app
+	if [ -z "${DT_RTFROM-}${DT_REGREADING-}" ] &&
+	   { [ -z "${DT_LOADING-}" ] || [ "$DT_LOADING" = "${DT_REGPLAT-}" ]; }; then
+		DT_LOCOWN["$scheme"]=1
+	else
+		unset DT_LOCOWN["$scheme"]
+	fi
 	dt_hookown "${prefix}_"
 	return 0
 }
 
-# Whether fn is one of a registered location's own functions (its prefix,
-# an underscore, a word): what an app's process may ask of the desktop's
-# own locations by name (dt_instcall).
+# Whether fn is one of the desktop's own locations' functions -- its prefix,
+# an underscore and one of the words a location answers (above): what an
+# app's process may ask of the desktop by name (dt_instcall). A location an
+# installable registered is never one: its prefix is any word it chose, and
+# with its own a desktop function could be spelled.
 fn dt_locfn(fn) {
-	local x
+	local sc x
 
-	for x in "${DT_LOCS[@]}"; do
-		[[ $fn == "${x}_"+([a-z]) ]] && return 0
+	for sc in "${!DT_LOCOWN[@]}"; do
+		x=${DT_LOCS["$sc"]-}
+		[ -n "$x" ] || continue
+		[[ $fn == "${x}_"@(ls|ok|norm|top|title|can|open|mkdir|mv|delete|copyplan|copyrun) ]] && return 0
 	done
 	return 1
 }
@@ -75,6 +88,7 @@ fn dt_locfn(fn) {
 fn dt_unlocation(scheme) {
 	unset DT_LOCS["$scheme"]
 	unset DT_LOCAPP["$scheme"]
+	unset DT_LOCOWN["$scheme"]
 	return 0
 }
 

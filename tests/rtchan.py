@@ -62,6 +62,8 @@ demo_bye() { dt_del "$1"; }
 dt_notep low "from the app: %%s %%s [%%s] done" "50%%25 off" "two  blanks" ""
 dt_rtsend tell dt_quit
 dt_instcall dt_quit || :
+dt_location evil dt
+dt_instcall dt_quit || :
 dt_notep low "second note"
 ''' % (HERE, SAID, SAID))
 # An app with a loop of its own (dt_rtrun): it says hello, records its pid,
@@ -187,6 +189,11 @@ check("a name that is no told request is refused by name, and the desktop runs o
 check("a desktop function asked for by name through dt_instcall is refused, never run",
       "called dt_quit, which no installable defines and offers; not run" in log()
       and sc.find("second note") is not None, log()[-600:])
+# Nor by a location of its own whose prefix spells one: only the desktop's
+# own locations are answered by name, and only with a location's words.
+check("nor through a location it registered whose prefix spells a desktop function",
+      log().count("called dt_quit, which no installable defines and offers; not run") == 2
+      and sc.find("second note") is not None, log()[-600:])
 
 do('dt_rtspawn olddemo %s %s' % (BAD, BAD))
 sc = t.until("hibr was updated", tries=80, step=0.1)
@@ -284,7 +291,7 @@ except OSError as e:
 check("a client that says hello and goes before the answer does not end the desktop",
       alive and "signal 13" not in log(), log()[-400:])
 if not alive:
-    report(76)
+    report(78)
 
 # Half a line, then nothing for three seconds: the desktop must not wait.
 half = client("demo")
@@ -1126,4 +1133,4 @@ for f in (GOOD, BAD, ZMOD, p, MARK, SAID, SAID + ".bad", SAID + ".path", SAID + 
           SAID + ".pid", SAID + ".pings", SAID + ".end", SAID + ".tok", SAID + ".tokenv", SAID + ".show", SAID + ".win", SAID + ".gl", SAID + ".list", SAID + ".app", SAID + ".attr", SAID + ".notes", SAID + ".wrote", SAID + ".new", SAID + ".slow", LOOP, FIFO, FRESH, scratch("rtchan-quitter.hibr")):
     if os.path.exists(f):
         os.unlink(f)
-report(77)
+report(78)
