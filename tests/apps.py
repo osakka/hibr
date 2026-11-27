@@ -6700,14 +6700,14 @@ check("and the column headings name both",
 # because a copy of your own is read before the package's (ADR 0045).
 sc = run("catalogue", "24 84 2 2", env=ASENV, tries=150,
          ready=lambda s: s.find("Themes") is not None,
-         feed=[lambda s: press(*s.find("Themes")),
+         feed=[lambda s: press(*s.find("Themes")), Wait("slate", 100),
                lambda s: press(*s.find("slate"))],
          until=lambda s: s.find("Read It") is not None)
 check("a shipped thing at the same version offers no Install",
       sc.find("Install") is None and sc.find("Read It") is not None, sc)
 sc = run("catalogue", "24 84 2 2", env=ASENV, tries=150,
          ready=lambda s: s.find("Themes") is not None,
-         feed=[lambda s: press(*s.find("Themes")),
+         feed=[lambda s: press(*s.find("Themes")), Wait("older", 100),
                lambda s: press(*s.find("older"))],
          until=lambda s: s.find("Update") is not None)
 check("and one the catalogue has newer offers Update instead",
