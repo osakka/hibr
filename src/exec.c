@@ -8,6 +8,9 @@
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -227,13 +230,21 @@ char *findr(sh *s, const char *nm)
 	return 0;
 }
 
-/* Give a here-document body a readable descriptor. */
+/* Give a here-document body a readable descriptor: on Linux a memfd, which is seekable, so `read` takes a line in one block and puts back what it did not use, where a pipe has to be read a byte a call (`read -ra w <<< "$text"` of 13 kB was 13,000 system calls, the desktop's hello of a pane 6-17 ms); a pipe elsewhere, and a temporary file past what a pipe holds. */
 int hdfd(const char *t, size_t n)
 {
 	int pf[2], fd;
 	const char *td;
 	str nm;
 
+#ifdef __linux__
+	fd = (int)syscall(SYS_memfd_create, "hibr-here", 0);
+	if (fd >= 0) {
+		if ((n == 0 || write(fd, t, n) == (ssize_t)n) && lseek(fd, 0, SEEK_SET) == 0)
+			return fd;
+		close(fd);
+	}
+#endif
 	if (n < HIBR_HDMAX) {
 		if (pipe(pf) < 0) {
 			lg(HIBR_LERR, "pipe: %s", strerror(errno));

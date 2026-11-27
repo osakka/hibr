@@ -355,7 +355,9 @@ and what it
 becomes the candidates.
 .TP
 .B TMPDIR
-Where a here-document too large for a pipe is written while it is read;
+Where a here-document is written while it is read, where the system
+has no memory file (Linux holds one in memory) and it is too large for
+a pipe;
 .I /tmp
 when unset or empty.
 .B \-\-plan
