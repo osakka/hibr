@@ -6,7 +6,7 @@ Needs Chromium or Chrome; without one every check is skipped, and the
 suite says so rather than failing. Pages are files in a folder of their
 own, so nothing here touches the network.
 """
-import base64, functools, http.server, os, shutil, struct, subprocess
+import base64, functools, http.server, os, shutil, socket, struct, subprocess
 import re, sys, tempfile, threading, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -302,9 +302,32 @@ r = subprocess.run([sx.HIBR, "-c", "mod load %s\nweb open about:blank"
 check("a browser that will not start says why, in its own words",
       "web: the browser did not start: Running as root without --no-sandbox"
       in r.stderr, r.stderr)
-out, err = hb("t := web open http://nosuch.invalid/; web wait $t 8000")
+# Refused here, not by a name server: the page was nosuch.invalid, which
+# asked the machine's own DNS, and two of its name servers timing out
+# kept Page.navigate's answer past the module's wait -- "no answer from
+# the browser" in a gate. A socket bound and not listening refuses at once.
+REFUSE = socket.socket()
+REFUSE.bind(("127.0.0.1", 0))
+NOGO = "http://127.0.0.1:%d/" % REFUSE.getsockname()[1]
+out, err = hb("t := web open %s; web wait $t 8000" % NOGO)
 check("a page the browser refuses to load is named in the log with the "
-      "browser's reason", "web: http://nosuch.invalid/: net::ERR_" in err, err)
+      "browser's reason", "web: %s: net::ERR_CONNECTION_REFUSED" % NOGO in err, err)
+# And a page whose server takes its connection and never answers is the
+# network's wait, not the browser's: Page.navigate is answered only when
+# the page commits, so going there returns at once and the browser goes
+# on answering. It was waited for as a call, and a second such address
+# stopped a browser that was answering every other tab.
+MUTE = socket.socket()
+MUTE.bind(("127.0.0.1", 0))
+MUTE.listen(8)
+SILENT = "http://127.0.0.1:%d" % MUTE.getsockname()[1]
+out, err = hb("o := web open %s; web wait $o 10000; t := web open;"
+              " web go $t %s/a; echo \"go $?\"; web go $t %s/b; echo \"go $?\";"
+              " web eval $o 2+2" % (A, SILENT, SILENT))
+check("a server that never answers is no reason to stop the browser: going "
+      "there returns, and the other tab still answers",
+      out.split() == ["go", "0", "go", "0", "4"] and "not answering" not in err
+      and "no answer" not in err, out + err)
 
 # --- the module's settings, each asked of a tab directly ---------------------
 
@@ -465,4 +488,4 @@ check("a page with no root element renders and zooms without a script error",
 SRV2.shutdown()
 SRV.shutdown()
 shutil.rmtree(D, True)
-report(26)
+report(27)

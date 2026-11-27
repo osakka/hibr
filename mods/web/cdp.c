@@ -670,6 +670,8 @@ int wb_pump(int ms)
 				jv_free(m);
 				continue;
 			}
+			if (wb_navdone((int)jv_num(jv_get(m, "id")), m))
+				continue;
 			rp = xm(sizeof *rp);
 			rp->id = (int)jv_num(jv_get(m, "id"));
 			rp->v = m;
@@ -803,9 +805,19 @@ jv *wb_result(const char *method, jv *v)
 }
 
 /* The browser gave no answer in time: said, and a browser that keeps not
-   answering is stopped. */
+   answering is stopped. A tab whose navigation is out is not answered
+   until its page commits -- the browser holds the session's requests that
+   long, while it answers every other tab at once -- so that silence is
+   the network's, said as such and never counted against the browser. */
 void wb_noanswer(const char *method, const char *session)
 {
+	wb_tab *t = session ? wb_bysession(session) : 0;
+
+	if (t && t->nid) {
+		wb_err(HIBR_LERR, "web: %s: no answer while %s is still loading",
+		       method, t->navurl ? t->navurl : "the page");
+		return;
+	}
 	wb_err(HIBR_LERR, "web: %s: no answer from the browser", method);
 	if (wb_alive() && (++wb.stuck >= 2 || !session)) {
 		wb_err(HIBR_LERR, "web: the browser is not answering; it is stopped");

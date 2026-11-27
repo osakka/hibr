@@ -198,6 +198,17 @@ Browser window restored over a hung Chromium cost two waits on every
 frame before, and the desktop's stop wrote it back, so each restart froze
 the same way.
 
+Going to an address is not such a call. Chromium answers `Page.navigate`
+only once the page has committed or failed, which takes as long as the
+network does -- a name server timing out, a server that takes the
+connection and never answers -- so `web go` sends it and returns, and its
+answer is taken whenever it comes, a failure logged then with its reason.
+Until it comes Chromium holds that tab's other requests, while answering
+every other tab at once; a call to it that runs out of time meanwhile is
+said as the page still loading and is never counted against the browser.
+Waited for as a call, a slow page was "no answer from the browser", and a
+second one stopped a browser that was answering everything else.
+
 What Chromium says on its own error output goes to
 `$XDG_STATE_HOME/hibr/web/chromium.log`, emptied at each start, and a
 browser that will not start is logged with the last line it wrote there

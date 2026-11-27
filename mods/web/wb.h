@@ -119,6 +119,13 @@ struct wb_tab {
 	jv *ax, *as;
 	/* `web evask`: the ids of scripts asked and not yet read. */
 	vec asks;
+	/* The navigation out and the address it went to: Page.navigate is
+	   answered when the page has committed or failed, which is as long as
+	   the network takes -- a name server timing out, a server that never
+	   answers -- so it is sent and taken when it comes (wb_navdone),
+	   never waited for as if the browser had stopped answering. */
+	int nid;
+	char *navurl;
 };
 
 /* The browser: one Chromium for the whole shell, driven over a pipe. */
@@ -184,6 +191,7 @@ wb_tab *wb_tabget(const char *id);
 wb_tab *wb_tabopen(const char *url);
 void wb_tabclose(wb_tab *t);
 int wb_go(wb_tab *t, const char *url);
+int wb_navdone(int id, jv *m);
 extern const dp_api *wb_dp;
 int wb_size(wb_tab *t, int rows, int cols);
 void wb_cellsz(wb_tab *t, int *cw, int *ch);

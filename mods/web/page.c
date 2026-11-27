@@ -163,6 +163,8 @@ void wb_tabclose(wb_tab *t)
 	wb_aclear(t);
 	wb_askclear(t);
 	wb_gridfree(t);
+	wb_drop(t->nid);
+	free(t->navurl);
 	free(t->shot);
 	free(t->target);
 	free(t->session);
@@ -176,34 +178,61 @@ void wb_tabclose(wb_tab *t)
 	free(t);
 }
 
-/* Go to an address. */
+/* Go to an address: asked, and answered when it comes (wb_navdone). A
+   navigation still out is replaced, and its answer is nobody's. */
 int wb_go(wb_tab *t, const char *url)
 {
 	str p;
-	jv *r;
-	const char *err;
 
 	s_init(&p);
 	s_cat(&p, "{\"url\":");
 	jv_quote(&p, url);
 	s_cat(&p, "}");
-	r = wb_call("Page.navigate", p.p, t->session);
+	wb_drop(t->nid);
+	t->nid = wb_req("Page.navigate", p.p, t->session);
 	s_free(&p);
-	if (!r)
+	if (!t->nid)
 		return HIBR_FAIL;
+	free(t->navurl);
+	t->navurl = xs(url);
+	t->loading = 1;
+	t->dirty = 1;
+	return HIBR_OK;
+}
+
+/* A navigation's answer, taken as it arrives: a page that failed is said
+   with the browser's reason, and one the browser refused outright leaves
+   the tab not loading. Whether id was a tab's navigation; m is taken. */
+int wb_navdone(int id, jv *m)
+{
+	size_t i;
+	wb_tab *t = 0;
+	jv *r;
+	const char *err;
+
+	for (i = 0; i < wb.tabs.n && !t; i++)
+		if (wb.tabs.p[i] && ((wb_tab *)wb.tabs.p[i])->nid == id)
+			t = wb.tabs.p[i];
+	if (!t)
+		return 0;
+	t->nid = 0;
+	wb.stuck = 0;
+	r = wb_result("Page.navigate", m);
+	if (!r) {
+		t->loading = 0;
+		return 1;
+	}
 	err = jv_str(jv_path(r, "result.errorText"));
 	if (*err) {
 		/* An aborted navigation is a download, or one replaced by the
 		   next: not a page that failed, and said only at debug. */
 		wb_err(strcmp(err, "net::ERR_ABORTED") ? HIBR_LWRN : HIBR_LDBG,
-		       "web: %s: %s", url, err);
+		       "web: %s: %s", t->navurl ? t->navurl : "", err);
 		t->url.n = 0;
-		s_cat(&t->url, url);
+		s_cat(&t->url, t->navurl ? t->navurl : "");
 	}
-	t->loading = 1;
-	t->dirty = 1;
 	jv_free(r);
-	return HIBR_OK;
+	return 1;
 }
 
 /* The CSS pixels a cell of this tab stands for. As cells it is WB_CW by
