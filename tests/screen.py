@@ -1311,6 +1311,291 @@ def wheel(row, col, up=True, side="", shift=False):
     return b"\x1b[<%d;%d;%dM" % (b, col + 1, row + 1)
 
 
+class Panel:
+    """A Control Panel window on a Term, read and driven as a person does:
+    its pane list at the left of the divider, the pane's rows at the right,
+    each row a label and, two spaces or more after it, a value. r, c, h
+    and w are the window's place and size on the screen, its frame
+    included. Every wait is a condition, bounded by secs (four times that
+    under the sanitizers), never a fixed pause.
+
+        p = Panel(t, 2, 2, 22, 70)
+        p.pane("Appearance"); p.choose("Glyphs", "ascii"); p.val("Glyphs")
+
+    The suites' pane checks and Blit's hosted-pane gate drive panes the
+    same way through it."""
+
+    SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+
+    def __init__(self, t, r, c, h, w):
+        self.t, self.r, self.c, self.h, self.w = t, r, c, h, w
+
+    @staticmethod
+    def div(line, start=0, last=False):
+        """Where the divider or the frame's side is in line, from start --
+        the last one with last: drawn │, or | in the ascii glyph set; -1
+        where there is none."""
+        f = [line.rfind(x) if last else line.find(x, start) for x in "│|"]
+        f = [i for i in f if i >= start]
+        return (max(f) if last else min(f)) if f else -1
+
+    # -- reading ------------------------------------------------------------
+    def sc(self):
+        return self.t.screen()
+
+    def text(self):
+        return self.sc().text()
+
+    def body(self):
+        """The pane side of the window, a string a screen row, from the
+        divider to the frame: [(row, text)]."""
+        sc, out = self.sc(), []
+        for r in range(self.r + 1, self.r + self.h - 1):
+            line = sc.row(r)[self.c:self.c + self.w]
+            i = self.div(line, 1)
+            if i < 0:
+                continue
+            j = self.div(line, 1, True)
+            out.append((r, line[i + 1:j] if j > i else line[i + 1:]))
+        return out
+
+    def listside(self):
+        """The pane list's side, a string a screen row: [(row, text)]."""
+        sc, out = self.sc(), []
+        for r in range(self.r + 1, self.r + self.h - 1):
+            line = sc.row(r)[self.c:self.c + self.w]
+            i = self.div(line, 1)
+            out.append((r, line[1:i] if i > 0 else ""))
+        return out
+
+    def rows(self):
+        """Each pane row shown: (screen row, label, value), split where two
+        or more spaces part the label from what follows it."""
+        out = []
+        for r, s in self.body():
+            s = s.rstrip()
+            if not s.strip():
+                continue
+            parts = re.split(r"\s{2,}", s.strip(), maxsplit=1)
+            # A value ends where another window's frame covers the row.
+            v = re.split(r"[└┘┌┐├┤]", parts[1])[0].rstrip() if len(parts) > 1 else ""
+            out.append((r, parts[0], v))
+        return out
+
+    def row(self, label, prefix=False):
+        """The row labelled label, as rows() has it, or None."""
+        for r, l, v in self.rows():
+            if l == label or (prefix and l.startswith(label)):
+                return r, l, v
+        return None
+
+    def val(self, label, prefix=False):
+        """What the row labelled label shows, or None."""
+        x = self.row(label, prefix)
+        return x[2] if x else None
+
+    def labelcol(self, label, r):
+        """The column label starts at on screen row r, in the pane's side."""
+        line = self.sc().row(r)
+        div = self.div(line, self.c + 1)
+        return max(line.find(label, div + 1), 0)
+
+    def selected(self, r, label, sc=None):
+        """Whether the row at r is the selected one: its label lit."""
+        sc = sc or self.sc()
+        line = sc.row(r)
+        div = self.div(line, self.c + 1)
+        c = line.find(label, div + 1)
+        return c > div + 1 and sc.style(r, c)["bg"] != sc.style(r, div + 1)["bg"]
+
+    def lit(self):
+        """The label of the selected row, or None."""
+        sc = self.sc()
+        for r, l, v in self.rows():
+            if self.selected(r, l, sc):
+                return l
+        return None
+
+    # -- waiting ------------------------------------------------------------
+    def wait(self, cond, secs=8):
+        """Read the screen until cond() holds; whether it did."""
+        end = time.time() + secs * self.SLOW
+        while time.time() < end:
+            self.t.collect(0.1)
+            try:
+                if cond():
+                    return True
+            except Exception:
+                pass
+        try:
+            return bool(cond())
+        except Exception:
+            return False
+
+    def shows(self, text, secs=8):
+        return self.wait(lambda: text in self.text(), secs)
+
+    # -- driving ------------------------------------------------------------
+    def key(self, *ks):
+        for k in ks:
+            self.t.send(k if isinstance(k, bytes) else k.encode())
+
+    def click(self, r, c):
+        self.t.send(press(r, c), settle=0.05, collect=0.05)
+        self.t.send(release(r, c), settle=0.05, collect=0.05)
+
+    def pane(self, title):
+        """Show the pane titled title: a click on its name in the list.
+        Status: whether the list has it."""
+        for r, s in self.listside():
+            if s.strip().endswith(title) and title in s:
+                self.click(r, self.c + 1 + s.find(title))
+                return True
+        return False
+
+    def focus(self):
+        """The keyboard in the pane's rows: a click on a heading of them,
+        which selects nothing and works nothing, or on its first row."""
+        for r, s in self.body():
+            if s.startswith(" ") and not s.startswith("  ") and s.strip():
+                self.click(r, self.labelcol(s.strip(), r))
+                return
+        rs = self.rows()
+        if rs:
+            self.click(rs[0][0], self.labelcol(rs[0][1], rs[0][0]))
+
+    def find(self, label, prefix=False, limit=400):
+        """The row labelled label, scrolled into view: the arrows walk the
+        pane's rows (they wrap) until it is on screen; None if never."""
+        if self.wait(lambda: self.row(label, prefix), 1.5):
+            return self.row(label, prefix)
+        self.focus()
+        for _ in range(limit):
+            self.key(b"\x1b[B")
+            x = self.row(label, prefix)
+            if x:
+                return x
+        return None
+
+    def select(self, label, prefix=False):
+        """The row selected with a click -- one click only where it is not
+        selected already, since a click on the selected row works it.
+        Answers its screen row, or None when there is no such row."""
+        x = self.find(label, prefix)
+        if x is None:
+            return None
+        r, l, v = x
+        if not self.selected(r, l):
+            self.click(r, self.labelcol(l, r))
+            self.wait(lambda: self.selected(r, l), 2)
+        return r
+
+    def act(self, label, prefix=False):
+        """A row worked as a person works it: selected, then Enter."""
+        if self.select(label, prefix) is None:
+            return False
+        self.key(b"\r")
+        return True
+
+    def step(self, label, n, prefix=False):
+        """A row stepped n times with the arrows: right up, left down."""
+        if self.select(label, prefix) is None:
+            return False
+        k = b"\x1b[C" if n > 0 else b"\x1b[D"
+        for _ in range(abs(n)):
+            self.key(k)
+        return True
+
+    def slider(self, label, prefix=False):
+        """Where the slider on label's row is: (row, first column, cells),
+        or None."""
+        x = self.find(label, prefix)
+        if x is None:
+            return None
+        m = None
+        for m in re.finditer("[━─●]{5,}", self.sc().row(x[0])):
+            pass
+        return (x[0], m.start(), m.end() - m.start()) if m else None
+
+    def slide(self, label, k, prefix=False, hold=False):
+        """A press on the k-th cell of the slider (released, unless hold);
+        its (row, column), or None."""
+        x = self.slider(label, prefix)
+        if x is None:
+            return None
+        r, c, n = x
+        self.t.send(press(r, c + k), settle=0.05, collect=0.05)
+        if not hold:
+            self.t.send(release(r, c + k), settle=0.05, collect=0.05)
+        return r, c
+
+    def listed(self, r, c0):
+        """The items of a dropdown list opened under row r at column c0:
+        [(row, text, ticked)]."""
+        sc, out = self.sc(), []
+        for y in range(r + 1, min(sc.rows, r + 40)):
+            m = re.match(r"([✓ ]) (\S(?:\S| (?=\S))*)", sc.row(y)[c0:c0 + 80])
+            if not m:
+                break
+            out.append((y, m.group(2), m.group(1) == "✓"))
+        return out
+
+    def choose(self, label, value, prefix=False):
+        """A dropdown row set as a person sets it: its list opened with
+        Enter under the value, and the value clicked in it. Status:
+        whether the list offered it."""
+        x = self.find(label, prefix)
+        if x is None or not x[2].strip():
+            return False
+        c0 = self.sc().row(x[0]).find(x[2].split()[0])
+        r = self.select(label, prefix)
+        self.key(b"\r")
+
+        def item():
+            for y, t, _ in self.listed(r, c0):
+                if t == value:
+                    return y
+            return None
+        if not self.wait(lambda: item() is not None, 4):
+            self.key(b"\x1b")
+            return False
+        self.click(item(), c0 + 2)
+        return True
+
+    def offered(self, label, prefix=False):
+        """What a dropdown row's list offers, opened and read, then closed."""
+        x = self.find(label, prefix)
+        if x is None or not x[2].strip():
+            return []
+        c0 = self.sc().row(x[0]).find(x[2].split()[0])
+        r = self.select(label, prefix)
+        self.key(b"\r")
+        self.wait(lambda: self.listed(r, c0), 3)
+        out = [t for _, t, _ in self.listed(r, c0)]
+        self.key(b"\x1b")
+        return out
+
+    def button(self, label, secs=4):
+        """Click a dialog's button by its label, drawn " Label " or
+        "[Label]" (widgets/button.hibr): the lowest one on the screen,
+        since a dialog's buttons are its last row. Status: whether one
+        was there."""
+        def where():
+            sc = self.sc()
+            for r in range(sc.rows - 1, -1, -1):
+                line = "".join(sc.g[r])
+                for f in ("[%s]" % label, " %s " % label):
+                    i = line.find(f)
+                    if i >= 0:
+                        return r, sc.col(r, i) + 1
+            return None
+        if not self.wait(lambda: where() is not None, secs):
+            return False
+        r, c = where()
+        self.click(r, c)
+        return True
+
+
 RAN = [0]
 
 
