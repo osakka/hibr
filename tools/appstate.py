@@ -186,7 +186,7 @@ for _n in """DT_PX DT_PY DT_DND DT_KEYBASE DT_KEYCODE DT_KEYMODS
         DT_KEYPHASE DT_PHASEWIN CS_CLICKC DT_BARWCOL
         DT_POPH""".split():
     CONVERT[_n] = "call"
-for _n in "DT_OWLIST DT_OVLIST".split():
+for _n in "DT_OWLIST DT_OVLIST DT_TRASHN".split():
     CONVERT[_n] = "answer"
 KINDS = ("apps", "system", "control-panel", "control-strip", "menubar", "savers")
 

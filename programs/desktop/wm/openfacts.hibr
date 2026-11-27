@@ -157,3 +157,20 @@ fn dt_openbrowse(path) {
 	[ "${DT_OPENERS[$o]["how"]}" = browse ] || return 1
 	ret "${DT_OPENERS[$o]["app"]}://$path"
 }
+
+# How many things are in the trash, into DT_TRASHN: read from the trash
+# itself (DT_TRASH, shared), so Files' process counts it as the desktop
+# does -- an Empty Trash row is dimmed or not by the same count in both.
+DT_TRASHN=0
+dt_trashcount() {
+	local f
+	local -a fs
+
+	DT_TRASHN=0
+	[ -d "$DT_TRASH/files" ] || return 0
+	fs=("$DT_TRASH/files"/* "$DT_TRASH/files"/.[!.]*)
+	for f in "${fs[@]}"; do
+		[ -e "$f" ] || [ -L "$f" ] && DT_TRASHN=$((DT_TRASHN + 1))
+	done
+	return 0
+}

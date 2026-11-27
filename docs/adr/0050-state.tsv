@@ -284,7 +284,7 @@ DT_TIPMS	2	0	wm/settings.hibr	shared
 DT_TIPS	2	0	wm/settings.hibr	shared
 DT_TITLEKEY	2	0	wm/settings.hibr	shared
 DT_TRASH	2	0	wm/files.hibr	shared
-DT_TRASHN	2	0	wm/menus.hibr	shared
+DT_TRASHN	2	0	wm/openfacts.hibr	answer
 DT_TREELINES	2	0	widgets/tree.hibr	shared
 DT_TREESTYLE	2	0	widgets/tree.hibr	shared
 DT_TREESTYLES	2	0	widgets/tree.hibr	local

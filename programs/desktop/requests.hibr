@@ -725,11 +725,6 @@ dt_trashask() {
 	dt_rtsend declare dt_trashask "$@"
 }
 
-# Declared to the desktop, wm/menus.hibr.
-dt_trashcount() {
-	dt_rtsend declare dt_trashcount "$@"
-}
-
 # Told to the desktop, wm/vault.hibr.
 fn dt_vw(input, ...args) {
 	dt_rtsend tell dt_vw "$input" "${args[@]}"

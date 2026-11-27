@@ -8,7 +8,6 @@ declare	dt_appaction	wm/keys.hibr	12	3	told	-	dt_appaction(app, act, name, key =
 declare	dt_trashask	wm/menus.hibr	8	2	told	-	dt_trashask()	-	-
 declare	dt_atstart	wm/apps.hibr	6	3	told	-	dt_atstart(f)	-	-
 declare	cs_relist	wm/strip.hibr	6	3	told	-	cs_relist()	-	-
-declare	dt_trashcount	wm/menus.hibr	4	2	waited	-	dt_trashcount()	-	-
 declare	dt_editdo	wm/menus.hibr	4	1	told	-	dt_editdo(op)	-	-
 declare	cs_moduleswitch	wm/strip.hibr	4	2	told	-	cs_moduleswitch(name, var, fn = "")	-	-
 declare	dt_mclose	wm/menus.hibr	4	3	told	-	dt_mclose()	-	-
@@ -167,6 +166,7 @@ local	dt_weekstart	wm/lang.hibr	4	2	asked	-	dt_weekstart()	-	-
 local	dt_isbundle	wm/openfacts.hibr	4	2	waited	-	dt_isbundle(path)	-	-
 local	dt_band	widgets/band.hibr	4	2	told	-	dt_band(pane, int r0, int c0, int r1, int c1, bg = "")	-	-
 local	dt_openbrowse	wm/openfacts.hibr	4	2	asked	-	dt_openbrowse(path)	-	-
+local	dt_trashcount	wm/openfacts.hibr	4	2	waited	-	dt_trashcount()	-	-
 local	dt_wallimgmode	wm/picmode.hibr	4	2	asked	-	dt_wallimgmode()	-	-
 local	dt_holdsess	wm/draw.hibr	4	4	asked	-	dt_holdsess()	-	-
 local	dt_vwuntil	wm/vaultfacts.hibr	4	4	asked	-	dt_vwuntil()	-	-
