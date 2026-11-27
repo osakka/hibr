@@ -71,6 +71,11 @@ fn tpane_mouse(int id, act, button, int r, int c) {
 	printf 'mouse %%s %%s\n' "$$" "$act" >> %s
 	[ "$act" != press ]
 }
+command -v cp_pane > /dev/null && cp_pane tpane2 "Test Pane Two" "+"
+fn tpane2_draw(int id, int h, int w, int bx) {
+	console pen "$DT_INK" "$DT_FACE"
+	console put -p "w$id" 1 "$bx" "pane two, $TP_N staged"
+}
 ''' % ((SAID + ".tp",) * 4))
 
 # Two menu bar items of the test's own: one that is its text and a command,
@@ -489,6 +494,20 @@ check("the strip module's slot, given up to the saver, is bound again and "
       held(shadowshows) and int(result(t, 'echo "${DT_RVXGEN[sshadow]-0}"') or 0) > g0,
       (result(t, 'echo "${DT_RVXGEN[sshadow]-}"'), t.screen().text()))
 
+# Its file's other pane, shown in the same window, is drawn by the same
+# process, which stays: what the first pane staged -- its click count,
+# kept nowhere but in that process -- is there when it is shown again.
+# Showing the other pane used to let the view go, which left the process
+# with none, so it ended, and a draft staged in one pane was lost.
+do(t, "panel_goto $P tpane2")
+two = body("pane two, 1 staged")
+do(t, "panel_goto $P tpane")
+back = body("clicks 1")
+check("another pane of the same file keeps its process, and what the first "
+      "staged is there when it is shown again",
+      two and back and result(t, 'echo "${DT_RTCPID[${DT_RVPC[tpane]}]-}"') == tpid,
+      (two, back, tpid, t.screen().text(), log(t)[-800:]))
+
 # Each ends: the panel closing, the strip turned off.
 do(t, "dt_del $P")
 check("the panel closing lets its pane's process go",
@@ -506,4 +525,4 @@ for f in (TPANE, TBAR, DBAR, SAID + ".bar", t.mark, SAID + ".pend", SAID + ".tp"
           scratch("hostkinds-hosted.hibr")):
     if os.path.exists(f):
         os.unlink(f)
-report(28)
+report(29)

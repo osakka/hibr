@@ -820,9 +820,20 @@ fn dt_rvxshow(name, all = "") {
 # shown whole over the face the panel painted. The pane's own code writes
 # into w$ID at those columns, so its view's origin is 1, bx.
 fn dt_rvxpane(p, int id, int h, int w, int bx) {
-	local n="p$id" oc=$bx vw=$w
+	local n="p$id" oc=$bx vw=$w was=
 
-	[ -z "${DT_RVXP["$n"]-}" ] || [ "${DT_RVXP["$n"]}" = "$p" ] || dt_rvxforget "$n"
+	# Another pane in the panel: let the view go only when another
+	# process draws the new one. A file's panes are one process (ADR
+	# 0050), and a forget left it with no view, so it ended -- and a draft
+	# staged in one pane was lost by looking at the other. The same
+	# process has the view bound again to the new pane, drawn whole.
+	if [ -n "${DT_RVXP["$n"]-}" ] && [ "${DT_RVXP["$n"]}" != "$p" ]; then
+		if dt_rvpanesame "$n" "$p"; then
+			was=1
+		else
+			dt_rvxforget "$n"
+		fi
+	fi
 	# A rows pane's scrollbar is the column past its rows, at the left
 	# mirrored (cp_rowsdraw): its view takes that column in.
 	if [[ ${DT_RVPK["$p"]-} == *" rows "* ]]; then
@@ -834,6 +845,13 @@ fn dt_rvxpane(p, int id, int h, int w, int bx) {
 		dt_rvonce "pend:$n" "app runtime: pane $p waits for its process's cells; its face meanwhile"
 		return 0
 	}
+	if [ -n "$was" ]; then
+		local x
+		x := dt_rtline again "$n"
+		dt_rtsay "${DT_RVPC["$p"]}" "$x"
+		dt_rvowe "$n"
+		unset DT_RVXQ["$n"]
+	fi
 	# A rows pane narrows its rows to the panel's search, as the panel does
 	# (cp_rowsbuild): the query is sent when it changes.
 	if [[ ${DT_RVPK["$p"]-} == *" rows "* ]]; then
@@ -935,9 +953,17 @@ fn dt_rvnoview(int c) {
 	return 0
 }
 
-# The panel showing a pane in window id: a view of another pane there goes.
+# The panel showing a pane in window id: a view of another pane there goes,
+# unless the process that drew it draws the new one too (dt_rvxpane binds
+# it again there).
 fn dt_rvpaneseen(int id, pane = "") {
-	[ "${DT_RVXP["p$id"]-}" = "$pane" ] || dt_rvxforget "p$id"
+	[ "${DT_RVXP["p$id"]-}" = "$pane" ] || dt_rvpanesame "p$id" "$pane" || dt_rvxforget "p$id"
+}
+
+# Whether pane p is drawn by the process that has view n now: two panes of
+# one file, which is one process.
+fn dt_rvpanesame(n, p = "") {
+	[ -n "$p" ] && [ -n "${DT_RVX["$n"]-}" ] && [ "${DT_RVPC["$p"]-}" = "${DT_RVX["$n"]}" ]
 }
 
 # A request connection going: its prefixes are this desktop's again -- until
