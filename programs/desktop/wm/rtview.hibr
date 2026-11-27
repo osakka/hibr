@@ -755,12 +755,18 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "", why = "") {
 		# drawing has gone out (`shown SEQ`, dt_rtrun): a test session's
 		# marker waits for that, not for a grace a loaded machine runs
 		# past -- a check reading the screen then read the frame before.
-		# A second at most, and said in the log when it runs out, so a
-		# slow app is never hidden by the marker going on without it.
+		# A second at most, or two holds where those are longer (what it
+		# waits on is a draw, which DT_HOLDMS bounds: the sanitizer build's
+		# holds are eight times a normal one's, and inputlat's slow app,
+		# drawing for 0.6 of one, passed a fixed second there); said in the
+		# log when it runs out, so a slow app is never hidden by the marker
+		# going on without it.
 		if [ -n "$DT_TESTIDLE" ] && [ "${st:-1}" = 0 ]; then
 			case $kind in
 			key | click | mouse | wheel | drop | paste)
-				DT_RVOWES["$seq"]="$c $((${EPOCHREALTIME/./} / 1000 + DT_RVSHOWNMS)) $kind $id"
+				x=$((2 * DT_HOLDMS))
+				[ "$x" -gt "$DT_RVSHOWNMS" ] || x=$DT_RVSHOWNMS
+				DT_RVOWES["$seq"]="$c $((${EPOCHREALTIME/./} / 1000 + x)) $kind $id $x"
 				;;
 			esac
 		fi
@@ -999,7 +1005,7 @@ fn dt_rvowerow(own = "") {
 # while something is, with the wait asked to end at the soonest of their
 # times. One past its time is let go and logged once.
 dt_rvsettled() {
-	local now=$((${EPOCHREALTIME/./} / 1000)) n id end t0 kind soon= s
+	local now=$((${EPOCHREALTIME/./} / 1000)) n id end t0 kind soon= s ms
 	local -A lau
 
 	# Taken since the last frame for something owed: the next frame shows
@@ -1056,14 +1062,14 @@ dt_rvsettled() {
 		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
 	done
 	for n in "${!DT_RVOWES[@]}"; do
-		read -r s end kind id _ <<< "${DT_RVOWES["$n"]}"
+		read -r s end kind id ms _ <<< "${DT_RVOWES["$n"]}"
 		if [ -z "${DT_RTC["$s"]+x}" ]; then
 			unset DT_RVOWES["$n"]
 			continue
 		fi
 		if [ "$now" -ge "$end" ]; then
 			unset DT_RVOWES["$n"]
-			dt_rvonce "settle:shown:$n" "test idle: the $kind to window $id of ${DT[$id]["app"]-?} was not said shown in $DT_RVSHOWNMS ms; the marker given all the same"
+			dt_rvonce "settle:shown:$n" "test idle: the $kind to window $id of ${DT[$id]["app"]-?} was not said shown in $ms ms; the marker given all the same"
 			continue
 		fi
 		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
