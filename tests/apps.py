@@ -6424,6 +6424,39 @@ os.unlink(HCOPY)
 # network and no catalogue, and makes "did the window ask for the right
 # thing" a fact rather than an inference.
 
+# screen.install's local= (the harness's one way to install, for a
+# maintainer's working tree): this tree's Files and its pane put in place of
+# the catalogue's, placed by the catalogue command as published ones are,
+# and the copy is what a session runs -- its own process writes a mark the
+# catalogue's never would.
+LCROOT = os.environ.get("HIBR_APPS") or os.path.expanduser("~/hibr-apps")
+if os.path.exists(os.path.join(LCROOT, "index.json")):
+    LC = tempfile.mkdtemp(prefix="hibr-local-")
+    lcmark = os.path.join(LC, "ran")
+    lcapp = os.path.join(LC, "files.hibr")
+    open(lcapp, "w").write(open(os.path.join(APPS, "files.hibr")).read() +
+                           "\n: > %s\n" % lcmark)
+    lcdata = sx.install(["files"], os.path.join(LC, "data"), local={
+        "apps/files.hibr": lcapp,
+        "control-panel/filesview.hibr": tree("programs/desktop/control-panel/filesview.hibr")})
+    lcplaced = os.path.join(lcdata, "hibr", "apps", "files.hibr")
+    lcs = sx.scratch("apps-local.hibr")
+    open(lcs, "w").write("%s. %s\ndt_apps\ndt_open\ndt_launch files \"%s\"\ndt_run\ndt_close\n"
+                         % (load("console"), WM, D))
+    t = Term(lcs, env={"XDG_DATA_HOME": lcdata}, settle=0.6)
+    sc = t.until(lambda s: s.find("┤ Files [") is not None and os.path.exists(lcmark), 100)
+    t.quit(b"qy", 1.0)
+    t.close()
+    os.unlink(lcs)
+    check("install's local= places a working tree's app and its part where an install "
+          "puts them, and a session runs that copy",
+          os.path.exists(lcplaced) and lcmark in open(lcplaced).read() and
+          os.path.exists(os.path.join(lcdata, "hibr", "control-panel", "filesview.hibr")) and
+          os.path.exists(lcmark) and sc.find("┤ Files [") is not None, sc)
+    shutil.rmtree(LC, True)
+else:
+    check("install's local= (skipped: no catalogue checkout here)", True)
+
 ASBIN = tempfile.mkdtemp(prefix="hibr-asbin-")
 ASLOG = os.path.join(ASBIN, "asked")
 CAT_JSON = json.dumps({"entries": {
@@ -7110,4 +7143,4 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(842)
+report(843)

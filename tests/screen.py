@@ -171,7 +171,7 @@ def tree(p):
     return p if os.path.isabs(p) else os.path.join(ROOT, p)
 
 
-def install(names, data, apps=None):
+def install(names, data, apps=None, local=None):
     """Install catalogue entries for a session, as a person installs them:
     the catalogue command itself (programs/catalogue.hibr, `catalogue
     install NAME...`), against the catalogue checkout at apps -- HIBR_APPS,
@@ -185,13 +185,24 @@ def install(names, data, apps=None):
     there, or an install that fails, stops the suite saying so rather than
     testing nothing. Answers data.
 
+    local maps catalogue paths -- what follows bundles/ in the index, an
+    entry's file or one of its parts, apps/Games/boxer.hibr -- to files of
+    a working tree, which are placed in their stead: the catalogue is
+    served as the checkout with those files put in and the index's sums
+    made theirs, so the same command places them, by the same rules, and
+    anything not given -- a part, a library a `# needs:` names -- still
+    comes from the checkout. A path the index does not carry stops the
+    suite: there is no entry to say where it goes.
+
         env["XDG_DATA_HOME"] = install(["browser"], scratch("web-data"))
+        install(["boxer"], d, local={"apps/Games/boxer.hibr": "apps/Games/boxer.hibr"})
     """
     root = apps or os.environ.get("HIBR_APPS") or os.path.expanduser("~/hibr-apps")
     if not os.path.exists(os.path.join(root, "index.json")):
         sys.exit("%s: no catalogue checkout at %s (set HIBR_APPS)" % (sys.argv[0], root))
     os.makedirs(data, exist_ok=True)
-    srv = _sp.Popen([sys.executable, tree("tests/davserve.py"), "--root", root, "--auth", "none"],
+    served = _overlay(root, local) if local else root
+    srv = _sp.Popen([sys.executable, tree("tests/davserve.py"), "--root", served, "--auth", "none"],
                     stdout=_sp.PIPE, text=True)
     try:
         port = int(srv.stdout.readline().split()[1])
@@ -211,7 +222,50 @@ def install(names, data, apps=None):
     finally:
         srv.kill()
         srv.wait()
+        if served != root:
+            shutil.rmtree(served, True)
     return data
+
+
+def _overlay(root, local):
+    """The catalogue at root with local's files in place of the ones the
+    index names (install's local=): a scratch folder of links to the
+    checkout's bundles, each local file copied over its own, and the
+    index's sha256 for it made the copy's. Unsigned, which an install of
+    scripts warns of and goes on."""
+    import hashlib
+    from urllib.parse import unquote
+    d = tempfile.mkdtemp(prefix="hibr-catalogue-")
+    for base, _dirs, files in os.walk(os.path.join(root, "bundles")):
+        rel = os.path.relpath(base, root)
+        os.makedirs(os.path.join(d, rel), exist_ok=True)
+        for f in files:
+            os.symlink(os.path.join(base, f), os.path.join(d, rel, f))
+    ix = json.load(open(os.path.join(root, "index.json")))
+    where = {}
+    for e in ix.get("entries", {}).values():
+        if e.get("bundle"):
+            where.setdefault(unquote(e["bundle"]), []).append(e)
+        for p in e.get("parts", []) or []:
+            if p.get("path"):
+                where.setdefault(unquote(p["path"]), []).append(p)
+    for path, src in local.items():
+        rel = "bundles/" + path.lstrip("/")
+        if rel not in where:
+            shutil.rmtree(d, True)
+            sys.exit("%s: install: the catalogue carries no %s to put %s in place of" % (
+                sys.argv[0], path, src))
+        dst = os.path.join(d, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.lexists(dst):
+            os.unlink(dst)
+        shutil.copyfile(src, dst)
+        sha = hashlib.sha256(open(dst, "rb").read()).hexdigest()
+        for rec in where[rel]:
+            rec["sha256"] = sha
+    with open(os.path.join(d, "index.json"), "w") as f:
+        json.dump(ix, f)
+    return d
 
 
 def scratch(nm):
