@@ -369,6 +369,53 @@ fn dt_rslog(text) {
 	return 0
 }
 
+# What a desktop that drew an app's windows itself wrote down (every hibr
+# before 0.99.560, ADR 0050; a session's own registration still is drawn
+# so): each window's state in that app's maps under .app, and the programs
+# its terminals ran, its own children across the exec, as fd:pid under
+# .carry. A window of an app this desktop read rather than ran is drawn by
+# that app's own process, so it is handed there the way a restart of this
+# desktop hands one: its maps written where the fresh process reads them
+# (rt-ID.json, dt_rtstash's shape) and the window said to be hosted, which
+# the restore below starts the app's process for and has it take up
+# (DT_RVRESUME). A program its state names by pid is the app's: held for
+# that app's process to ask for by its pid (`pty adopt -o`, as the .ptys
+# below are) and named by the window meanwhile (DT[ID]["prog"],
+# dt_rtptytick); one no state names is ended after the restore as before
+# (dt_rsorphans). A snapshot that carried nothing (fresh) opens such a
+# window fresh in its process, as one this desktop wrote does.
+dt_rsinproc() {
+	local id ap src j c n=0
+	local -a left=()
+	local -A took
+
+	for id in "${!DT_RS["win"][@]}"; do
+		ap=${DT_RS["win"][$id]["app"]-}
+		[ -n "$ap" ] && [ -z "${DT_RS["hosted"]["$id"]-}" ] || continue
+		src=${DT_APPS["$ap"]["src"]-}
+		[ -n "$src" ] && [ -n "${DT_RTREAD["$src"]+x}" ] || continue
+		json set DT_RS ".hosted.$id" "$ap" -s
+		n=$((n + 1))
+		[ "${DT_RS["fresh"]-}" != 1 ] || continue
+		j := json get DT_RS ".app.$id" 2> /dev/null
+		[ -n "$j" ] || j="{}"
+		printf '%s\n' "$j" > "$DT_RSDIR/rt-$id.json.$$" && mv -f "$DT_RSDIR/rt-$id.json.$$" "$DT_RSDIR/rt-$id.json"
+		for c in "${DT_RSCARRY[@]}"; do
+			[ -z "${took["$c"]+x}" ] && [[ $j =~ (^|[^0-9])${c#*:}([^0-9]|$) ]] || continue
+			took["$c"]=1
+			json set DT_RS ".win.$id.prog" "${c#*:}"
+			DT_RS["ptys"]+="${DT_RS["ptys"]:+$'\n'}${c%%:*} ${c#*:} 0 -1 0 0 $ap"
+			dt_rslog "pty on fd ${c%%:*}, pid ${c#*:}: held for window $id's process ($ap)"
+		done
+	done
+	for c in "${DT_RSCARRY[@]}"; do
+		[ -n "${took["$c"]+x}" ] || left+=("$c")
+	done
+	DT_RSCARRY=("${left[@]}")
+	[ "$n" = 0 ] || dt_rslog "$n windows kept by a desktop that drew them itself, handed to their apps' processes"
+	return 0
+}
+
 # Put back what dt_restart wrote, if this desktop was started by one.
 # Called from dt_open, before a session file's own windows; DT_RESTORED
 # tells a session file that would open some that they are already there.
@@ -395,6 +442,7 @@ dt_restore() {
 		dt_notep high "Restarted, but the saved desktop is from another version"
 		return 0
 	fi
+	dt_rsinproc
 	DT_WSN=${DT_RS["wsn"]:-$DT_WSN}
 	DT_WS=${DT_RS["ws"]:-1}
 	DT_INBASE=${DT_RS["inbase"]:-0}
@@ -477,7 +525,7 @@ dt_restore() {
 			dt_hooks "$id" "$ap"
 			DT[$id]["autoclose"]=
 			if [ -n "${DT_RS["keepw"]["$id"]-}" ]; then
-				DT_RVHELD[$id]=1
+				DT_RVKEPTW[$id]=1
 			elif [ "${DT_RS["fresh"]}" = 1 ]; then
 				DT_RVOPEN[$id]=
 			else

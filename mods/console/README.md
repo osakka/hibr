@@ -481,7 +481,12 @@ Nothing is resolved at the app: what is beneath a cell is the desktop's to
 know, so an `under` pen over none is sent as the record's kept bit, and a
 cell written under the app's own `console translucent` carries that
 translucency's ID. `console cells again NAME` has the next flush send a
-view whole, and `console cells forget NAME` lets one go.
+view whole, and `console cells forget NAME` lets one go. A view the desktop
+binds again (`view` once more, at any size or number) is sent whole too: the
+binding may hold nothing this process sent -- a restarted desktop binds a
+kept process's views afresh, after the whole frame the process sent as it
+joined, which it skipped -- and a window whose app calls itself clean draws
+the same cells again, which differ from nothing already sent (0.99.560).
 
 The app's runtime keeps each view's binding and frame state here, the one
 owner of both: `console cells bind NAME KIND WORDS...` says what a view is

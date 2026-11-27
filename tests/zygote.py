@@ -89,7 +89,10 @@ dt_close
 MARK = scratch("zygote-do")
 # An app that keeps something only its own process has -- a value made when
 # its window opens -- and says each time it opens one, so what a restart
-# kept and what it opened again can be told apart.
+# kept and what it opened again can be told apart. Its _dirty says clean
+# always, as an idle Sticky's or Terminal's does: it is drawn only when its
+# view is new, so a frame of it that the desktop never takes is not made
+# again by drawing.
 KEEPER = scratch("zygote-keeper.hibr")
 OPENS = scratch("zygote-keeper.opens")
 open(KEEPER, "w").write(r"""command -v dt_app > /dev/null && dt_app keeper "Keeper" 6 30
@@ -99,6 +102,9 @@ fn keeper_open(int id, arg = "") {
 	KP[$id]=k$RANDOM$RANDOM
 	echo "$$ ${KP[$id]}" >> %s
 	return 0
+}
+fn keeper_dirty(int id) {
+	return 1
 }
 fn keeper_draw(int id, int h, int w, int row, int col) {
 	console put -p "w$id" 1 1 "kept ${KP[$id]-none}"
@@ -318,6 +324,26 @@ check("a window kept with its process is not opened again: what only its process
 nk = result('n=0; for k in "${!DT_NOTEQ[@]}"; do [ "${DT_NOTEQ[$k]["text"]-}" = "keeper read" ] && n=$((n + 1)); done; echo $n')
 check("and the note its file gave as it was read is not given a second time",
       nk == "0", (nk, log()[-600:]))
+
+# A kept process's views are bound again by the restarted desktop, its
+# numbering of them begun again, and the frame the process sent whole as it
+# joined carries the number its old desktop gave -- taken only where the two
+# happen to agree. Here they cannot: the window was resized first, so the
+# old desktop had bound it again under a later number. Bound again, a view
+# is sent whole: a window whose app says it is clean was otherwise sent
+# nothing, and stayed its face and frame until touched (the 0.99.560
+# rehearsal: Stickies and an idle Terminal after a Restart Desktop).
+do("dt_resize %s 7 32" % kid)
+t.until("kept " + kval, tries=50, step=0.1)
+n0 = len(log())
+do("dt_restart")
+deadline = time.time() + 20
+while time.time() < deadline and log()[n0:].count("joined the restarted desktop") < 2:
+    t.collect(0.2)
+sc = t.until("kept " + kval, tries=50, step=0.1)
+check("a window kept with its process, bound again under the restarted desktop's numbering, is drawn",
+      keeperpid() == kpid and sc.find("kept " + kval) is not None,
+      (kpid, keeperpid(), sc.text(), log()[n0:][-900:]))
 
 # The app's own file newer than its process: that process is replaced by a
 # fresh one from the same zygote, the window carried to it.
@@ -590,6 +616,153 @@ check("one whose work ended as its time came is given its time again, not ended"
 
 t.close()
 
+# --- the upgrade: from a desktop that drew its apps itself -----------------
+# Every hibr before 0.99.560 drew an app's windows in the desktop: a restart
+# wrote each window's state in that app's own maps and kept a terminal's
+# program as the desktop's own child, by its descriptor. The desktop that
+# reads such a state runs each app in a process of its own, so it hands
+# every window to its app's process -- the maps where that process reads
+# them, the program held for it by its pid -- and nothing of the app runs
+# in the desktop. The old desktop is this one with the Terminal and the
+# Keeper read as the desktop's own (a `# platform:` copy of each, which the
+# desktop sources), so it writes what an older hibr wrote: the same writer.
+INPROC = scratch("zygote-inproc")
+TERMPLAT = scratch("zygote-termplat.hibr")
+KEEPPLAT = scratch("zygote-keepplat.hibr")
+# The Keeper here keeps its window's value under the window's id in a map it
+# names, as an app drawn in the desktop had to for a restart to carry it.
+KEEP3 = scratch("zygote-keep3.hibr")
+open(KEEP3, "w").write(open(KEEPER).read().replace('KP[$id]=k', 'KP[$id]["v"]=k')
+                       .replace('${KP[$id]}', '${KP[$id]["v"]}').replace('${KP[$id]-none}', '${KP[$id]["v"]-none}'))
+open(TERMPLAT, "w").write("# platform: an older desktop's, drawn in the desktop\n" + open(TERM).read())
+open(KEEPPLAT, "w").write("# platform: an older desktop's, drawn in the desktop\n" + open(KEEP3).read()
+                          + "dt_keepstate keeper KP\n")
+p3 = scratch("zygote-upgrade.hibr")
+open(p3, "w").write(SESSION.replace(
+    '\ndt_regload %s\ndt_open',
+    '\nif [ -e %s ]; then command rm -f %s; dt_regload %s; dt_regload %s; '
+    'else dt_regload %s; dt_regload %s; fi\ndt_open', 1)
+    % (load(MOD), WM, INPROC, INPROC, TERMPLAT, KEEPPLAT, TERM, KEEP3, MARK, MARK, MARK))
+ENV3 = {"DT_BARTIME": "12:00", "ZY_MARK": "carried", "DT_RTENDSECS": "2",
+        "DT_RTLAUNCHSECS": "5", "HIBR_MODPATH": MODPATH}
+
+
+def keeperpid3():
+    return result('echo "${DT_RTCPID[${DT_RTHOST[keeper]-x}]-}"')
+
+
+# Stopped (a signal, as a shutdown or a person's kill) rather than
+# restarted, an older desktop wrote what it showed and kept nothing: the
+# next desktop opens each window again in its app's own process.
+STATE3 = scratch("zygote-upgrade-state")
+os.makedirs(STATE3, exist_ok=True)
+for f in (OPENS, PIDF):
+    if os.path.exists(f):
+        os.unlink(f)
+open(INPROC, "w").write("1")
+t = Term(p3, rows=30, cols=110, settle=0.6, env=dict(ENV3, XDG_STATE_HOME=STATE3))
+dpid = t.pid
+do("K := dt_new Keeper 6 30 12 60 keeper")
+deadline = time.time() + 10
+while time.time() < deadline and not opens():
+    t.collect(0.1)
+o1 = opens()
+check("the older desktop draws the Keeper itself: its window opened in the desktop",
+      len(o1) == 1 and o1[0][0] == str(dpid), (o1, dpid))
+os.kill(dpid, signal.SIGTERM)
+deadline = time.time() + 10
+while time.time() < deadline and not t.exited:
+    t.collect(0.2)
+    try:
+        if os.waitpid(dpid, os.WNOHANG)[0] == dpid:
+            t.exited = True
+            t.status = 0
+    except ChildProcessError:
+        t.exited = True
+t.close()
+t = Term(p3, rows=30, cols=110, settle=0.6, env=dict(ENV3, XDG_STATE_HOME=STATE3))
+deadline = time.time() + 15
+while time.time() < deadline and len(opens()) < 2:
+    t.collect(0.2)
+o2 = opens()
+kpid3 = keeperpid3()
+sc = t.until("kept " + (o2[1][1] if len(o2) > 1 else "?"), tries=50, step=0.1)
+check("stopped, its windows reopen each in its app's own process, drawn there",
+      len(o2) == 2 and kpid3 != "" and o2[1][0] == kpid3 and o2[1][0] != str(dpid)
+      and sc.find("kept " + o2[1][1]) is not None
+      and "is not declared" not in log() and "no such pane" not in log(),
+      (o2, kpid3, dpid, sc.text(), log()[-1200:]))
+t.close()
+
+# Restarted onto the new hibr: every window carried, the Terminal's program
+# with it.
+for f in (OPENS, PIDF):
+    if os.path.exists(f):
+        os.unlink(f)
+open(INPROC, "w").write("1")
+t = Term(p3, rows=30, cols=110, settle=0.6, env=ENV3)
+dpid = t.pid
+do("DT_OPENCMD=(%s); T := dt_new Terminal 14 52 3 3 term" % WRITER)
+tid = result('echo "$T"')
+ppid, pcwd, pmark = program()
+do("K := dt_new Keeper 6 30 12 60 keeper")
+kid = result('echo "$K"')
+deadline = time.time() + 10
+while time.time() < deadline and (not opens() or len(lines()) < 3):
+    t.collect(0.1)
+o1 = opens()
+kval = o1[0][1] if o1 else "?"
+ps = stat(ppid) if ppid else None
+check("the older desktop runs the Terminal itself: its program the desktop's child, its window no process's",
+      ps is not None and ps["ppid"] == dpid and result('echo "${DT_RVC[%s]-none}"' % tid) == "none"
+      and len(o1) == 1 and o1[0][0] == str(dpid), (ppid, ps, dpid, o1))
+last = max(lines()) if lines() else -1
+# The Terminal on another workspace as the restart comes: a window not
+# shown is bound, and taken up, only when it is shown -- its program
+# meanwhile held for it, running.
+do("dt_wsmove %s 2" % tid)
+t.collect(0.3)
+n0 = len(log())
+do("dt_restart")
+deadline = time.time() + 20
+while time.time() < deadline and (hostpid() == "" or keeperpid3() == ""):
+    t.collect(0.2)
+t.collect(2.0)
+ps = stat(ppid)
+check("its program runs on while its window, on another workspace, waits to be shown",
+      ps is not None and ps["state"] != "Z" and ps["ppid"] == dpid
+      and "no window took it back" not in log()[n0:], (ppid, ps, log()[n0:][-1200:]))
+do("dt_wsgo 2")
+hp = hostpid()
+check("restarted onto a desktop that runs apps in processes of their own, each window is its app's process's",
+      hp != "" and keeperpid3() != "" and result('echo "${DT_RVC[%s]:--}"' % tid) not in ("-", "")
+      and result('echo "${DT_RVC[%s]:--}"' % kid) not in ("-", ""),
+      (hp, keeperpid3(), log()[n0:][-1500:]))
+deadline = time.time() + 10
+while time.time() < deadline and ptyof(ppid) not in masters(hp):
+    t.collect(0.2)
+ps = stat(ppid)
+check("the Terminal's program lives on, the desktop's child, taken up by the Terminal's process",
+      ps is not None and ps["state"] != "Z" and ps["ppid"] == dpid and ptyof(ppid) in masters(hp),
+      (ppid, ps, dpid, hp, masters(hp), log()[n0:][-1200:]))
+ok, after = goes_on(last)
+check("and its output goes on in the window from its saved screen, nothing between lost",
+      ok, (last, after, t.screen().text()))
+do("dt_wsgo 1")
+sc = t.until("kept " + kval, tries=50, step=0.1)
+check("what the desktop kept of the Keeper's window is its process's: there, and not opened again",
+      sc.find("kept " + kval) is not None and len(opens()) == 1, (kval, opens(), sc.text()))
+lt = log()[n0:]
+check("and nothing of either app runs in the desktop: no map refused there, no draw into a pane "
+      "its process lacks, no program ended",
+      "is not declared" not in lt and "no such pane" not in lt and "no window took it back" not in lt
+      and "handed to their apps' processes" in lt, lt[-1500:])
+t.close()
+for f in (p3, INPROC, TERMPLAT, KEEPPLAT, KEEP3):
+    if os.path.exists(f):
+        os.unlink(f)
+shutil.rmtree(STATE3, True)
+
 # --- the hold: an app's process draws as often as the desktop shows -------
 # A window dirty only by what it watches -- a program writing -- is drawn at
 # most DT_TERMMS apart in its app's own process, as the desktop holds a
@@ -814,4 +987,4 @@ check("the tree's modules are as this suite found them: nothing run beside it "
       "saw a module it mapped replaced",
       (now.st_ino, now.st_mtime_ns) == (TREEZY.st_ino, TREEZY.st_mtime_ns),
       ((TREEZY.st_ino, TREEZY.st_mtime_ns), (now.st_ino, now.st_mtime_ns)))
-report(42)
+report(52)

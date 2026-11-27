@@ -64,11 +64,25 @@ fn dt_new(title, int h, int w, int row, int col, ap = "", arg = "") {
 }
 
 # Which of an app's callbacks a window calls, asked once: a restored window
-# asks again, since the hibr it was saved by may have had other ones.
+# asks again, since the hibr it was saved by may have had other ones. A
+# window of an app the desktop read, never bound to its process (one could
+# not be started for it), calls none: nothing of an installable runs here
+# (ADR 0050), and every call made of it would be sent to a process that has
+# no view of the window -- a draw each frame, each refused there. It is its
+# face and frame, said once; bound later, dt_rvbind asks again.
 fn dt_hooks(int id, ap = "") {
 	local f has
 	local hv=${DT_RVC[$id]+1}
 
+	if [ -z "$hv" ] && [ -n "$ap" ] && [ -n "${DT_RTHOST["$ap"]+x}" ]; then
+		for f in draw key click mouse wheel hover open close copy cut paste drop \
+			refresh idle undo redo selall canclose savefile find signin signfill \
+			focus; do
+			DT[$id]["$f"]=
+		done
+		dt_rvonce "unbound:$id" "app runtime: window $id of $ap has no process drawing it (it could not be started for it); its face and frame only"
+		return 0
+	fi
 	for f in draw key click mouse wheel hover open close copy cut paste drop \
 		refresh idle undo redo selall canclose savefile find signin signfill \
 		focus; do
@@ -101,6 +115,7 @@ fn dt_winhas(id, kind) {
 		dt_rvhas "$ap" "$kind"
 		return
 	fi
+	[ -z "${DT_RTHOST["$ap"]+x}" ] || return 1
 	dt_has "${ap}_$kind"
 }
 

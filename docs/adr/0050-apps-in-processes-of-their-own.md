@@ -1629,7 +1629,7 @@ than its launch (a stamp file each, beside the socket).
   translucency and picture told afresh, as that channel has been told
   nothing (`cw_open`). Its windows, their state and its programs are as they
   were: nothing is opened or taken up again (a window it draws is restored
-  held, `DT_RVHELD`, with neither `_open` nor `resume` due), and its panes,
+  held, `DT_RVKEPTW`, with neither `_open` nor `resume` due), and its panes,
   modules, savers and bar items are marked its process's again.
 - **Not current: replaced, as first built.** Each window it draws keeps its
   state (`call SEQ ID stash DIR`), the window is restored for a fresh process
@@ -1643,6 +1643,25 @@ than its launch (a stamp file each, beside the socket).
   shows only the processes it ended (Gitea #630: `tests/zygote.py` renamed
   a module over the tree's own, and every suite beside it lost its kept
   processes; it replaces a copy of its own now).
+
+**From a desktop that drew its apps itself** (every hibr before 0.99.560;
+the release rehearsal, 2026-11-27). Its restart wrote each window's state in
+its app's own maps (`.app.ID.MAP`) and kept its terminals' programs as its
+own children by descriptor (`.carry`, `fd:pid`). The desktop that reads such
+a state hands every window of an app it read to that app's process, the way
+its own restart does (`dt_rsinproc`, wm/restart.hibr): the maps written as
+`rt-ID.json`, `dt_rtstash`'s shape, the window marked hosted and taken up
+there (`resume`), and each program the window's state names by its pid held
+for that app's process (`pty adopt -o`) and named by the window meanwhile --
+so the Terminal's process asks for it by its pid and it runs on. Nothing of
+the app is parsed into or run in the desktop. A stop or crash snapshot of
+such a desktop carried nothing, and its windows open fresh in their
+processes. Before this, the rehearsal's upgrade ended both terminals'
+programs, refused `SW`, `TW` and `FB` in the desktop (strict vars), and sent
+each window's draw every frame to a process that had no view of it: 40,000
+`no such pane` lines in two minutes. A window of an app the desktop read and
+never bound now calls nothing at all (`dt_hooks`): its face and frame, said
+once.
 
 A terminal's program lives on either way. A crash snapshot has nothing kept:
 its hosted windows open fresh in a fresh process, and a Terminal there takes

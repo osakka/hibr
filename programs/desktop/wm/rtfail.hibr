@@ -207,9 +207,9 @@ fn dt_rvlost(ap, pid = "", why = "") {
 	local id n=0
 
 	for id in "${!DT_RVC[@]}"; do
-		[ -z "${DT_RVC[$id]}" ] && [ -n "${DT_RVHELD[$id]+x}" ] && [ "${DT[$id]["app"]-}" = "$ap" ] || continue
+		[ -z "${DT_RVC[$id]}" ] && [ -n "${DT_RVKEPTW[$id]+x}" ] && [ "${DT[$id]["app"]-}" = "$ap" ] || continue
 		DT_RVC[$id]=-1
-		unset DT_RVHELD[$id]
+		unset DT_RVKEPTW[$id]
 		n=$((n + 1))
 	done
 	if [ "$n" -gt 0 ]; then

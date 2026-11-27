@@ -198,7 +198,7 @@ fn dt_clean(int id) {
 		DT_WHY=left
 		return 0
 	fi
-	dt_has "${ap}_dirty" || { DT_WHY=nodirty; return 1; }
+	dt_winhas "$id" dirty || { DT_WHY=nodirty; return 1; }
 	dt_appfn "$ap" "${ap}_dirty" "$id" && { DT_WHY=dirty; return 1; }
 	DT_WHY=left
 	return 0
@@ -893,7 +893,7 @@ fn dt_contentonly(int id) {
 	if [ -n "${DT_RVC[$id]+x}" ]; then
 		[ -n "${DT_RVC[$id]}" ] && [ -z "${DT_RVUNC[$id]-}" ] || return 1
 	else
-		dt_has "${ap}_paintsall" && dt_appfn "$ap" "${ap}_paintsall" "$id" || return 1
+		dt_winhas "$id" paintsall && dt_appfn "$ap" "${ap}_paintsall" "$id" || return 1
 	fi
 	dt_hotmoved "$id" && return 1
 	case " $DT_ALONE " in *" $id "*) ;; *) dt_under "$id" && return 1 ;; esac

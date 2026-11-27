@@ -66,8 +66,11 @@ DT_RVKEEPMS="${DT_RVKEEPMS-2000}"
 declare -gA DT_RSKEEPC
 DT_RSZKEEP=
 # A window restored for an app process a restart kept, which already holds
-# it: bound to that process again, never opened there (dt_rvbind).
-declare -gA DT_RVHELD
+# it: bound to that process again, never opened there (dt_rvbind). Not
+# DT_RVHELD, the person's input held for a key's answer (wm/rtfail.hibr),
+# which this shared until 0.99.560: a key declined while a restart's windows
+# waited for their kept processes wiped them, and each was opened again.
+declare -gA DT_RVKEPTW
 DT_RSKEEPING=
 DT_RSKEPT=
 
@@ -210,9 +213,9 @@ fn dt_rvbind(int id) {
 	# one that was not just made: that process holds nothing of it yet, as
 	# a window a restart could not carry is opened fresh in-process.
 	# A window a restart kept with its process holds all of it there
-	# already, and is opened again nowhere (DT_RVHELD).
-	[ -z "$new" ] || [ -n "${DT_RVOPEN[$id]+x}" ] || [ -n "${DT_RVHELD[$id]+x}" ] || DT_RVOPEN[$id]=
-	unset DT_RVHELD[$id]
+	# already, and is opened again nowhere (DT_RVKEPTW).
+	[ -z "$new" ] || [ -n "${DT_RVOPEN[$id]+x}" ] || [ -n "${DT_RVKEPTW[$id]+x}" ] || DT_RVOPEN[$id]=
+	unset DT_RVKEPTW[$id]
 	DT_RVC[$id]=$c
 	DT_RVARGS[$id]=$a
 	DT_RVDIRTY[$id]=1

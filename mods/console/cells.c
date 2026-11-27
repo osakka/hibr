@@ -1283,7 +1283,12 @@ int cw_open(int fd)
 
 /* Define or resize a view of this app's own console, drawn through the
    pane named pn (its own name when null): a Control Panel pane's code
-   writes into the panel's window, w$ID, where its view is p$ID. */
+   writes into the panel's window, w$ID, where its view is p$ID. Each time
+   the desktop binds a view it is sent whole at its next frame: a binding
+   may hold nothing this process sent -- a restarted desktop binds a kept
+   process's views anew, and the frame sent whole as it joined went before
+   them, skipped -- and a window its app calls clean is drawn the same
+   again, which differs from nothing already sent. */
 int cw_aview(const char *nm, long gen, int h, int w, const char *pn)
 {
 	cw_av *v = cw_afind(nm), *o;
@@ -1316,8 +1321,7 @@ int cw_aview(const char *nm, long gen, int h, int w, const char *pn)
 		free(v->pn);
 		v->pn = xs(pn);
 	}
-	if (v->h != h || v->w != w)
-		v->sent = 0;
+	v->sent = 0;
 	v->gen = gen;
 	v->h = h;
 	v->w = w;
