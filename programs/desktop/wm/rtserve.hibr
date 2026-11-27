@@ -301,20 +301,51 @@ fn dt_rtentry(name, key) {
 	ret "$v"
 }
 
-# Whether connection c is sent shared name n: when the app interface reads
-# it, or the file that connected (or one of its parts) does; a file the
-# inventory never read is sent every name but a secret, so it is never
-# silently empty.
+# Whether connection c is sent shared name n: whether n is one of
+# dt_rtwantlist's for it, asked of the set that list keeps.
 fn dt_rtwants(int c, name) {
-	local a=${DT_RTAUD["$name"]-} f=${DT_RTCFILE["$c"]-}
+	local f=${DT_RTCFILE["$c"]-}
 
-	[ "$a" = "*" ] && return 0
-	if [ -z "$f" ] || [ -z "${DT_RTKNOWN["$f"]+x}" ]; then
-		[ -z "${DT_SHARED["$name"]-}" ]
-		return
+	[ -n "$f" ] && [ -n "${DT_RTKNOWN["$f"]+x}" ] || f=
+	[ "$DT_RTWANTN" = "${#DT_SHARED[@]}" ] && [ -n "${DT_RTWANTOF["-$f"]+x}" ] ||
+		dt_rtwantlist "$c" > /dev/null
+	[ -n "${DT_RTWANTSET["-$f $name"]+x}" ]
+}
+
+# Which shared names connection c is sent, tab-separated: those the app
+# interface reads, and those the file that connected (or one of its parts)
+# reads -- and for a file the inventory never read every name but a
+# secret, so it is never silently empty. Worked out once per file and
+# again when a name is shared that was not: asked name by name, a hello
+# was 5 ms of 400 calls, and a search of the Control Panel starts 35
+# processes at once (ADR 0050, measured).
+declare -gA DT_RTWANTOF DT_RTWANTSET
+DT_RTWANTN=0
+fn dt_rtwantlist(int c) {
+	local f=${DT_RTCFILE["$c"]-} x a out=
+
+	if [ "$DT_RTWANTN" != "${#DT_SHARED[@]}" ]; then
+		DT_RTWANTOF=()
+		DT_RTWANTSET=()
+		DT_RTWANTN=${#DT_SHARED[@]}
 	fi
-	case " $a " in *" $f "*) return 0 ;; esac
-	return 1
+	[ -n "$f" ] && [ -n "${DT_RTKNOWN["$f"]+x}" ] || f=
+	if [ -z "${DT_RTWANTOF["-$f"]+x}" ]; then
+		for x in "${!DT_SHARED[@]}"; do
+			a=${DT_RTAUD["$x"]-}
+			if [ "$a" = "*" ]; then
+				:
+			elif [ -z "$f" ]; then
+				[ -z "${DT_SHARED["$x"]-}" ] || continue
+			else
+				case " $a " in *" $f "*) ;; *) continue ;; esac
+			fi
+			out+=${out:+$'\t'}$x
+			DT_RTWANTSET["-$f $x"]=1
+		done
+		DT_RTWANTOF["-$f"]=$out
+	fi
+	ret "${DT_RTWANTOF["-$f"]}"
 }
 
 # The pass: what the variable table says changed since the last one, sent to
@@ -425,7 +456,7 @@ fn dt_rtsend1(e) {
 # dt_rtlines (wm/rtwire.hibr), which never waits, and its whole lines are
 # carried, at most DT_RTLINES a pass.
 dt_rttick() {
-	local c x w st
+	local c x w st t0
 	local -a ready got
 
 	[ -n "$DT_RTLFD" ] || return 0
@@ -437,6 +468,7 @@ dt_rttick() {
 	[ "${#DT_RVASK[@]}${#DT_RTENDPID[@]}${#DT_RVLATE[@]}" = 000 ] || dt_rvtick
 	[ "${#DT_RTCELLC[@]}" = 0 ] || dt_rvtakes
 	[ -z "$DT_RTPTYN" ] || dt_rtptytick
+	[ "${#DT_RVROWQ[@]}" = 0 ] || dt_rvrowsdrain
 	[ "${#DT_RVKEEP[@]}" = 0 ] || dt_rvkeeptick
 	if command -v console > /dev/null; then
 		w := console woke "$DT_RTLFD" "${!DT_RTC[@]}" ${DT_RTZFD:+"$DT_RTZFD"} "${!DT_RTPTYC[@]}"
@@ -444,7 +476,16 @@ dt_rttick() {
 	else
 		ready=("$DT_RTLFD" "${!DT_RTC[@]}" ${DT_RTZFD:+"$DT_RTZFD"} "${!DT_RTPTYC[@]}")
 	fi
+	# A pass serves connections for DT_SLOWMS at most, and the rest the next
+	# pass, asked for at once: what is not read stays in its socket. Twenty
+	# processes saying hello together -- a search of the Control Panel --
+	# held every display 170 ms in one pass (measured).
+	t0=${EPOCHREALTIME/./}
 	for c in "${ready[@]}" "${!DT_RTMORE[@]}"; do
+		if [ $((${EPOCHREALTIME/./} - t0)) -ge $((DT_SLOWMS * 1000)) ]; then
+			dt_want 1
+			break
+		fi
 		if [ "$c" = "$DT_RTZFD" ]; then
 			dt_rtzread
 			continue
@@ -1042,7 +1083,10 @@ fn dt_rtmay(name) {
 	# Every word the text names, once: a request, a function that reaches
 	# one and a kept setting are each a word, looked up in it rather than
 	# searched for in the whole text one by one (158 ms a file that way).
-	read -ra ws <<< "${t//[^A-Za-z0-9_]/ }"
+	# The text is cut at what is not a word by rsub, in C: a pattern
+	# substitution in the shell was a sixth of a hello.
+	f := rsub -g "$t" '[^A-Za-z0-9_]+' ' '
+	read -ra ws <<< "$f"
 	for f in "${ws[@]}"; do
 		has["$f"]=1
 	done
@@ -1171,6 +1215,12 @@ fn dt_rtmsg(int c, line) {
 			dt_rtdrop "$c"
 			return 1
 		fi
+		# Its start went well: a call made once it has gone starts it
+		# again at once (dt_rvlazy's backoff is for a start that fails),
+		# whether the call named the app or its file.
+		unset DT_RVLT["$who"]
+		x := dt_rvsrc "$who"
+		[ -z "$x" ] || unset DT_RVLT["$x"]
 		# What changed goes out first, before this connection is one of
 		# its readers: it must never be sent an entry of a name it has not
 		# yet been sent whole.
@@ -1184,8 +1234,10 @@ fn dt_rtmsg(int c, line) {
 		# Every shared name this file reads, whole, in one write, before
 		# its ok: what every other reader has, since the pass above.
 		t=
-		for x in "${!DT_SHARED[@]}"; do
-			dt_rtwants "$c" "$x" || continue
+		local -a sn
+		x := dt_rtwantlist "$c"
+		IFS=$'\t' read -ra sn <<< "$x"
+		for x in "${sn[@]}"; do
 			x := dt_rtcode "$x" "$who"
 			t+=${t:+$'\n'}$x
 		done

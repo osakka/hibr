@@ -357,7 +357,13 @@ fn dt_rvrowsfound(pane, text = "") {
 # have a _draw too, and asking that left a rows pane whose process was
 # up for another reason -- a ticker, a part of its file -- never asked,
 # and the search never found it.
+# The asks are kept and made DT_RVROWBATCH a pass (dt_rvrowsdrain, from
+# dt_rttick): a search's first letter asks every pane that has not told,
+# and each ask starts a process -- 35 started in one frame held the
+# desktop 180 ms, and their 35 hellos in the next pass 360 (measured).
 declare -gA DT_RVROWASK
+declare -ga DT_RVROWQ=()
+DT_RVROWBATCH=4
 fn dt_rvrowsask(pane) {
 	[ -z "${DT_RVROWASK["$pane"]+x}" ] || return 0
 	DT_RVROWASK["$pane"]=1
@@ -366,7 +372,23 @@ fn dt_rvrowsask(pane) {
 	else
 		dt_has "${pane}_rows" && ! dt_has "${pane}_draw" || return 0
 	fi
-	dt_appfn "${DT_HOOKOWNER["${pane}_"]-}" "${pane}_rowtext"
+	DT_RVROWQ+=("$pane")
+	dt_want 1
+	return 0
+}
+
+# The kept asks, DT_RVROWBATCH of them, and a pass soon for the rest; a
+# test session's marker waits until none is kept (dt_rvsettled).
+dt_rvrowsdrain() {
+	local i=0 pane
+
+	while [ "$i" -lt "$DT_RVROWBATCH" ] && [ "${#DT_RVROWQ[@]}" -gt 0 ]; do
+		pane=${DT_RVROWQ[0]}
+		DT_RVROWQ=("${DT_RVROWQ[@]:1}")
+		dt_appfn "${DT_HOOKOWNER["${pane}_"]-}" "${pane}_rowtext"
+		i=$((i + 1))
+	done
+	[ "${#DT_RVROWQ[@]}" = 0 ] || dt_want 1
 	return 0
 }
 

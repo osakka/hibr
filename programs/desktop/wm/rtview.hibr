@@ -1006,6 +1006,9 @@ dt_rvsettled() {
 	# typed next is for the menu it opens, which a wait asked for
 	# (dt_rvcontext) brings or gives up on within DT_HOLDMS.
 	[ -z "$DT_RVCTXT" ] || return 1
+	# A search's asks of the panes not made yet (dt_rvrowsdrain): each is
+	# made within a few passes, so this is no wait that can last.
+	[ "${#DT_RVROWQ[@]}" = 0 ] || return 1
 	# What is being launched, by app and by file: a window of one owes its
 	# frame from a process that has not said hello yet, so its own time
 	# starts once the launch is done, and until then it is waited for as
@@ -1297,9 +1300,12 @@ fn dt_rvappfn(f = "", ...args) {
 # 0050, Decision 8): an app, or a file the scans read. A file whose own
 # process is up, or whose app's is (a bundle is one process), is sent it
 # there; otherwise its process is started -- not again within
-# DT_RTENDSECS of the last start, so one that cannot start is not started
-# every frame -- and the call is kept and sent, in order, once that
-# process says what it has (dt_rvlazyflush): told, never waited for.
+# DT_RTENDSECS of a start that has not said hello, so one that cannot
+# start is not started every frame (a hello forgets the start,
+# rtserve.hibr: a call made after a process that started well has ended,
+# a pane left and searched a moment later, waited for a start nobody
+# made) -- and the call is kept and sent, in order, once that process
+# says what it has (dt_rvlazyflush): told, never waited for.
 # Status 1, since nothing answered now.
 declare -gA DT_RVLQ DT_RVLT
 fn dt_rvlazy(own, f = "", ...args) {
