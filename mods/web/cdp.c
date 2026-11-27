@@ -807,22 +807,30 @@ jv *wb_result(const char *method, jv *v)
 /* The browser gave no answer in time: said, and a browser that keeps not
    answering is stopped. A tab whose navigation is out is not answered
    until its page commits -- the browser holds the session's requests that
-   long, while it answers every other tab at once -- so that silence is
-   the network's, said as such and never counted against the browser. */
+   long, while it answers every other tab at once -- so the browser itself
+   is asked: answering, that silence is the network's, said as such and
+   never counted against it; not, it has stopped, and is stopped. */
 void wb_noanswer(const char *method, const char *session)
 {
 	wb_tab *t = session ? wb_bysession(session) : 0;
+	jv *r;
 
-	if (t && t->nid) {
-		wb_err(HIBR_LERR, "web: %s: no answer while %s is still loading",
-		       method, t->navurl ? t->navurl : "the page");
-		return;
+	if (t && t->nid && wb_alive()) {
+		r = wb_call("Browser.getVersion", "{}", 0);
+		if (r) {
+			jv_free(r);
+			wb_err(HIBR_LERR, "web: %s: no answer while %s is still loading",
+			       method, t->navurl ? t->navurl : "the page");
+			return;
+		}
 	}
 	wb_err(HIBR_LERR, "web: %s: no answer from the browser", method);
 	if (wb_alive() && (++wb.stuck >= 2 || !session)) {
 		wb_err(HIBR_LERR, "web: the browser is not answering; it is stopped");
 		wb.failat = wb_ms();
+		wb.hung = 1;
 		wb_stop();
+		wb.hung = 0;
 	}
 }
 

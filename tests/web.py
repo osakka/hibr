@@ -6,7 +6,7 @@ Needs Chromium or Chrome; without one every check is skipped, and the
 suite says so rather than failing. Pages are files in a folder of their
 own, so nothing here touches the network.
 """
-import base64, functools, http.server, os, shutil, socket, struct, subprocess
+import base64, functools, http.server, os, shutil, signal, socket, struct, subprocess
 import re, sys, tempfile, threading, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -329,6 +329,71 @@ check("a server that never answers is no reason to stop the browser: going "
       out.split() == ["go", "0", "go", "0", "4"] and "not answering" not in err
       and "no answer" not in err, out + err)
 
+
+def frozen(script):
+    """Run script up to its READY, freeze the browser it started -- this
+    run's own child, found by its profile -- and let the rest run: what it
+    printed, and whether it ended within 90 s, as a person would wait."""
+    fifo = os.path.join(D, "frozen-%d" % os.getpid())
+    os.mkfifo(fifo)
+    p = subprocess.Popen([sx.HIBR, "-c", "mod load %s\n%s\necho READY\n"
+                          "read x < %s\n%s\nweb quit\necho ended"
+                          % (tree("build/mods/web.so"), script[0], fifo,
+                             script[1])],
+                         env=ENV, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True)
+    got = []
+    for line in p.stdout:
+        got.append(line)
+        if line.strip() == "READY":
+            break
+    kids = []
+    for pid in os.listdir("/proc"):
+        try:
+            st = open("/proc/%s/stat" % pid).read().rsplit(")", 1)[1].split()
+            cmd = open("/proc/%s/cmdline" % pid, "rb").read()
+        except (OSError, IndexError):
+            continue
+        if int(st[1]) == p.pid and PROF.encode() in cmd:
+            kids.append(int(pid))
+    for k in kids:
+        os.kill(k, signal.SIGSTOP)
+    open(fifo, "w").write("go\n")
+    rest = []
+    threading.Thread(target=lambda: rest.append(p.stdout.read()),
+                     daemon=True).start()
+    try:
+        p.wait(90)
+        ended = True
+    except subprocess.TimeoutExpired:
+        os.kill(p.pid, signal.SIGKILL)
+        p.wait()
+        ended = False
+    for k in kids:
+        try:
+            if PROF.encode() in open("/proc/%d/cmdline" % k, "rb").read():
+                os.kill(k, signal.SIGCONT)
+                os.kill(k, signal.SIGKILL)
+        except OSError:
+            pass
+    os.unlink(fifo)
+    return ended, kids, "".join(got) + "".join(rest)
+
+
+# A browser that stops answering is stopped, and the shell goes on --
+# including while a tab's navigation is out, where the tab's silence is
+# first put to the browser itself. Stopping it asked each tab to close and
+# waited for that too, found no answer and stopped it again, for ever.
+ended, kids, out = frozen(("o := web open %s; web wait $o 10000; t := web open;"
+                           " web go $t %s/a" % (A, SILENT),
+                           "web eval $t 1+1; echo \"e $?\"; web eval $o 2+2;"
+                           " echo \"o $?\""))
+check("a browser that stops answering mid-navigation is stopped, and the "
+      "shell goes on",
+      ended and len(kids) == 1 and "e 1" in out and "o 1" in out
+      and "the browser is not answering; it is stopped" in out
+      and "ended" in out, (ended, kids, out))
+
 # --- the module's settings, each asked of a tab directly ---------------------
 
 out, err = hb("t := web open; web set $t ua hibr-test/1; web go $t %s;"
@@ -488,4 +553,4 @@ check("a page with no root element renders and zooms without a script error",
 SRV2.shutdown()
 SRV.shutdown()
 shutil.rmtree(D, True)
-report(27)
+report(28)

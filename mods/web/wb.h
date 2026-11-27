@@ -152,8 +152,11 @@ struct wb_br {
 	   it), and failat is when it was stopped or failed to start, so no
 	   other is started for WB_RESTMS -- every call meanwhile fails at
 	   once, where each used to wait WB_WAITMS and a hung browser held the
-	   desktop's every frame for seconds (owner, 2026-10-20). */
-	int stuck;
+	   desktop's every frame for seconds (owner, 2026-10-20). hung is
+	   set while one is stopped for that: its tabs are forgotten without
+	   asking it to close them, since each ask would wait, find no
+	   answer and stop it again, for ever. */
+	int stuck, hung;
 	long failat;
 };
 
@@ -192,6 +195,7 @@ wb_tab *wb_tabopen(const char *url);
 void wb_tabclose(wb_tab *t);
 int wb_go(wb_tab *t, const char *url);
 int wb_navdone(int id, jv *m);
+int wb_loading(wb_tab *t);
 extern const dp_api *wb_dp;
 int wb_size(wb_tab *t, int rows, int cols);
 void wb_cellsz(wb_tab *t, int *cw, int *ch);

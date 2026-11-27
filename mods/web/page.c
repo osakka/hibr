@@ -148,7 +148,7 @@ void wb_tabclose(wb_tab *t)
 	str p;
 	jv *r;
 
-	if (wb_alive() && t->target) {
+	if (wb_alive() && t->target && !wb.hung) {
 		s_init(&p);
 		s_cat(&p, "{\"targetId\":");
 		jv_quote(&p, t->target);
@@ -200,9 +200,19 @@ int wb_go(wb_tab *t, const char *url)
 	return HIBR_OK;
 }
 
-/* A navigation's answer, taken as it arrives: a page that failed is said
-   with the browser's reason, and one the browser refused outright leaves
-   the tab not loading. Whether id was a tab's navigation; m is taken. */
+/* Whether a tab is loading: its navigation not answered yet, or its page
+   not loaded since. A load event of the page before can arrive while the
+   navigation is out, and is not this page's. */
+int wb_loading(wb_tab *t)
+{
+	return t->loading || t->nid;
+}
+
+/* A navigation's answer, taken as it arrives: the page committed, and
+   loads from here, as it did when this was waited for; one that failed is
+   said with the browser's reason, and one the browser refused outright
+   leaves the tab not loading. Whether id was a tab's navigation; m is
+   taken. */
 int wb_navdone(int id, jv *m)
 {
 	size_t i;
@@ -231,6 +241,8 @@ int wb_navdone(int id, jv *m)
 		t->url.n = 0;
 		s_cat(&t->url, t->navurl ? t->navurl : "");
 	}
+	t->loading = 1;
+	t->dirty = 1;
 	jv_free(r);
 	return 1;
 }
@@ -632,7 +644,7 @@ void wb_slow(wb_tab *t)
 {
 	long now = wb_ms();
 
-	if (!t->loading) {
+	if (!wb_loading(t)) {
 		t->navat = 0;
 		return;
 	}

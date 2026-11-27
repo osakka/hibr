@@ -35,9 +35,9 @@ int wb_wait(wb_tab *t, long ms)
 	long until = wb_ms() + ms;
 
 	wb_events();
-	while (t->loading && wb_ms() < until && wb_alive())
+	while (wb_loading(t) && wb_ms() < until && wb_alive())
 		wb_pump(50);
-	return t->loading ? HIBR_FAIL : HIBR_OK;
+	return wb_loading(t) ? HIBR_FAIL : HIBR_OK;
 }
 
 /* The page's visible text, as a reader would copy it. */
@@ -487,7 +487,7 @@ int m_web(sh *s, int ac, char **av)
 		return HIBR_OK;
 	}
 	if (!strcmp(sub, "loading"))
-		return t->loading ? HIBR_OK : HIBR_FAIL;
+		return wb_loading(t) ? HIBR_OK : HIBR_FAIL;
 	if (!strcmp(sub, "dirty")) {
 		if (t->async) {
 			wb_events();
