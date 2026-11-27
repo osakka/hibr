@@ -167,8 +167,16 @@ def srun(net, feed, until=None, panel=False, env=None, rows=30, cols=100, during
     settle(t)
     if during:
         during(t)
-    if feed:
-        t.keys(list(feed), settle=0.5)
+    # A str in the feed is what the screen must show before the next key:
+    # a list, a dialog or a password window is drawn by a process of its
+    # own, and a fixed pause before typing into it was a bet on how soon
+    # that comes -- lost under the sanitizer build, where the password was
+    # typed before its dialog was up and the click landed before the list.
+    for k in feed or ():
+        if isinstance(k, str):
+            t.until(k, tries=300, step=0.1)
+        else:
+            t.keys([k], settle=0.5)
     for _ in range(60):
         sc = t.screen()
         if until is None or (until(sc) if callable(until) else sc.find(until) is not None):
@@ -227,7 +235,7 @@ try:
 
     # An open network: joined at once, a note when it is.
     n = Net()
-    sc = srun(n, [press(0, col), release(0, col), 0.4, press(cf, lc), release(cf, lc)],
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(cf, lc), release(cf, lc)],
               until=lambda sc: n.inuse() == ["Cafe Free"] and sc.find("Joined Cafe Free"))
     check("a click on an open network joins it", n.inuse() == ["Cafe Free"], (n.inuse(), sc))
     check("and a note says so", sc.find("Joined Cafe Free") is not None, sc)
@@ -235,7 +243,7 @@ try:
     # A saved network: its own connection is brought up, never a new one.
     n = Net()
     before = n.cons()
-    sc = srun(n, [press(0, col), release(0, col), 0.4, press(gb, lc), release(gb, lc)],
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(gb, lc), release(gb, lc)],
               until=lambda sc: n.inuse() == ["gibnet"])
     check("a saved network is joined through the connection it already has, making none",
           n.inuse() == ["gibnet"] and n.cons() == before and
@@ -243,14 +251,14 @@ try:
 
     # A secured network not yet saved: a dialog asks the password, starred.
     n = Net()
-    sc = srun(n, [press(0, col), release(0, col), 0.4, press(nb, lc), release(nb, lc), 0.6,
-                  b"letmein", 0.3], until="Password:")
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(nb, lc), release(nb, lc),
+                  "Password:", b"letmein", 0.3], until="Password:")
     pr = row(sc, "Password:")
     check("a secured network not yet saved asks for its password, starred as it is typed",
           sc.find("Join Neighbour 5G") is not None and pr is not None and
           "*******" in sc.row(pr) and "letmein" not in sc.text(), sc)
-    sc = srun(n, [press(0, col), release(0, col), 0.4, press(nb, lc), release(nb, lc), 0.6,
-                  b"letmein123", b"\r"],
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(nb, lc), release(nb, lc),
+                  "Password:", b"letmein123", b"\r"],
               until=lambda sc: n.inuse() == ["Neighbour 5G"])
     check("the right password joins it, and the network is kept for next time",
           n.inuse() == ["Neighbour 5G"] and "Neighbour 5G" in n.cons() and
@@ -260,8 +268,8 @@ try:
 
     n = Net()
     before = n.cons()
-    sc = srun(n, [press(0, col), release(0, col), 0.4, press(nb, lc), release(nb, lc), 0.6,
-                  b"wrongpass1", b"\r"],
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(nb, lc), release(nb, lc),
+                  "Password:", b"wrongpass1", b"\r"],
               until="Could not join")
     check("a wrong password says it could not join",
           sc.find("Could not join Neighbour 5G") is not None, sc)
@@ -276,7 +284,7 @@ try:
           sc.find("Disconnect") is not None, sc)
     w = sc.find("Wi-Fi")
     if w:
-        sc = srun(n, [press(0, col, 2), release(0, col, 2), 0.4, press(w[0], w[1]),
+        sc = srun(n, [press(0, col, 2), release(0, col, 2), "Network Settings", press(w[0], w[1]),
                       release(w[0], w[1])],
                   until=lambda sc: "✕" in bar(sc))
     check("Wi-Fi off there turns the radio off, and the bar says there is no network",
@@ -317,7 +325,7 @@ try:
     # on a pty, because without it polkit asks nobody (Gitea #369), and the
     # desktop answers nmcli's own prompt from a window.
     n = Net(OWNER, "s3cret pw")
-    sc = srun(n, [press(0, col), release(0, col), 0.4, press(gb, lc), release(gb, lc), 1.5],
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(gb, lc), release(gb, lc)],
               until="Authentication")
     check("joining from a session polkit wants a password for asks for it in a window, "
           "saying what for and whose",
@@ -326,16 +334,16 @@ try:
           sc.find("(root)") is not None, sc)
     check("and nmcli was asked to ask, which without --ask it never does",
           '"--ask"' in n.argv(), n.argv()[-300:])
-    sc = srun(n, [press(0, col), release(0, col), 0.4, press(gb, lc), release(gb, lc), 1.5,
-                  b"s3cret pw", b"\r"],
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(gb, lc), release(gb, lc),
+                  "Authentication", b"s3cret pw", b"\r"],
               until=lambda sc: n.inuse() == ["gibnet"])
     check("and the right password lets the join go on",
           n.inuse() == ["gibnet"], (n.inuse(), sc))
     check("the password polkit asked for reached no command line either",
           "s3cret" not in n.argv(), n.argv()[-300:])
     n = Net(OWNER, "s3cret pw")
-    sc = srun(n, [press(0, col), release(0, col), 0.4, press(gb, lc), release(gb, lc), 1.5,
-                  b"wrong one", b"\r"],
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(gb, lc), release(gb, lc),
+                  "Authentication", b"wrong one", b"\r"],
               until="Could not join gibnet")
     check("a wrong one says so, and changes nothing",
           sc.find("Could not join gibnet: the password was not") is not None and
@@ -345,8 +353,8 @@ try:
     # editor on a pty is typed its commands and asks for the administrator's
     # password, which the desktop asks for in turn; then it is brought up.
     n = Net(OWNER, "s3cret pw")
-    sc = srun(n, [press(0, col), release(0, col), 0.4, press(nb, lc), release(nb, lc), 0.6,
-                  b"letmein123", b"\r", 1.5, b"s3cret pw", b"\r", 1.5, b"s3cret pw", b"\r"],
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(nb, lc), release(nb, lc),
+                  "Password:", b"letmein123", b"\r", "Authentication", b"s3cret pw", b"\r", 1.5, b"s3cret pw", b"\r"],
               until=lambda sc: n.inuse() == ["Neighbour 5G"])
     check("a network never joined, where polkit wants a password, joins with its key and the "
           "administrator's password",
@@ -396,8 +404,8 @@ try:
           sc.find("on -- locked here") is not None, sc)
     n = Net(dict(OWNER, **{"settings.modify.system": "no", "settings.modify.own": "yes",
                            "network-control": "yes"}))
-    sc = srun(n, [press(0, col), release(0, col), 0.4, press(nb, lc), release(nb, lc), 0.6,
-                  b"letmein123", b"\r"],
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(nb, lc), release(nb, lc),
+                  "Password:", b"letmein123", b"\r"],
               until=lambda sc: n.inuse() == ["Neighbour 5G"])
     own = [c for c in n.state()["cons"] if c["NAME"] == "Neighbour 5G"]
     check("where a connection for everyone is refused, a new network is saved as this person's own",
