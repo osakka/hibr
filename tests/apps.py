@@ -1293,6 +1293,16 @@ ok = pn.choose("Currency", "Lang33 (Land33)")
 check("and walks a list longer than the screen to the value, which it chooses",
       ok and pn.wait(lambda: "Lang33" in (pn.val("Currency") or ""), 5) and
       "LC_MONETARY=xb_XH.UTF-8" in open(locf).read(), pn)
+# A short list is drawn inline, under its row with no box, its ticks in the
+# value's own column and its text two after: read from the list, as the
+# boxed one is, never assumed.
+pn.pane("Appearance")
+pn.wait(lambda: pn.val("Tree Style"), 6)
+tso = pn.offered("Tree Style")
+tsc = pn.choose("Tree Style", tso[-1]) if tso else False
+check("and reads a list drawn inline, its ticks in the value's column, and chooses from it",
+      len(tso) > 1 and tsc and pn.wait(lambda: (pn.val("Tree Style") or "").startswith(tso[-1]), 5),
+      (tso, pn))
 t.quit(b"qy", 1.0)
 t.close()
 os.unlink(PNS)
@@ -7146,4 +7156,4 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(843)
+report(844)

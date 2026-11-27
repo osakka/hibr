@@ -45,7 +45,7 @@ SUITES = {
                      "the terminal window", "glyphs", "what a frame redraws"],
             "more": None,
         },
-        "plan": {"panel": 355, "reach": 76, "office": 37, "write": 39, "core": 144, "more": 197},
+        "plan": {"panel": 356, "reach": 76, "office": 37, "write": 39, "core": 144, "more": 197},
         "tail": "shutil.rmtree(D, True)\nshutil.rmtree(S, True)\n",
     },
     "desktop": {

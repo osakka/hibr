@@ -1610,17 +1610,56 @@ class Panel:
         return line.find(value.split()[0], self.labelcol(label, r) + len(label))
 
     def listed(self, r, c0):
-        """The items of a dropdown list open beside row r whose text starts
-        at column c0 -- each a tick or a blank, a blank, and the item, so
-        the tick is two columns before the text -- the run of them nearest
-        the row: under it, over it, or a list as tall as the screen drawn
-        across it. [(row, text, ticked)]."""
-        sc, runs, cur, edge = self.sc(), [], [], None
-        for y in range(sc.rows):
-            line = sc.row(y)
-            m = re.match(r"([✓ ]) (\S(?:\S| (?=\S))*) *([│█▐┃])", line[c0 - 2:]) if c0 >= 2 else None
-            # An item is a line of the list's own box: its text, then
-            # blanks to the box's right side, the same column all down.
+        """The items of a dropdown list open beside row r, whose value starts
+        at column c0, the run of them nearest the row: [(row, text,
+        ticked)]. Each item is a tick cell -- the value in force ticked, the
+        rest blank -- a blank, and its text; where the tick is, is read from
+        the list rather than assumed (listcol)."""
+        return self._listrun(r, c0)[1]
+
+    def listcol(self, r, c0):
+        """The column a list open beside row r has its items' text at, as
+        listed() read it, or -1 while there is none."""
+        return self._listrun(r, c0)[0]
+
+    def _listrun(self, r, c0):
+        """(text column, items) of the list open beside row r. The desktop
+        draws two shapes, told apart by what is on the screen: inline,
+        under or over the row with no box, its ticks in the value's own
+        column and the text two after it; and boxed -- a list too long for
+        the space beside the row, as tall as the screen and drawn across
+        it -- its text in the value's column, the ticks two before, each
+        item a line of the box, blanks to its right side, the same column
+        all down. The bar's row (the first) is never a list's."""
+        sc = self.sc()
+        rows = range(1, sc.rows)
+
+        def nearest(runs):
+            def far(run):
+                return 0 if run[0][0] <= r <= run[-1][0] else min(abs(run[0][0] - r), abs(run[-1][0] - r))
+            return min(runs, key=far, default=[])
+
+        # Inline: the tick in c0, which on the row itself is the value's
+        # first letter, never a tick.
+        runs, cur = [], []
+        for y in rows:
+            m = re.match(r"([✓ ]) (\S(?:\S| (?=\S))*)", sc.row(y)[c0:]) if y != r else None
+            if m:
+                cur.append((y, m.group(2), m.group(1) == "✓"))
+            elif cur:
+                runs.append(cur)
+                cur = []
+        if cur:
+            runs.append(cur)
+        run = nearest(runs)
+        if run:
+            return c0 + 2, run
+        # Boxed: the tick two before c0, and the box's right side.
+        if c0 < 2:
+            return -1, []
+        runs, cur, edge = [], [], None
+        for y in rows:
+            m = re.match(r"([✓ ]) (\S(?:\S| (?=\S))*) *([│█▐┃])", sc.row(y)[c0 - 2:])
             e = c0 - 2 + m.end(3) if m else None
             if m and (not cur or e == edge):
                 cur.append((y, m.group(2), m.group(1) == "✓"))
@@ -1633,10 +1672,8 @@ class Panel:
                 cur, edge = [(y, m.group(2), m.group(1) == "✓")], e
         if cur:
             runs.append(cur)
-
-        def far(run):
-            return 0 if run[0][0] <= r <= run[-1][0] else min(abs(run[0][0] - r), abs(run[-1][0] - r))
-        return min(runs, key=far, default=[])
+        run = nearest(runs)
+        return (c0 if run else -1), run
 
     def walk(self, r, c0, want=None, limit=500):
         """A list open beside row r walked with Down until want is shown
@@ -1687,7 +1724,7 @@ class Panel:
         if y is None:
             self.key(b"\x1b")
             return False
-        self.click(y, o[1])
+        self.click(y, self.listcol(o[0], o[1]))
         return True
 
     def offered(self, label, prefix=False):
