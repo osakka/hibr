@@ -1919,7 +1919,10 @@ check("the menu bar's own bell opens the notifications as a panel, not a window"
 check("and it lists a note already shown, timestamped, with who sent it",
       re.search(r"\d\d:\d\d Desktop\s+Remembered", sc.text()) is not None, sc)
 r = sc.find("Show All…")
-t.keys([press(r[0], r[1] + 1)] if r else [], settle=0.6)
+# Waited for by the idle marker, which holds for the window's first frame
+# from its app's own process: a fixed 0.6 s was passed by the sanitizer
+# build, whose process drew it 0.9 s after the press.
+t.keys([press(r[0], r[1] + 1)] if r else [])
 sc = t.screen()
 check("and Show All on it opens the whole history as a window",
       sc.find("┤ Notifications ├") is not None
@@ -5152,7 +5155,9 @@ def dotrun(session, env=None, pre="", keys=(), cols=COLS):
     e = {"XDG_CONFIG_HOME": os.path.join(d, "config")}
     e.update(env or {})
     t = Term(p, env=e, rows=ROWS, cols=cols, settle=0.8)
-    t.keys(list(keys), settle=0.4)
+    # Each key waited for by the idle marker, not a fixed 0.4 s: a window
+    # its app's process draws comes after such a pause on a slow build.
+    t.keys(list(keys))
     return t, d
 
 t, d = dotrun("")
@@ -5323,14 +5328,17 @@ check("enter on a note in the history opens it with the whole of its text",
       and sc.find("thirtieth column.") is not None, sc)
 check("and the action it carried is offered as a button, named after itself",
       sc.find("dt_note") is not None, sc)
-t.keys([b"\r"], settle=0.8)
+t.keys([b"\r"])
 sc = t.screen()
 # The window is told by its action button, not its title: a note that
 # follows the windows wears the same chrome, and the one the action raised
-# says it is from the Notification window (#102).
+# says it is from the Notification window (#102). The note is looked for
+# as its history row, which begins its text with the A the note's own
+# pop-up may cover the rest of: the pop-up itself, which the check read
+# before, is gone after DT_NOTEMS, which the sanitizer build had passed.
 check("and running it closes the window and leaves the note in the history",
       sc.find("dt_note") is None and sc.find("RANIT") is not None
-      and sc.find("thirtieth column") is not None, sc)
+      and re.search(r"\d\d:\d\d  normal  Desktop\s+A", sc.text()) is not None, sc)
 t.quit(None, 0.5); shutil.rmtree(d, True)
 
 # DT_BARTIME: the clock's own strftime format. A wider one moves the clock
@@ -5651,11 +5659,15 @@ shutil.copytree(tree("programs/desktop"), VTOP, dirs_exist_ok=True)
 subprocess.run([screen.HIBR, "-c", HOLDC + "hold new -d vt %s %s --session vt"
                 % (screen.HIBR, vheld)],
                env=dict(os.environ, **HENV), capture_output=True)
-time.sleep(1.5)
-# The primary occupies union rows 10 onward: a stacked lower pane.
-vt = Term("-c", HOLDC + "hold attach -n lower vt 10 0", env=HENV, settle=3.0)
-time.sleep(2.0)
-vsc = vt.screen()
+# The primary occupies union rows 10 onward: a stacked lower pane. `hold
+# new -d` returns once its session listens, so the attach can follow at
+# once; what is waited for is the bar and the icons on the primary, within
+# the 6.5 s the fixed pauses here gave it -- four times that under the
+# sanitizer build, whose held desktop drew past them.
+SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+vt = Term("-c", HOLDC + "hold attach -n lower vt 10 0", env=HENV, settle=0.1)
+vsc = vt.until(lambda s: s.find("File") is not None and s.find("Home") is not None
+               and s.find("Trash") is not None, tries=int(65 * SLOW))
 check("a primary at a non-zero row puts the bar on the primary, not at "
       "the top of the union where a joined display is",
       vsc.find("File") is not None and vsc.find("File")[0] == 0, vsc)

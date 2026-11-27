@@ -214,8 +214,12 @@ mk("demo.zip", "proj")
 body = ('dt_fileop copy "%s" "archive://%s/demo.tar.gz/proj/README.md" '
         '"archive://%s/demo.tar.gz/proj/sub"\n' % (W, W, W))
 t = session(files() + "\n" + body)
-sc = t.until("Copied to", tries=150)
-check("copying out of an archive opens the copy window", sc.find("Copied to") is not None, sc)
+# The window is its title while it copies, and "Copied to" only for the
+# rest of DT_COPYSHOW after a copy quicker than that: one slower -- the
+# sanitizer build's -- closes on finishing, never having said it.
+win = lambda s: s.find("┤ Copying") is not None or s.find("Copied to") is not None
+sc = t.until(win, tries=150)
+check("copying out of an archive opens the copy window", win(sc), sc)
 waitfor(lambda: "README.md" in ls() and "sub" in ls())
 sc = t.until("README.md")
 check("a member and a folder copy out of an archive, and the window shows them",
