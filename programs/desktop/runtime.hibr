@@ -123,13 +123,14 @@ DT_RTCFD=
 # The apps this process's file registers (its dt_app lines), one prefix
 # each: a window's calls resolve from its own app, never from the process.
 DT_RTPFX=()
-# The views the desktop has bound, by name: a window's (w$ID) "win ID DH DW
-# OR OC", a pane's (p$ID) "pane ID PANE OR OC", a strip module's (s$NAME)
-# "strip NAME HV", a saver's (v) "saver NAME"; those to draw whole at the
-# next pass (new, resized, called or asked again); when a saver's next frame
-# is due; and whether there has been one, so the last one forgotten ends the
-# process.
-declare -gA DT_RTV DT_RTVNEW DT_RTVDUE DT_RTVH DT_RTVW DT_RTONCE
+# The views the desktop has bound are the console's (`console cells bind`):
+# a window's (w$ID) "win ID DH DW OR OC", a pane's (p$ID) "pane ID PANE OR
+# OC", a strip module's (s$NAME) "strip NAME HV", a saver's (v) "saver
+# NAME", with each one's frame state -- new, waiting for its _open, shut,
+# when it was last given input -- which `console cells pass` and `next`
+# walk. Here: when a saver's next frame is due, and whether there has been
+# a view, so the last one forgotten ends the process.
+declare -gA DT_RTVDUE DT_RTONCE
 DT_RTHADV=
 # The calls the desktop has revoked (`revoke SEQ`: a key it took as
 # declined when no answer came in time, ADR 0050), noted as their lines
@@ -553,14 +554,16 @@ fn dt_rtcalled(line) {
 	case ${w[0]} in
 	call) dt_rtcall "${a[@]}" ;;
 	view)
-		dt_rtopenwait "${a[@]}"
+		name=
+		console cells is "${a[0]-}" bound || name=1
 		dt_rtview "${a[@]}"
+		[ -z "$name" ] || dt_rtopenwait "${a[@]}"
 		;;
 	again)
 		name=${a[0]-}
-		[ -n "${DT_RTV["$name"]+x}" ] || return 0
+		console cells is "$name" bound || return 0
 		console cells again "$name"
-		DT_RTVNEW["$name"]=1
+		console cells mark "$name" new
 		;;
 	forget) dt_rtforget "${a[0]-}" ;;
 	revoke)
@@ -595,9 +598,9 @@ fn dt_rtcalled(line) {
 # Let a view go here, at the desktop's `forget`: its cells and everything
 # kept of it.
 fn dt_rtforget(name) {
-	[ -n "${DT_RTV["$name"]+x}" ] || return 0
+	console cells is "$name" bound || return 0
 	console cells forget "$name"
-	unset DT_RTV["$name"] DT_RTVNEW["$name"] DT_RTVDUE["$name"] DT_RTVH["$name"] DT_RTVW["$name"] DT_RTWAITOPEN["$name"] DT_RTSHUT["$name"] DT_RTINAT["$name"] DT_RTROWSQ["$name"]
+	unset DT_RTVDUE["$name"] DT_RTROWSQ["$name"]
 	[ "${DT_RTFTOLD%%:*}" != "${name#w}" ] || DT_RTFTOLD=
 	return 0
 }
@@ -669,16 +672,16 @@ fn dt_rtcall(seq, target, name, ...args) {
 			pick) fn=cp_pick; rows=1 ;;
 			esac
 		fi
-	elif [[ $target =~ ^[0-9]+$ ]] && [ -n "${DT_RTSHUT["w$target"]+x}" ]; then
+	elif [[ $target =~ ^[0-9]+$ ]] && console cells is "w$target" shut; then
 		# Gone for its app since its _close ran (DT_RTSHUT): a key still on
 		# its way, a stash, anything -- none of it is run.
 		dt_log "app runtime: the desktop called $name of window $target, whose _close has run here; not run"
-	elif [[ $target =~ ^[0-9]+$ ]] && [ -n "${DT_RTV["w$target"]+x}" ] &&
+	elif [[ $target =~ ^[0-9]+$ ]] && console cells is "w$target" bound &&
 		{ [ "$name" = stash ] || [ "$name" = resume ]; }; then
 		# A window carried to a fresh process: the runtime's own, around
 		# the app's _stash and _resume.
 		fn=dt_rt$name
-	elif [[ $target =~ ^[0-9]+$ ]] && [ -n "${DT_RTV["w$target"]+x}" ]; then
+	elif [[ $target =~ ^[0-9]+$ ]] && console cells is "w$target" bound; then
 		# Its menus or its context menu: built here and pushed when
 		# different from the last, never answered as a call. An edit is
 		# done whole here, as the desktop does one for its own window: the
@@ -704,7 +707,7 @@ fn dt_rtcall(seq, target, name, ...args) {
 			if [ -n "$DT_IMEPRE" ] && dt_imeaction "${args[0]-}"; then
 				name=
 				st=0
-				DT_RTVNEW["w$target"]=1
+				console cells mark "w$target" new
 			fi
 			;;
 		lit)
@@ -750,10 +753,7 @@ fn dt_rtcall(seq, target, name, ...args) {
 				[ "${args[0]##*-}" != release ] || unset DT_RTGRAB["w$target"]
 				;;
 			esac
-			if [ -z "$name" ]; then
-				DT_RTVNEW["w$target"]=1
-				DT_RTINAT["w$target"]=${EPOCHREALTIME/./}
-			fi
+			[ -n "$name" ] || console cells mark "w$target" new input
 			;;
 		esac
 		if [ "$name" = click ]; then
@@ -791,9 +791,9 @@ fn dt_rtcall(seq, target, name, ...args) {
 		elif [[ $fn == dt_rt@(stash|resume) ]]; then
 			"$fn" "$target" "${args[@]}"
 			st=$?
-			DT_RTVNEW["w$target"]=1
+			console cells mark "w$target" new
 			# Taken up in place of its _open, which is never told for it.
-			[ "$name" != resume ] || unset DT_RTWAITOPEN["w$target"]
+			[ "$name" != resume ] || console cells mark "w$target" open
 		else
 			dt_appcall "$target" "$fn" "${args[@]}"
 			st=$?
@@ -802,18 +802,18 @@ fn dt_rtcall(seq, target, name, ...args) {
 			# idled or called again, though its view stays until the
 			# desktop's forget, which comes once this close is answered.
 			if [ "$name" = close ]; then
-				DT_RTSHUT["w$target"]=1
+				console cells mark "w$target" shut
 			else
-				DT_RTVNEW["w$target"]=1
+				console cells mark "w$target" new
 			fi
 			# Close asked: an app that says it may close closes it, as the
 			# desktop's own dt_closereq does in its own process; one that
 			# says not yet has asked the person, and closes it itself.
 			[ "$name" != canclose ] || [ "$st" != 0 ] || dt_del "$target"
 			case $name in
-			key | click | mouse | wheel | drop) DT_RTINAT["w$target"]=${EPOCHREALTIME/./} ;;
+			key | click | mouse | wheel | drop) console cells mark "w$target" input ;;
 			esac
-			[ "$name" != open ] || unset DT_RTWAITOPEN["w$target"]
+			[ "$name" != open ] || console cells mark "w$target" open
 		fi
 		# A map answered goes as JSON, as a request's answer does.
 		# Emitted in place, never bound: `:=` empties the slot before the
@@ -1088,8 +1088,7 @@ fn dt_rtedit(int seq, int id, op, clip = "", clipop = "") {
 	fi
 	if [ -z "$n" ]; then
 		dt_editwin "$id" "$op" "$clip" "$clipop"
-		DT_RTVNEW["w$id"]=1
-		DT_RTINAT["w$id"]=${EPOCHREALTIME/./}
+		console cells mark "w$id" new input
 		# The Select All key, sent as an edit with the key beside it: with
 		# no field and no _selall, it is the window's own key, as the
 		# desktop gives it to a window of its own.
@@ -1145,14 +1144,18 @@ fn dt_rteditback(int id, op, clip) {
 # ready. Here and never across the wire: the descriptor is this process's.
 # Timed as the desktop times a window's _idle (dt_idlecall).
 dt_rtidle() {
-	local v kind id ap t0 t
+	local w id ap t0 t
 
-	for v in "${!DT_RTV[@]}"; do
-		read -r kind id _ <<< "${DT_RTV["$v"]}"
-		[ "$kind" = win ] || continue
+	console cells pass -i
+	while w := console cells next; do
+		id=${w[6]}
 		ap=${DT[$id]["app"]-}
-		[ -n "$ap" ] && dt_has "${ap}_idle" || continue
-		[ -z "${DT_RTWAITOPEN["$v"]+x}${DT_RTSHUT["$v"]+x}" ] || continue
+		[ -n "$ap" ] || continue
+		if [ "${w[3]}" = "?" ]; then
+			dt_rtfns "${w[0]}" "$ap"
+			console cells back
+			continue
+		fi
 		DT_NOTEWIN=$id
 		slowest on "${DT_SLOWMS:-50}"
 		DT_WHO="idle:$ap"
@@ -1166,20 +1169,32 @@ dt_rtidle() {
 	return 0
 }
 
+# Which of a window's callbacks its app has, said once to the console,
+# which keeps it with the window's view: a script's functions do not change
+# from one pass to the next.
+fn dt_rtfns(v, ap) {
+	local f=
+
+	dt_has "${ap}_draw" && f+=D
+	dt_has "${ap}_dirty" && f+=d
+	dt_has "${ap}_idle" && f+=i
+	dt_has "${ap}_awake" && f+=a
+	console cells fns "$v" "${f:--}"
+}
+
 # A window's view whose _open has not yet run here: neither drawn nor its
 # _idle called until it has, since the desktop runs a window's _open before
 # anything else of it and an app counts on that. The view arrives first and
-# the open is told after it, and the two may come in two reads.
-declare -gA DT_RTWAITOPEN
-# And a window's view whose _close has run here: the window is gone for its
-# app, whose state for it _close let go, so nothing of it is drawn, idled or
-# called again -- the desktop holds its last cells until the close is
-# answered and then forgets the view, which is when this goes too.
-declare -gA DT_RTSHUT
+# the open is told after it, and the two may come in two reads. Asked of a
+# view bound for the first time; the console keeps the mark (`wait`, then
+# `open`), as it keeps a view's _close having run (`shut`): the window is
+# gone for its app, whose state for it _close let go, so nothing of it is
+# drawn, idled or called again -- the desktop holds its last cells until the
+# close is answered and then forgets the view.
 fn dt_rtopenwait(name, gen, h, w, kind = "", ...args) {
-	[ "$kind" = win ] && [ -z "${DT_RTV["$name"]+x}" ] && [[ ${args[0]-} =~ ^[0-9]+$ ]] || return 0
+	[ "$kind" = win ] && [[ ${args[0]-} =~ ^[0-9]+$ ]] || return 0
 	[ -n "${DT[${args[0]}]["open"]-}" ] || return 0
-	DT_RTWAITOPEN["$name"]=1
+	console cells mark "$name" wait
 }
 
 # The tickers the app interface registers in every process, kept before
@@ -1244,17 +1259,14 @@ fn dt_rtview(name, gen, h, w, kind = "", ...args) {
 	fi
 	# A window this process draws for the first time says the size its
 	# app wants for it, which the desktop takes for one it launched.
-	[ "$kind" != win ] || [ -n "${DT_RTV["$name"]+x}" ] || dt_rtsizetell "${args[0]}"
-	DT_RTV["$name"]="$kind ${args[*]}"
-	DT_RTVH["$name"]=$h
-	DT_RTVW["$name"]=$w
+	[ "$kind" != win ] || console cells is "$name" bound || dt_rtsizetell "${args[0]}"
+	console cells bind "$name" "$kind" "${args[@]}"
 	# A pop-up's view is its rectangle: its size is the one its _popmouse
 	# reads, as it reads the desktop's DT_POPH where the desktop runs it.
 	if [ "$kind" = pop ]; then
 		DT_POPH=$h
 		DT_POPW=$w
 	fi
-	DT_RTVNEW["$name"]=1
 	unset DT_RTVDUE["$name"]
 	DT_RTHADV=1
 	return 0
@@ -1267,121 +1279,80 @@ fn dt_rtview(name, gen, h, w, kind = "", ...args) {
 # the desktop times a window's draw. A pane, a strip module and a saver are
 # drawn as the desktop draws them (dt_rtkind).
 dt_rtdraw() {
-	local v kind id dh dw or oc ap drew= t0 t now held= dirty= ia hm hold= ans= next= dy
+	local w id ap t drew=
 
-	now=${EPOCHREALTIME/./}
-	for v in "${!DT_RTV[@]}"; do
-		read -r kind id dh dw or oc <<< "${DT_RTV["$v"]}"
-		if [ "$kind" != win ]; then
-			dt_rtkind "$v" && drew=1
+	console cells pass "${DT_TERMMS:-70}" "${DT_ANSWERMS:-300}" "$DT_INK" "$DT_FACE"
+	while w := console cells next; do
+		if [ "${w[5]}" != win ]; then
+			dt_rtkind "${w[@]}" && drew=1
 			continue
 		fi
+		id=${w[6]}
 		ap=${DT[$id]["app"]-}
 		[ -n "$ap" ] || continue
-		# A window of an app with no _draw (Archives, whose window is its
-		# own and draws nothing) is its blank face, as the desktop draws
-		# one in its own process: sent once, so its view has its cells.
-		if ! dt_has "${ap}_draw"; then
-			[ -n "${DT_RTVNEW["$v"]+x}" ] || continue
-			unset DT_RTVNEW["$v"]
-			console cells clear "$v"
-			drew=1
+		if [ "${w[3]}" = "?" ]; then
+			dt_rtfns "${w[0]}" "$ap"
+			console cells back
 			continue
 		fi
-		[ -z "${DT_RTWAITOPEN["$v"]+x}${DT_RTSHUT["$v"]+x}" ] || continue
-		dy=
-		if [ -z "${DT_RTVNEW["$v"]+x}" ] && dt_has "${ap}_dirty"; then
-			"${ap}_dirty" "$id" || continue
-			dy=1
-		fi
-		# Dirty only by what it watches -- a terminal's program writing --
-		# and drawn less than DT_TERMMS ago: held, as the desktop holds a
-		# frame its terminals' output asks for. What the desktop told it
-		# (a key, a click, a view bound) is never held, and neither is the
-		# answer to it: a window's output within DT_ANSWERMS of the input
-		# it was given (a terminal's echo), as the desktop draws the
-		# focused window's at once (dt_answer). A window playing video
-		# (dt_live) is held to DT_LIVEMS instead, as the desktop holds
-		# its frames (dt_holdms); 0 holds it like any other output.
-		if [ -z "${DT_RTVNEW["$v"]+x}" ]; then
-			ia=${DT_RTINAT["$v"]:-0}
-			hm=${DT_TERMMS:-70}
-			[ -z "${DT_LIVE[$id]-}" ] || [ "${DT_LIVEMS:-0}" -le 0 ] || [ "$DT_LIVEMS" -ge "$hm" ] || hm=$DT_LIVEMS
-			if [ $((now - DT_RTDRAWN)) -lt $((hm * 1000)) ] &&
-			   [ $((now - ia)) -ge $((${DT_ANSWERMS:-300} * 1000)) ]; then
-				held=1
-				[ -n "$hold" ] && [ "$hold" -le "$hm" ] || hold=$hm
-				continue
-			fi
-			dirty=1
-			[ $((now - ia)) -ge $((${DT_ANSWERMS:-300} * 1000)) ] || ans=1
-			if [ -n "$dy" ]; then
-				[ -n "$next" ] && [ "$next" -le "$hm" ] || next=$hm
-			fi
-		else
-			ans=1
-		fi
-		unset DT_RTVNEW["$v"]
-		console cells clear "$v"
-		console pen "$DT_INK" "$DT_FACE"
+		# Its app says whether it is due (_dirty), unless it is new; the
+		# console holds one dirty only by what it watches, as the desktop
+		# holds a frame its terminals' output asks for -- never one given
+		# input within DT_ANSWERMS, a terminal's echo -- and otherwise
+		# clears it and sets the pen and origin its _draw begins with.
+		[ "${w[4]}" = 1 ] || [[ ${w[3]} != *d* ]] || "${ap}_dirty" "$id" || continue
+		console cells draw "${w[0]}" "${DT_LIVE[$id]:+${DT_LIVEMS:-0}}" || continue
 		DT_NOTEWIN=$id
 		dt_wclear "$id"
 		# Its field is live again only if this draw draws it focused, as
 		# the desktop's dt_win has it.
 		dt_fieldstale "$id"
-		[ "$or$oc" = 00 ] || console pane origin "$v" "$or" "$oc"
 		DT_WHO="win:$ap"
 		slowest on "${DT_SLOWMS:-50}"
-		t0=${EPOCHREALTIME/./}
-		"${ap}_draw" "$id" "$dh" "$dw" "${DT[$id]["row"]-0}" "${DT[$id]["col"]-0}"
-		t=$((${EPOCHREALTIME/./} - t0))
+		"${ap}_draw" "$id" "${w[7]}" "${w[8]}" "${DT[$id]["row"]-0}" "${DT[$id]["col"]-0}"
+		t := console cells drawn "${w[0]}"
 		DT_WHO=
 		[ "$t" -lt 1000 ] || dt_spent "win:$ap" "$t" "$ap"
-		[ "$or$oc" = 00 ] || console pane origin "$v" 0 0
 		DT_NOTEWIN=
-		drew=1
-		dt_rtfieldtell "$id"
-		dt_rttextattell "$id"
-		dt_rtawaketell "$id" "$ap"
+		# What the desktop is told after a draw, each only when it may
+		# have changed: the field's state while focused, the text an
+		# input method writes at, and whether the window keeps the
+		# machine awake.
+		[ "$DT_FOCUS" != "$id" ] || dt_rtfieldtell "$id"
+		[ -n "${DT_RTTAT[$id]+x}" ] && [ "${DT_RTTAT[$id]}" = "${DT_TEXTAT["$id"]-}" ] ||
+			dt_rttextattell "$id"
+		[[ ${w[3]} != *a* ]] || dt_rtawaketell "$id" "$ap"
 	done
-	[ -z "$drew" ] || console flush > /dev/null
-	[ -z "$dirty" ] || DT_RTDRAWN=$now
+	t := console cells done "$drew"
 	# A press on a field that did not have the keys, which it has now:
 	# the cursor goes where it landed, after the draw, as the desktop's
 	# dt_draw has it.
 	[ -z "${DT_FDGO-}" ] || dt_fdgo
 	# The rest of a held frame is waited out quietly: what the app watches
 	# keeps in its own buffer meanwhile, and the desktop's socket, input,
-	# still ends the wait at once.
-	if [ -n "$held" ]; then
+	# still ends the wait at once. A frame drawn for output alone -- a
+	# window its _dirty called dirty with no input behind it -- starts the
+	# hold its next output would only meet on waking, so the wait after it
+	# sleeps through the hold first (DT_RTHOLDQ, counted from when this
+	# frame began, as a held frame's is) and only then listens: a program
+	# writing all the time wakes this process once a frame rather than
+	# twice. Input still ends the wait at once, a window answering it is
+	# never held, and a window with no _dirty is drawn when something asked
+	# for the pass, not on this hold's clock.
+	case $t in
+	quiet\ *)
 		DT_RTQUIET=1
-		dt_want $(((DT_RTDRAWN + hold * 1000 - now) / 1000 + 1))
-	# A frame drawn for output alone -- a window its _dirty called dirty
-	# with no input behind it -- starts the hold its next output would
-	# only meet on waking, so the wait after it sleeps through the hold
-	# first (DT_RTHOLDQ, counted from when this frame began, as a held
-	# frame's is) and only then listens: a program writing all the time
-	# wakes this process once a frame rather than twice -- the second wake
-	# found the frame held and drew nothing. Input still ends the wait at
-	# once, a window answering it is never held, and a window with no
-	# _dirty is drawn when something asked for the pass, not on this
-	# hold's clock.
-	elif [ -n "$next" ] && [ -z "$ans" ]; then
-		t=$(((DT_RTDRAWN + next * 1000 - ${EPOCHREALTIME/./}) / 1000 + 1))
-		[ "$t" -lt 1 ] || DT_RTHOLDQ=$t
-	fi
+		dt_want "${t#quiet }"
+		;;
+	hold\ *) DT_RTHOLDQ=${t#hold } ;;
+	esac
 	return 0
 }
-# When a view dirty only by what it watches was last drawn, in microseconds;
-# and whether the next wait is a held frame's, quiet to what it watches.
-DT_RTDRAWN=0
+# Whether the next wait is a held frame's, quiet to what it watches.
 DT_RTQUIET=
 # How long, in ms, the wait after a frame drawn for output alone is quiet
 # before it listens to what it watches (dt_rtdraw).
 DT_RTHOLDQ=
-# When each window this process draws was last given input, in
-# microseconds: its output is not held for DT_ANSWERMS after.
-declare -gA DT_RTINAT
 # Who has each window's left press until its release (`call ... mouse`):
 # wg, a scrollbar or a field it drew; mouse, its _mouse; click, nobody
 # past the press.
@@ -1404,10 +1375,10 @@ DT_RTAGAIN=
 # before it (lit while the pointer is over it); a saver begins on a new or
 # asked-again view and then draws a frame each period, never cleared
 # between them, since each frame draws only what moved.
-fn dt_rtkind(v) {
-	local kind a b c d e f now r ms who t0 t
+fn dt_rtkind(v, int vh, int vw, fns, fresh, kind, ...rest) {
+	local a=${rest[0]-} b=${rest[1]-} c=${rest[2]-} d=${rest[3]-} e=${rest[4]-} f=${rest[5]-}
+	local now r ms who t0 t
 
-	read -r kind a b c d e f <<< "${DT_RTV["$v"]}"
 	case $kind in
 	pane)
 		who=$b
@@ -1417,12 +1388,12 @@ fn dt_rtkind(v) {
 		DT_NOTEWIN=$a
 		dt_wclear "$a"
 		console pane origin "w$a" "$c" "$d"
-		unset DT_RTVNEW["$v"]
+		console cells mark "$v" old
 		DT_WHO="pane:$who"
 		slowest on "${DT_SLOWMS:-50}"
 		t0=${EPOCHREALTIME/./}
 		if dt_has "${who}_draw"; then
-			"${who}_draw" "$a" "${DT_RTVH["$v"]}" "$((DT_RTVW["$v"] - e + d))" "$e"
+			"${who}_draw" "$a" "$vh" "$((vw - e + d))" "$e"
 		else
 			# Its rows, as the panel draws them: the selection lit while
 			# the panel's keys are the pane's (the view's last word), and
@@ -1434,7 +1405,7 @@ fn dt_rtkind(v) {
 				PW[$a]["top"]=0
 				PW[$a]["last"]=-1
 			fi
-			cp_rowsdraw "$a" "$who" "${DT_RTVH["$v"]}" "$((DT_RTVW["$v"] - 1))" "$e"
+			cp_rowsdraw "$a" "$who" "$vh" "$((vw - 1))" "$e"
 			dt_rtrowstold "$a" "$who"
 			# What reached these rows before they were built, now; what
 			# it changes is drawn at the next pass, asked for at once.
@@ -1458,7 +1429,7 @@ fn dt_rtkind(v) {
 		else
 			console pen "$DT_IDLE" "$DT_FACE"
 		fi
-		unset DT_RTVNEW["$v"]
+		console cells mark "$v" old
 		DT_WHO="strip:$who"
 		slowest on "${DT_SLOWMS:-50}"
 		t0=${EPOCHREALTIME/./}
@@ -1478,18 +1449,18 @@ fn dt_rtkind(v) {
 		DT_WHO="saver:$who"
 		slowest on "${DT_SLOWMS:-50}"
 		t0=${EPOCHREALTIME/./}
-		if [ -n "${DT_RTVNEW["$v"]+x}" ]; then
-			unset DT_RTVNEW["$v"]
+		if [ "$fresh" = 1 ]; then
+			console cells mark "$v" old
 			console cells clear "$v"
 			console pen white black
-			"${who}_start" "${DT_RTVH["$v"]}" "${DT_RTVW["$v"]}"
+			"${who}_start" "$vh" "$vw"
 		elif [ "$now" -lt "${DT_RTVDUE["$v"]:-0}" ]; then
 			dt_want $((DT_RTVDUE["$v"] - now))
 			DT_WHO=
 			return 1
 		fi
 		console cells touch "$v"
-		"${who}_frame" "${DT_RTVH["$v"]}" "${DT_RTVW["$v"]}"
+		"${who}_frame" "$vh" "$vw"
 		DT_RTVDUE["$v"]=$((now + ms))
 		dt_want "$ms"
 		;;
@@ -1498,18 +1469,18 @@ fn dt_rtkind(v) {
 		r := console cells at "$v"
 		console cells clear "$v"
 		console pen "$DT_INK" "$DT_FACE"
-		unset DT_RTVNEW["$v"]
+		console cells mark "$v" old
 		DT_WHO="pop:$who"
 		slowest on "${DT_SLOWMS:-50}"
 		t0=${EPOCHREALTIME/./}
-		"$b" "$r" 0 "${DT_RTVH["$v"]}" "${DT_RTVW["$v"]}"
+		"$b" "$r" 0 "$vh" "$vw"
 		;;
 	bar)
 		who=$a
 		console cells clear "$v"
 		console pen "$DT_INK" "$DT_BAR"
 		console pane origin bar 0 $((c - ${DT_PRIMARY_COL:-0}))
-		unset DT_RTVNEW["$v"]
+		console cells mark "$v" old
 		DT_WHO="bar:$who"
 		slowest on "${DT_SLOWMS:-50}"
 		t0=${EPOCHREALTIME/./}
@@ -1554,7 +1525,7 @@ fn dt_rthover(int id, int r, int c) {
 	[ "$was" != "$DT_HOTWIN $DT_HOTTAG" ] || return 0
 	# What it says as a tooltip, which the desktop shows (dt_wintip), told
 	# when it changes; a pane of rows has none.
-	if [ -n "${DT_RTV["w$id"]+x}" ]; then
+	if console cells is "w$id" bound; then
 		tag=
 		[ -z "$DT_HOTTAG" ] || tag=${WT[$id]["$DT_HOTTAG"]-}
 		if [ "${DT_RTTIP[$id]-}" != "$tag" ]; then
@@ -1562,8 +1533,8 @@ fn dt_rthover(int id, int r, int c) {
 			dt_rtsend tell dt_wintip "$id" "$tag"
 		fi
 	fi
-	[ -z "${DT_RTV["w$id"]+x}" ] || DT_RTVNEW["w$id"]=1
-	[ -z "${was%% *}" ] || [ -z "${DT_RTV["w${was%% *}"]+x}" ] || DT_RTVNEW["w${was%% *}"]=1
+	console cells mark "w$id" new
+	[ -z "${was%% *}" ] || console cells mark "w${was%% *}" new
 	return 0
 }
 
@@ -1697,6 +1668,7 @@ DT_RTREFUSED=
 DT_RTREJOINMS="${DT_RTREJOINMS-15000}"
 dt_rtrejoin() {
 	local t=$DT_RTCARRY end now l v
+	local -a vs
 
 	DT_RTCARRY=
 	unset DT_RTBUF["$DT_RTFD"] DT_RTMORE["$DT_RTFD"]
@@ -1737,11 +1709,10 @@ dt_rtrejoin() {
 	for l in "${DT_RTLOADL[@]}"; do
 		send "$DT_RTFD" "$l" 2> /dev/null || return 1
 	done
-	for v in "${!DT_RTV[@]}"; do
-		DT_RTVNEW["$v"]=1
-	done
+	console cells mark -a new
 	dt_rtcells || return 1
-	for v in "${!DT_RTV[@]}"; do
+	vs := console cells names
+	for v in "${vs[@]}"; do
 		console cells again "$v" 2> /dev/null
 	done
 	console watch -i "$DT_RTFD" || return 1
@@ -1782,15 +1753,16 @@ fn dt_rtjobrun(d, int n, kind, tag, f, ...args) {
 # restart means to it -- a game in play waits, paused.
 DT_RTKEPT=
 dt_rtkept() {
-	local v kind id ap
+	local v id ap
+	local -a vs
 
-	for v in "${!DT_RTV[@]}"; do
-		read -r kind id _ <<< "${DT_RTV["$v"]}"
-		[ "$kind" = win ] || continue
+	vs := console cells names -w
+	for v in "${vs[@]}"; do
+		id=${v#w}
 		ap=${DT[$id]["app"]-}
 		[ -n "$ap" ] && dt_has "${ap}_resume" || continue
 		DT_RTKEPT=1 dt_appcall "$id" "${ap}_resume"
-		DT_RTVNEW["$v"]=1
+		console cells mark "$v" new
 	done
 	return 0
 }
@@ -1910,9 +1882,7 @@ fn dt_rtmirrored(...w) {
 	# desktop's own windows are drawn after it changes: every window this
 	# process draws is drawn again. An entry alone redrew nothing, so the
 	# Clipboard's pin and Use showed only once something else drew.
-	for k in "${!DT_RTV[@]}"; do
-		[[ $k != w* ]] || DT_RTVNEW["$k"]=1
-	done
+	console cells mark -w new
 	return 0
 }
 
@@ -1963,7 +1933,7 @@ dt_rtrun() {
 			DT_RTSHOWSEQ=()
 			send "$DT_RTFD" "$l" 2> /dev/null || dt_log "app runtime: the desktop has gone"
 		fi
-		if [ -n "$DT_RTHADV" ] && [ "${#DT_RTV[@]}" = 0 ]; then
+		if [ -n "$DT_RTHADV" ] && ! console cells any; then
 			if [ -z "$DT_RTBARS" ] && ! dt_rtworking; then
 				console unwatch "$DT_RTFD"
 				dt_log "app runtime: its last window has gone; this app ends"

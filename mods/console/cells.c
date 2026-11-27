@@ -41,7 +41,32 @@ typedef struct cw_av {
 	   up, and how many rows. */
 	int *mv;
 	size_t nmv;
+	/* What the app's runtime bound it as (`cells bind`): its kind -- win,
+	   pane, strip, saver, pop, bar -- and that kind's words, null until
+	   bound; which of its window's callbacks its app has (CW_F*, -1 until
+	   said); and its frame state, here alone: new (drawn whole on the
+	   next pass), waiting for its _open, shut after its _close, when it
+	   was last given input, and when its drawing began (microseconds of
+	   the monotonic clock). */
+	char *kind;
+	vec args;
+	int fns;
+	int fresh, wait, shut;
+	long long inat, t0;
 } cw_av;
+
+#ifndef CW_FDRAW
+#define CW_FDRAW 1
+#endif
+#ifndef CW_FDIRTY
+#define CW_FDIRTY 2
+#endif
+#ifndef CW_FIDLE
+#define CW_FIDLE 4
+#endif
+#ifndef CW_FAWAKE
+#define CW_FAWAKE 8
+#endif
 
 /* A translucency an app set, by the ID the record names it with. */
 typedef struct cw_ts {
@@ -178,6 +203,9 @@ void cw_hex(str *o, unsigned v)
 	for (; sh >= 0; sh -= 4)
 		s_ch(o, "0123456789abcdef"[(v >> sh) & 15]);
 }
+
+void cw_runbind(cw_av *v);
+static size_t cw_ri;
 
 /* A view of this app's own console by name, or null. */
 cw_av *cw_afind(const char *nm)
@@ -1315,8 +1343,11 @@ int cw_aforget(const char *nm)
 				cw_picfree(j);
 		free(v->mv);
 		free(v->nm);
+		cw_runbind(v);
 		free(v);
 		cw_avs.p[i] = cw_avs.p[--cw_avs.n];
+		if (cw_ri > i)
+			cw_ri--;
 		cw_layout();
 		return 1;
 	}
@@ -2433,15 +2464,445 @@ void cw_vpshow(cw_view *v, cn_pane *p)
 	}
 }
 
-/* console cells ...: an app's own side (open, view, forget, clear, again)
-   and the desktop's (own, drop, take, show). */
+/* The app runtime's frame (ADR 0050): which views a pass draws or idles,
+   held as the desktop holds a frame its terminals' output asks for, and
+   timed -- the per-view bookkeeping of a pass, kept here so the script
+   calls only each view's own callbacks. */
+
+/* Let go of what a view was bound as. */
+void cw_runbind(cw_av *v)
+{
+	size_t i;
+
+	for (i = 0; i < v->args.n; i++)
+		free(v->args.p[i]);
+	v_free(&v->args);
+	free(v->kind);
+	v->kind = 0;
+}
+
+/* Microseconds on the monotonic clock. */
+long long cw_us(void)
+{
+	struct timespec t;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (long long)t.tv_sec * 1000000 + t.tv_nsec / 1000;
+}
+
+/* A pass: whether it idles (1) or draws (0), when it began, the hold and
+   answer budgets and the pen a window's draw begins with, when a window
+   drawn for output was last drawn, and what the pass found: something
+   held (and for how long at most), a window drawn for output alone (and
+   the hold after it), one answering input, one drawn for output at all,
+   anything drawn; and the view it last handed out, for `cur`. When a
+   window was last drawn for output is cw_rlast. */
+static int cw_rmode, cw_rterm = 70, cw_rans = 300;
+static unsigned cw_rink, cw_rface;
+static long long cw_rnow, cw_rlast;
+static int cw_rheld, cw_rhold, cw_rnext, cw_ranswer, cw_rdirty, cw_rdrew;
+static cw_av *cw_rcur;
+
+/* Hand a view to the script as RET: name, height, width, its callbacks
+   (letters D d i a, or ? while unsaid), whether new, its kind and words. */
+void cw_rhand(sh *s, cw_av *v)
+{
+	vec o;
+	str f, hb, wb;
+	size_t i;
+
+	memset(&o, 0, sizeof o);
+	s_init(&f);
+	s_init(&hb);
+	s_init(&wb);
+	if (v->fns < 0)
+		s_ch(&f, '?');
+	else {
+		if (v->fns & CW_FDRAW)
+			s_ch(&f, 'D');
+		if (v->fns & CW_FDIRTY)
+			s_ch(&f, 'd');
+		if (v->fns & CW_FIDLE)
+			s_ch(&f, 'i');
+		if (v->fns & CW_FAWAKE)
+			s_ch(&f, 'a');
+		if (!f.n)
+			s_ch(&f, '-');
+	}
+	s_num(&hb, v->h);
+	s_num(&wb, v->w);
+	v_add(&o, v->nm);
+	v_add(&o, hb.p);
+	v_add(&o, wb.p);
+	v_add(&o, f.p);
+	v_add(&o, v->fresh ? "1" : "0");
+	v_add(&o, v->kind);
+	for (i = 0; i < v->args.n; i++)
+		v_add(&o, v->args.p[i]);
+	hibr_retn(s, (char **)o.p, o.n);
+	v_free(&o);
+	s_free(&f);
+	s_free(&hb);
+	s_free(&wb);
+	cw_rcur = v;
+}
+
+/* The next view of this pass, or status 1 when there is none: a window
+   waiting for its _open or shut after its _close is passed over, and in an
+   idle pass so is any window with no _idle; one with no _draw is its blank
+   face, cleared once when new and never handed out. A view of another kind
+   is handed to the script whole, in a drawing pass only. */
+int cw_rnextv(sh *s)
+{
+	cw_av *v;
+
+	while (cw_ri < cw_avs.n) {
+		v = cw_avs.p[cw_ri++];
+		if (!v->kind)
+			continue;
+		if (strcmp(v->kind, "win")) {
+			if (cw_rmode)
+				continue;
+			cw_rhand(s, v);
+			return HIBR_OK;
+		}
+		if (v->fns < 0) {
+			cw_rhand(s, v);
+			return HIBR_OK;
+		}
+		if (!cw_rmode && !(v->fns & CW_FDRAW)) {
+			if (v->fresh) {
+				v->fresh = 0;
+				cw_clear(v->nm);
+				cw_rdrew = 1;
+			}
+			continue;
+		}
+		if (v->wait || v->shut)
+			continue;
+		if (cw_rmode && !(v->fns & CW_FIDLE))
+			continue;
+		cw_rhand(s, v);
+		return HIBR_OK;
+	}
+	return HIBR_FAIL;
+}
+
+/* A window of this pass its app says is due (`cells draw NAME [LIVEMS]`):
+   one dirty only by what it watches and drawn less than the hold ago is
+   held (status 1), unless it was given input within the answer budget --
+   a terminal's echo. Otherwise it is cleared, the pen set, its origin set,
+   and its drawing timed from now. LIVEMS, a window playing video, holds it
+   to that instead where shorter. */
+int cw_rdraw(const char *nm, const char *live)
+{
+	cw_av *v = cw_afind(nm);
+	cn_pane *p;
+	int hm = cw_rterm, lv;
+	long long ia;
+
+	if (!v || !v->kind) {
+		lg(HIBR_LERR, "console cells draw: %s: no such view", nm);
+		return 2;
+	}
+	if (!v->fresh) {
+		lv = live && *live ? atoi(live) : 0;
+		if (lv > 0 && lv < hm)
+			hm = lv;
+		ia = v->inat;
+		if (cw_rnow - cw_rlast < (long long)hm * 1000 &&
+		    cw_rnow - ia >= (long long)cw_rans * 1000) {
+			cw_rheld = 1;
+			if (!cw_rhold || hm < cw_rhold)
+				cw_rhold = hm;
+			return HIBR_FAIL;
+		}
+		cw_rdirty = 1;
+		if (cw_rnow - ia < (long long)cw_rans * 1000)
+			cw_ranswer = 1;
+		if ((v->fns & CW_FDIRTY) && (!cw_rnext || hm < cw_rnext))
+			cw_rnext = hm;
+	} else
+		cw_ranswer = 1;
+	v->fresh = 0;
+	cw_clear(nm);
+	cn_pen(cw_rink, cw_rface, 0);
+	cn_penul(DP_DEFAULT);
+	cn_keepfb(DP_DEFAULT);
+	if (v->args.n >= 5 && (atoi(v->args.p[3]) || atoi(v->args.p[4]))) {
+		p = cn_pfind(v->pn);
+		if (p) {
+			p->orow = atoi(v->args.p[3]);
+			p->ocol = atoi(v->args.p[4]);
+		}
+	}
+	v->t0 = cw_us();
+	return HIBR_OK;
+}
+
+/* A window's drawing done (`cells drawn NAME`): its origin put back and
+   how long it took, in microseconds, answered. */
+int cw_rdrawn(sh *s, const char *nm)
+{
+	cw_av *v = cw_afind(nm);
+	cn_pane *p;
+	str o;
+
+	if (!v) {
+		lg(HIBR_LERR, "console cells drawn: %s: no such view", nm);
+		return 2;
+	}
+	if (v->args.n >= 5 && (atoi(v->args.p[3]) || atoi(v->args.p[4]))) {
+		p = cn_pfind(v->pn);
+		if (p) {
+			p->orow = 0;
+			p->ocol = 0;
+		}
+	}
+	cw_rdrew = 1;
+	s_init(&o);
+	s_fmt(&o, "%lld", cw_us() - v->t0);
+	hibr_ret(s, o.p);
+	if (!s->bind)
+		printf("%s\n", o.p);
+	s_free(&o);
+	return HIBR_OK;
+}
+
+/* The pass done (`cells done [DREW]`): what was drawn sent, DREW saying
+   the script drew a view of another kind; and how the wait after it
+   begins answered -- `quiet MS` for a frame held, the rest of its hold
+   waited out quietly; `hold MS` after a frame drawn for output alone,
+   which sleeps through its hold before it listens; or nothing. */
+int cw_rdone(sh *s, const char *drew)
+{
+	str o;
+	long long t;
+
+	if (cw_rdrew || (drew && *drew))
+		cn_flush();
+	if (cw_rdirty)
+		cw_rlast = cw_rnow;
+	s_init(&o);
+	if (cw_rheld)
+		s_fmt(&o, "quiet %lld", (cw_rlast + (long long)cw_rhold * 1000 - cw_rnow) / 1000 + 1);
+	else if (cw_rnext && !cw_ranswer) {
+		t = (cw_rlast + (long long)cw_rnext * 1000 - cw_us()) / 1000 + 1;
+		if (t >= 1)
+			s_fmt(&o, "hold %lld", t);
+	}
+	hibr_ret(s, o.p ? o.p : "");
+	if (!s->bind && o.n)
+		printf("%s\n", o.p);
+	s_free(&o);
+	return HIBR_OK;
+}
+
+/* Set what a view is bound as. */
+int cw_rbind(const char *nm, int ac, char **av)
+{
+	cw_av *v = cw_afind(nm);
+	int i;
+
+	if (!v) {
+		lg(HIBR_LERR, "console cells bind: %s: no such view", nm);
+		return 0;
+	}
+	cw_runbind(v);
+	v->kind = xs(av[0]);
+	for (i = 1; i < ac; i++)
+		v_add(&v->args, xs(av[i]));
+	v->fns = -1;
+	v->fresh = 1;
+	return 1;
+}
+
+/* Mark a view -- or every bound view (-a), or every window (-w) -- new,
+   old, waiting for its _open, opened, shut, or given input; several marks
+   at once. A view not bound is no fault: status 1. */
+int cw_rmark(const char *nm, int ac, char **av)
+{
+	cw_av *v;
+	size_t i;
+	int j, any = 0, all = !strcmp(nm, "-a"), win = !strcmp(nm, "-w");
+
+	for (i = 0; i < cw_avs.n; i++) {
+		v = cw_avs.p[i];
+		if (!v->kind)
+			continue;
+		if (all || win) {
+			if (win && strcmp(v->kind, "win"))
+				continue;
+		} else if (strcmp(v->nm, nm))
+			continue;
+		any = 1;
+		for (j = 0; j < ac; j++) {
+			if (!strcmp(av[j], "new"))
+				v->fresh = 1;
+			else if (!strcmp(av[j], "old"))
+				v->fresh = 0;
+			else if (!strcmp(av[j], "wait"))
+				v->wait = 1;
+			else if (!strcmp(av[j], "open"))
+				v->wait = 0;
+			else if (!strcmp(av[j], "shut"))
+				v->shut = 1;
+			else if (!strcmp(av[j], "input"))
+				v->inat = cw_us();
+			else {
+				lg(HIBR_LERR, "console cells mark: %s: not a mark", av[j]);
+				return 2;
+			}
+		}
+		if (!all && !win)
+			break;
+	}
+	return any ? HIBR_OK : HIBR_FAIL;
+}
+
+/* Say which of a view's window callbacks its app has: letters D (draw),
+   d (dirty), i (idle) and a (awake), or - for none. */
+int cw_rfns(const char *nm, const char *f)
+{
+	cw_av *v = cw_afind(nm);
+
+	if (!v)
+		return HIBR_FAIL;
+	v->fns = 0;
+	for (; *f; f++)
+		v->fns |= *f == 'D' ? CW_FDRAW : *f == 'd' ? CW_FDIRTY :
+			  *f == 'i' ? CW_FIDLE : *f == 'a' ? CW_FAWAKE : 0;
+	return HIBR_OK;
+}
+
+/* Whether a view is bound, new, waiting for its _open, or shut. */
+int cw_ris(const char *nm, const char *what)
+{
+	cw_av *v = cw_afind(nm);
+
+	if (!v || !v->kind)
+		return HIBR_FAIL;
+	if (!strcmp(what, "bound"))
+		return HIBR_OK;
+	if (!strcmp(what, "new"))
+		return v->fresh ? HIBR_OK : HIBR_FAIL;
+	if (!strcmp(what, "wait"))
+		return v->wait ? HIBR_OK : HIBR_FAIL;
+	if (!strcmp(what, "shut"))
+		return v->shut ? HIBR_OK : HIBR_FAIL;
+	lg(HIBR_LERR, "console cells is: %s: bound, new, wait or shut", what);
+	return 2;
+}
+
+/* The names of the bound views (of windows alone with -w), as a list. */
+int cw_rnames(sh *s, int win)
+{
+	vec o;
+	size_t i;
+	cw_av *v;
+
+	memset(&o, 0, sizeof o);
+	for (i = 0; i < cw_avs.n; i++) {
+		v = cw_avs.p[i];
+		if (v->kind && (!win || !strcmp(v->kind, "win")))
+			v_add(&o, v->nm);
+	}
+	hibr_retn(s, (char **)o.p, o.n);
+	v_free(&o);
+	return HIBR_OK;
+}
+
+/* Whether any view is bound. */
+int cw_rany(void)
+{
+	size_t i;
+
+	for (i = 0; i < cw_avs.n; i++)
+		if (((cw_av *)cw_avs.p[i])->kind)
+			return HIBR_OK;
+	return HIBR_FAIL;
+}
+
+/* Begin a pass (`cells pass TERMMS ANSWERMS INK FACE`, or `pass -i` for
+   the idle one). */
+int cw_rpass(int ac, char **av)
+{
+	cw_ri = 0;
+	cw_rcur = 0;
+	if (ac == 4 && !strcmp(av[3], "-i")) {
+		cw_rmode = 1;
+		return HIBR_OK;
+	}
+	if (ac != 7 || !cn_isint(av[3]) || !cn_isint(av[4])) {
+		lg(HIBR_LERR, "usage: console cells pass TERMMS ANSWERMS INK FACE | pass -i");
+		return 2;
+	}
+	if (cn_colour(av[5], &cw_rink) != HIBR_OK || cn_colour(av[6], &cw_rface) != HIBR_OK) {
+		lg(HIBR_LERR, "console cells pass: %s %s: not colours", av[5], av[6]);
+		return HIBR_FAIL;
+	}
+	cw_rmode = 0;
+	cw_rterm = atoi(av[3]);
+	cw_rans = atoi(av[4]);
+	cw_rnow = cw_us();
+	cw_rheld = cw_rhold = cw_rnext = cw_ranswer = cw_rdirty = cw_rdrew = 0;
+	return HIBR_OK;
+}
+
+/* console cells pass|next|cur|back|draw|drawn|done|bind|mark|fns|is|names:
+   any: the app runtime's frame; 3 when the verb is none of these. */
+int cw_rverb(sh *s, int ac, char **av)
+{
+	const char *v = av[2];
+
+	if (!strcmp(v, "pass"))
+		return cw_rpass(ac, av);
+	if (!strcmp(v, "next") && ac == 3)
+		return cw_rnextv(s);
+	if (!strcmp(v, "cur") && ac == 3) {
+		if (!cw_rcur)
+			return HIBR_FAIL;
+		cw_rhand(s, cw_rcur);
+		return HIBR_OK;
+	}
+	if (!strcmp(v, "back") && ac == 3) {
+		if (cw_ri)
+			cw_ri--;
+		return HIBR_OK;
+	}
+	if (!strcmp(v, "draw") && (ac == 4 || ac == 5))
+		return cw_rdraw(av[3], ac == 5 ? av[4] : 0);
+	if (!strcmp(v, "drawn") && ac == 4)
+		return cw_rdrawn(s, av[3]);
+	if (!strcmp(v, "done") && (ac == 3 || ac == 4))
+		return cw_rdone(s, ac == 4 ? av[3] : 0);
+	if (!strcmp(v, "bind") && ac >= 5)
+		return cw_rbind(av[3], ac - 4, av + 4) ? HIBR_OK : HIBR_FAIL;
+	if (!strcmp(v, "mark") && ac >= 5)
+		return cw_rmark(av[3], ac - 4, av + 4);
+	if (!strcmp(v, "fns") && ac == 5)
+		return cw_rfns(av[3], av[4]);
+	if (!strcmp(v, "is") && ac == 5)
+		return cw_ris(av[3], av[4]);
+	if (!strcmp(v, "names") && (ac == 3 || (ac == 4 && !strcmp(av[3], "-w"))))
+		return cw_rnames(s, ac == 4);
+	if (!strcmp(v, "any") && ac == 3)
+		return cw_rany();
+	return 3;
+}
+
+/* console cells ...: an app's own side (open, view, forget, clear, again,
+   and its runtime's frame) and the desktop's (own, drop, take, show). */
 int cw_verb(sh *s, int ac, char **av)
 {
 	const char *v = ac > 2 ? av[2] : "";
 	cw_av *a;
 	str k;
+	int r;
 
 	cw_sh = s;
+	if (ac > 2 && (r = cw_rverb(s, ac, av)) != 3)
+		return r;
 	if (!strcmp(v, "open") && ac == 4 && cn_isint(av[3]))
 		return cw_open(atoi(av[3])) ? HIBR_OK : HIBR_FAIL;
 	if (!strcmp(v, "view") && (ac == 7 || ac == 8) && cn_isint(av[4]) &&
@@ -2501,7 +2962,10 @@ int cw_verb(sh *s, int ac, char **av)
 		      "[PANE] | at NAME | touch NAME | "
 		      "forget NAME | clear NAME | again NAME | own FD NAME GEN "
 		      "PANE|- ROW COL H W | drop FD [NAME] | take FD | show "
-		      "NAME [-a] | input NAME");
+		      "NAME [-a] | input NAME | pass TERMMS ANSWERMS INK FACE | "
+		      "pass -i | next | cur | back | draw NAME [LIVEMS] | drawn "
+		      "NAME | done [DREW] | bind NAME KIND WORDS... | mark "
+		      "NAME|-a|-w MARK... | fns NAME FNS | is NAME WHAT | names [-w] | any");
 	return 2;
 }
 
@@ -2517,6 +2981,8 @@ void cw_fin(void)
 	for (i = 0; i < cw_avs.n; i++) {
 		free(((cw_av *)cw_avs.p[i])->pn);
 		free(((cw_av *)cw_avs.p[i])->nm);
+		free(((cw_av *)cw_avs.p[i])->mv);
+		cw_runbind(cw_avs.p[i]);
 		free(cw_avs.p[i]);
 	}
 	while (cw_pics.n)
