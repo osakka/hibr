@@ -224,6 +224,7 @@ dt_mouse() {
 			# that window until it comes up, _mouse or not.
 			if [ "$1" = left ] && [ -n "${DT_RVC[$id]+x}" ]; then
 				DT_MOUSE=$id
+				DT_DNDLATE=
 				dt_wincall "$id" "${DT[$id]["app"]}_mouse" press left \
 					$((mr - wr)) $((mc - wa)) "$mods"
 				return 0
@@ -393,7 +394,15 @@ dt_mouse() {
 			wr=${DT[$id]["row"]}
 			wa=${DT[$id]["col"]}
 			dt_capped "$id" && wa=$((wa - 1))
-			[ "$act" = release ] && DT_MOUSE=
+			if [ "$act" = release ]; then
+				DT_MOUSE=
+				# A window drawn by its own process starts a drag
+				# when its process has read the drag that began it,
+				# which can be after this release: kept, so that drag
+				# is dropped here, as it was let go (dt_dnd).
+				DT_DNDLATE=
+				[ -z "${DT_RVC[$id]+x}" ] || DT_DNDLATE="$id $mr $mc $mods"
+			fi
 			# One drawn by its own process is told the rest of a
 			# left press it was sent, whatever took it there.
 			[ -n "$mo" ] || [ -z "${DT_RVC[$id]+x}" ] || mo=${DT[$id]["app"]}_mouse

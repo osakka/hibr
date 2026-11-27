@@ -4244,7 +4244,9 @@ check("and takes a copy back by putting the copy in the trash",
       not os.path.exists(os.path.join(D, "alpha", "file00.txt")), sc)
 if os.path.exists(os.path.join(D, "alpha", "file00.txt")):
     os.unlink(os.path.join(D, "alpha", "file00.txt"))
-sc = run("files", FW, INTO + DRAG + [release(9, 50, 16)], pre=PRE, also=TWO)
+# A copy is a job too: the copy is waited for, as the move is.
+sc = run("files", FW, INTO + DRAG + [release(9, 50, 16)], pre=PRE, also=TWO,
+         until=lambda s: os.path.exists(os.path.join(D, "alpha", "file00.txt")))
 copied = os.path.exists(os.path.join(D, "alpha", "file00.txt")) and \
          os.path.exists(os.path.join(D, "file00.txt"))
 check("and with ctrl held it is copied instead", copied, sc)
@@ -4252,7 +4254,9 @@ sc = run("files", FW, INTO + DRAG + [release(9, 50, 16)], pre=PRE, also=TWO,
          end=None, until="already exists")
 check("nothing is ever put over a file already there: it is asked about first",
       sc.find("An item named file00.txt already exists in alpha.") is not None, sc)
-if copied:
+# Whatever reached alpha goes, so the next check starts from an empty one
+# whether or not these passed.
+if os.path.exists(os.path.join(D, "alpha", "file00.txt")):
     os.unlink(os.path.join(D, "alpha", "file00.txt"))
 
 TRASH = tempfile.mkdtemp(prefix="hibr-trash-")
@@ -4374,7 +4378,9 @@ check("and so does Edit > Select All (#372)",
 
 PICK = [press(5, 5), press(6, 5, 16), press(6, 5), drag(6, 9), drag(9, 50),
         release(9, 50)]
-sc = run("files", FW, INTO + PICK, pre=PRE, also=TWO)
+sc = run("files", FW, INTO + PICK, pre=PRE, also=TWO,
+         until=lambda s: all(os.path.exists(os.path.join(D, "alpha", f))
+                             for f in ("file00.txt", "file01.txt")))
 both = [os.path.exists(os.path.join(D, "alpha", f))
         for f in ("file00.txt", "file01.txt")]
 check("a selection dragged to another window moves all of it", all(both), sc)

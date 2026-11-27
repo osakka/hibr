@@ -19,13 +19,34 @@ DT_WHY=
 
 # Start dragging: a label and a picture to show under the pointer, then the
 # paths carried.  Icons dragged about the desktop may carry none.
+#
+# An app in a process of its own says so when it has read the drag report
+# that began it, and the button may be up by then: the release went to its
+# window as the rest of its press (wm/input.hibr), and the drag would start
+# with nothing to end it -- a file dragged to another window, under load,
+# was neither moved nor copied, and the next press found a drag already
+# going. That release is kept, with its place and its keys (DT_DNDLATE),
+# and a drag its window's process starts after it is dropped there, as it
+# was let go: moved, or copied with ctrl held.
+DT_DNDLATE=
 dt_dnd() {
+	local id r c mods
+
 	DT_DNDN=$1
 	DT_DNDG=${2:-${GL[file]}}
 	shift 2
 	DT_DNDS=("$@")
 	DT_DND=1
 	DT_DNDICON=
+	[ -n "$DT_DNDLATE" ] && [ -z "${DT_MOUSE-}" ] || return 0
+	read -r id r c mods <<< "$DT_DNDLATE"
+	DT_DNDLATE=
+	if [ -n "${DT_CALLER-}" ] && dt_iswin "$id" && dt_rvappof "$DT_CALLER" "${DT[$id]["app"]-}"; then
+		DT_DNDR=$r
+		DT_DNDC=$c
+		dt_ondrop "$r" "$c" "$mods"
+	fi
+	return 0
 }
 
 dt_dnddraw() {
