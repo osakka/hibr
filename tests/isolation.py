@@ -86,6 +86,10 @@ def case(name):
     expect(r"test idle: (no frame of w\d+ of bd |\w+ \d+ of bd asked)")
     t = Term(p, env={"DT_HOLDMS": "150", "DT_HOLDBY": "wall"}, rows=24, cols=80, settle=1.0)
     if name == "spin":
+        # Its key is the input it spins on, so its own window reaches the
+        # screen three seconds after that key: late, by design, as
+        # hostfail's hanger is -- and named in the log as late.
+        expect(r"^late: bd's window reached the screen \d+ ms after the person's input")
         # The bad app has the focus first and is handed a key, which is
         # what starts its spin; the good one is clicked straight after.
         # Waited for, not looked for once: an app in a process of its own
