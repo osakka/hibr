@@ -14,8 +14,11 @@
 # screen late, is named all the same. It is decided at that one frame and
 # never carried to a later one: a terminal stays clean until its program
 # echoes, and a program's slowness -- an ssh echo 200 ms away -- is not its
-# window's app's. Input no window took, or whose window that frame did not
-# draw, is counted as answered without a draw, never as late.
+# window's app's. Input no window took is not followed. Input whose window
+# that frame did not draw is counted as answered without a draw, and judged
+# by its answer instead: an app slow to answer is named late whether or not
+# its answer changed a cell, so a slow app cannot hide behind drawing
+# nothing.
 #
 # Part of the window manager; desktop.hibr sources it. It only defines
 # functions and sets state, so it can be read on its own and is never run.
@@ -32,6 +35,11 @@ DT_INUS=0
 DT_INCPU=0
 DT_INWIN=
 DT_INDREW=
+# How long the last input took to its answer, by the clock (microseconds)
+# and by the rule a stall is judged by (ms): what it is judged on when its
+# window draws nothing.
+DT_INANST=0
+DT_INANSMS=0
 # Per app, since the desktop started or `desktop ctl stats` reset it:
 # "n:APP" inputs, "a:APP" and "am:APP" input to answer (total and worst,
 # microseconds), "s:APP", "sn:APP" and "sm:APP" input to screen (total,
@@ -58,7 +66,7 @@ dt_innum() {
 # The desktop has finished with the input: its answer time, for the app
 # whose window took it; input no window took is not followed further.
 dt_inanswered() {
-	local ap t
+	local ap t cpu
 
 	if [ -z "$DT_INWIN" ] || [ -z "${DT[$DT_INWIN]["app"]-}" ]; then
 		DT_INPEND=
@@ -69,6 +77,12 @@ dt_inanswered() {
 	DT_LAT["n:$ap"]=$((${DT_LAT["n:$ap"]:-0} + 1))
 	DT_LAT["a:$ap"]=$((${DT_LAT["a:$ap"]:-0} + t))
 	[ "$t" -gt "${DT_LAT["am:$ap"]:-0}" ] && DT_LAT["am:$ap"]=$t
+	DT_INANST=$t
+	DT_INANSMS=$((t / 1000))
+	if [ "$DT_HOLDBY" = cpu ]; then
+		read -r cpu _ _ 2> /dev/null < "/proc/$$/schedstat" || cpu=$DT_INCPU
+		DT_INANSMS=$(((cpu - DT_INCPU) / 1000000))
+	fi
 	return 0
 }
 
@@ -82,6 +96,7 @@ dt_inscreen() {
 	[ -n "$ap" ] || return 0
 	if [ -z "$DT_INDREW" ]; then
 		DT_LAT["x:$ap"]=$((${DT_LAT["x:$ap"]:-0} + 1))
+		dt_inlate "$ap" "$DT_INANST" "$DT_INANSMS" answered
 		return 0
 	fi
 	t=$((${EPOCHREALTIME/./} - DT_INUS))
@@ -97,20 +112,31 @@ dt_inscreen() {
 # ms by the rule a stall is judged by: kept, and named late past
 # DT_HOLDMS -- in-process (dt_inscreen) and hosted (dt_inhscreen) alike.
 fn dt_inreach(ap, int t, int ms) {
-	local now
 
 	DT_LAT["s:$ap"]=$((${DT_LAT["s:$ap"]:-0} + t))
 	DT_LAT["sn:$ap"]=$((${DT_LAT["sn:$ap"]:-0} + 1))
 	[ "$t" -gt "${DT_LAT["sm:$ap"]:-0}" ] && DT_LAT["sm:$ap"]=$t
+	dt_inlate "$ap" "$t" "$ms" reached
+}
+
+# An input of app's that took t microseconds, ms by the rule a stall is
+# judged by, to reach the screen (how = reached) or to be answered with
+# nothing drawn (how = answered): named late past DT_HOLDMS, one line every
+# ten seconds an app.
+fn dt_inlate(ap, int t, int ms, how) {
+	local now what
+
 	[ "$ms" -ge "$DT_HOLDMS" ] || return 0
 	DT_LAT["l:$ap"]=$((${DT_LAT["l:$ap"]:-0} + 1))
 	now=$((${EPOCHREALTIME/./} / 1000))
 	[ $((now - ${DT_LATAT["$ap"]:-0})) -ge 10000 ] || return 0
 	DT_LATAT["$ap"]=$now
+	what="$ap's window reached the screen"
+	[ "$how" = reached ] || what="$ap answered, drawing nothing,"
 	if [ "$DT_HOLDBY" = cpu ]; then
-		dt_log "late: $ap's window reached the screen $ms ms after the person's input, on the processor ($((t / 1000)) ms by the clock; late is $DT_HOLDMS ms)"
+		dt_log "late: $what $ms ms after the person's input, on the processor ($((t / 1000)) ms by the clock; late is $DT_HOLDMS ms)"
 	else
-		dt_log "late: $ap's window reached the screen $ms ms after the person's input (late is $DT_HOLDMS ms)"
+		dt_log "late: $what $ms ms after the person's input (late is $DT_HOLDMS ms)"
 	fi
 	return 0
 }
@@ -129,6 +155,9 @@ fn dt_inreach(ap, int t, int ms) {
 # before its `shown`, may be taken and shown before that is read, so the
 # latest frame to show the window before it is the one that showed them.
 declare -gA DT_INHOST DT_INSCR DT_INHCAND DT_INHDREW
+# And what each took to its answer (`T MS`, as DT_INHCAND), which one
+# answered with nothing drawn is judged on.
+declare -gA DT_INHANS
 fn dt_inhosted(int seq, int id) {
 	local on p=${DT_RTCPID["${DT_RVC[$id]-}"]-}
 
@@ -141,9 +170,9 @@ fn dt_inhosted(int seq, int id) {
 # The app answered input seq with status st: a declined one is no input of
 # its app's, as in-process; a taken one is counted, its time to answer kept.
 fn dt_inhtook(int seq, st = "") {
-	local id t0 ap t
+	local id t0 cpu on p ap t ms c2 on2
 
-	read -r id t0 _ <<< "${DT_INHOST[$seq]}"
+	read -r id t0 cpu on p <<< "${DT_INHOST[$seq]}"
 	ap=${DT[$id]["app"]-}
 	if [ "$st" != 0 ] || [ -z "$ap" ]; then
 		unset DT_INHOST[$seq]
@@ -153,6 +182,14 @@ fn dt_inhtook(int seq, st = "") {
 	DT_LAT["n:$ap"]=$((${DT_LAT["n:$ap"]:-0} + 1))
 	DT_LAT["a:$ap"]=$((${DT_LAT["a:$ap"]:-0} + t))
 	[ "$t" -gt "${DT_LAT["am:$ap"]:-0}" ] && DT_LAT["am:$ap"]=$t
+	ms=$((t / 1000))
+	if [ "$DT_HOLDBY" = cpu ]; then
+		read -r c2 _ _ 2> /dev/null < "/proc/$$/schedstat" || c2=$cpu
+		on2=$on
+		[ "$p" = - ] || read -r on2 _ _ 2> /dev/null < "/proc/$p/schedstat" || on2=$on
+		ms=$(((c2 - cpu + on2 - on) / 1000000))
+	fi
+	DT_INHANS[$seq]="$t $ms"
 	return 0
 }
 
@@ -168,7 +205,7 @@ fn dt_inshown(int c, ...seqs) {
 		read -r id _ <<< "${DT_INHOST[$s]}"
 		ap=${DT[$id]["app"]-}
 		if [ "${DT_RVC[$id]-}" != "$c" ] || [ -z "$ap" ]; then
-			unset DT_INHOST[$s] DT_INHCAND[$s]
+			unset DT_INHOST[$s] DT_INHCAND[$s] DT_INHANS[$s]
 			continue
 		fi
 		[ -n "$took" ] || [ -z "$fd" ] || { dt_rvtake "$fd"; took=1; }
@@ -180,8 +217,13 @@ fn dt_inshown(int c, ...seqs) {
 			unset DT_INHOST[$s] DT_INHCAND[$s]
 		else
 			DT_LAT["x:$ap"]=$((${DT_LAT["x:$ap"]:-0} + 1))
+			if [ -n "${DT_INHANS[$s]+x}" ]; then
+				read -r t ms <<< "${DT_INHANS[$s]}"
+				dt_inlate "$ap" "$t" "$ms" answered
+			fi
 			unset DT_INHOST[$s]
 		fi
+		unset DT_INHANS[$s]
 		# Its drawing is out: a frame waiting for it waits no longer.
 		[ "$DT_RVAWAIT" != "$id" ] || DT_RVAWAIT=
 	done
@@ -210,7 +252,7 @@ dt_inhscreen() {
 			DT_INHCAND[$s]="$t $ms"
 			continue
 		fi
-		unset DT_INSCR[$s] DT_INHOST[$s] DT_INHCAND[$s]
+		unset DT_INSCR[$s] DT_INHOST[$s] DT_INHCAND[$s] DT_INHANS[$s]
 		[ -z "$ap" ] || dt_inreach "$ap" "$t" "$ms"
 	done
 	DT_INHDREW=()
@@ -223,7 +265,7 @@ fn dt_inhforget(int id) {
 
 	for s in "${!DT_INHOST[@]}"; do
 		read -r i _ <<< "${DT_INHOST[$s]}"
-		[ "$i" != "$id" ] || unset DT_INHOST[$s] DT_INSCR[$s] DT_INHCAND[$s]
+		[ "$i" != "$id" ] || unset DT_INHOST[$s] DT_INSCR[$s] DT_INHCAND[$s] DT_INHANS[$s]
 	done
 	return 0
 }
