@@ -817,6 +817,10 @@ dt_run() {
 		[ -z "$DT_TESTIDLE" ] || [ -z "$DT_NOTEDUE" ] ||
 			k=$((DT_NOTEDUE + ${DT_TESTGRACEMS:-250} - ${EPOCHREALTIME/./} / 1000))
 		[ "$k" -le 0 ] || dt_want "$k"
+		# A note still not drawn when its wait runs out is said, never
+		# passed over in silence: the marker goes on without it.
+		[ -z "$DT_TESTIDLE" ] || [ -z "$DT_NOTEDUE" ] || [ "$k" -gt 0 ] ||
+			dt_rvonce "settle:note:$DT_NOTEDUE" "test idle: a note was not drawn in ${DT_TESTGRACEMS:-250} ms; the marker given all the same"
 		if [ -n "$DT_TESTIDLE" ] && [ "$k" -le 0 ] && { [ -z "$DT_RTLFD" ] || dt_rvsettled; }; then
 			k := console consumed
 			k=$((k + DT_INBASE))
