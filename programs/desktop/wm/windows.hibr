@@ -200,6 +200,13 @@ fn dt_del(int id) {
 		DT_FOCUS=${l#w}
 	fi
 	dt_tile "$ws"
+	# Gone between frames -- its app's process answering its close, a
+	# job's callback, dt_autoclose after the frame that asked -- it is
+	# still on the screen until a frame is drawn without it: one is asked
+	# for now, and a test session's idle marker waits for it rather than
+	# saying a screen that still shows the window is settled.
+	DT_RVUNSHOWN=1
+	dt_want 0
 }
 
 # An app calls this from its own _draw to ask that its window be closed --

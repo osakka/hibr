@@ -1008,8 +1008,8 @@ dt_rvsettled() {
 	local now=$((${EPOCHREALTIME/./} / 1000)) n id end t0 kind soon= s ms
 	local -A lau
 
-	# Taken since the last frame for something owed: the next frame shows
-	# it, which the take has already asked for (dt_rvtake).
+	# Taken since the last frame for something owed, or a window gone
+	# (dt_del): the next frame shows it, which has already been asked for.
 	[ -z "$DT_RVUNSHOWN" ] || return 1
 	# A context menu asked of an app's process and not built yet: what is
 	# typed next is for the menu it opens, which a wait asked for
