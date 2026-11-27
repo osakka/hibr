@@ -30,7 +30,7 @@ the test's own. Every one of them is read as the desktop reads an
 installable and never run here: the desktop defines none of their
 functions.
 """
-import os, sys, time
+import os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
 from screen import Term, check, report, load, tree, scratch, expect
@@ -498,15 +498,47 @@ check("the strip module's slot, given up to the saver, is bound again and "
 # process, which stays: what the first pane staged -- its click count,
 # kept nowhere but in that process -- is there when it is shown again.
 # Showing the other pane used to let the view go, which left the process
-# with none, so it ended, and a draft staged in one pane was lost.
-do(t, "panel_goto $P tpane2")
-two = body("pane two, 1 staged")
-do(t, "panel_goto $P tpane")
-back = body("clicks 1")
+# with none, so it ended, and a draft staged in one pane was lost. One
+# cycle can pass by timing, so the cycle -- stage, switch, back -- runs
+# ten times: once with the switch made the moment the click is sent, with
+# no settle between, and three times with a spinner on every core.
+def spinners():
+    return [subprocess.Popen(["sh", "-c", "while :; do :; done"])
+            for _ in range(os.cpu_count() or 2)]
+
+
+def staged(n):
+    """The count the first pane has staged, shown in each pane in turn."""
+    return body("pane two, %d staged" % n), body("clicks %d" % n)
+
+
+lost, spin, n = [], [], 1
+for i in range(10):
+    if i == 6:
+        spin = spinners()
+    if i == 9:
+        for sp in spin:
+            sp.kill()
+            sp.wait()
+        spin = []
+    t.send(screen.press(br, bc) + screen.release(br, bc), settle=0, collect=0)
+    n += 1
+    if i != 2:
+        body("clicks %d" % n)
+    do(t, "panel_goto $P tpane2")
+    two = body("pane two, %d staged" % n)
+    do(t, "panel_goto $P tpane")
+    back = body("clicks %d" % n)
+    pid = result(t, 'echo "${DT_RTCPID[${DT_RVPC[tpane]}]-}"')
+    if not (two and back and pid == tpid):
+        lost.append((i, two, back, pid))
+for sp in spin:
+    sp.kill()
+    sp.wait()
 check("another pane of the same file keeps its process, and what the first "
-      "staged is there when it is shown again",
-      two and back and result(t, 'echo "${DT_RTCPID[${DT_RVPC[tpane]}]-}"') == tpid,
-      (two, back, tpid, t.screen().text(), log(t)[-800:]))
+      "staged is there when it is shown again: ten times, one switched at "
+      "once and three under load",
+      not lost, (lost, tpid, t.screen().text(), log(t)[-800:]))
 
 # Each ends: the panel closing, the strip turned off.
 do(t, "dt_del $P")
