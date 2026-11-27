@@ -625,10 +625,17 @@ try:
     bindir = os.path.join(D, "bin")
     os.makedirs(bindir)
     state = os.path.join(D, "amixer.state")
-    open(state, "w").write("Master 50 on\nCapture 80 on\n")
+    # Written whole, to another name and renamed over it, here and in the
+    # stand-in alike: the suite and every amixer the desktop starts read it
+    # while another may be writing, and a truncate-then-write is read empty.
+    def setstate(text):
+        with open(state + ".new", "w") as f:
+            f.write(text)
+        os.replace(state + ".new", state)
+    setstate("Master 50 on\nCapture 80 on\n")
     open(os.path.join(bindir, "amixer"), "w").write(
         "#!/usr/bin/env python3\n"
-        "import sys\n"
+        "import os, sys\n"
         "S = %r\n"
         "st = dict((l.split()[0], l.split()[1:]) for l in open(S) if l.strip())\n"
         "a = [x for x in sys.argv[1:] if x != '-q']\n"
@@ -643,7 +650,10 @@ try:
         "    elif w in ('unmute', 'cap'): on = 'on'\n"
         "    elif w.endswith('%%'): v = str(max(0, min(100, int(w[:-1]))))\n"
         "    st[ctl] = [v, on]\n"
-        "    open(S, 'w').write(''.join('%%s %%s %%s\\n' %% (k, x[0], x[1]) for k, x in st.items()))\n"
+        "    t = '%%s.%%d' %% (S, os.getpid())\n"
+        "    with open(t, 'w') as f:\n"
+        "        f.write(''.join('%%s %%s %%s\\n' %% (k, x[0], x[1]) for k, x in st.items()))\n"
+        "    os.replace(t, S)\n"
         "kind = 'Playback' if ctl == 'Master' else 'Capture'\n"
         "raw = int(v) * 65536 // 100\n"
         "if verb == 'sget' or '-q' not in sys.argv:\n"
@@ -715,7 +725,7 @@ try:
     # toggle, is what is sent, or the mixer ends unmuted under a bar saying
     # muted.
     mixer(lambda l: False, 6)
-    open(state, "w").write("Master 50 on\nCapture 80 on\n")
+    setstate("Master 50 on\nCapture 80 on\n")
     sc = srun([b"\x1b0", b"\x1b0", b"\x1b0", 12.5], env=senv, until=lambda sc: "✕" in bar(sc))
     lvl = mixer(lambda l: l[2] == "off", 8)
     check("three mutes over a slow mixer end muted, as the bar says",
