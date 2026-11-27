@@ -182,7 +182,7 @@ try:
     CACHE = os.path.join(D, "cache")
     OPENED = os.path.join(D, "opened")
 
-    def drun(body, phases, rows=30, cols=100):
+    def drun(body, phases, rows=30, cols=100, env=None):
         """A desktop with Files and the Control Panel, the session's body,
         then each phase: keys to send (a callable gets the screen and
         gives them), and what to wait for -- text on the screen or a
@@ -195,8 +195,9 @@ try:
             % (load("console", "dav"), tree("programs/desktop/desktop.hibr"),
                tree("programs/desktop/apps/files.hibr"),
                tree("programs/desktop/system/panel.hibr"), OPENED, body))
-        t = Term(sess, env={"HIBR_DAV_CONF": CONF, "XDG_CACHE_HOME": CACHE},
-                 settle=1.0, rows=rows, cols=cols)
+        e = {"HIBR_DAV_CONF": CONF, "XDG_CACHE_HOME": CACHE}
+        e.update(env or {})
+        t = Term(sess, env=e, settle=1.0, rows=rows, cols=cols)
         shots = []
         for feed, until in phases:
             if callable(feed):
@@ -241,6 +242,30 @@ try:
     check("enter goes into a folder on the server, its name in the title",
           sc.find("b c.txt") is not None and sc.find("../") is None and
           sc.find("Files [sub]") is not None, sc)
+
+    # A window opened on a server starts in the home folder and goes to the
+    # server once its listing comes; it kept the home folder's watch, so a
+    # change at home read the server's folder again as a folder on this
+    # machine -- empty -- and a click aimed at its listing found nothing:
+    # under a loaded gate two pastes went into the other window. The home
+    # folder here is one of the check's own, changed before a folder the
+    # same process watches, whose new file on the screen says both changes
+    # have been read.
+    HM = os.path.join(D, "home")
+    os.makedirs(HM)
+
+    def touched(sc):
+        open(os.path.join(HM, "changed.txt"), "w").close()
+        open(os.path.join(LOCAL, "fresh.txt"), "w").close()
+        return []
+    sc = drun('dt_new "Files" 12 44 2 2 files "%s"\n'
+              'dt_new "Files" 12 44 2 50 files "dav://t/sub"' % LOCAL, [
+        ([], "b c.txt"),
+        (touched, "fresh.txt"),
+    ], env={"HOME": HM})[-1]
+    os.unlink(os.path.join(LOCAL, "fresh.txt"))
+    check("a server's window keeps its listing when the folder it opened from changes",
+          sc.find("fresh.txt") is not None and sc.find("b c.txt") is not None, sc)
 
     def server(path):
         f = os.path.join(ROOT, path)
@@ -462,8 +487,9 @@ try:
         (click("up.txt"), None),
         ([b"\x1bv"], lambda sc: os.path.exists(os.path.join(LOCAL, "sub", "b c.txt"))),
     ])
+    down = os.path.join(LOCAL, "sub", "b c.txt")
     check("a folder comes down with everything in it",
-          open(os.path.join(LOCAL, "sub", "b c.txt")).read() == "x y\n", shots[-1])
+          os.path.exists(down) and open(down).read() == "x y\n", shots[-1])
 
 finally:
     for s in SERVERS:
@@ -471,4 +497,4 @@ finally:
         s.wait()
     shutil.rmtree(D, True)
 
-report(40)
+report(41)

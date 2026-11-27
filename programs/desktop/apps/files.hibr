@@ -452,6 +452,13 @@ fn fb_lsfill(int id, d, rname) {
 	local -A rank
 	local -n r=$rname
 
+	# The window is a location's now: the folder on this machine it showed
+	# until the listing came -- its home folder, for one opened on a server
+	# -- is no longer watched for it, or a change there read the location
+	# again as a local folder, empty (fb_watch), as fb_scan already lets go
+	# for a location it reads itself.
+	FB[$id]["stamp"]=
+	fb_unwatch "$id"
 	FB[$id]["dir"]=$d
 	FB[$id]["locdir"]=$d
 	if [ -n "${FB[$id]["loctitle"]-}" ]; then
