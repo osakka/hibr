@@ -1897,6 +1897,33 @@ gate can run rather than a list somebody keeps.
   470 us to 350 us a window a frame. The redraw case: desktop 4.0% + app
   1.5% at 9.9 frames/s against 3.8% at 7.7.
 
+- **Fourth round (2026-11-27, fam-perf, 32cd1c1f, under the lock, five
+  runs).** The Terminal's process, profiled in steady state (callgrind
+  zeroed after warm-up): no parsing at all per pass (the parser's calls
+  unchanged across ten seconds), and the grid drawn in C (`tm_draw`, 0.94 M
+  instructions a frame for three windows); what it spent was shell --
+  723 commands a frame, two passes a frame, the second finding the frame
+  held and drawing nothing. A frame drawn for output alone now sleeps
+  through its hold before it listens (one pass a frame, 482 commands), the
+  theme's colours are checked by a pattern rather than two regexes a draw,
+  and a program is named only when it starts: the app process 3.35 ms a
+  frame to 2.33. Of those 2.33, the app's own callbacks (term_draw,
+  term_dirty, term_idle) are 0.98 and the runtime's per-window bookkeeping
+  around them about 1.35 -- what perf5 moves into the console module.
+  Percent of a core, and per frame (desktop + app process):
+
+  | case | 0.99.559 | the flip |
+  |---|---|---|
+  | three writers | 6.6, programs 0.7, at 11.4 frames/s: 5.79 ms a frame | 5.4 + app 3.2, programs 0.9, at 14.1 frames/s: 3.83 + 2.27 = 6.10 ms a frame |
+  | a window redrawn 10/s | 2.7 at 7.8 frames/s: 3.46 ms a frame | 3.0 + app 0.9 at 9.9 frames/s: 3.94 ms a frame |
+  | a key's echo | 10.7 ms median, worst 24.5 | 10.8 ms median, worst 65.6 |
+  | programs at rest | 0.8, programs 0.3 | 0.7 + app 0.3, programs 0.4 |
+
+  A frame of three writers costs 5% more than 0.99.559's, and the flip
+  draws 24% more of them: 0.99.559 drew 11.4 a second where DT_TERMMS
+  allows 14, and the flip keeps to DT_TERMMS. The redraw case is 14% more a
+  frame and 27% more frames, for a window asking for ten a second.
+
 ## The view kinds (2026-11-21, protocol 7)
 
 A Control Panel pane, a Control Strip module and a screen saver are drawn by
