@@ -1594,7 +1594,8 @@ fn dt_rtpophas(who = "") {
 # app, a pane, a strip module or a saver, or puts an item on the bar; then which
 # callbacks each of its prefixes has, a line each (`has PREFIX KIND...`),
 # which is how the desktop calls a window or a view of it. Status 1 when
-# the desktop refused or did not answer within two seconds.
+# the desktop refused, closed the channel, or did not answer while it still
+# accepts this launch (DT_RTLAUNCHSECS, the hello's own bound).
 dt_rtcells() {
 	local p= q f l fd end now st
 	local -a w kinds
@@ -1611,7 +1612,11 @@ dt_rtcells() {
 	send "$fd" "cells $DT_RTCTOK" 2> /dev/null || return 1
 	DT_RTCTOK=
 	console watch "$fd"
-	end=$((${EPOCHREALTIME/./} / 1000 + 2000))
+	# As long as the desktop accepts this launch, as the hello waits: a
+	# fixed two seconds, which a desktop starting nine apps at once under
+	# load ran past, ended this process with status 1 and left its windows
+	# blank, the desktop then refusing the late channel as no one's.
+	end=$((${EPOCHREALTIME/./} / 1000 + ${DT_RTLAUNCHSECS:-15} * 1000))
 	l=
 	while :; do
 		dt_rtlines "$fd"

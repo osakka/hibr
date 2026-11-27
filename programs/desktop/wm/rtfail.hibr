@@ -281,6 +281,20 @@ fn dt_rvdrop(int c, who = "", pid = "", why = "") {
 		x := console cells take "$fd" 2> /dev/null || true
 		console unwatch "$fd" 2> /dev/null
 	fi
+	# And its windows still waiting to be bound: a process that ends
+	# before its cells channel is open -- its file failing as it is read,
+	# or giving up on the channel -- left them a blank face for ever, with
+	# nothing said and nothing drawing them. They go its way too, unless a
+	# restart keeps them (dt_rvlost) or another launch of theirs is under
+	# way to bind them.
+	if [ "$why" != closing ] && [ -n "$who" ]; then
+		for id in "${!DT_RVC[@]}"; do
+			[ -z "${DT_RVC[$id]}" ] && [ -z "${DT_RVKEPTW[$id]+x}" ] || continue
+			p=${DT[$id]["app"]-}
+			dt_rvmine "$who" "${DT_APPS["$p"]["src"]-}" && ! dt_rvhosted "$p" || continue
+			ids+=("$id")
+		done
+	fi
 	if [ "$why" = closing ] || [ "${#ids[@]}" = 0 ]; then
 		for id in "${ids[@]}"; do
 			DT_RVC[$id]=-

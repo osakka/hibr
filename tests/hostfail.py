@@ -41,6 +41,7 @@ VICTIM = scratch("hostfail-victim.hibr")
 HANGER = scratch("hostfail-hanger.hibr")
 GOOD = scratch("hostfail-good.hibr")
 DECLINER = scratch("hostfail-decliner.hibr")
+EARLY = scratch("hostfail-early.hibr")
 
 # The victim draws how many keys it was given and its pid; x makes it exit
 # with status 3. The hanger spins 5 s on h and 2 s on escape, LATE more
@@ -100,10 +101,19 @@ fn gd_key(int id, key) {
 }
 dt_app gd "Good" 6 26
 ''')
+# An app whose process ends as its file is read, before its window is
+# bound: exit 3 in its own process only, never in the desktop reading it.
+open(EARLY, "w").write(r'''command -v dt_app > /dev/null && dt_app early "Early" 6 40
+fn early_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 1 "early"
+}
+[ -z "${DT_RTZFILE-}" ] || exit 3
+''')
 
 SESSION = r'''%s. %s
 dt_open
 DT_NOTEMS=60000
+dt_regload %s
 dt_regload %s
 dt_regload %s
 dt_regload %s
@@ -135,7 +145,8 @@ expect(r"^late: hanger's window reached the screen \d+ ms after the person's inp
 def session():
     p = scratch("hostfail.hibr")
     mark = scratch("hostfail-do")
-    open(p, "w").write(SESSION % (load(MOD), WM, VICTIM, HANGER, DECLINER, GOOD, mark, mark, mark))
+    open(p, "w").write(SESSION % (load(MOD), WM, VICTIM, HANGER, DECLINER, GOOD, EARLY,
+                                  mark, mark, mark))
     term = Term(p, rows=30, cols=100, settle=0.6,
                 env={"DT_BARTIME": "12:00", "DT_NRMARKMS": str(3000 + LATE)})
     term.mark = mark
@@ -167,14 +178,19 @@ def firstseen(t, cmd, secs):
     last asked and did not: an answer comes a round trip after the desktop
     looked, and under load that trip is most of a second, so only a time
     the desktop was asked and said no shows it late."""
+    # Asked until an ask made at or past secs has answered: a deadline on
+    # the answers was one on the round trip, and a single trip of 2.46 s,
+    # asked at once and answered no, ended the wait with nothing asked
+    # after it -- not busy, said of a pointer that was.
     no = None
     deadline = time.time() + secs
-    while time.time() < deadline:
+    while True:
         asked = time.time()
         if result(t, "if %s; then echo yes; else echo no; fi" % cmd) == "yes":
             return True, no
         no = asked
-    return False, no
+        if asked >= deadline:
+            return False, no
 
 
 def waitfor(t, cmd, secs=10):
@@ -334,6 +350,20 @@ check("close: an app that exits with status 3 is said to have, and its window go
 check("with one note",
       notes(t, "Victim quit unexpectedly") == "1", notes(t, "Victim quit unexpectedly"))
 do(t, "DT_APPGONE=keep")
+
+# -- an app whose process ends before its window is bound -- its file failing
+# as it is read, or the process giving up on its cells channel, which a
+# fixed two seconds did under a gate's load -- is an app that has gone like
+# any other: its window kept with Reopen offered and one note, never a
+# blank face for ever with nothing said.
+do(t, "E := dt_new Early 6 40 2 50 early")
+check("an app whose process ends before its window is bound is said to have gone",
+      logwait(t, "exited with status 3; its windows: keep")
+      and waitfor(t, '[ "${DT_RVC[$E]-}" = - ]', 5), said(t, "early", "Early"))
+check("with one note, as any app that quits",
+      notes(t, "Early quit unexpectedly: click to reopen it") == "1",
+      result(t, 'for i in "${DT_NOTEQ_ORDER[@]}"; do echo "${DT_NOTEQ[$i]["text"]}"; done'))
+do(t, 'dt_del "$E"')
 
 # -- a hang: never paused; while the window has focus the pointer is busy
 # after half a second, and its title says not responding after three
@@ -501,7 +531,7 @@ for f in (".cpid", ".closed", ".rvc"):
 p2 = scratch("hostfail-restart.hibr")
 open(p2, "w").write(SESSION.replace(
     "dt_open\nDT_NOTEMS=60000\n"
-    "dt_regload %s\ndt_regload %s\ndt_regload %s\ndt_regload %s\n",
+    "dt_regload %s\ndt_regload %s\ndt_regload %s\ndt_regload %s\ndt_regload %s\n",
     "dt_regload %s\ndt_open\nDT_NOTEMS=60000\n")
     % (load(MOD), WM, CLOSER, t.mark, t.mark, t.mark))
 t = Term(p2, rows=30, cols=100, settle=0.6, env={"DT_BARTIME": "12:00"})
@@ -545,4 +575,4 @@ for f in (CLOSER, p2, t.mark):
 for f in (".pend", ".vpid", ".hpid", ".dpid", ".keys", ".dkeys", ".cpid", ".closed", ".rvc"):
     if os.path.exists(SAID + f):
         os.unlink(SAID + f)
-report(33)
+report(35)
