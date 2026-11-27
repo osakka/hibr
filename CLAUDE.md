@@ -4262,6 +4262,40 @@ went in the shell.
   `console key 4000` in a process with children returns at once and loses
   nothing but its wait. Wait in a loop of short calls (console.py's fork
   check, 0.99.556), as `console key` returning on a resize already says.
+- **A subscript ends at the word's own `]`, never at one its key holds**
+  (0.99.560). Every splitter searched the expanded text for the first `]`,
+  so `S["$k"]=v` with k holding `] ==>` stored `=> ...]=v` under a key cut
+  short, `a[b]c` read back empty, and `v_arr` took any value shaped `[k]=v`
+  as a key (`read -a`, `mapfile`, `...rest`, `a=("$x")`). `xsubend` is the
+  one rule and `bi_chain` the one scan; `bi_keys` reads text three ways over
+  it, and `ex_asg` takes both the keys and the `=` from that same scan. Keys
+  are read in place (cut at their `]`, put back by `bi_unkeys`), never
+  copied. An assignment marks the `[`/`]` its expansions make
+  (`HIBR_XSUB`/`X_MEXP`) only in the parts `w_subx` counted as its target,
+  and only when that subscript holds an unquoted expansion. A new path that
+  takes `name[sub]` goes through `bi_keys`/`bi_setk`, never a
+  `strchr(']')`, and never scans a chain twice. An array literal's keys
+  travel beside its values (`v_arrk`), never inside them.
+- **An installable's code runs in its own process, so a session cannot reach
+  it** (0.99.560, ADR 0050). Sourcing an installable's file in a desktop
+  session is reading it -- registered, then run in a process of its own --
+  and a registration typed into the session text, with no file the desktop
+  read behind it, is refused (`refused:`). So a test that sets or reads an
+  app's globals from the session, or calls its functions there, tests
+  nothing: it goes through the window as a person does (keys, clicks, menu
+  rows, the open argument), through the seam (`dt_instcall`), or, for a
+  function's own logic, through a plain `hibr -c` with no desktop loaded,
+  where sourcing is ordinary. `screen.install` places entries the way
+  `catalogue install` does (`local=` for a working tree) and
+  `screen.Panel` drives a pane; `TW_CMD` is gone -- a terminal's command is
+  its window's open argument.
+- **A file and what it brings are one process, and a closing window is never
+  drawn again.** Two apps one file registers (a pane and its dialog, a bar
+  item and its window) share a process, or state one wrote is missing where
+  the other draws -- what "dt_textdraw: cur expects int" turned out to be,
+  across a dozen dialogs. And a hosted close is an ask: between the app's
+  `_close` and the desktop's `forget`, its process must not draw the window
+  from the state `_close` just freed (`DT_RTSHUT`).
 
 ## Testing discipline
 

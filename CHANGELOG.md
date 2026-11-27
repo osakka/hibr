@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.99.560
+
+**Every app runs in a process of its own, on every desktop** (ADR 0050, the
+flip). Applications, Control Panel panes, Control Strip modules, menu bar
+items, screen savers and their pop-ups: each file, with the parts and
+`# needs:` it brings, is one process, started from the zygote. There is no
+in-process path left. What an installable registers is read from its file,
+never run: sourcing an installable reads it, and a registration with no
+file behind it (typed into a session) is refused with a `refused:` line.
+A slow app is marked, a crashed one keeps its window with Reopen, and
+neither can stall the desktop.
+
+**What a desktop costs.** The runtime's per-frame bookkeeping is the console
+module's now, in C (`console cells pass/next/draw/done`). An idle desktop
+and typing echo cost what 0.99.559 did or less; a window drawn without
+pause costs more per frame (three terminals writing +12%, a window redrawn
+ten times a second +16%, measured as CPU), the price of the app's cells
+crossing to the desktop. Shared-memory cells, about half of that, are next
+(#644).
+
+**Pictures with their own transparency cross too** (protocol 9): a tray
+icon drawn by its own process is a picture on every display, as before.
+
+**Security.** A launch token is 16 random bytes as hex, never filtered. An
+app may call another only through what it registers and offers
+(`dt_offers`, `dt_instcall`), asked or told. A location cannot take
+another's prefix.
+
+**The shell.** A subscript ends at the word's own `]`, so a key holding
+`]`, `[` or `=` is stored and read back as bash does, and a value shaped
+like `[k]=v` is no longer taken as a key by `read -a`, `mapfile`, an array
+literal or a function's `...rest`. An overlong or invalid UTF-8 byte is a
+character of its own, as in bash. On Linux a here-document is a memory
+file, so `read` takes it in blocks. `media.so` is linked against libm, which
+some builds needed.
+
+**Fixed on the way:** a drag between two Files windows (moved, copied with
+ctrl, asked about before replacing), a Control Panel pane switch losing an
+unsaved change, the panel's search waiting 15 seconds, WebDAV and archives
+in Files, Mail and Calendar asking each other, the terminal's bell and
+notifications reaching the real terminal, and microphones chosen on the
+Camera's menu rather than from the environment.
+
+**For catalogue maintainers:** `tests/screen.py` has `screen.install`
+(entries placed as `catalogue install` places them, working-tree files with
+`local=`) and `screen.Panel` (a pane read and driven as a person does).
+Entries that call the new interfaces need hibr 0.99.560.
+
 ## 0.99.559
 
 **hibr builds on macOS again.** 0.99.558's `brew upgrade` stopped at
