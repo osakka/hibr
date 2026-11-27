@@ -184,10 +184,11 @@ SYS = tree("programs/desktop/system")
 
 
 def srun(feed, until=None, panel=False, env=None, rows=30, cols=100, settle=2.0,
-         rt=None, pre=""):
+         rt=None, pre="", tries=40):
     """A desktop with this suite's sound server, and with the Control Panel
     open at Sound when asked; then keys, and the screen once `until` (text
-    or a function of the screen) holds."""
+    or a function of the screen) holds, looked at every quarter second at
+    most tries times."""
     s = tempfile.mkdtemp(prefix="hibr-snd-s-", dir=D)
     p = os.path.join(s, "session.hibr")
     open(p, "w").write(
@@ -211,7 +212,7 @@ def srun(feed, until=None, panel=False, env=None, rows=30, cols=100, settle=2.0,
         t.collect(0.25)
     if feed:
         t.keys(list(feed), settle=0.5)
-    for _ in range(40):
+    for _ in range(tries):
         sc = t.screen()
         if until is None or (until(sc) if callable(until) else sc.find(until) is not None):
             break
@@ -701,8 +702,12 @@ try:
     # quits first loses what was in flight, as a quit should.
     mixer(lambda l: False, 6)
     before = open(state).read().split()[1]
-    sc = srun([b"\x1b=", 7.0], env=senv)
-    lvl = mixer(lambda l: l[1] != before, 4)
+    # Waited for, not timed: the desktop stays up until the mixer has the
+    # change -- five seconds of its own, and more on a loaded gate -- the
+    # bound only what a mixer that never takes it is given.
+    sc = srun([b"\x1b="], env=senv, tries=240,
+              until=lambda sc: open(state).read().split()[1] != before)
+    lvl = mixer(lambda l: l[1] != before, 1)
     check("and the change reaches the slow mixer while the desktop runs",
           lvl[1] != before, (before, lvl))
     # Three mutes pressed over that slow mixer: one in flight, the next two
