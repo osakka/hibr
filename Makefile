@@ -254,7 +254,7 @@ $(B)/mods/math.so: mods/math.c include/hibr.h | $(B)/mods
 MEDIA_SRC = $(wildcard mods/media/*.c)
 
 $(B)/mods/media.so: $(MEDIA_SRC) include/hibr.h mods/media/mv.h mods/display.h | $(B)/mods
-	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ $(MEDIA_SRC) $(DLLIB) -lpthread
+	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ $(MEDIA_SRC) $(DLLIB) -lpthread -lm
 
 # fetch: the HTTP client every module that speaks to a web server asks for
 # (Gitea #399), with the shared inflate for gzip and deflate bodies.
