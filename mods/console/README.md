@@ -483,6 +483,26 @@ cell written under the app's own `console translucent` carries that
 translucency's ID. `console cells again NAME` has the next flush send a
 view whole, and `console cells forget NAME` lets one go.
 
+The app's runtime keeps each view's binding and frame state here, the one
+owner of both: `console cells bind NAME KIND WORDS...` says what a view is
+(`win ID DH DW OR OC`, `pane ...`, `strip ...`, `saver ...`, `pop ...`,
+`bar ...`), `fns NAME D|d|i|a...` which of a window's callbacks its app has
+(said once: a script's functions do not change between passes), `mark
+NAME|-a|-w new|old|wait|open|shut|input...` what happened to it, and `is
+NAME bound|new|wait|shut`, `names [-w]` and `any` answer. A pass is `cells
+pass TERMMS ANSWERMS INK FACE`, then `next` for each view in turn -- an
+array of its name, height, width, callbacks (`?` until said), whether new,
+kind and words; a window waiting for its `_open` or shut after its `_close`
+passed over, one with no `_draw` cleared once as its blank face -- and for
+a window the script's own `_dirty`, then `draw NAME [LIVEMS]`, which holds
+one dirty only by what it watches and drawn less than TERMMS ago (status 1;
+never one given input within ANSWERMS) or clears it and sets the pen and
+origin its `_draw` begins with, then `drawn NAME`, its time in
+microseconds. `done [DREW]` sends what was drawn and answers how the wait
+after begins: `quiet MS`, the rest of a held frame, or `hold MS`, a frame
+drawn for output alone, slept through before the wait listens. `pass -i`
+walks the windows with an `_idle` the same way.
+
 At the desktop, `console cells own FD VIEW GEN PANE|- ROW COL H W` binds a
 view to a connection and a place, and refuses one over cells another
 connection's view holds. `console cells take FD` reads at most `CN_CWPASS`
