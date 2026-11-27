@@ -230,6 +230,12 @@ def platdefs():
                 m = re.match(r"\s*(?:fn\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(", line)
                 if m:
                     where.setdefault(m.group(1), os.path.relpath(f, DESK))
+    # desktop.hibr's `.` and `source` read what a session sources through
+    # the registry; in an installable's own process they are the shell's
+    # builtins, so a `source` there -- or `web source` -- is no call into
+    # the desktop.
+    for n in (".", "source"):
+        where.pop(n, None)
     return where
 
 
