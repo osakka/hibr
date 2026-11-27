@@ -152,8 +152,6 @@ dt_tickers() {
 			gone+=("$f")
 			continue
 		fi
-		ap := dt_tickowner "$f"
-		[ "$ap" = - ] && ap=
 		DT_WHO=$f
 		DT_SPENTWHY=
 		slowest on "$DT_SLOWMS"
@@ -168,7 +166,13 @@ dt_tickers() {
 		fi
 		t=$((${EPOCHREALTIME/./} - t0))
 		DT_WHO=
-		[ -z "$DT_STATON" ] && [ "$t" -lt 1000 ] || dt_spent "$f" "$t" "$ap"
+		# Whose it is matters only to a time worth keeping: asked then,
+		# not for every ticker on every pass.
+		if [ -n "$DT_STATON" ] || [ "$t" -ge 1000 ]; then
+			ap := dt_tickowner "$f"
+			[ "$ap" != - ] || ap=
+			dt_spent "$f" "$t" "$ap"
+		fi
 	done
 	# Only what is not defined is taken off: a ticker registered while the
 	# list ran -- one started on demand from another ticker, a timer or a
