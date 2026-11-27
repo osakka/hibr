@@ -609,7 +609,7 @@ fn dt_rtforget(name) {
 # desktop times a callback (dt_appcall). An ask (SEQ above 0) is answered
 # `took SEQ STATUS KIND VALUE WHY`, 126 when refused.
 fn dt_rtcall(seq, target, name, ...args) {
-	local fn= st=126 v= why= k t0 rows=
+	local fn= st=126 v= why= k t0 rows= asked=$name
 
 	# Revoked before it ran: dropped, and answered 125, not run -- an answer
 	# all the same, so the desktop sees this process answering again.
@@ -813,13 +813,6 @@ fn dt_rtcall(seq, target, name, ...args) {
 			case $name in
 			key | click | mouse | wheel | drop) DT_RTINAT["w$target"]=${EPOCHREALTIME/./} ;;
 			esac
-			# The person's input taken: said shown once the pass's drawing
-			# has gone out after it (dt_rtrun), how the desktop times it
-			# to the screen (wm/latency.hibr).
-			case $seq:$st:$name in
-			0:*) ;;
-			*:0:@(key|click|mouse|wheel|drop|paste)) DT_RTSHOWSEQ+=("$seq") ;;
-			esac
 			[ "$name" != open ] || unset DT_RTWAITOPEN["w$target"]
 		fi
 		# A map answered goes as JSON, as a request's answer does.
@@ -837,6 +830,15 @@ fn dt_rtcall(seq, target, name, ...args) {
 		fi
 		why=${DT_WHY-}
 	fi
+	# The person's input to a window taken, whoever here took it -- its
+	# app's handler, a field or a scroll bar, the input method: said shown
+	# once the pass's drawing has gone out after it (dt_rtrun), how the
+	# desktop times it to the screen (wm/latency.hibr), and what a test
+	# session's marker waits for.
+	case $seq:$st:$asked:$target in
+	0:*) ;;
+	*:0:@(key|click|mouse|wheel|drop|paste):+([0-9])) DT_RTSHOWSEQ+=("$seq") ;;
+	esac
 	[ "$seq" = 0 ] && return 0
 	if [ "${k-}" = j ]; then
 		k := dt_rtline took "$seq" "$st" j "$v" "$why"
@@ -1097,6 +1099,8 @@ fn dt_rtedit(int seq, int id, op, clip = "", clipop = "") {
 			[ -z "${DT_RTIFACE["$k"]+x}" ] && dt_has "$k" && dt_appcall "$id" "$k" "$clip"
 		fi
 		[ "$seq" = 0 ] && return 0
+		# A paste is the person's input, said shown as any other is.
+		[ "$op" != paste ] || DT_RTSHOWSEQ+=("$seq")
 		k := dt_rteditline "$seq"
 		if [ "${#k}" -gt "$DT_RTEDITMAX" ]; then
 			n=${#DT_EDITR["clip"]}
