@@ -23,7 +23,7 @@ And a Restart Desktop finds its app processes by their pids across the
 exec, and sees each end, rather than leaving it a zombie for the life of
 the desktop.
 """
-import os, sys, time, signal
+import os, re, sys, time, signal
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
 from screen import Term, check, report, load, tree, scratch, expect, press, release
@@ -347,12 +347,8 @@ t0 = time.time()
 busy, no = firstseen(t, 'p := console pointer; [ "$p" = progress ]', 2 + LATE / 1000)
 early = time.time() - t0
 late = no - t0 if no is not None else 0
-sc = t.screen()
 check("while the hung window has focus the pointer is busy, by about half a second",
       busy and late < 1.6 + LATE / 1000, (busy, round(late, 2), round(early, 2)))
-check("and its title does not say not responding yet",
-      sc.find("(not responding)") is None and time.time() - t0 < 2.8 + LATE / 1000,
-      (round(time.time() - t0, 2), sc.text()))
 t1 = time.time()
 g = t.screen().find("got:")
 if g:
@@ -368,6 +364,17 @@ sc = t.until("Hanger (not responding)", tries=60 + LATE // 50, step=0.05)
 check("its title says not responding after about three seconds",
       sc.find("Hanger (not responding)") is not None and time.time() - t0 >= 2.5 + LATE / 1000,
       (round(time.time() - t0, 2), sc.text()))
+# Not before then: judged by the desktop's own record of the moment it
+# marked the window, measured from the key, never by how soon this suite
+# got round to looking -- a screen read once the pointer was busy came
+# 3.47 s after the key under a gate's load, past the mark's own time.
+logwait(t, "marked not responding", 3)
+marked = re.findall(r"hanger has not answered its window %s's \S+ in (\d+) ms; "
+                    r"marked not responding" % hid, log(t))
+check("and its title does not say not responding before then: the desktop "
+      "marked it once, no sooner than DT_NRMARKMS after the key",
+      len(marked) == 1 and int(marked[0]) >= 3000 + LATE,
+      (marked, said(t, "marked not responding")))
 check("and the stall is a held: line naming it, as in-process",
       logwait(t, "held: input:hanger has not answered the person's key in window %s" % hid, 3),
       log(t)[-600:])
