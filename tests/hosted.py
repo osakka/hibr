@@ -16,7 +16,7 @@ its pens; the Calculator's expression and answer after the same keys and
 click a person would make; the pen the runtime leaves before a window's
 draw. The desktop never defines any of their functions.
 """
-import os, sys, time, statistics
+import os, re, sys, time, statistics
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
 from screen import Term, check, report, load, tree, scratch, expect
@@ -364,4 +364,123 @@ for f in (CLOSER, HANGER, t.mark, SAID + ".pend", SAID + ".closed", SAID + ".hpi
           SAID + ".took", scratch("hosted-hosted.hibr")):
     if os.path.exists(f):
         os.unlink(f)
-report(21)
+
+# A window woken by a pipe its own app watches, written to steadily and read
+# empty every pass -- Boxer's frames, one byte each from the core's thread --
+# with nothing else happening: no key, no click, no desktop asking. It is
+# drawn for output alone, so each frame is followed by a quiet hold and then
+# a listening wait; the writer here tops the pipe up 30 ms after it was read
+# empty, so every listening wait begins with the same five bytes the hold
+# let in. The console's guard took that for a pipe nobody reads and stopped
+# waking for it at 2 s, and the window then kept its last frame until
+# something else woke its process. Beside it, the app watches a second pipe
+# it never reads, which the guard must still go quiet on: the same
+# alternation of quiet holds and listening waits, and nothing reading.
+import threading, fcntl, termios, array
+PIPE, STUCK = scratch("hosted-pace.fifo"), scratch("hosted-stuck.fifo")
+PACER = scratch("hosted-pacer.hibr")
+for f in (PIPE, STUCK, SAID + ".fds"):
+    if os.path.exists(f):
+        os.unlink(f)
+os.mkfifo(PIPE)
+os.mkfifo(STUCK)
+open(PACER, "w").write(r'''command -v dt_app > /dev/null && dt_app pacer "Pacer" 6 30
+declare -gA PC
+fn pacer_open(int id, ...rest) {
+	local fd sfd
+	exec {fd}<> %(pipe)s {sfd}<> %(stuck)s
+	PC[$id]["fd"]=$fd
+	PC[$id]["n"]=0
+	PC[$id]["shown"]=-1
+	console watch "$fd"
+	console watch "$sfd"
+	echo "$fd $sfd" > %(said)s.fds
+	return 0
+}
+fn pc_drain(int id) {
+	local fd=${PC[$id]["fd"]} c n=${PC[$id]["n"]}
+	while read -t 0 -u "$fd"; do
+		read -r -n 1 -u "$fd" c || break
+		n=$((n + 1))
+	done
+	PC[$id]["n"]=$n
+	return 0
+}
+fn pacer_idle(int id) {
+	pc_drain "$id"
+}
+fn pacer_dirty(int id) {
+	pc_drain "$id"
+	[ "${PC[$id]["n"]}" != "${PC[$id]["shown"]}" ]
+}
+fn pacer_draw(int id, int h, int w, int row, int col) {
+	PC[$id]["shown"]=${PC[$id]["n"]}
+	console put -p "w$id" 1 1 "read ${PC[$id]["n"]} "
+}
+''' % {"pipe": PIPE, "stuck": STUCK, "said": SAID})
+paced = scratch("hosted-paced.hibr")
+open(paced, "w").write("%s. %s\ndt_open\ndt_regload %s\nP := dt_new Pacer 6 30 3 4 pacer\ndt_run\ndt_close\n"
+                       % (load(MOD), WM, PACER))
+wfd = os.open(PIPE, os.O_RDWR | os.O_NONBLOCK)
+sfd = os.open(STUCK, os.O_RDWR | os.O_NONBLOCK)
+os.write(sfd, b"stuck")
+stop = threading.Event()
+
+
+def writer():
+    """Five bytes 30 ms after the pipe is seen read empty, and never more."""
+    empty = None
+    while not stop.is_set():
+        b = array.array("i", [0])
+        fcntl.ioctl(wfd, termios.FIONREAD, b)
+        if b[0]:
+            empty = None
+        elif empty is None:
+            empty = time.time()
+        elif time.time() - empty >= 0.03:
+            os.write(wfd, b"xxxxx")
+            empty = None
+        time.sleep(0.002)
+
+
+wt = threading.Thread(target=writer, daemon=True)
+wt.start()
+p = Term(paced, rows=24, cols=80, settle=0.6, env={"DT_BARTIME": "12:00"})
+seen = []
+t0 = time.time()
+while time.time() - t0 < 4 + 6 * SLOW:
+    p.collect(0.05)
+    m = re.search(r"read (\d+) ", p.screen().text())
+    seen.append((time.time() - t0, int(m.group(1)) if m else None))
+stop.set()
+wt.join()
+fds = open(SAID + ".fds").read().split() if os.path.exists(SAID + ".fds") else ["?", "?"]
+plog = log(p)
+# The one pipe nobody reads is said in the log on purpose; the other is not
+# expected, so a line about it fails the suite's error check as well.
+expect(r"console: watched descriptor %s has been ready for \d+ ms with nothing reading it" % fds[1])
+p.close()
+# The longest the window stood still once its process was up (past the
+# first four seconds: the stuck pipe's own two, and the pacer's).
+gap, last, since = 0, None, None
+for ts, v in seen:
+    if v is None:
+        continue
+    if v != last:
+        last, since = v, ts
+    elif ts >= 4:
+        gap = max(gap, ts - max(since, 4))
+check("a hosted window woken by a pipe its app reads every pass, with no input "
+      "at all, is drawn on and on: never still for half a second",
+      last is not None and last > 100 and gap < 0.5 * SLOW,
+      (round(gap, 2), seen[-1:], plog[-600:]))
+check("and the console never stops waking for that pipe",
+      "watched descriptor %s has been ready" % fds[0] not in plog, plog[-600:])
+check("while a pipe the same app watches and never reads is still gone quiet on",
+      "watched descriptor %s has been ready" % fds[1] in plog, (fds, plog[-600:]))
+os.close(wfd)
+os.close(sfd)
+for f in (PIPE, STUCK, PACER, paced, SAID + ".fds"):
+    if os.path.exists(f):
+        os.unlink(f)
+report(24)

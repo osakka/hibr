@@ -28,7 +28,7 @@ static size_t cn_wn;
 /* Per watched descriptor, in step with cn_wfd: whether it is a pipe, the
    bytes waiting on it when the last wait began, whether it was readable
    then, since when it has stayed readable with what waits never going down,
-   whether it is muted, and when a muted one was last looked at; and
+   whether it is muted; and
    whether it is input -- `console watch -i`, or an app's cells channel
    between a key told to it and the frame that answers it (cn_watchin) --
    which ends even a quiet wait, as a key does. */
@@ -38,7 +38,6 @@ typedef struct {
 	int ready;
 	long long since;
 	int mute;
-	long long check;
 	int woke;
 	int in, tin;
 } cn_wst;
@@ -48,12 +47,9 @@ static int cn_win;
 static cn_wst *cn_ws;
 
 /* The ready-and-never-drained span after which a watched pipe stops waking
-   the wait, and how often a muted one is looked at again. */
+   the wait. */
 #ifndef CN_WSTUCK
 #define CN_WSTUCK 2000
-#endif
-#ifndef CN_WRECHECK
-#define CN_WRECHECK 1000
 #endif
 
 long long cn_wms(void)
@@ -221,11 +217,19 @@ int cn_wready(int fd)
    stays ready at nothing -- would end every wait at once for ever: a desktop
    whose sound watcher's pipe was no longer drained went round its frame loop
    1,200 times a second at 82% of a core (Gitea #323). After CN_WSTUCK of
-   that it stops waking the wait, and says which; it is looked at again every
-   CN_WRECHECK and woken for once somebody has read from it. Only pipes: a
-   terminal's pty is drained a share at a time and may stay full while it is
-   being read, which is busy rather than stuck. */
-void cn_wguard(void)
+   that it stops waking the wait, and says which, and is woken for again
+   once somebody has read from it. Only pipes: a terminal's pty is drained
+   a share at a time and may stay full while it is being read, which is busy
+   rather than stuck. Looked at as every wait begins, a quiet one too: the
+   reading is done between two waits, so a look taken only before the
+   listening ones -- each after a quiet hold the writer spent filling the
+   pipe again -- sees the same few bytes every time from a pipe read empty
+   every pass, and a program's process writing seventy frames a second was
+   muted after two seconds and left undrawn until something else woke it.
+   A quiet look (q) only clears: what is waited out quietly is not listened
+   to, so a pipe left unread through a quiet stretch -- an app waiting for
+   a restarted desktop -- is not called stuck for it. */
+void cn_wguard(int q)
 {
 	long long now = cn_wms();
 	int i, n;
@@ -240,9 +244,6 @@ void cn_wguard(void)
 			continue;
 		av = n;
 		if (w->mute) {
-			if (now - w->check < CN_WRECHECK)
-				continue;
-			w->check = now;
 			if (!cn_wready(cn_wfd[i]) || av < w->av) {
 				w->mute = 0;
 				w->since = 0;
@@ -254,17 +255,16 @@ void cn_wguard(void)
 			continue;
 		}
 		n = av > 0 || cn_wready(cn_wfd[i]);
-		if (n && w->ready && av >= w->av) {
+		if (!n || !w->ready || av < w->av) {
+			w->since = 0;
+		} else if (!q) {
 			if (!w->since)
 				w->since = now;
 			else if (now - w->since >= CN_WSTUCK) {
 				w->mute = 1;
-				w->check = now;
 				lg(HIBR_LERR, "console: watched descriptor %d has been ready for %lld ms with nothing reading it (%ld bytes waiting); no longer waking for it",
 				   cn_wfd[i], now - w->since, av);
 			}
-		} else {
-			w->since = 0;
 		}
 		w->ready = n;
 		w->av = av;
@@ -354,8 +354,7 @@ int cn_wait1(int ms)
 		lg(HIBR_LDBG, "console: a resize arrived before the wait began");
 		return 0;
 	}
-	if (!cn_quiet)
-		cn_wguard();
+	cn_wguard(cn_quiet);
 	FD_ZERO(&r);
 	mx = -1;
 	if (!cn_nofd) {

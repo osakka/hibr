@@ -2062,7 +2062,14 @@ went in the shell.
   watched **pipe** that stays readable with nothing reading it, and logs
   the descriptor, so the next such mistake costs a log line rather than a
   core -- but a guard bounds the cost and does not fix the loop. A new wait
-  loop runs the tickers.
+  loop runs the tickers. **And the guard looks as every wait begins, quiet
+  ones too** (2026-11-27): it looked only before a listening wait, and an app
+  process drawing for output alone waits quietly through its hold first, so
+  each look came after a hold the writer had spent filling the pipe again --
+  Boxer's core, a byte a frame, showed the same 5 bytes every look from a
+  pipe read empty every pass, was muted at 2 s, and its window kept a stale
+  frame until something else woke the process. A guard that judges "nobody
+  reads" has to look on both sides of where the reading happens.
 - **A new key encoding is decoded by rebuilding the old one, never by a
   second table of names** (Gitea #326, 0.99.273). The kitty keyboard
   protocol sends `CSI code ; mods u` for escape, alt and ctrl chords once a
