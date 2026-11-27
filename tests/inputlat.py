@@ -39,6 +39,10 @@ fn lt_draw(int id, int h, int w, int row, int col) {
 	lt_spin %d
 }
 fn lt_key(int id, key) {
+	if [ "$key" = n ]; then
+		lt_spin %d
+		return 0
+	fi
 	[ "$key" = s ] || return 1
 	LT_SLOW=1
 	LT_GOT+=s
@@ -77,7 +81,7 @@ spin = HOLD * 6 // 10
 # Each app is a file of its own, read as a scan reads one: each runs in its
 # own process, as every app does.
 APP = scratch("inputlat-app.hibr")
-open(APP, "w").write(APPSRC % (spin, spin))
+open(APP, "w").write(APPSRC % (spin, HOLD * 12 // 10, spin))
 FAPP = scratch("inputlat-fast.hibr")
 open(FAPP, "w").write(FASRC)
 p = scratch("inputlat.hibr")
@@ -157,6 +161,20 @@ pend = open(OUT + ".pend").read().strip() if os.path.exists(OUT + ".pend") else 
 check("a key the window declines is no input of its app's, and nothing waits on it",
       st2.get("lt", {}).get("inputs") == lt.get("inputs") and pend == "[][]", (lt, st2.get("lt"), pend))
 
+# A key the window takes slowly and changes nothing for: no cell changes,
+# so nothing reaches the screen to time -- and a slow app must not hide
+# behind that. It is judged by its answer, and named late all the same.
+expect(r"^held: input:lt")
+expect(r"^late: lt answered, drawing nothing")
+t.send(b"n", settle=0.5, collect=0.5)
+deadline = time.time() + 10 * max(1, HOLD // 300)
+st3 = {}
+while time.time() < deadline and st3.get("lt", {}).get("late", 0) < 2:
+    time.sleep(0.2)
+    st3 = stats()
+check("a key answered slowly with nothing drawn names its app late, judged by its answer",
+      st3.get("lt", {}).get("late", 0) == 2, (st3.get("lt"), log()[-400:]))
+
 t.quit(b"q", 1.0)
 
 # A window like a terminal's: clean until its program echoes, which here
@@ -216,7 +234,60 @@ t.send(b"n", settle=1.2, collect=0.3)
 check("a key that came during a resize is not charged with the resize's wait",
       "late:" not in log(), log()[-400:])
 t.quit(b"q", 1.0)
-for f in (p, p2, APP, FAPP, EAPP, OUT, MARK, OUT + ".pend"):
+
+# A window that calls itself dirty on every pass with nothing new -- a
+# focused Files window does -- woken by something that is not input (its
+# ticker, for two seconds): drawn then, and not again on its own after.
+# Its process waits out the frame hold after a frame drawn for output, and
+# that wait must not become a pass of its own, or such a window is drawn
+# fourteen times a second for ever: the first version of the hold did that
+# (40 draws became 68 in two seconds).
+SDSRC = r'''SD_N=0
+fn sd_draw(int id, int h, int w, int row, int col) {
+	SD_N=$((SD_N + 1))
+	console put -p "w$id" 1 1 "always dirty"
+	echo "$SD_N" > %s.n
+}
+fn sd_dirty(int id) { return 0; }
+# Wakes that are not input, for two seconds: a ticker asking for passes.
+SD_T0=
+SD_TOLD=
+sd_tick() {
+	[ -n "$SD_T0" ] || SD_T0=$EPOCHSECONDS
+	[ -z "$SD_TOLD" ] || return 0
+	if [ $((EPOCHSECONDS - SD_T0)) -ge 2 ]; then
+		SD_TOLD=1
+	else
+		dt_want 300
+	fi
+}
+dt_ticker sd_tick
+dt_app sd "Dirty" 6 30
+'''
+SDAPP = scratch("inputlat-dirty-app.hibr")
+open(SDAPP, "w").write(SDSRC % OUT)
+p3 = scratch("inputlat-dirty.hibr")
+open(p3, "w").write("%s. %s\ndt_open\ndt_regload %s\ndt_new \"Dirty\" 6 30 2 2 sd\ndt_run\ndt_close\n"
+                    % (load(MOD), WM, SDAPP))
+
+
+def sdn():
+    try:
+        return int(open(OUT + ".n").read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+t = Term(p3, rows=24, cols=90, settle=0.6)
+t.until("always dirty", tries=60, step=0.1)
+t.collect(3.0)
+n0 = sdn()
+t.collect(2.0)
+n1 = sdn()
+t.quit(b"q", 1.0)
+check("a window always dirty, woken without input, is not drawn again on its own after",
+      n0 >= 1 and n1 - n0 <= 1, (n0, n1))
+for f in (p, p2, p3, APP, FAPP, EAPP, SDAPP, OUT, MARK, OUT + ".pend", OUT + ".n"):
     if os.path.exists(f):
         os.unlink(f)
-report(11)
+report(13)
