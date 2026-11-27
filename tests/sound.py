@@ -633,10 +633,19 @@ try:
             f.write(text)
         os.replace(state + ".new", state)
     setstate("Master 50 on\nCapture 80 on\n")
+    # And one set at a time: the desktop sends a volume and an unmute of
+    # the same control at once (each its own command in flight), and ALSA
+    # sets each whole -- where the stand-in read the state, changed one
+    # field and wrote it back, two at once kept only the last write's
+    # (39 of 40 rounds lost one), so a volume step over a muted mixer left
+    # the volume where it was: "the change reaches the slow mixer" waited
+    # its whole minute in three gates (#632).
     open(os.path.join(bindir, "amixer"), "w").write(
         "#!/usr/bin/env python3\n"
-        "import os, sys\n"
+        "import fcntl, os, sys\n"
         "S = %r\n"
+        "lk = open(S + '.lock', 'a')\n"
+        "fcntl.flock(lk, fcntl.LOCK_EX)\n"
         "st = dict((l.split()[0], l.split()[1:]) for l in open(S) if l.strip())\n"
         "a = [x for x in sys.argv[1:] if x != '-q']\n"
         "if a[:1] == ['-c']: a = a[2:]\n"
