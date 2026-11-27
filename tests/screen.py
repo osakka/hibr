@@ -208,7 +208,7 @@ def install(names, data, apps=None, local=None):
         port = int(srv.stdout.readline().split()[1])
         home = tempfile.mkdtemp(prefix="hibr-install-")
         e = dict(os.environ, HIBR_APPS_URL="http://127.0.0.1:%d/index.json" % port,
-                 HIBR_MODPATH=tree("build/mods"), HOME=home, XDG_DATA_HOME=data,
+                 HIBR_MODPATH=os.environ["HIBR_MODPATH"], HOME=home, XDG_DATA_HOME=data,
                  XDG_CONFIG_HOME=os.path.join(home, "config"),
                  XDG_CACHE_HOME=os.path.join(home, "cache"),
                  XDG_STATE_HOME=os.path.join(home, "state"), TMPDIR=home)
