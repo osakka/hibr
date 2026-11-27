@@ -171,31 +171,47 @@ def tree(p):
     return p if os.path.isabs(p) else os.path.join(ROOT, p)
 
 
-def bundle(p):
-    """The catalogue's copy of something it carries and hibr's tree does not:
-    the Browser, YouTube and their panes live in hibr-apps alone, so a suite
-    that drives them drives what a person installs (0.99.523; the tree kept
-    copies that had fallen 28 releases behind). From HIBR_APPS, or
-    ~/hibr-apps; a checkout that is not there stops the suite saying so,
-    rather than testing nothing.
+def install(names, data, apps=None):
+    """Install catalogue entries for a session, as a person installs them:
+    the catalogue command itself (programs/catalogue.hibr, `catalogue
+    install NAME...`), against the catalogue checkout at apps -- HIBR_APPS,
+    or ~/hibr-apps -- served over HTTP from a scratch server for as long as
+    the install takes, into data, which the session is then given as its
+    XDG_DATA_HOME. Each entry lands where an install puts it,
+    data/hibr/<kind>/..., with its parts and the libraries its `# needs:`
+    names, so the desktop reads it as installed and every process it runs
+    in finds what it needs the way an installed one does (ADR 0050) --
+    never sourced into the desktop's own shell. A checkout that is not
+    there, or an install that fails, stops the suite saying so rather than
+    testing nothing. Answers data.
+
+        env["XDG_DATA_HOME"] = install(["browser"], scratch("web-data"))
     """
-    root = os.environ.get("HIBR_APPS") or os.path.expanduser("~/hibr-apps")
-    f = os.path.join(root, "bundles", p)
-    if not os.path.exists(f):
-        sys.exit("%s: no catalogue checkout with %s (set HIBR_APPS)" % (sys.argv[0], p))
-    return f
-
-
-def bundle_libs():
-    """A source line for every library the catalogue carries (kind lib,
-    0.99.526), for a session that loads a catalogue app on its own: the
-    desktop reads them before the apps (dt_libs), and an app that names one
-    in `# needs:` refuses to open without it. Empty while there is none."""
-    root = os.environ.get("HIBR_APPS") or os.path.expanduser("~/hibr-apps")
-    d = os.path.join(root, "bundles", "lib")
-    if not os.path.isdir(d):
-        return ""
-    return "".join(". %s\n" % os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(".hibr"))
+    root = apps or os.environ.get("HIBR_APPS") or os.path.expanduser("~/hibr-apps")
+    if not os.path.exists(os.path.join(root, "index.json")):
+        sys.exit("%s: no catalogue checkout at %s (set HIBR_APPS)" % (sys.argv[0], root))
+    os.makedirs(data, exist_ok=True)
+    srv = _sp.Popen([sys.executable, tree("tests/davserve.py"), "--root", root, "--auth", "none"],
+                    stdout=_sp.PIPE, text=True)
+    try:
+        port = int(srv.stdout.readline().split()[1])
+        home = tempfile.mkdtemp(prefix="hibr-install-")
+        e = dict(os.environ, HIBR_APPS_URL="http://127.0.0.1:%d/index.json" % port,
+                 HIBR_MODPATH=tree("build/mods"), HOME=home, XDG_DATA_HOME=data,
+                 XDG_CONFIG_HOME=os.path.join(home, "config"),
+                 XDG_CACHE_HOME=os.path.join(home, "cache"),
+                 XDG_STATE_HOME=os.path.join(home, "state"), TMPDIR=home)
+        e.pop("HIBR_HOLD", None)
+        r = _sp.run([HIBR, tree("programs/catalogue.hibr"), "install"] + list(names),
+                    capture_output=True, text=True, env=e, timeout=120)
+        shutil.rmtree(home, True)
+        if r.returncode != 0:
+            sys.exit("%s: catalogue install %s failed (%d):\n%s%s" % (
+                sys.argv[0], " ".join(names), r.returncode, r.stdout, r.stderr))
+    finally:
+        srv.kill()
+        srv.wait()
+    return data
 
 
 def scratch(nm):

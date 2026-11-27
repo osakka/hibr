@@ -11,7 +11,7 @@ import re, sys, tempfile, threading, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
-from screen import Term, check, report, press, release, load, tree, expect, bundle
+from screen import Term, check, report, press, release, load, tree, expect
 
 
 if len(sys.argv) > 1:
