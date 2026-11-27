@@ -4188,7 +4188,9 @@ TWO = [("Files", "12 34 2 40", "files")]
 # is dragged across from the left-hand one and let go over it.
 INTO = [press(3, 44), press(3, 44)]
 DRAG = [press(5, 5), drag(5, 9), drag(9, 50)]
-sc = run("files", FW, INTO + DRAG + [release(9, 50)], pre=PRE, also=TWO)
+# The move is a job (the copy module), so the file is waited for.
+sc = run("files", FW, INTO + DRAG + [release(9, 50)], pre=PRE, also=TWO,
+         until=lambda s: os.path.exists(os.path.join(D, "alpha", "file00.txt")))
 moved = os.path.exists(os.path.join(D, "alpha", "file00.txt")) and \
         not os.path.exists(os.path.join(D, "file00.txt"))
 check("a file dragged to another window's folder is moved there", moved, sc)
