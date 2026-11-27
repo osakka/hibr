@@ -43,6 +43,23 @@ in Files, Mail and Calendar asking each other, the terminal's bell and
 notifications reaching the real terminal, and microphones chosen on the
 Camera's menu rather than from the environment.
 
+**Found by the release's own rehearsal and gate:** Restart Desktop from
+0.99.559 hands each window to its app's new process and each terminal's
+program to the Terminal window it belongs to (matched by the Terminal's own
+saved fields), and a program no window takes back is ended and logged, never
+left running unseen. A window that closes between frames is taken off the
+screen at once rather than at the next wake. An app process started while
+the desktop starts several waits for its connection as long as the launch
+allows, where it gave up after two seconds and left a blank window; a
+window whose process ends before it is bound says so and is closed. A
+clicked notification runs its action before the note goes, so a program is
+told "clicked", not "expired". Files lets go of a folder's watch when its
+window goes to a server, which blanked the server's listing whenever home
+changed. `web go` returns once the navigation is sent: a slow or refused
+address is logged with the browser's reason when it answers, and no longer
+gets a working browser stopped; a browser that freezes is stopped without
+the shell hanging on it.
+
 **For catalogue maintainers:** `tests/screen.py` has `screen.install`
 (entries placed as `catalogue install` places them, working-tree files with
 `local=`) and `screen.Panel` (a pane read and driven as a person does).
