@@ -1,7 +1,21 @@
 #!/bin/sh
 # A stand-in for locale(1) (Gitea #526): what each of three locales says of
-# itself, asked as `LC_ALL=x locale ...`, and `locale -a`.
+# itself, asked as `LC_ALL=x locale ...`, and `locale -a` -- and, for a
+# list longer than a screen, every line of $LOCFAKE_FILE.more besides,
+# `LOCALE LANGUAGE|TERRITORY`, each a locale with that name.
 l=${LC_ALL:-C}
+M=${LOCFAKE_FILE:-/nonexistent}.more
+if [ -r "$M" ]; then
+	case $* in
+	-a) printf 'C\nC.utf8\nPOSIX\nen_GB.utf8\nen_US.utf8\nar_SA.utf8\n'; cut -d' ' -f1 "$M"; exit 0 ;;
+	"-k LC_IDENTIFICATION")
+		while read -r x n; do
+			[ "$x" = "$l" ] || continue
+			printf 'language="%s"\nterritory="%s"\n' "${n%%|*}" "${n#*|}"
+			exit 0
+		done < "$M" ;;
+	esac
+fi
 case "$* $l" in
 "-k LC_IDENTIFICATION en_GB.UTF-8") printf 'title="English locale for Britain"\nlanguage="English"\nterritory="United Kingdom"\n' ;;
 "-k LC_IDENTIFICATION en_US.UTF-8") printf 'language="English"\nterritory="United States"\n' ;;

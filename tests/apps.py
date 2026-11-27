@@ -1268,6 +1268,35 @@ locf, locenv = locsys("LANG=en_GB.UTF-8\nLANGUAGE=en_GB:en\nLC_TIME=ar_SA.UTF-8\
                       "LC_PAPER=en_US.UTF-8\n")
 sc = cprun(reach("language", "Dates & Times") + [2.0, b"\x1b[C", 3.0], env=locenv)
 loclog = open(locf + ".log").read() if os.path.exists(locf + ".log") else ""
+# screen.Panel, the harness's one way to drive a pane, on a real one: the
+# Currency row holds C, the first letter of its own label, so its value is
+# found after the label and not inside it; and its list -- every locale the
+# system has, forty more than a screen of them here -- is walked down to
+# the one wanted, past the screen's last row.
+locf, locenv = locsys("LANG=C\n")
+open(locf + ".more", "w").write("".join("x%c_X%c.UTF-8 Lang%02d|Land%02d\n" % (97 + i // 26, 65 + i % 26, i, i)
+                                         for i in range(40)))
+PNCONF = tempfile.mkdtemp(prefix="hibr-cp-")
+PNS = sx.scratch("apps-panel-drive.hibr")
+open(PNS, "w").write("%s. %s\ndt_regload %s\nexport XDG_CONFIG_HOME=%s\n%s\n%s\ndt_open\n"
+                     'dt_new "Panel" 22 70 2 2 panel\ndt_run\ndt_close\n'
+                     % (load("console"), WM, os.path.join(SYS, "panel.hibr"), PNCONF, TICK, CPANES))
+t = Term(PNS, rows=26, cols=80, settle=0.6, env=locenv)
+pn = sx.Panel(t, 2, 2, 22, 70)
+pn.pane("Language & Re")
+pn.wait(lambda: pn.val("Currency"), 6)
+cr = pn.row("Currency")
+check("Panel reads a row's value after its label, though the label holds the value's first word",
+      cr is not None and cr[2].split()[:1] == ["C"] and
+      pn.valcol(cr[0], cr[1], cr[2]) > pn.labelcol(cr[1], cr[0]) + len(cr[1]), pn)
+ok = pn.choose("Currency", "Lang33 (Land33)")
+check("and walks a list longer than the screen to the value, which it chooses",
+      ok and pn.wait(lambda: "Lang33" in (pn.val("Currency") or ""), 5) and
+      "LC_MONETARY=xb_XH.UTF-8" in open(locf).read(), pn)
+t.quit(b"qy", 1.0)
+t.close()
+os.unlink(PNS)
+shutil.rmtree(PNCONF, True)
 # Adding a language the system does not have (part two of #526): the dialog
 # lists every UTF-8 locale glibc can make here and the system has not, by
 # its own source's name, narrows as it is typed, and hands the one chosen
@@ -7075,4 +7104,4 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(840)
+report(842)

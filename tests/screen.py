@@ -1545,51 +1545,128 @@ class Panel:
             self.t.send(release(r, c + k), settle=0.05, collect=0.05)
         return r, c
 
+    def valcol(self, r, label, value):
+        """The column the value of the row labelled label starts at on
+        screen row r: its first word, looked for after the label -- the
+        label may hold the same word ("Caps Lock Key Is" and "Caps Lock",
+        "Currency" and "C") -- or -1."""
+        if not value.split():
+            return -1
+        line = self.sc().row(r)
+        return line.find(value.split()[0], self.labelcol(label, r) + len(label))
+
     def listed(self, r, c0):
-        """The items of a dropdown list opened under row r at column c0:
-        [(row, text, ticked)]."""
-        sc, out = self.sc(), []
-        for y in range(r + 1, min(sc.rows, r + 40)):
-            m = re.match(r"([✓ ]) (\S(?:\S| (?=\S))*)", sc.row(y)[c0:c0 + 80])
-            if not m:
+        """The items of a dropdown list open beside row r whose text starts
+        at column c0 -- each a tick or a blank, a blank, and the item, so
+        the tick is two columns before the text -- the run of them nearest
+        the row: under it, over it, or a list as tall as the screen drawn
+        across it. [(row, text, ticked)]."""
+        sc, runs, cur, edge = self.sc(), [], [], None
+        for y in range(sc.rows):
+            line = sc.row(y)
+            m = re.match(r"([✓ ]) (\S(?:\S| (?=\S))*) *([│█▐┃])", line[c0 - 2:]) if c0 >= 2 else None
+            # An item is a line of the list's own box: its text, then
+            # blanks to the box's right side, the same column all down.
+            e = c0 - 2 + m.end(3) if m else None
+            if m and (not cur or e == edge):
+                cur.append((y, m.group(2), m.group(1) == "✓"))
+                edge = e
+                continue
+            if cur:
+                runs.append(cur)
+                cur = []
+            if m:
+                cur, edge = [(y, m.group(2), m.group(1) == "✓")], e
+        if cur:
+            runs.append(cur)
+
+        def far(run):
+            return 0 if run[0][0] <= r <= run[-1][0] else min(abs(run[0][0] - r), abs(run[-1][0] - r))
+        return min(runs, key=far, default=[])
+
+    def walk(self, r, c0, want=None, limit=500):
+        """A list open beside row r walked with Down until want is shown
+        (its row then) or the list stops moving; without want, every item
+        it offers, in order. A list longer than the screen shows a part
+        of itself at a time, and Down past its last row scrolls it."""
+        seen, still, last = [], 0, None
+        for _ in range(limit):
+            items = self.listed(r, c0)
+            for y, t, _ in items:
+                if want is not None and t == want:
+                    return y
+                if t not in seen:
+                    seen.append(t)
+            texts = [t for _, t, _ in items]
+            still = still + 1 if texts == last else 0
+            if still > len(texts) + 1:
                 break
-            out.append((y, m.group(2), m.group(1) == "✓"))
-        return out
+            last = texts
+            self.key(b"\x1b[B")
+        return None if want is not None else seen
+
+    def opened(self, label, prefix=False):
+        """A dropdown row's list opened with Enter: (row, the column its
+        items' text starts at -- the value's), or None."""
+        x = self.find(label, prefix)
+        if x is None:
+            return None
+        c0 = self.valcol(x[0], x[1], x[2])
+        if c0 < 0:
+            return None
+        r = self.select(label, prefix)
+        self.key(b"\r")
+        if not self.wait(lambda: self.listed(r, c0), 3):
+            self.key(b"\x1b")
+            return None
+        return r, c0
 
     def choose(self, label, value, prefix=False):
         """A dropdown row set as a person sets it: its list opened with
-        Enter under the value, and the value clicked in it. Status:
-        whether the list offered it."""
-        x = self.find(label, prefix)
-        if x is None or not x[2].strip():
+        Enter under the value, walked down to the value where the list is
+        longer than the screen, and the value clicked. Status: whether
+        the list offered it."""
+        o = self.opened(label, prefix)
+        if o is None:
             return False
-        c0 = self.sc().row(x[0]).find(x[2].split()[0])
-        r = self.select(label, prefix)
-        self.key(b"\r")
-
-        def item():
-            for y, t, _ in self.listed(r, c0):
-                if t == value:
-                    return y
-            return None
-        if not self.wait(lambda: item() is not None, 4):
+        y = self.walk(o[0], o[1], value)
+        if y is None:
             self.key(b"\x1b")
             return False
-        self.click(item(), c0 + 2)
+        self.click(y, o[1])
         return True
 
     def offered(self, label, prefix=False):
-        """What a dropdown row's list offers, opened and read, then closed."""
-        x = self.find(label, prefix)
-        if x is None or not x[2].strip():
+        """What a dropdown row's list offers, all of it, walked where it
+        is longer than the screen, then closed."""
+        o = self.opened(label, prefix)
+        if o is None:
             return []
-        c0 = self.sc().row(x[0]).find(x[2].split()[0])
-        r = self.select(label, prefix)
-        self.key(b"\r")
-        self.wait(lambda: self.listed(r, c0), 3)
-        out = [t for _, t, _ in self.listed(r, c0)]
+        out = self.walk(o[0], o[1])
         self.key(b"\x1b")
         return out
+
+    def ask(self, value, title=None, secs=5):
+        """Answer the desktop's one-line question (dt_ask): its field
+        emptied, value typed and accepted with Enter. With title, the
+        question's window is waited for first. Status: whether it was
+        there to answer."""
+        if title is not None and not self.shows(title, secs):
+            return False
+        self.key(b"\x1b[F", b"\x15")
+        if value:
+            self.t.send(value.encode(), settle=0.1, collect=0.1)
+        self.key(b"\r")
+        return True
+
+    def dump(self):
+        """The screen and the end of the session's desktop.log, for a
+        check that fails."""
+        try:
+            lg = open(self.t.log, errors="replace").read()[-4000:]
+        except (OSError, AttributeError):
+            lg = ""
+        return "%s\n--- desktop.log ---\n%s" % (self.sc().dump(), lg)
 
     def button(self, label, secs=4):
         """Click a dialog's button by its label, drawn " Label " or
