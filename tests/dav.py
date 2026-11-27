@@ -203,12 +203,24 @@ try:
                 feed = feed(t.screen())
             if feed:
                 t.keys(list(feed), settle=0.4)
-            for _ in range(40):
+            # Each phase waits for its condition: a listing is a job in
+            # Files' own process, which a loaded gate can hold past ten
+            # seconds -- and a phase that went on without it sent its keys
+            # to a window still empty, which read as the next step failing.
+            # The bound is only what a condition that never comes is given,
+            # and that is said, with the session's log, rather than passed
+            # over.
+            met = until is None
+            for _ in range(240):
                 sc = t.screen()
                 if until is None or (until(sc) if callable(until) else
                                      sc.find(until) is not None):
+                    met = True
                     break
                 t.collect(0.25)
+            if not met:
+                lt = open(t.log, errors="replace").read()[-2000:] if os.path.exists(t.log) else ""
+                print("drun: waited for %r and it never came; the desktop's log ends:\n%s" % (until, lt))
             shots.append(t.screen())
         t.quit(None, 0.5)
         return shots
