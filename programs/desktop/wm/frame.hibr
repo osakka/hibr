@@ -912,9 +912,41 @@ fn dt_win(int id) {
 	local fixed=${DT_APPS[${DT[$id]["app"]}]["fixed"]} cap=0
 	local hv=${DT_RVC[$id]+1}
 
-	# Drawn by its app's own process: never here. Its view is bound, or
-	# bound again at a new size, and its kept cells go where its _draw
-	# would have run (wm/rtview.hibr); until it is bound, face and frame.
+	# Drawn by its app's own process: never here. A window bound to the
+	# process that draws it, nothing of whose frame or arrangement changed
+	# (dt_contentonly: its size, its frame and what decides how it is
+	# bound are all in the frame's signature), is its cells shown when new
+	# ones came, with what the desktop draws around and through them --
+	# the hover mark's record, the see-through over what is under it, and
+	# the shadow when this frame's wallpaper painted, the one thing that
+	# takes it here since nothing under the window drew; with no new cells,
+	# only its shadow, on what no window covers, as any window left alone.
+	# Its regions and its field are its process's, so nothing of them is
+	# cleared here.
+	if [ -n "$hv" ] && [ -z "${DT[$id]["shaded"]-}" ] && [ -n "${DT_RVC[$id]}" ] &&
+	   [ "${DT_RVC[$id]}" = "${DT_RTHOST[${DT[$id]["app"]:--}]-}" ] && dt_contentonly "$id"; then
+		if [ -n "${DT_RVDIRTY[$id]-}" ]; then
+			DT_WHY=cells
+			dt_hotmark "$id"
+			[ -z "$DT_WALLNOW" ] || dt_shadow "$id"
+			if [ -n "${DT[$id]["draw"]}" ]; then
+				[ "${DT_WINTRANS:-0}" != 0 ] &&
+					console translucent "$DT_WINTRANS" "$DT_FACE" "$DT_FACE"
+				dt_rvshow "$id"
+				[ "${DT_WINTRANS:-0}" != 0 ] && console translucent off
+			fi
+			DT_STAT["r:contentonly"]=$((${DT_STAT["r:contentonly"]:-0} + 1))
+		else
+			DT_WHY=left
+			console behind on
+			dt_shadow "$id"
+			console behind off
+		fi
+		return 0
+	fi
+	# Otherwise its view is bound, or bound again at a new size, and its
+	# kept cells go where its _draw would have run (wm/rtview.hibr); until
+	# it is bound, face and frame.
 	if [ -n "$hv" ]; then
 		dt_rvbind "$id"
 		dr=${DT[$id]["draw"]}
@@ -954,26 +986,6 @@ fn dt_win(int id) {
 		return 0
 	fi
 	if dt_contentonly "$id"; then
-		# One its app's own process draws, whose cells alone changed: its
-		# regions and its field are its process's, so they are not cleared,
-		# and showing cells cannot change its frame, so the frame is not
-		# asked about again. What the desktop draws around and through the
-		# cells is drawn as for any window: the hover mark's record, the
-		# see-through over what is under it, and the shadow when this
-		# frame's wallpaper painted -- the one thing that takes it here,
-		# since nothing under the window drew (dt_contentonly).
-		if [ -n "$hv" ]; then
-			dt_hotmark "$id"
-			[ -z "$DT_WALLNOW" ] || dt_shadow "$id"
-			if [ -n "$dr" ]; then
-				[ "${DT_WINTRANS:-0}" != 0 ] &&
-					console translucent "$DT_WINTRANS" "$DT_FACE" "$DT_FACE"
-				dt_rvshow "$id"
-				[ "${DT_WINTRANS:-0}" != 0 ] && console translucent off
-			fi
-			DT_STAT["r:contentonly"]=$((${DT_STAT["r:contentonly"]:-0} + 1))
-			return 0
-		fi
 		dt_hotmark "$id"
 		unset WH["$id"]
 		dt_shadow "$id"
