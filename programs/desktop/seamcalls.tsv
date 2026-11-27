@@ -56,7 +56,7 @@ wm/bar.hibr	312	dt_baritoggle	dt_appfn	"$f"	bar:sfn	none	-	tell
 wm/bar.hibr	460	dt_barikey	dt_appfn	"$b"	bar:press	status	tested	ask
 wm/bar.hibr	515	dt_popmouse	dt_appfn	"${DT_POP}_popmouse"	bar:popmouse	none	-	tell
 wm/bar.hibr	532	dt_popdraw	dt_appfn	"${DT_POP}_popdraw"	bar:popdraw	none	tail-unread	push
-wm/bar.hibr	568	dt_barido	dt_appfn	"${a[@]}"	bar:do	none	tail-unread	tell
+wm/bar.hibr	579	dt_barido	dt_appfn	"${a[@]}"	bar:do	none	tail-unread	ask
 wm/bar.hibr	677	dt_barilay	dt_appfn	"$d"	bar:draw	none	-	push
 wm/bar.hibr	799	dt_bar	dt_hookfn	"$hk"	hook:DT_BARHOOKS	none	-	push
 wm/bar.hibr	873	dt_appname	dt_appfn	"${MB_APP}_appname"	_appname	value	:=	push
@@ -188,7 +188,7 @@ wm/windows.hibr	1173	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask
 #kind	_stash	ask	after DT_HOLDMS the restart goes on and the window reopens fresh
 #kind	_titlemenu	tell	-
 #kind	_wheel	tell	-
-#kind	bar:do	tell	-
+#kind	bar:do	ask	nothing waits on it: the item's action goes on in its process, and its stall is said
 #kind	bar:draw	push	its last cells
 #kind	bar:popdraw	push	its last cells
 #kind	bar:popkey	ask	declined: the key closes the pop-up and goes where it would have

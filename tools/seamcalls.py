@@ -85,7 +85,8 @@ KINDS = {
     "bar:popdraw": ("push", "its last cells"),
     "bar:press": ("ask", "declined: the item's own command runs"),
     "bar:popkey": ("ask", "declined: the key closes the pop-up and goes where it would have"),
-    "bar:do": ("tell", "-"), "bar:popmouse": ("tell", "-"), "bar:sfn": ("tell", "-"),
+    "bar:do": ("ask", "nothing waits on it: the item's action goes on in its process, and its stall is said"),
+    "bar:popmouse": ("tell", "-"), "bar:sfn": ("tell", "-"),
     "bar:stop": ("tell", "-"), "bar:wheel": ("tell", "-"),
     # A Control Panel pane's, and a row's setter and namer.
     "pane_rows": ("push", "the last rows it declared"),

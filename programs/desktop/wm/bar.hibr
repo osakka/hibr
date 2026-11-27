@@ -565,6 +565,17 @@ fn dt_barido(name, btn = "") {
 		a+=("${DT_BARI["$name"]["$p$i"]}")
 		i=$((i + 1))
 	done
+	# The person's input to the item: sent to the item's own process
+	# numbered (dt_rvthenseq), as a confirm box's answer is, so it is
+	# awaited -- a stall in it said, and a test session's idle marker with
+	# it, which otherwise went on before the pop-up the item then asked for
+	# (dt_baripop) had come. Only for the call that goes there: one that
+	# runs here first -- dt_rvbfn for an item its process draws, or a
+	# command that is the desktop's own -- is left as it was, so nothing
+	# it calls in turn takes this.
+	local DT_RVTHEN=
+	[ -n "${DT_RVB[$name]+x}" ] || [ -z "${DT_BARI["$name"]["owner"]-}" ] ||
+		command -v "${a[0]-}" > /dev/null || DT_RVTHEN=:
 	dt_appfn "${DT_BARI["$name"]["owner"]-}" ${DT_RVB[$name]+dt_rvbfn do "$name"} "${a[@]}"
 }
 
