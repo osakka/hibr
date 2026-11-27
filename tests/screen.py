@@ -1703,21 +1703,25 @@ class Panel:
         if x is None or self.valcol(x[0], x[1], x[2]) < 0:
             return None
         r = self.select(label, prefix)
+        before = self.valcol(*self.find(label, prefix))
         self.key(b"\r")
 
-        # The value's column as the pane lays it out now, read with the
-        # list: a pane whose values are still loading lays its rows out
-        # again when they come, and a column read before the Enter was a
-        # column off on the sanitizer build -- the list was open, a column
-        # left of where it was looked for.
+        # Two columns, because each is wrong in one case. The column read
+        # with the list open follows a pane that lays its rows out again
+        # once its values load (the sanitizer build's list was a column
+        # left of the one read before the Enter); but a list drawn across
+        # its own row covers the value, and reading the row then takes a
+        # list item for it (Blit's layout list put "Bambara" there). The
+        # column the list is actually found at is the answer.
         got = []
 
         def at():
             y = self.row(label, prefix)
-            c = self.valcol(y[0], y[1], y[2]) if y else -1
-            if c >= 0 and self.listed(r, c):
-                got[:] = [c]
-                return True
+            now = self.valcol(y[0], y[1], y[2]) if y else -1
+            for c in (now, before):
+                if c >= 0 and self.listed(r, c):
+                    got[:] = [c]
+                    return True
             return False
         if not self.wait(at, 3):
             self.key(b"\x1b")
