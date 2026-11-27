@@ -11,8 +11,8 @@
 # that pipe, so it ends with the player, however the desktop ends. A machine
 # with two cameras, or one that lists a metadata node beside its picture, is
 # tried device by device until one gives a frame; the Camera menu chooses
-# among them and among the sizes the camera says it offers, and the size
-# chosen is kept for next time.
+# among them, among the sizes the camera says it offers, and among the
+# microphones ffmpeg finds, and the size chosen is kept for next time.
 
 strict
 
@@ -36,27 +36,65 @@ command -v dt_keep > /dev/null && dt_keep CAM_SIZE CAM_SOUND
 # Where the frames are written: one file a window, in the runtime folder.
 CAM_DIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
 
-# The cameras this machine has, for a job: ffmpeg's own list of the
-# video4linux sources it can open, a line each -- ffmpeg is what reads the
-# camera, so what it finds is what can be opened.
+# The cameras and microphones this machine has, for a job: ffmpeg's own
+# lists of the video4linux sources it can open and of the sound server's
+# and ALSA's, a line each under a heading that names its kind -- ffmpeg
+# is what reads them, so what it finds is what can be opened.
 fn cam_sources() {
 	ffmpeg -hide_banner -sources v4l2 2>&1
+	ffmpeg -hide_banner -sources pulse 2>&1
+	ffmpeg -hide_banner -sources alsa 2>&1
 	return 0
 }
 
-# The list of cameras has come: keep each device it names and start the first.
+# The lists have come: keep each camera and each microphone they name, the
+# one each lists as its default first, and start the first camera. A
+# sound server's monitor of what it plays is no microphone, nor is ALSA's
+# null.
 fn cam_found(int n, int st) {
-	local id=${DTJ[$n]["tag"]} f l d k=0
+	local id=${DTJ[$n]["tag"]} f l d k=0 m=0 kind= def lab
+	local -a mics=()
 
 	[ -n "${CAM[$id]["n"]-}" ] || return 0
 	f := dt_jobfile "$n"
 	while IFS= read -r l; do
+		case $l in
+		"Auto-detected sources for "*)
+			kind=${l#Auto-detected sources for }
+			kind=${kind%:}
+			continue
+			;;
+		esac
+		def=
+		[[ $l == \** ]] && def=1
 		l=${l#\*}
-		read -r d _ <<< "$l"
-		case $d in
-		/*) CAM[$id]["d$k"]=$d; k=$((k + 1)) ;;
+		read -r d lab <<< "$l"
+		case $kind in
+		*v4l2*)
+			case $d in
+			/*) CAM[$id]["d$k"]=$d; k=$((k + 1)) ;;
+			esac
+			;;
+		pulse | alsa)
+			[ -n "$d" ] && [[ $d != *.monitor ]] && [ "$d" != null ] || continue
+			lab=${lab#\[}
+			lab=${lab%%\]*}
+			if [ -n "$def" ]; then
+				mics=("$kind"$'\t'"$d"$'\t'"${lab:-$d}" "${mics[@]}")
+			else
+				mics+=("$kind"$'\t'"$d"$'\t'"${lab:-$d}")
+			fi
+			;;
 		esac
 	done 2> /dev/null < "$f"
+	for l in "${mics[@]}"; do
+		IFS=$'\t' read -r kind d lab <<< "$l"
+		CAM[$id]["mf$m"]=$kind
+		CAM[$id]["md$m"]=$d
+		CAM[$id]["ml$m"]=$lab
+		m=$((m + 1))
+	done
+	CAM[$id]["mn"]=$m
 	CAM[$id]["n"]=$k
 	if [ "$k" = 0 ]; then
 		CAM[$id]["err"] := dt_tr "No camera is connected to this computer"
@@ -72,14 +110,9 @@ fn camera_open(int id, arg = "") {
 	CAM[$id]["iw"]=
 	CAM[$id]["focus"]=
 	CAM[$id]["n"]=0
+	CAM[$id]["mn"]=0
+	CAM[$id]["micat"]=0
 	CAM[$id]["at"]=0
-	# A source given by hand -- the suites' test pattern -- is the camera.
-	if [ -n "${CAMERA_SRC-}" ]; then
-		CAM[$id]["d0"]=test
-		CAM[$id]["n"]=1
-		cam_start "$id" 0
-		return 0
-	fi
 	# A Mac has AVFoundation's first camera.
 	if [ "${OSTYPE-}" = darwin ] || [ "$(uname -s 2> /dev/null)" = Darwin ]; then
 		CAM[$id]["d0"]=0
@@ -170,24 +203,24 @@ fn cam_offered() {
 }
 
 # Way number n of hearing, as ffmpeg's input options, or nothing once they
-# have run out: the sound server's default source on Linux and then ALSA's,
-# the first microphone on a Mac.
+# have run out: the microphones ffmpeg found, from the one the Camera menu
+# chose and on round the rest; the first microphone on a Mac.
 fn cam_mic(int id, int n) {
-	local q="-thread_queue_size 1024"
+	local q="-thread_queue_size 1024" m=${CAM[$id]["mn"]:-0} i
 
-	if [ -n "${CAMERA_MIC-}" ]; then
-		[ "$n" = 0 ] && ret "$CAMERA_MIC"
-		ret ""
-	fi
 	if [ "${CAM[$id]["d0"]-}" = 0 ]; then
 		[ "$n" = 0 ] && ret "$q -f avfoundation -i :0"
 		ret ""
 	fi
-	case $n in
-	0) ret "$q -f pulse -i default" ;;
-	1) ret "$q -f alsa -i default" ;;
-	esac
-	ret ""
+	[ "$n" -lt "$m" ] || ret ""
+	i=$(((${CAM[$id]["micat"]:-0} + n) % m))
+	ret "$q -f ${CAM[$id]["mf$i"]} -i ${CAM[$id]["md$i"]}"
+}
+
+# Use microphone number i of the window that has focus, for the next film.
+fn cam_usemic(int i) {
+	[ -n "${CAM[$DT_FOCUS]["mn"]-}" ] || return 0
+	CAM[$DT_FOCUS]["micat"]=$i
 }
 
 # The list has come: go on starting the device it was asked for.
@@ -221,9 +254,7 @@ fn cam_start(int id, int i) {
 	CAM[$id]["at"]=$i
 	CAM[$id]["err"]=
 	CAM[$id]["iw"]=
-	if [ -n "${CAMERA_SRC-}" ]; then
-		read -ra src <<< "$CAMERA_SRC"
-	elif [ "$dev" = 0 ] && [ ! -e "$dev" ]; then
+	if [ "$dev" = 0 ] && [ ! -e "$dev" ]; then
 		src=(-f avfoundation -framerate 30 -i 0)
 	else
 		src=(-f v4l2)
@@ -566,11 +597,18 @@ camera_menus() {
 	done
 	at=${CAM[$id]["at"]:-0}
 	read -ra a <<< "${CAM[$id]["sizes$at"]-}"
-	[ "${#a[@]}" -gt 0 ] || return 0
-	dt_sep
+	[ "${#a[@]}" = 0 ] || dt_sep
 	for z in "${a[@]}"; do
 		i=0
 		[ "$z" = "${CAM[$id]["size$at"]}" ] && i=1
 		dt_mark "$z" "" "$i" cam_usesize "$z"
+	done
+	n=${CAM[$id]["mn"]:-0}
+	[ "$n" -gt 0 ] || return 0
+	dt_sep
+	i=0
+	while [ "$i" -lt "$n" ]; do
+		dt_mark "${CAM[$id]["ml$i"]}" "" $(( i == ${CAM[$id]["micat"]:-0} )) cam_usemic "$i"
+		i=$((i + 1))
 	done
 }

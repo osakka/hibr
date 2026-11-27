@@ -6846,7 +6846,6 @@ shutil.rmtree(ASBIN, True)
 # camera. The picture is drawn, space keeps a photo in ~/Pictures/Camera,
 # and with no camera at all the window says so rather than staying blank.
 camh = tempfile.mkdtemp(prefix="hibr-cam-")
-camenv = {"HOME": camh, "CAMERA_SRC": "-f lavfi -i testsrc=size=320x240:rate=6"}
 
 
 def camphotos():
@@ -6854,8 +6853,72 @@ def camphotos():
     return sorted(os.listdir(d)) if os.path.isdir(d) else []
 
 
+# A camera and microphones, as far as the app can tell: a stand-in ffmpeg
+# first on PATH lists a video4linux device whose list has sizes, and the
+# microphones asked for -- "sine" hears a note, "deaf" will not open --
+# under the sound server's heading, the first its default; it refuses a
+# second reader of the device as video4linux does, so a size chosen has
+# to wait for ffmpeg to let go of it; and it hands the rest to the real
+# ffmpeg with the test pattern and the note in place of the devices. The
+# Camera asks ffmpeg what there is, never /dev, so this is the whole of
+# the machine it sees.
+def camfake(sizes="1920x1080 1280x720 640x480", mics=("sine",)):
+    d = tempfile.mkdtemp(prefix="hibr-camfake-")
+    p = os.path.join(d, "ffmpeg")
+    lst = "".join("\techo '%s %s/mic%d [Stand-in Microphone %d]'\n" % ("*" if i == 0 else " ", d, i, i)
+                  for i in range(len(mics)))
+    ins = "".join('\t\t%s/mic%d) a+=(%s); shift 2; continue ;;\n'
+                  % (d, i, "-re -f lavfi -i sine=frequency=440" if m == "sine" else "-f lavfi -i nosuchsource")
+                  for i, m in enumerate(mics))
+    open(p, "w").write(r'''#!/bin/bash
+case " $* " in
+*" -sources v4l2 "*)
+	echo 'Auto-detected sources for video4linux2,v4l2:'
+	echo '* %(d)s/video0 [Stand-in Camera]'
+	exit 0 ;;
+*" -sources pulse "*)
+	echo 'Auto-detected sources for pulse:'
+%(lst)s	exit 0 ;;
+*" -sources "*)
+	echo "Auto-detected sources for ${*: -1}:"
+	exit 0 ;;
+esac
+echo "$*" >> %(d)s/args
+case " $* " in *" -list_formats "*)
+	echo '[video4linux2,v4l2 @ 0x5] Compressed:  mjpeg :  Motion-JPEG : %(sizes)s' >&2
+	exit 1 ;;
+esac
+exec 9> %(d)s/lock
+flock -n 9 || { echo "%(d)s/video0: Device or resource busy" >&2; exit 1; }
+a=() z=640x360
+while [ $# -gt 0 ]; do
+	case $1 in
+	-f) case $2 in v4l2 | pulse) shift 2; continue ;; esac ;;
+	-input_format) shift 2; continue ;;
+	-video_size) z=$2; shift 2; continue ;;
+	-i)
+		case $2 in
+		%(d)s/video0) a+=(-re -f lavfi -i "testsrc=size=$z:rate=30"); shift 2; continue ;;
+%(ins)s		esac ;;
+	-c:v) [ "$2" = copy ] && { a+=(-c:v mjpeg -q:v 4); shift 2; continue; } ;;
+	esac
+	a+=("$1")
+	shift
+done
+exec %(real)s "${a[@]}"
+''' % {"d": d, "real": shutil.which("ffmpeg"), "sizes": sizes, "lst": lst, "ins": ins})
+    os.chmod(p, 0o755)
+    return d
+
+
+def camenv(d, **more):
+    return dict({"HOME": camh, "HIBR_MEDIA_AUDIO": "none",
+                 "PATH": d + ":" + os.environ["PATH"]}, **more)
+
+
 if shutil.which("ffmpeg"):
-    sc = run("camera", "22 64 2 2", env=camenv, feed=[b" "], tries=80,
+    camd = camfake(sizes="640x360")
+    sc = run("camera", "22 64 2 2", env=camenv(camd), feed=[b" "], tries=80,
              ready=lambda s: any("▀" * 20 in s.row(r) for r in range(3, 20)),
              until=lambda s: camphotos() != [])
     check("Camera draws the camera's picture, and space keeps it as a photo",
@@ -6876,9 +6939,7 @@ if shutil.which("ffmpeg"):
     def camlook(s):
         CAMSEEN.add(repr([s.p[r][3:62] for r in range(3, 21)]))
         return b""
-    sc = run("camera", "22 64 2 2",
-             env={"HOME": camh, "HIBR_MEDIA_AUDIO": "none",
-                  "CAMERA_SRC": "-re -f lavfi -i testsrc=size=640x360:rate=30"},
+    sc = run("camera", "22 64 2 2", env=camenv(camd),
              feed=[camlook, 0.1] * 40, ready=lambda s: any("▀" * 20 in s.row(r) for r in range(3, 20)),
              tries=80)
     check("and it moves: many different frames in a few seconds, not one a second",
@@ -6904,23 +6965,22 @@ if shutil.which("ffmpeg"):
         d = os.path.join(camh, "Videos", "Camera")
         return [os.path.join(d, f) for f in os.listdir(d)] if os.path.isdir(d) else []
 
-    def camfilm(mic, **more):
-        """Record for three seconds with this microphone: the film's streams,
-        its length, and the last screen."""
+    def camfilm(mics, **more):
+        """Record for three seconds with these microphones: the film's
+        streams, its length, and the last screen."""
         for f in camfilms():
             os.unlink(f)
-        e = {"HOME": camh, "HIBR_MEDIA_AUDIO": "none", "CAMERA_MIC": mic,
-             "CAMERA_SRC": "-re -f lavfi -i testsrc=size=640x360:rate=30"}
-        s = run("camera", "22 64 2 2", env=dict(e, **more), feed=[b"r", 3.0, b"r", 2.5], tries=80,
+        md = camfake(sizes="640x360", mics=mics)
+        s = run("camera", "22 64 2 2", env=camenv(md, **more), feed=[b"r", 3.0, b"r", 2.5], tries=80,
                 ready=lambda s: any("▀" * 20 in s.row(r) for r in range(3, 20)))
         fl = camfilms()
         p = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
                             "stream=codec_type:format=duration", "-of", "csv=p=0", fl[0]],
                            capture_output=True, text=True).stdout.split() if fl else []
+        shutil.rmtree(md, True)
         return fl, p, s
 
-    SINE = "-re -f lavfi -i sine=frequency=440"
-    films, probe, sc = camfilm(SINE)
+    films, probe, sc = camfilm(("sine",))
     check("r records a film in ~/Videos/Camera, whole and playable",
           len(films) == 1 and films[0].endswith(".mp4") and float(probe[-1] if probe else 0) > 0.5,
           (films, probe))
@@ -6928,57 +6988,21 @@ if shutil.which("ffmpeg"):
           "video" in probe and "audio" in probe, probe)
     check("and the picture goes on after it",
           any("▀" * 20 in sc.row(r) for r in range(3, 20)), sc)
-    films, probe, sc = camfilm("-f lavfi -i nosuchsource")
+    films, probe, sc = camfilm(("deaf",))
     check("a microphone that will not open leaves a film without sound, not no film",
           len(films) == 1 and "video" in probe and "audio" not in probe, (films, probe))
     check("and the camera goes on", any("▀" * 20 in sc.row(r) for r in range(3, 20)), sc)
-    films, probe, sc = camfilm(SINE, CAM_SOUND="0")
+    films, probe, sc = camfilm(("sine",), CAM_SOUND="0")
     check("Record Sound off keeps the microphone out of the film",
           len(films) == 1 and "video" in probe and "audio" not in probe, (films, probe))
 
-    # A real camera, as far as the app can tell: a device whose list has sizes,
-    # and which refuses a second reader as video4linux does, so a size chosen
-    # has to wait for ffmpeg to let go of it.
-    def camfake():
-        d = tempfile.mkdtemp(prefix="hibr-camfake-")
-        p = os.path.join(d, "ffmpeg")
-        open(p, "w").write(r'''#!/bin/bash
-case " $* " in *" -sources "*)
-	echo 'Auto-detected sources for video4linux2,v4l2:'
-	echo '* %(d)s/video0 [Stand-in Camera]'
-	exit 0 ;;
-esac
-echo "$*" >> %(d)s/args
-case " $* " in *" -list_formats "*)
-	echo '[video4linux2,v4l2 @ 0x5] Compressed:  mjpeg :  Motion-JPEG : 1920x1080 1280x720 640x480' >&2
-	exit 1 ;;
-esac
-exec 9> %(d)s/lock
-flock -n 9 || { echo "%(d)s/video0: Device or resource busy" >&2; exit 1; }
-a=() z=640x360
-while [ $# -gt 0 ]; do
-	case $1 in
-	-f) [ "$2" = v4l2 ] && { shift 2; continue; } ;;
-	-input_format) shift 2; continue ;;
-	-video_size) z=$2; shift 2; continue ;;
-	-i) [ "$2" = %(d)s/video0 ] && { a+=(-re -f lavfi -i "testsrc=size=$z:rate=30"); shift 2; continue; } ;;
-	-c:v) [ "$2" = copy ] && { a+=(-c:v mjpeg -q:v 4); shift 2; continue; } ;;
-	esac
-	a+=("$1")
-	shift
-done
-exec %(real)s "${a[@]}"
-''' % {"d": d, "real": shutil.which("ffmpeg")})
-        os.chmod(p, 0o755)
-        return d
-
+    shutil.rmtree(camd, True)
     camd = camfake()
     camcfg = tempfile.mkdtemp(prefix="hibr-camcfg-")
     # The device is the one the stand-in ffmpeg lists, as the real one lists
     # what video4linux has: the camera asks ffmpeg, not /dev.
     campre = ""
-    camenv2 = {"HOME": camh, "HIBR_MEDIA_AUDIO": "none", "PATH": camd + ":" + os.environ["PATH"],
-               "DT_CONF": os.path.join(camcfg, "desktop.json")}
+    camenv2 = camenv(camd, DT_CONF=os.path.join(camcfg, "desktop.json"))
 
     def camargs():
         f = os.path.join(camd, "args")
@@ -7001,6 +7025,18 @@ exec %(real)s "${a[@]}"
     check("and it is the size the next Camera window opens at",
           len(ca) == 1 and "-video_size 640x480" in ca[0], ca)
     shutil.rmtree(camd, True)
+    # The microphones are ffmpeg's to find, as the cameras are, and the
+    # Camera menu chooses among them, the default first and ticked.
+    camd = camfake(sizes="640x360", mics=("sine", "sine"))
+    sc = run("camera", "22 64 2 2", env=camenv(camd), tries=80,
+             ready=lambda s: any("▀" * 20 in s.row(r) for r in range(3, 20)),
+             feed=[b"\x1b[21~", 0.3, b"\x1b[C", b"\x1b[C", b"\x1b[C"],
+             until="Stand-in Microphone 1")
+    m0, m1 = sc.find("Stand-in Microphone 0"), sc.find("Stand-in Microphone 1")
+    check("the Camera menu lists the microphones ffmpeg finds, the default ticked",
+          m0 is not None and m1 is not None and m1[0] == m0[0] + 1 and
+          "✓" in sc.row(m0[0]) and "✓" not in sc.row(m1[0]), sc)
+    shutil.rmtree(camd, True)
     shutil.rmtree(camcfg, True)
     rows = panefull("camset", ("camera",))
     check("Control Panel > Camera has the size and Record Sound",
@@ -7016,6 +7052,7 @@ else:
     check("a camera's own list (skipped: no ffmpeg here)", True)
     check("a size kept (skipped: no ffmpeg here)", True)
     check("a size chosen on the Camera menu (skipped: no ffmpeg here)", True)
+    check("the Camera menu lists the microphones (skipped: no ffmpeg here)", True)
     check("and it is the size the next window opens at (skipped: no ffmpeg here)", True)
     check("Control Panel > Camera (skipped: no ffmpeg here)", True)
 if not any(f.startswith("video") for f in os.listdir("/dev")):
@@ -7036,4 +7073,4 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(839)
+report(840)
