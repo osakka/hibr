@@ -4442,7 +4442,10 @@ check("a location Files has no code for is listed and titled by its own function
       "with no .. at its top",
       sc.find("Files [Box:]") is not None and sc.find(" sub/") is not None and
       sc.find(" inside.txt") is not None and sc.find("../") is None, sc)
-sc = run("files", FW, [b"\x1b[B", press(4, 10, 2)], pre=ROL)
+# The listing is the location's, asked as a job: the press waits for it,
+# or it lands on a window that has only its .. and is titled meanwhile.
+sc = run("files", FW, [b"\x1b[B", press(4, 10, 2)], pre=ROL,
+         ready=lambda s: s.find(" inside.txt") is not None)
 rolpen = lambda t: (lambda f: sc.p[f[0]][f[1]] if f else None)(sc.find(t))
 check("and one that can only be read dims Rename, Cut and Delete, and not Copy",
       rolpen("Rename") is not None and rolpen("Rename") == rolpen("Cut ") ==
