@@ -211,9 +211,29 @@ t.quit(None, 0.3)
 fresh()
 mk("demo.tar.gz", "proj")
 mk("demo.zip", "proj")
-body = ('dt_fileop copy "%s" "archive://%s/demo.tar.gz/proj/README.md" '
-        '"archive://%s/demo.tar.gz/proj/sub"\n' % (W, W, W))
-t = session(files() + "\n" + body)
+# The copy starts once the session has settled, when the test says so:
+# started in the session file it ran before dt_run, and the sanitizer
+# build's startup (the Files window waiting a second for its app process)
+# outlasted the window's whole life -- drawn, kept DT_COPYSHOW and closed
+# before the first idle marker -- so the first screen the suite could read
+# had it gone already. The ticker asks for frames until it has started it.
+GO = os.path.join(D, "go")
+body = ('tst_go() {\n\t[ -n "${TST_WENT-}" ] && return 0\n'
+        '\tif ! [ -f %s ]; then dt_want 100; return 0; fi\n'
+        '\tTST_WENT=1\n\tcommand rm -f %s\n'
+        '\tdt_fileop copy "%s" "archive://%s/demo.tar.gz/proj/README.md" '
+        '"archive://%s/demo.tar.gz/proj/sub"\n\tdt_want 30\n}\n'
+        'dt_ticker tst_go\n' % (GO, GO, W, W, W))
+
+
+def go(t):
+    """Start the copy, now that the desktop is up and can be looked at."""
+    open(GO, "w").close()
+    waitfor(lambda: (t.collect(0.05), not os.path.exists(GO))[1], 10)
+
+
+t = session(files(), pre=body)
+go(t)
 # The window is its title while it copies, and "Copied to" only for the
 # rest of DT_COPYSHOW after a copy quicker than that: one slower -- the
 # sanitizer build's -- closes on finishing, never having said it.
@@ -226,7 +246,8 @@ check("a member and a folder copy out of an archive, and the window shows them",
       open(os.path.join(W, "README.md")).read() == "hello\n" and
       ls("sub") == ["note one.txt"] and sc.find("README.md") is not None, ls())
 t.quit(None, 0.3)
-t = session(files() + "\n" + body.replace("demo.tar.gz", "demo.zip"))
+t = session(files(), pre=body.replace("demo.tar.gz", "demo.zip"))
+go(t)
 sc = t.until("already exists", tries=150)
 check("and a name already there is asked about, in the copy window",
       sc.find("Replace") is not None and sc.find("goes to the trash") is not None, sc)
