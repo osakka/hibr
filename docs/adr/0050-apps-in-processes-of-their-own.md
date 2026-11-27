@@ -1924,6 +1924,35 @@ gate can run rather than a list somebody keeps.
   allows 14, and the flip keeps to DT_TERMMS. The redraw case is 14% more a
   frame and 27% more frames, for a window asking for ten a second.
 
+- **Fifth round (2026-11-27, fam-perf, b82dbd72).** The runtime's own
+  bookkeeping around each window moved into the console module, its one
+  owner: what each view is bound as and its frame state (`console cells
+  bind`, `mark`, `is`, `fns`, said once), and a pass (`pass`, `next`,
+  `draw`, `drawn`, `done`), so a window's frame in its app's process is its
+  own `_dirty` and `_draw` and about a dozen cheap commands around them,
+  from about 47; the field and text tells stay one-line script tests, since
+  DT_FIELD and DT_TEXTAT are the widgets' and never the module's. On the
+  desktop, a hosted window bound and unchanged in frame is shown before
+  dt_rvbind and dt_clean are asked, and a ticker's owner is looked up only
+  when its time is kept. Measured in instructions under callgrind (the
+  processor tables of a shared box moved by more than these changes):
+
+  | | 0.99.559 | before (b82dbd72) | after |
+  |---|---|---|---|
+  | redraw, app process, a pass | -- | 3.65 M | 3.31 M |
+  | redraw, desktop, a frame | 12.44 M with the draw | 10.82 M | 10.53 M |
+  | writers, app process, a frame | -- | 7.79 M | 6.53 M |
+  | writers, desktop, a frame | 16.93 M with the draws | 12.38 M | 11.45 M |
+  | an idle pass (idlepass) | 12.2-12.4 M | 10.17-10.25 M | 9.53-9.62 M |
+
+  So a frame of three writers is 6% over 0.99.559's (19% before), and a
+  window redrawn ten times a second 11% (16% before). What is left is the
+  isolation itself, measured: of the redraw app's 3.31 M a pass, 0.80 M is
+  writing the cells (`cn_pput`, which 0.99.559's desktop did) and 0.78 M
+  is diffing and encoding them for the wire (`cw_diff`), and the desktop
+  then reads and shows them (`cw_show`, 0.73 M a frame) -- one copy of a
+  window's changed cells each way. The rest is the window's own `_draw`.
+
 ## The view kinds (2026-11-21, protocol 7)
 
 A Control Panel pane, a Control Strip module and a screen saver are drawn by
