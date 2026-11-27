@@ -18,7 +18,7 @@
 
 strict
 
-app panel "Control Panel, a picker of panes, and the window list" 1.5
+app panel "Control Panel, a picker of panes, and the window list" 1.5.1
 
 command -v dt_app > /dev/null && dt_app panel "Control Panel" 26 70 once "≡"
 
@@ -562,10 +562,20 @@ fn panel_click(int w, int r, int c, btn = "") {
 	[ -z "$pane" ] && return 0
 	PW[$w]["side"]=pane
 	if panel_drawn "$pane"; then
-		{ dt_has "${pane}_click" || dt_rvpending "$pane"; } && dt_prefixfn "$pane" click "$w" "$r" "$c"
+		panel_paneclick "$w" "$pane" "$r" "$c"
 		return 0
 	fi
 	cp_rowsclick "$w" "$pane" "$r" "$c"
+}
+
+# A click in the body of a pane that draws itself, for that pane: the
+# one shown, or one the panel has gone on from since the press on it (a
+# hosted pane's declined press, answered late -- wm/rtkinds.hibr's
+# dt_rvxpress), which is still that pane's click.
+fn panel_paneclick(int w, pane, int r, int c) {
+	panel_drawn "$pane" || return 0
+	{ dt_has "${pane}_click" || dt_rvpending "$pane"; } && dt_prefixfn "$pane" click "$w" "$r" "$c"
+	return 0
 }
 
 # Forward press/drag/release to whichever pane is selected, when it has
