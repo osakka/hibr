@@ -673,7 +673,12 @@ dt_notetick() {
 command -v dt_ticker > /dev/null && dt_ticker dt_notetick
 
 # Run a note's own action, if it has one, and take it off the screen
-# either way.
+# either way -- the action first. An app's own process is sent the call
+# and the note's going, in that order, over its one connection: dropped
+# first, the note was gone from its DT_NOTEQ a batch before the call came,
+# and a ticker between the two read the click as the note's time running
+# out (Program Notifications told its program "expired", and the action
+# then found the notification already closed).
 fn dt_note_act(int id) {
 	local n=${DT_NOTEQ[$id]["argvn"]:-0} i=0 own
 	local -a args
@@ -683,8 +688,8 @@ fn dt_note_act(int id) {
 		i=$((i + 1))
 	done
 	own=${DT_NOTEQ[$id]["owner"]-}
-	dt_note_drop "$id"
 	[ "$n" -gt 0 ] && dt_appfn "$own" "${args[@]}"
+	dt_note_drop "$id"
 }
 
 # Copy a note's action into its history record. Clicking the *live* note has

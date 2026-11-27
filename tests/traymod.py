@@ -562,13 +562,29 @@ open(plog + ".quit", "w").close()
 now = until(lambda: pid_ not in live() and live(), 10)
 check("a program leaving takes its icon off the bar, and only its own",
       pid_ in was and len(was) == 2 and now and len(now) == 1, (pid_, was, live()))
-tp = [p for p in os.listdir("/proc") if p.isdigit() and
-      "menubar/tray.hibr" in (open("/proc/%s/cmdline" % p, "rb").read()
-                              .decode("latin-1", "replace")
-                              if os.path.exists("/proc/%s/cmdline" % p) else "")]
+
+
+def under(p):
+    """Every process below p: this session's own, never another suite's
+    beside it -- a scan of all /proc ended a second copy's tray too."""
+    try:
+        kids = open("/proc/%d/task/%d/children" % (p, p)).read().split()
+    except OSError:
+        return []
+    return [int(k) for k in kids] + [d for k in kids for d in under(int(k))]
+
+
+def cmdline(p):
+    try:
+        return open("/proc/%d/cmdline" % p, "rb").read().decode("latin-1", "replace")
+    except OSError:
+        return ""
+
+
+tp = [p for p in under(t.pid) if "menubar/tray.hibr" in cmdline(p)]
 for p in tp:
     try:
-        os.kill(int(p), 9)
+        os.kill(p, 9)
     except OSError:
         pass
 gone = until(lambda: not live(), 10)

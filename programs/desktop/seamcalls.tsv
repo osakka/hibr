@@ -127,7 +127,7 @@ wm/menus.hibr	342	dt_finderfind	dt_instfn	files_search	inst	none	-	tell
 wm/menus.hibr	470	dt_aboutapp	dt_appfn	"${own}_about"	_about	none	-	tell
 wm/menus.hibr	639	dt_editmenu	dt_appfn	"${DT[$who]["signin"]}"	_signin	value	:=	ask
 wm/menus.hibr	1511	dt_mdo	dt_appfn	"${argv[@]}"	handed	none	-	ask
-wm/notify.hibr	687	dt_note_act	dt_appfn	"${args[@]}"	handed	none	tail-unread	ask
+wm/notify.hibr	691	dt_note_act	dt_appfn	"${args[@]}"	handed	none	-	ask
 wm/notify.hibr	720	dt_notehist_run	dt_appfn	"${args[@]}"	handed	none	-	ask
 wm/remote.hibr	191	dt_davdone	dt_appfn	"${DTJ[$n]["dthen"]}"	handed	status	tail	ask
 wm/restart.hibr	304	dt_rswrite	dt_appfn	"${ap}_stash"	_stash	none	-	ask
