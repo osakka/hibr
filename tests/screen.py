@@ -1700,17 +1700,29 @@ class Panel:
         """A dropdown row's list opened with Enter: (row, the column its
         items' text starts at -- the value's), or None."""
         x = self.find(label, prefix)
-        if x is None:
-            return None
-        c0 = self.valcol(x[0], x[1], x[2])
-        if c0 < 0:
+        if x is None or self.valcol(x[0], x[1], x[2]) < 0:
             return None
         r = self.select(label, prefix)
         self.key(b"\r")
-        if not self.wait(lambda: self.listed(r, c0), 3):
+
+        # The value's column as the pane lays it out now, read with the
+        # list: a pane whose values are still loading lays its rows out
+        # again when they come, and a column read before the Enter was a
+        # column off on the sanitizer build -- the list was open, a column
+        # left of where it was looked for.
+        got = []
+
+        def at():
+            y = self.row(label, prefix)
+            c = self.valcol(y[0], y[1], y[2]) if y else -1
+            if c >= 0 and self.listed(r, c):
+                got[:] = [c]
+                return True
+            return False
+        if not self.wait(at, 3):
             self.key(b"\x1b")
             return None
-        return r, c0
+        return r, got[0]
 
     def choose(self, label, value, prefix=False):
         """A dropdown row set as a person sets it: its list opened with
