@@ -1651,9 +1651,14 @@ own children by descriptor (`.carry`, `fd:pid`). The desktop that reads such
 a state hands every window of an app it read to that app's process, the way
 its own restart does (`dt_rsinproc`, wm/restart.hibr): the maps written as
 `rt-ID.json`, `dt_rtstash`'s shape, the window marked hosted and taken up
-there (`resume`), and each program the window's state names by its pid held
-for that app's process (`pty adopt -o`) and named by the window meanwhile --
-so the Terminal's process asks for it by its pid and it runs on. Nothing of
+there (`resume`), and each program held for the app whose window's state
+hands it across by name -- a map entry whose `rfd` and `rpid` are the carried
+fd and pid, as the Terminal's `_stash` wrote them, never a number found
+anywhere in the state -- held for that app's process (`pty adopt -o`) and
+named by the window meanwhile, so the Terminal's process asks for it by its
+pid and it runs on. One that cannot be held is logged with its window, app
+and pid and ended as one no window took back: a program held by nothing is
+worse than one ended. Nothing of
 the app is parsed into or run in the desktop. A stop or crash snapshot of
 such a desktop carried nothing, and its windows open fresh in their
 processes. Before this, the rehearsal's upgrade ended both terminals'

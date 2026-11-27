@@ -627,6 +627,9 @@ t.close()
 # Keeper read as the desktop's own (a `# platform:` copy of each, which the
 # desktop sources), so it writes what an older hibr wrote: the same writer.
 INPROC = scratch("zygote-inproc")
+# While this file exists, the desktop's `pty adopt -o` is refused: a carried
+# program that cannot be held for its process.
+FAILPTY = scratch("zygote-failpty")
 TERMPLAT = scratch("zygote-termplat.hibr")
 KEEPPLAT = scratch("zygote-keepplat.hibr")
 # The Keeper here keeps its window's value under the window's id in a map it
@@ -641,8 +644,10 @@ p3 = scratch("zygote-upgrade.hibr")
 open(p3, "w").write(SESSION.replace(
     '\ndt_regload %s\ndt_open',
     '\nif [ -e %s ]; then command rm -f %s; dt_regload %s; dt_regload %s; '
-    'else dt_regload %s; dt_regload %s; fi\ndt_open', 1)
-    % (load(MOD), WM, INPROC, INPROC, TERMPLAT, KEEPPLAT, TERM, KEEP3, MARK, MARK, MARK))
+    'else dt_regload %s; dt_regload %s; fi\n'
+    '[ -e %s ] && pty() { if [ "${1-} ${2-}" = "adopt -o" ]; then echo "pty adopt: refused by the test" >&2; return 1; fi; '
+    'command pty "$@" && ret -k; }\ndt_open', 1)
+    % (load(MOD), WM, INPROC, INPROC, TERMPLAT, KEEPPLAT, TERM, KEEP3, FAILPTY, MARK, MARK, MARK))
 ENV3 = {"DT_BARTIME": "12:00", "ZY_MARK": "carried", "DT_RTENDSECS": "2",
         "DT_RTLAUNCHSECS": "5", "HIBR_MODPATH": MODPATH}
 
@@ -702,11 +707,15 @@ for f in (OPENS, PIDF):
 open(INPROC, "w").write("1")
 t = Term(p3, rows=30, cols=110, settle=0.6, env=ENV3)
 dpid = t.pid
+# The Keeper first, so its window comes first in the state, and given the
+# program's pid as a value of its own: a decoy, which a program found by its
+# number anywhere in a window's state would be handed.
+do("K := dt_new Keeper 6 30 12 60 keeper")
+kid = result('echo "$K"')
 do("DT_OPENCMD=(%s); T := dt_new Terminal 14 52 3 3 term" % WRITER)
 tid = result('echo "$T"')
 ppid, pcwd, pmark = program()
-do("K := dt_new Keeper 6 30 12 60 keeper")
-kid = result('echo "$K"')
+do('KP[%s]["n"]=%s' % (kid, ppid))
 deadline = time.time() + 10
 while time.time() < deadline and (not opens() or len(lines()) < 3):
     t.collect(0.1)
@@ -734,6 +743,11 @@ check("its program runs on while its window, on another workspace, waits to be s
       and "no window took it back" not in log()[n0:], (ppid, ps, log()[n0:][-1200:]))
 do("dt_wsgo 2")
 hp = hostpid()
+lt = log()[n0:]
+check("a carried program is the window's whose state hands it across by name (the Terminal's), "
+      "not a window's whose state merely holds its number",
+      "pid %s: held for window %s's process (term)" % (ppid, tid) in lt
+      and "held for window %s's" % kid not in lt, (ppid, tid, kid, lt[-1500:]))
 check("restarted onto a desktop that runs apps in processes of their own, each window is its app's process's",
       hp != "" and keeperpid3() != "" and result('echo "${DT_RVC[%s]:--}"' % tid) not in ("-", "")
       and result('echo "${DT_RVC[%s]:--}"' % kid) not in ("-", ""),
@@ -758,7 +772,34 @@ check("and nothing of either app runs in the desktop: no map refused there, no d
       "is not declared" not in lt and "no such pane" not in lt and "no window took it back" not in lt
       and "handed to their apps' processes" in lt, lt[-1500:])
 t.close()
-for f in (p3, INPROC, TERMPLAT, KEEPPLAT, KEEP3):
+
+# A program that cannot be held for its window's process is said, with its
+# window, and ended -- never left held by nothing.
+for f in (OPENS, PIDF):
+    if os.path.exists(f):
+        os.unlink(f)
+open(INPROC, "w").write("1")
+open(FAILPTY, "w").write("1")
+t = Term(p3, rows=30, cols=110, settle=0.6, env=ENV3)
+expect(r"pty adopt: refused by the test")
+do("DT_OPENCMD=(%s); T := dt_new Terminal 14 52 3 3 term" % WRITER)
+tid = result('echo "$T"')
+ppid, pcwd, pmark = program()
+deadline = time.time() + 10
+while time.time() < deadline and len(lines()) < 2:
+    t.collect(0.1)
+n0 = len(log())
+do("dt_restart")
+deadline = time.time() + 20
+while time.time() < deadline and not gone(ppid):
+    t.collect(0.2)
+lt = log()[n0:]
+check("a carried program that cannot be held for its process is said, with its window, app and pid, and ended",
+      gone(ppid) and ("window %s (term): its program, pid %s on fd" % (tid, ppid)) in lt
+      and "could not be held for its process (pty adopt: refused by the test)" in lt
+      and ("pid %s: no window took it back, ended" % ppid) in lt, (ppid, stat(ppid), lt[-1500:]))
+t.close()
+for f in (p3, INPROC, TERMPLAT, KEEPPLAT, KEEP3, FAILPTY):
     if os.path.exists(f):
         os.unlink(f)
 shutil.rmtree(STATE3, True)
@@ -987,4 +1028,4 @@ check("the tree's modules are as this suite found them: nothing run beside it "
       "saw a module it mapped replaced",
       (now.st_ino, now.st_mtime_ns) == (TREEZY.st_ino, TREEZY.st_mtime_ns),
       ((TREEZY.st_ino, TREEZY.st_mtime_ns), (now.st_ino, now.st_mtime_ns)))
-report(52)
+report(54)

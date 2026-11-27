@@ -87,8 +87,11 @@ dt_rsorphans() {
 	for c in "${DT_RSCARRY[@]}"; do
 		fd=${c%%:*}
 		case " ${DT_RSCLAIMED[*]} " in *" $fd "*) continue ;; esac
-		dt_rslog "pty on fd $fd, pid ${c#*:}: no window took it back, ended"
-		p := pty adopt "$fd" "${c#*:}" 2> /dev/null && pty close "$p"
+		if p := pty adopt "$fd" "${c#*:}" 2> /dev/null && pty close "$p"; then
+			dt_rslog "pty on fd $fd, pid ${c#*:}: no window took it back, ended"
+		else
+			dt_rslog "pty on fd $fd, pid ${c#*:}: no window took it back, and it could not be taken to end it"
+		fi
 	done
 	DT_RSCARRY=()
 	DT_RSCLAIMED=()
@@ -378,15 +381,19 @@ fn dt_rslog(text) {
 # desktop hands one: its maps written where the fresh process reads them
 # (rt-ID.json, dt_rtstash's shape) and the window said to be hosted, which
 # the restore below starts the app's process for and has it take up
-# (DT_RVRESUME). A program its state names by pid is the app's: held for
-# that app's process to ask for by its pid (`pty adopt -o`, as the .ptys
-# below are) and named by the window meanwhile (DT[ID]["prog"],
-# dt_rtptytick); one no state names is ended after the restore as before
-# (dt_rsorphans). A snapshot that carried nothing (fresh) opens such a
-# window fresh in its process, as one this desktop wrote does.
+# (DT_RVRESUME). A program is the window's whose state hands it across by
+# name, as the Terminal's _stash did beside dt_rscarry: a map entry whose
+# rfd and rpid are that fd and pid -- never a number found anywhere in a
+# window's state. It is held for that app's process to ask for by its pid
+# (`pty adopt -o`) and named by the window meanwhile (DT[ID]["prog"],
+# dt_rtptytick). One that cannot be held is said, with its window, and
+# ended as one no window took back (dt_rsorphans), since a program held by
+# nothing is worse than one ended; so is one no window's state names. A
+# snapshot that carried nothing (fresh) opens such a window fresh in its
+# process, as one this desktop wrote does.
 dt_rsinproc() {
-	local id ap src j c n=0
-	local -a left=()
+	local id ap src j c m rf rp e n=0
+	local -a left=() ms
 	local -A took
 
 	for id in "${!DT_RS["win"][@]}"; do
@@ -400,12 +407,27 @@ dt_rsinproc() {
 		j := json get DT_RS ".app.$id" 2> /dev/null
 		[ -n "$j" ] || j="{}"
 		printf '%s\n' "$j" > "$DT_RSDIR/rt-$id.json.$$" && mv -f "$DT_RSDIR/rt-$id.json.$$" "$DT_RSDIR/rt-$id.json"
-		for c in "${DT_RSCARRY[@]}"; do
-			[ -z "${took["$c"]+x}" ] && [[ $j =~ (^|[^0-9])${c#*:}([^0-9]|$) ]] || continue
-			took["$c"]=1
-			json set DT_RS ".win.$id.prog" "${c#*:}"
-			DT_RS["ptys"]+="${DT_RS["ptys"]:+$'\n'}${c%%:*} ${c#*:} 0 -1 0 0 $ap"
-			dt_rslog "pty on fd ${c%%:*}, pid ${c#*:}: held for window $id's process ($ap)"
+		[ "${#DT_RSCARRY[@]}" -gt 0 ] || continue
+		ms=("${!DT_RS["app"]["$id"][@]}")
+		for m in "${ms[@]}"; do
+			rf := json get DT_RS ".app.$id.$m.rfd" 2> /dev/null || continue
+			rp := json get DT_RS ".app.$id.$m.rpid" 2> /dev/null || continue
+			c="$rf:$rp"
+			[ -n "$rf" ] && [ -n "$rp" ] && [ -z "${took["$c"]+x}" ] || continue
+			case " ${DT_RSCARRY[*]} " in *" $c "*) ;; *) continue ;; esac
+			need pty 2> /dev/null
+			if pty adopt -o "$ap" "$rf" "$rp" > /dev/null 2> "$DT_RSDIR/adopt.err"; then
+				took["$c"]=1
+				json set DT_RS ".win.$id.prog" "$rp"
+				DT_RTPTYN=1
+				DT_RTPTYLONE=1
+				dt_rslog "pty on fd $rf, pid $rp: held for window $id's process ($ap)"
+			else
+				e=
+				read -r e < "$DT_RSDIR/adopt.err"
+				dt_rslog "window $id ($ap): its program, pid $rp on fd $rf, could not be held for its process (${e:-no reason given}); ended as one no window took back"
+			fi
+			rm -f "$DT_RSDIR/adopt.err"
 		done
 	done
 	for c in "${DT_RSCARRY[@]}"; do
