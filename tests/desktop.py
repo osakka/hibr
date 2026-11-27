@@ -5944,8 +5944,11 @@ def unresume():
 
 atexit.register(unresume)
 
-t = Term(SESSION, env=RENV, settle=2.0)
-sc = t.screen()
+# The shipped session holds itself first: hold starts it again inside a
+# session of its own, and that desktop's first frame comes when it comes,
+# so the check waits for its icons rather than for a fixed time.
+t = Term(SESSION, env=RENV)
+sc = t.until(lambda s: s.find("Home") is not None and s.find("Trash") is not None, 300)
 check("run plainly, the shipped session is already detachable",
       sc.find("Home") is not None and sc.find("Trash") is not None, sc)
 # A window open when it detaches is what proves --resume brings back more
@@ -5967,8 +5970,8 @@ check("run again without --resume, it refuses rather than starting a second",
       "desktop is already running" in out and "--resume" in out, out)
 t.close()
 
-t = Term(SESSION, "--resume", env=RENV, settle=2.0)
-sc = t.screen()
+t = Term(SESSION, "--resume", env=RENV)
+sc = t.until(lambda s: s.find("┤ Files [") is not None, 300)
 check("--resume comes back to the same desktop, windows and all",
       sc.find("┤ Files [") is not None, sc)
 t.send(b"\x1b[21~", settle=0.6)
