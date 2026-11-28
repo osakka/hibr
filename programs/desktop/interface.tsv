@@ -112,7 +112,7 @@ local	tb_selall	widgets/textarea.hibr	8	8	told	-	tb_selall(int id)	-	-
 local	dt_imepre	wm/ime.hibr	8	5	asked	-	dt_imepre(int id, at)	-	-
 local	dt_keyassigned	wm/keymatch.hibr	8	4	waited	-	dt_keyassigned(key)	-	-
 local	dt_away	wm/winfacts.hibr	8	3	waited	-	dt_away(int id)	-	-
-local	dt_split	widgets/split.hibr	8	4	asked	-	dt_split(var, int w, int min = 8, int? def = "", int? live = "")	-	5@0.99.561
+local	dt_split	widgets/split.hibr	8	4	asked	-	dt_split(var, int w, int min = 8, int? def = "", int? live = "")	-	5@0.99.560
 local	bd_row	widgets/bidi.hibr	8	2	waited	-	bd_row(line, int a, int b)	-	-
 local	dt_davok	wm/servers.hibr	8	4	waited	-	dt_davok()	-	-
 local	dt_openers	wm/openfacts.hibr	8	4	told	-	dt_openers(path, kind = "", all = "")	-	3@0.99.555
