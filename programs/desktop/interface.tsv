@@ -241,7 +241,7 @@ local	dt_appnames	wm/namefacts.hibr	2	2	asked	-	dt_appnames()	-	-
 local	dt_kblabel	wm/keymatch.hibr	2	2	asked	-	dt_kblabel(int n)	-	-
 local	dt_subtext	wm/menubuild.hibr	2	2	told	-	dt_subtext(text)	-	-
 local	dt_notehist_what	wm/namefacts.hibr	2	2	asked	-	dt_notehist_what(int hid)	-	-
-local	dt_splitdone	widgets/split.hibr	2	2	told	dt_splitdone > dt_set	dt_splitdone(var, int? live = "")	0.99.561	-
+local	dt_splitdone	widgets/split.hibr	2	2	told	dt_splitdone > dt_set	dt_splitdone(var, int? live = "")	0.99.560	-
 local	dt_pastefold	widgets/text.hibr	1	1	told	-	dt_pastefold(t, mode = "")	-	-
 local	dt_lcd	wm/glyphs.hibr	1	1	asked	-	dt_lcd(text)	-	-
 local	dt_fader	widgets/slider.hibr	1	1	told	-	dt_fader(int id, int r, int c, int h, int value, int min, int max, tag)	0.99.556	-
