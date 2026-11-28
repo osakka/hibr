@@ -441,11 +441,6 @@ fn dt_notep(prio, text, ...rest) {
 }
 
 # Asked of the desktop, wm/notify.hibr.
-dt_noteq() {
-	dt_rtsend ask dt_noteq "$@" && ret -k
-}
-
-# Asked of the desktop, wm/notify.hibr.
 fn dt_noteqfrom(from, prio, text, ...rest) {
 	dt_rtsend ask dt_noteqfrom "$from" "$prio" "$text" "${rest[@]}" && ret -k
 }
@@ -693,11 +688,6 @@ fn dt_statadd(key) {
 # Asked of the desktop, wm/workspaces.hibr.
 fn dt_sticky(int id, on = "") {
 	dt_rtsend ask dt_sticky "$id" "$on"
-}
-
-# Declared to the desktop, wm/bar.hibr.
-fn dt_swflip(var) {
-	dt_rtsend declare dt_swflip "$var"
 }
 
 # Told to the desktop, wm/handlers.hibr.

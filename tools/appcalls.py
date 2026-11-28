@@ -332,11 +332,17 @@ def asked(files, names):
     import appstate
     hit = collections.Counter()
     for f in files:
+        lines = open(f, errors="replace").read().split("\n")
         for c in records(f, "calls").get("calls", []):
             n = c.get("name")
-            if n in names and (c.get("bound") or c.get("tested") or c.get("scope") == "substitution"):
+            ln = c.get("line")
+            # Its status read on the next line (`st=$?`) is an answer wanted
+            # as much as a test is: Files' fb_loccan reads dt_loccan's so.
+            nextq = bool(ln and ln < len(lines) and re.search(r"\$\?", lines[ln]))
+            if n in names and (c.get("bound") or c.get("tested") or c.get("scope") == "substitution" or nextq):
                 hit[n] += 1
-                why = "bound" if c.get("bound") or c.get("scope") == "substitution" else "tested"
+                why = "bound" if c.get("bound") or c.get("scope") == "substitution" else (
+                    "tested" if c.get("tested") else "status read next")
                 asked.why[n].append((f, c.get("line", "?"), why))
     for f, _, fn in appstate.readbacks():
         if fn in names:
