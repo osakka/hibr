@@ -58,7 +58,12 @@ window goes to a server, which blanked the server's listing whenever home
 changed. `web go` returns once the navigation is sent: a slow or refused
 address is logged with the browser's reason when it answers, and no longer
 gets a working browser stopped; a browser that freezes is stopped without
-the shell hanging on it.
+the shell hanging on it. An app in its own process woken by a pipe it
+reads every frame -- a game's emulator core -- is no longer taken for one
+nobody reads and muted after two seconds, which froze its picture until
+something else woke it. A bundle's data part (a language's catalogue) is
+no longer run as shell in its app's process, and every library an app
+names in `# needs:` is loaded there, so Video finds its sites again.
 
 **For catalogue maintainers:** `tests/screen.py` has `screen.install`
 (entries placed as `catalogue install` places them, working-tree files with
