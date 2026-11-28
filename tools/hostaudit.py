@@ -420,12 +420,14 @@ KEEPWRITE = {
 }
 
 
-def keptnames(files):
+def keptnames(files, platform=True):
     """Every kept setting: the desktop's own list (DT_KEEP, asked of it) and
     every name any file passes to dt_keep, the tree's and the catalogue's --
-    a list continued over lines with a backslash read whole."""
+    a list continued over lines with a backslash read whole. With platform
+    false, only the files given."""
     out = set(appstate.KEPT)
-    for f in set(files) | set(glob.glob(os.path.join(DESK, "**", "*.hibr"), recursive=True)):
+    every = set(glob.glob(os.path.join(DESK, "**", "*.hibr"), recursive=True)) if platform else set()
+    for f in set(files) | every:
         text = re.sub(r"\\\n\s*", " ", open(f, errors="replace").read())
         for m in re.finditer(r"\bdt_keep[ \t]+([A-Z][A-Z0-9_ \t]*)", text):
             out |= set(m.group(1).split())
@@ -547,6 +549,26 @@ class Audit:
             return set()
         return self.comp.get(self.find((e["where"], e["entry"])), set())
 
+    def needed(self, e, files=None):
+        """The libraries the `# needs:` lines of e's files (or of files) name,
+        each by name or by a pattern (appstate.needlibs), the copy beside the
+        entry winning as in libfiles -- run in its process, and their
+        registrations read as its own (dt_regread's as, Gitea #652)."""
+        files = e["files"] if files is None else files
+        libs = appstate.libraries()
+        root = os.path.commonpath(e["files"]) if e["files"] else ""
+        near = [x for x in libs if (APPS in x) == (APPS in root)]
+        far = [x for x in libs if x not in near]
+        names = set(os.path.basename(x) for x in near)
+        libs = near + [x for x in far if os.path.basename(x) not in names]
+        needs = []
+        for f in files:
+            for l in open(f, errors="replace"):
+                m = re.match(r"^#\s*needs:\s*(.+)$", l)
+                if m:
+                    needs += [n for n in re.split(r"[,\s]+", m.group(1)) if n]
+        return set(appstate.needlibs(needs, libs))
+
     def libfiles(self, e):
         """The libraries an entry's code reaches -- calls a function only a
         library defines -- and theirs in turn: they run in its process, so
@@ -565,6 +587,12 @@ class Audit:
         root = os.path.commonpath(e["files"]) if e["files"] else ""
         own = set(r["name"] for f in e["files"] for r in records(f).get("functions", []))
         seen, todo = set(), list(e["files"])
+        # And every library its `# needs:` names, by name or by a pattern,
+        # whether or not anything calls into it (runtime.hibr's dt_rtlibs).
+        for x in self.needed(e):
+            if x not in e["files"]:
+                seen.add(x)
+                todo.append(x)
         while todo:
             f = todo.pop()
             facts = self.calls(f) or []
@@ -582,7 +610,7 @@ class Audit:
     def calls(self, f):
         try:
             facts = records(f, "calls", arguments=tuple(sorted(set(
-                ("dt_app", "dt_note", "dt_notep", "dt_notify", "dt_notifyp", "dt_has", "command")
+                ("dt_app", "dt_note", "dt_notep", "dt_notify", "dt_notifyp", "dt_has", "dt_set", "command")
                 + tuple(PICTURES) + REGNAMES + tuple(self.byname))))).get("calls", [])
         except Exception as e:
             return None
@@ -591,6 +619,21 @@ class Audit:
         except Exception:
             pass
         return facts
+
+    def keptread(self):
+        """Every setting the desktop keeps once it has read what is here: its
+        own (appstate.KEPT), each installable's dt_keep, and each library's
+        that an installable needs (dt_reglibs) -- never one a library alone
+        keeps, which the desktop never reads."""
+        if not hasattr(self, "kread"):
+            fs = [f for x in self.entries if x["kind"] != "lib" for f in x["files"]]
+            fs += [f for f in glob.glob(os.path.join(DESK, "**", "*.hibr"), recursive=True)
+                   if not f.startswith(os.path.join(DESK, "lib") + os.sep)]
+            for x in self.entries:
+                if x["kind"] != "lib" and x["files"]:
+                    fs += self.needed(x)
+            self.kread = keptnames(fs, platform=False) | set(appstate.KEPT)
+        return self.kread
 
     def judge(self, e):
         """An entry's needs: {need: [evidence...]}, each need a kind word, and
@@ -719,6 +762,30 @@ class Audit:
                 k = appstate.klass(n, self.writes.get(n), appstate.WHERE.get(n, "?"))
                 if k in ("request", "shared"):
                     need["change:writes desktop state:" + n].append(os.path.basename(f))
+        # A setting set through dt_set from its process: the desktop takes it
+        # only if it is kept -- by the desktop, by an installable's file, or
+        # by a library some installable needs, whose registrations are read
+        # as that one's -- and named in the process's own text: its files,
+        # those it is one process with, and the libraries they need, never
+        # one only a call reaches (wm/rtserve.hibr's dt_rtmay, Gitea #652).
+        if e["kind"] != "lib":
+            text = set(e["files"]) | self.joined(e)
+            text |= self.needed(e, sorted(text))
+            words = set()
+            for f in text:
+                words |= set(re.findall(r"[A-Za-z0-9_]+", open(f, errors="replace").read()))
+            for f in list(e["files"]) + sorted(libs):
+                for c in self.calls(f) or []:
+                    if c.get("name") != "dt_set":
+                        continue
+                    args = c.get("arguments") or []
+                    for a in args[0::2]:
+                        n = a.get("text") or ""
+                        if a.get("quote") == "dynamic" or not re.fullmatch(r"[A-Z][A-Z0-9_]*", n):
+                            continue
+                        if n not in self.keptread() or n not in words:
+                            need["change:sets a setting dt_set refuses from its process:" + n].append(
+                                "%s:%s" % (os.path.basename(f), c.get("line", "?")))
         # Callbacks: a window's, by the prefixes its dt_app lines register.
         for f in e["files"]:
             for r in records(f).get("functions", []):
@@ -905,6 +972,11 @@ def check(a, rows):
             if n.startswith("change:writes a kept setting:"):
                 print("FAIL %s writes %s, a kept setting, not through dt_set -- refused in its own process: %s" % (
                     e["entry"], n.rsplit(":", 1)[1], shortlist(sorted(set(need[n])), 4)))
+                fails += 1
+            if n.startswith("change:sets a setting dt_set refuses from its process:"):
+                print("FAIL %s sets %s through dt_set, which its process may not: kept by none the desktop "
+                      "reads, or named in none of its files or the libraries its `# needs:` names: %s" % (
+                          e["entry"], n.rsplit(":", 1)[1], shortlist(sorted(set(need[n])), 4)))
                 fails += 1
             if n.startswith("change:unreadable"):
                 print("FAIL %s: inspect could not read %s" % (e["entry"], shortlist(need[n])))

@@ -191,9 +191,14 @@ publishes its node and its switchboard this way.
 `lib` is a **library**: code several apps share and none of them owns,
 such as the video apps' core (0.99.526). It lands in
 `$XDG_DATA_HOME/hibr/lib` (`$HIBR_SYSDIR/lib` with `--system`), an app
-names it in its `# needs:` (`# needs: lib/videocore`), and the desktop
-sources it before the apps, so an app and its library installed together
-need no restart. Libraries are read in an order of their own: the ones hibr
+names it in its `# needs:` (`# needs: lib/videocore`), and it is loaded in
+the app's own process (ADR 0050), so an app and its library installed
+together need no restart. A need may name an open set with a pattern,
+`# needs: lib/video-*`: every library installed that matches is loaded,
+one added later included, and the catalogue installs nothing for it --
+whatever matches is wanted, and none is missing (hibr 0.99.561). What a
+library registers as it is read -- a setting it keeps with `dt_keep` -- is
+the app's own: the app's process sets it with `dt_set`, and it is saved. Libraries are read in an order of their own: the ones hibr
 ships first, then `~/.config/hibr/lib`, the machine's and the data folder,
 the first copy of a name winning -- so a name hibr ships is always hibr's,
 and a copy of it anywhere else is not read at all. A file is a library

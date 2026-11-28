@@ -18,7 +18,7 @@ DT_WELL	34	0	wm/settings.hibr	shared
 DT_BAD	33	0	wm/settings.hibr	shared
 DT_T	16	16	wm/lang.hibr	local
 DT_WARN	32	0	wm/settings.hibr	shared
-DT	29	1	wm/settings.hibr	shared
+DT	29	0	wm/settings.hibr	shared
 DT_IDLE	27	0	wm/settings.hibr	shared
 DT_HERE	26	0	desktop.hibr	shared
 DT_GOOD	24	0	wm/settings.hibr	shared
@@ -52,7 +52,6 @@ DT_WLINES	6	0	wm/state.hibr	local
 DT_WPTY	6	0	wm/state.hibr	local
 DT_WSN	6	0	wm/workspaces.hibr	shared
 CS_MODS	5	0	wm/strip.hibr	shared
-DT_CLIP	3	2	wm/state.hibr	arg
 DT_COLS	5	0	wm/bar.hibr	shared
 DT_TERMKEEP	5	0	wm/settings.hibr	shared
 DT_WALLMODE	5	0	wm/settings.hibr	shared
@@ -67,7 +66,9 @@ DT_BTKIND	4	0	wm/settings.hibr	shared
 DT_BTNL	4	0	wm/orders.hibr	local
 DT_BTNSTYLE	4	0	wm/settings.hibr	shared
 DT_BUNDLEEXT	4	0	wm/handlers.hibr	shared
+DT_CHCUR	4	0	wm/clip.hibr	shared
 DT_CHORDER	4	0	wm/clip.hibr	shared
+DT_CLIP	2	2	wm/state.hibr	arg
 DT_CURSOR_BLINK	4	0	wm/settings.hibr	shared
 DT_DESKICON	4	0	wm/settings.hibr	shared
 DT_FRAME	4	0	wm/settings.hibr	shared
@@ -92,6 +93,7 @@ DT_PWCRITDO	4	0	wm/settings.hibr	shared
 DT_PWLEVEL	4	0	wm/settings.hibr	shared
 DT_PWLOW	4	0	wm/settings.hibr	shared
 DT_SHADOW	4	0	wm/settings.hibr	shared
+DT_SHOTDIR	4	0	wm/shot.hibr	shared
 DT_SNDBAR	4	0	wm/settings.hibr	shared
 DT_SNDKIND	4	0	wm/settings.hibr	shared
 DT_SNDLEVEL	4	0	wm/settings.hibr	shared
@@ -119,7 +121,6 @@ DT_IMEC	3	0	wm/ime.hibr	local
 DT_IMEP	3	0	wm/ime.hibr	local
 DT_PX	3	0	wm/loop.hibr	call
 DT_PY	3	0	wm/loop.hibr	call
-DT_SHOTDIR	3	0	wm/shot.hibr	shared
 MB_CY	3	0	wm/menus.hibr	shared
 BD_COL	2	0	widgets/bidi.hibr	local
 BD_SRC	2	0	widgets/bidi.hibr	local
@@ -154,9 +155,7 @@ DT_BIDI	2	0	wm/lang.hibr	shared
 DT_BTNON	2	0	wm/settings.hibr	shared
 DT_BTNS	2	0	wm/settings.hibr	shared
 DT_BTNSHADOW	2	0	wm/settings.hibr	shared
-DT_BUSFD	2	0	wm/bus.hibr	local
 DT_CH	2	0	wm/clip.hibr	shared
-DT_CHCUR	2	0	wm/clip.hibr	shared
 DT_CHECKS	2	0	wm/settings.hibr	shared
 DT_CLIPKEEP	2	0	wm/clip.hibr	shared
 DT_CLIPMAX	2	0	wm/clip.hibr	shared
@@ -215,6 +214,7 @@ DT_MENUMARK	2	0	wm/settings.hibr	shared
 DT_MENUMAX	2	0	wm/settings.hibr	shared
 DT_MIRROR	2	0	wm/lang.hibr	shared
 DT_MONTHS	2	0	wm/lang.hibr	local
+DT_MOUSEWANT	2	0	wm/session.hibr	shared
 DT_MOVEMODE	2	0	wm/settings.hibr	shared
 DT_MSHADOW	2	0	wm/settings.hibr	shared
 DT_NATFOCUS	2	0	wm/native.hibr	shared
@@ -229,7 +229,6 @@ DT_NOTECOLOUR	2	0	wm/notify.hibr	shared
 DT_NOTECOLOURS	2	0	wm/frame.hibr	shared
 DT_NOTECOUNT	2	0	wm/notify.hibr	shared
 DT_NOTEFRAME	2	0	wm/notify.hibr	shared
-DT_NOTEFROM	0	2	wm/notify.hibr	arg
 DT_NOTEHMAX	2	0	wm/notify.hibr	shared
 DT_NOTEHMIN	2	0	wm/notify.hibr	shared
 DT_NOTELEVELS	2	0	wm/notify.hibr	shared
@@ -273,6 +272,8 @@ DT_SHADOWSHAPE	2	0	wm/settings.hibr	shared
 DT_SHADOWSHAPES	2	0	wm/settings.hibr	shared
 DT_SHOTFMT	2	0	wm/shot.hibr	shared
 DT_SHOTLAST	2	0	wm/shot.hibr	shared
+DT_SLIDERSTYLE	2	0	wm/glyphs.hibr	shared
+DT_SLIDERSTYLES	2	0	wm/glyphs.hibr	local
 DT_STANDBYAUTO	2	0	wm/standby.hibr	shared
 DT_SWITCHER	2	0	wm/settings.hibr	shared
 DT_SWMS	2	0	wm/settings.hibr	shared
@@ -293,7 +294,6 @@ DT_UPSESSION	2	0	wm/restart.hibr	shared
 DT_VWCLEAR	2	0	wm/vault.hibr	shared
 DT_VWERR	2	0	wm/vault.hibr	shared
 DT_VWITEMS	2	0	wm/vault.hibr	shared
-DT_VWOUT	1	1	wm/vault.hibr	request
 DT_VWSYNC	2	0	wm/vault.hibr	shared
 DT_VWSYNCED	2	0	wm/vault.hibr	shared
 DT_WALLDIMG	2	0	wm/wallpaper.hibr	shared
@@ -303,7 +303,6 @@ DT_WDAYS	2	0	wm/lang.hibr	local
 DT_WEEKSTART	2	0	wm/lang.hibr	shared
 DT_ZOOMFILL	2	0	wm/settings.hibr	shared
 DT_ZOOMFILLS	2	0	wm/settings.hibr	shared
-HIBR_DAV_TIMEOUT	0	2	wm/servers.hibr	request
 MB_CTXID	2	0	wm/menus.hibr	shared
 MB_CTXWHO	2	0	wm/menus.hibr	shared
 PM	2	0	wm/programs.hibr	shared
@@ -321,7 +320,6 @@ DTW_H	1	0	wm/winfacts.hibr	local
 DTW_R	1	0	wm/winfacts.hibr	local
 DTW_W	1	0	wm/winfacts.hibr	local
 DT_FITLINES	1	0	widgets/textfit.hibr	local
-DT_FORCEONCE	0	1	wm/draw.hibr	gone
 DT_IMEAT	1	0	wm/ime.hibr	local
 DT_KEYBASE	1	0	wm/loop.hibr	call
 DT_KEYCODE	1	0	wm/loop.hibr	call
@@ -329,10 +327,6 @@ DT_KEYMODS	1	0	wm/loop.hibr	call
 DT_KEYPHASE	1	0	wm/loop.hibr	call
 DT_LCD	1	0	wm/settings.hibr	shared
 DT_LCDINK	1	0	wm/settings.hibr	shared
-DT_MOUSEWANT	1	0	wm/session.hibr	shared
-DT_PHASEWIN	1	0	wm/keyphase.hibr	call
-DT_SLIDERSTYLE	1	0	wm/glyphs.hibr	shared
-DT_SLIDERSTYLES	1	0	wm/glyphs.hibr	local
 FP	1	0	wm/filepick.hibr	shared
 HIBR_GLYPHS	1	0	wm/glyphs.hibr	local
 MB_CX	1	0	wm/menus.hibr	shared

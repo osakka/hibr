@@ -389,17 +389,31 @@ fn dt_regmakes(file) {
 	return 1
 }
 
-fn dt_regread(file) {
-	local i j n st=0 k
+# Make what a file registers at its top level, read rather than run. With
+# as, the file is a library that installable needs (dt_needlibs, Gitea
+# #652), run only in its process: what it registers is that installable's
+# own -- a setting it keeps is kept, and dt_set takes it from that process
+# -- and its functions are offered by nobody, since a library is no
+# installable's to call into. An installable it would register (DT_REGINST)
+# is not made: a library shared by two would make it twice, each theirs.
+fn dt_regread(file, as = "") {
+	local i j n st=0 k who=${as:-$file}
 	local -a w
 
 	dt_regrec "$file" || return 1
-	for i in "${!DT_REGREC["fns"][@]}"; do
-		DT_REGFN["${DT_REGREC["fns"][$i]}"]=$file
-	done
-	[ "${DT_REGREC["res"]-}" != 1 ] || DT_RTRESIDENT["$file"]=1
+	if [ -z "$as" ]; then
+		for i in "${!DT_REGREC["fns"][@]}"; do
+			DT_REGFN["${DT_REGREC["fns"][$i]}"]=$file
+		done
+		[ "${DT_REGREC["res"]-}" != 1 ] || DT_RTRESIDENT["$file"]=1
+	fi
 	for i in "${!DT_REGREC["regs"][@]}"; do
 		n=${DT_REGREC["regs"][$i][1]}
+		if [ -n "$as" ] && [[ " $DT_REGINST " == *" $n "* ]]; then
+			dt_log "registrations: $file:${DT_REGREC["regs"][$i][2]-?}: $n in a library, which registers no installable; not made"
+			st=1
+			continue
+		fi
 		if [ "${DT_REGREC["regs"][$i][0]}" = - ]; then
 			dt_log "registrations: $file:${DT_REGREC["regs"][$i][2]-?}: $n is not written out, so it cannot be read; not made"
 			st=1
@@ -423,7 +437,7 @@ fn dt_regread(file) {
 		# read with no Control Panel -- is not made, as the file's own
 		# `command -v NAME && NAME` makes none in-process.
 		command -v "$n" > /dev/null || continue
-		DT_REGREADING=$file DT_LOADING=$file "$n" "${w[@]}" ||
+		DT_REGREADING=$who DT_LOADING=$who "$n" "${w[@]}" ||
 			dt_log "registrations: $file:${DT_REGREC["regs"][$i][2]-?}: $n refused its words"
 	done
 	return "$st"
@@ -566,12 +580,34 @@ fn dt_regload(file) {
 	unset DT_RTPARTC["$file"] DT_RTNEEDS["$file"]
 	DT_RTMEMC=()
 	dt_regread "$file"
+	dt_reglibs "$file"
 	for a in "${!DT_APPS[@]}"; do
 		[ "${DT_APPS[$a]["src"]-}" = "$file" ] && DT_RTHOST["$a"]=${DT_RTHOST["$a"]-}
 	done
 	# Its header, read now while the file is new, so asking whose a file is
 	# (dt_rvpartof) is never a read of every installable's file.
 	dt_rthead "$file" || :
+	return 0
+}
+
+# The registrations of the libraries an installable needs (dt_needlibs),
+# read as its own (dt_regread's as): each library once for each
+# installable, so a rescan reads only one installed since -- and the
+# words a process may set (dt_rtmay) are worked out again with it.
+declare -gA DT_REGLIBS
+fn dt_reglibs(file) {
+	local l
+	local -a ls
+
+	l := dt_needlibs "$file" || return 0
+	[ -n "$l" ] || return 0
+	mapfile -t ls <<< "$l"
+	for l in "${ls[@]}"; do
+		[ -n "$l" ] && [ -z "${DT_REGLIBS["$file $l"]+x}" ] || continue
+		DT_REGLIBS["$file $l"]=1
+		DT_RTMAYOF=()
+		dt_regread "$l" "$file" || :
+	done
 	return 0
 }
 
@@ -884,6 +920,11 @@ dt_rescan() {
 	before=${#DT_SRC[@]}
 	dt_appscan
 	dt_sysapps
+	# A library installed since, which an installable read before needs
+	# (a pattern names an open set): its registrations, as that one's.
+	for f in "${!DT_RTREAD[@]}"; do
+		dt_reglibs "$f"
+	done
 	# The machine's programs again: one installed or removed since shows
 	# or goes, in the programs menu and in what each file's openers need
 	# (dt_openerneeds), each where it was in the order.

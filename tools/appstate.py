@@ -191,6 +191,25 @@ for _n in "DT_OWLIST DT_OVLIST DT_TRASHN".split():
 KINDS = ("apps", "system", "control-panel", "control-strip", "menubar", "savers")
 
 
+def needlibs(needs, libs):
+    """The library files of libs a `# needs:` list names, in libs' order,
+    as the desktop's dt_needlibs answers them (wm/rtwire.hibr): lib/NAME the
+    one called that, lib/PATTERN every one whose name it matches, each `*`
+    any run of characters (Gitea #652); a need that is no library's name
+    (anything but letters, digits, `.`, `_`, `-` and `*`) names none."""
+    pats = []
+    for n in needs:
+        if n.startswith("lib/") and re.fullmatch(r"[A-Za-z0-9_.*-]+", n[4:]):
+            pats.append(re.compile("^" + re.escape(n[4:]).replace(r"\*", ".*") + "$"))
+    return [f for f in libs if any(p.match(os.path.basename(f)[:-5]) for p in pats)]
+
+
+def libraries():
+    """Every library a needs line can name: this tree's and the catalogue's."""
+    return sorted(glob.glob(os.path.join(DESK, "lib", "*.hibr"))) + \
+        sorted(glob.glob(os.path.join(APPS, "bundles", "lib", "*.hibr")))
+
+
 def kindrel(f):
     """A file as the kind folder it is in sees it, apps/files.hibr, wherever
     the scope that holds it is: the same in this tree, the catalogue's
@@ -324,12 +343,18 @@ def owners():
             # of them it is launched from: each is sent what the other reads.
             m = re.match(r"^#\s*needs:\s*(.+)$", line)
             if m:
-                for n in re.split(r"[,\s]+", m.group(1)):
-                    if not n:
+                ns = [n for n in re.split(r"[,\s]+", m.group(1)) if n]
+                for n in ns:
+                    if n.startswith("lib/"):
                         continue
                     n = n if n.endswith(".hibr") else n + ".hibr"
                     out[kindrel(f)].add(n)
                     out[n].add(kindrel(f))
+                # A library it needs, by name or by a pattern, runs in its
+                # process: what the library reads is sent to it (Gitea
+                # #652) -- one way, since a library is no process's own.
+                for x in needlibs(ns, libraries()):
+                    out[kindrel(x)].add(kindrel(f))
     return out
 
 

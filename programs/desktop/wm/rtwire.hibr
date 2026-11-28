@@ -205,6 +205,51 @@ fn dt_rthead(src) {
 	return 0
 }
 
+# The libraries a file's `# needs:` names, one a line, in dt_liblist's
+# order, which is also which copy of a name wins: `lib/NAME` the one called
+# that, and `lib/PATTERN` every installed one whose name it matches, each
+# `*` in it standing for any run of characters -- an open set, as Video's
+# sites are, one a person or a later catalogue entry adds included
+# (Gitea #652). A library runs in the process of what needs it, and the
+# desktop reads its registrations as that installable's own (dt_regload).
+# Asked of disk each time, so one installed since is found; status 1 for a
+# file in no kind folder.
+fn dt_needlibs(src) {
+	local n l b re out=
+	local -a nds libs pats=()
+
+	dt_rthead "$src" || return 1
+	# A strict file does not split: the list is read into words.
+	read -ra nds <<< "${DT_RTNEEDS["$src"]}"
+	for n in "${nds[@]}"; do
+		[[ $n == lib/* ]] || continue
+		n=${n#lib/}
+		# A name is letters, digits, `.`, `_`, `-` and the `*`s; nothing
+		# else is one, so nothing else reaches the pattern made of it.
+		if ! [[ $n =~ ^[A-Za-z0-9_.*-]+$ ]]; then
+			dt_log "app runtime: $src needs lib/$n, which is no library's name; not loaded"
+			continue
+		fi
+		pats+=("$n")
+	done
+	[ "${#pats[@]}" -gt 0 ] || return 0
+	l := dt_liblist
+	mapfile -t libs <<< "$l"
+	for l in "${libs[@]}"; do
+		[ -n "$l" ] || continue
+		b=${l##*/}
+		b=${b%.hibr}
+		for n in "${pats[@]}"; do
+			re=${n//./\\.}
+			re=${re//\*/.*}
+			[[ $b =~ ^$re$ ]] || continue
+			out+=$l$'\n'
+			break
+		done
+	done
+	ret "${out%$'\n'}"
+}
+
 # The entry a file is, as `# needs:` names one: its kind folder and its
 # name, `menubar/sound` -- an app in a folder of the Applications menu is
 # still `apps/NAME`. Answered with ret; status 1 for a file in no kind

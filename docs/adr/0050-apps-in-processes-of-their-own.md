@@ -2262,6 +2262,51 @@ running can tell, so its process makes them). `tools/hostaudit.py` names a
 registration not written out as the change its entry needs; across the
 catalogue that is five (workspaces, longwire, wiretap twice).
 
+### What an app's process takes from lib/ (Gitea #652, 0.99.561)
+
+A library runs in the process of what needs it, and only there: an app's
+process loads the libraries its files call into and every one its
+`# needs:` names, whether or not anything calls it (`dt_rtlibs`). Two
+things that left out, found by Video Player 1.11, are one mechanism now,
+`dt_needlibs FILE` (`wm/rtwire.hibr`): the library files a file's needs
+name, in `dt_liblist`'s order, so which copy of a name wins is the same
+rule as everywhere.
+
+- **An open set.** A need may be a pattern, `lib/video-*`, each `*` any
+  run of characters: every installed library it matches is loaded,
+  including one a person or a later catalogue entry adds -- Video is open
+  by contract (a site is one `lib/video-NAME` that registers itself), and
+  in-process the desktop loaded every library, so naming each site was a
+  regression the process boundary made. It is asked of disk each time a
+  process starts, so one installed since is in the next process. A name
+  is letters, digits, `.`, `_`, `-` and `*`; anything else names no
+  library and is logged. The catalogue installs nothing for a pattern
+  (`cat_needin` passes it: an open set may be empty), and an entry using
+  one needs a hibr floor of 0.99.561, since an older `catalogue` refuses a
+  need it cannot find in the index.
+- **A library's registrations are the installable's own.** `dt_regread`
+  read installables only, so a library's `dt_keep` (Bilibili's
+  `VB_QUALITY`, YouTube's `VY_QUALITY VY_CAPTIONS VY_AUTOSKIP`) was never
+  made: `DT_KEEP` lacked the names, `dt_set` from the app's process was
+  refused, and quality and captions did not persist. `dt_regload` now
+  reads each library an installable needs with `dt_regread LIB FILE`, the
+  registrations made with `DT_LOADING` the installable, read and never run
+  as any are; its functions are offered by nobody (`DT_REGFN` is an
+  installable's to call into), and a registration of an installable
+  (`DT_REGINST`) in a library is not made -- two installables needing it
+  would each own it. Each library once for each installable
+  (`DT_REGLIBS`), and `dt_rescan` reads one installed since. `dt_rtmay`
+  counts the needed libraries' text as the process's own, so a setting
+  the library keeps is one the process may `dt_set`; and
+  `tools/appstate.py` sends what a needed library reads to the processes
+  that need it (`DT_RTAUD`), so the saved value reaches the process.
+  `tools/hostaudit.py` reads the same libraries (`libfiles`), and fails an
+  entry whose process sets through `dt_set` a name the desktop would not
+  keep or that none of its files and needed libraries name.
+  `tests/hostparts.py` holds both: a pattern matching two libraries at the
+  start and a third installed after, and a library's kept setting set from
+  the app's process and read back by it after a restart.
+
 ### Sourcing an installable is reading it (owner, 2026-11-26)
 
 "A session file that sources an app's file directly: through the one path

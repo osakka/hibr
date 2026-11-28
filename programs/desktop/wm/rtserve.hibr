@@ -1025,14 +1025,26 @@ fn dt_rtmine(f) {
 	dt_rvmine "$DT_CALLER" "$f"
 }
 
-# The text of every part a file declares, joined, for dt_rtmay.
+# The text of every part a file declares, joined, for dt_rtmay: and of
+# every library it or one of them needs (dt_needlibs), which runs in the
+# same process and whose registrations are read as its own -- a setting a
+# library keeps is one that process may set (Gitea #652).
 fn dt_rtparts(src) {
-	local p fs out=
+	local p l fs ls out=
+	local -A got
 
 	fs := dt_rtpartfiles "$src" || return 1
 	while IFS= read -r p; do
 		[ -n "$p" ] && out+=$'\n'$(< "$p")
 	done <<< "$fs"
+	while IFS= read -r p; do
+		[ -n "$p" ] && ls := dt_needlibs "$p" || continue
+		while IFS= read -r l; do
+			[ -n "$l" ] && [ -z "${got["$l"]+x}" ] || continue
+			got["$l"]=1
+			out+=$'\n'$(< "$l")
+		done <<< "$ls"
+	done <<< "$src"$'\n'"$fs"
 	ret "$out"
 }
 

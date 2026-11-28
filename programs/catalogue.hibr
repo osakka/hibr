@@ -2938,7 +2938,7 @@ CAT_DEPTH=0
 CAT_NESTMAX=4
 
 # Install the entries this one names on its `# needs:` lines that are not
-# here yet, in any scope. Each is remembered as wanted by this one, which
+# here yet, in any scope; a pattern among them is no entry, and is passed. Each is remembered as wanted by this one, which
 # is what lets removing a bundle keep a member something else still needs.
 fn cat_needin(name) {
 	local m w was=$CAT_NEST
@@ -2947,6 +2947,10 @@ fn cat_needin(name) {
 	IFS=', ' read -ra need <<< "${CAT_ENT["needs"]}"
 	for m in "${need[@]}"; do
 		[ -n "$m" ] || continue
+		# A pattern (`lib/video-*`) names an open set -- whatever of it
+		# is installed, which may be none -- so it installs nothing and
+		# nothing is missing (Gitea #652).
+		[[ $m != *"*"* ]] || continue
 		w := cat_where "$m" "${m%%/*}" "${m#*/}" && continue
 		cat_entry "$m" > /dev/null 2>&1 ||
 			cat_die "$name: needs $m, which is not in this catalogue. Nothing was installed."

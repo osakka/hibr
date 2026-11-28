@@ -2211,22 +2211,18 @@ fn dt_rtlibs(file) {
 	# A library a file names in `# needs:` is loaded whether or not the
 	# file calls into it: one that registers itself as it is read --
 	# Video's sites, each lib/video-NAME adding itself to VIDEO_SITES --
-	# is reached by no call, and the desktop loaded it all the same.
-	l := dt_liblist
-	local -a libs nds
-	mapfile -t libs <<< "$l"
+	# is reached by no call, and the desktop loaded it all the same. A
+	# pattern there (`lib/video-*`) is every installed one it matches
+	# (dt_needlibs, Gitea #652).
+	local -a libs
 	for f in "${todo[@]}"; do
-		[ -n "$f" ] && dt_rthead "$f" || continue
-		# A strict file does not split: the list is read into words.
-		read -ra nds <<< "${DT_RTNEEDS["$f"]}"
-		for n in "${nds[@]}"; do
-			[[ $n == lib/* ]] || continue
-			for l in "${libs[@]}"; do
-				[ "${l##*/}" = "${n#lib/}.hibr" ] || continue
-				[ -z "${got["$l"]+x}" ] || continue
-				got["$l"]=1
-				todo+=("$l")
-			done
+		[ -n "$f" ] && l := dt_needlibs "$f" || continue
+		[ -n "$l" ] || continue
+		mapfile -t libs <<< "$l"
+		for l in "${libs[@]}"; do
+			[ -n "$l" ] && [ -z "${got["$l"]+x}" ] || continue
+			got["$l"]=1
+			todo+=("$l")
 		done
 	done
 	while [ "${#todo[@]}" -gt 0 ]; do

@@ -695,37 +695,68 @@ for d in ("apps", "control-panel", "menubar", ""):
 # An installed app as the catalogue places one (data/hibr/<kind>/...), in a
 # session of its own in Arabic: its bundle carries its words as a part that
 # is data (`# part: lang/NAME.ar.json`, as the Browser, Video and Audio
-# do), and needs two libraries that only register a value as they are read
-# (`# needs: lib/A, lib/B`, as Video's sites add themselves to VIDEO_SITES)
-# -- no function in either that the app calls. Its process sources neither
-# the catalogue nor anything but scripts, and loads both libraries all the
-# same; the words are the language's, found where a language is read.
+# do), and needs libraries that only register a value as they are read
+# (as Video's sites add themselves to VIDEO_SITES) -- no function in any
+# that the app calls: one by name, lib/tkeep, and an open set by a
+# pattern, lib/tsite-* (Gitea #652), two of whose members are there when
+# the desktop starts and a third arrives after it. Its process sources
+# neither the catalogue nor anything but scripts, and loads every library
+# its needs name all the same; the words are the language's, found where
+# a language is read. lib/tkeep keeps a setting, which the desktop reads as
+# the app's own: the app's process sets it through dt_set, and it is kept
+# across a restart.
 DATA = scratch("hostparts-data")
+CONF = scratch("hostparts-conf")
 for d in ("apps", "lang", "lib"):
     os.makedirs(os.path.join(DATA, "hibr", d), exist_ok=True)
+os.makedirs(CONF, exist_ok=True)
 LAPP = os.path.join(DATA, "hibr", "apps", "tlang.hibr")
 LCAT = os.path.join(DATA, "hibr", "lang", "tlang.ar.json")
-LLIBS = [os.path.join(DATA, "hibr", "lib", "tsite-%s.hibr" % n) for n in ("one", "two")]
+LLIBS = [os.path.join(DATA, "hibr", "lib", "%s.hibr" % n) for n in ("tsite-one", "tsite-two", "tsitex")]
+LLATE = os.path.join(DATA, "hibr", "lib", "tsite-three.hibr")
+LKEEP = os.path.join(DATA, "hibr", "lib", "tkeep.hibr")
 open(LAPP, "w").write(r'''# An app of the test's own, with its words and its sites.
 # part: lang/tlang.ar.json
-# needs: lib/tsite-one, lib/tsite-two
+# needs: lib/tkeep, lib/tsite-*
 command -v dt_app > /dev/null && dt_app tlang "Test Lang" 8 40
 fn tlang_draw(int id, int h, int w, int row, int col) {
 	local t
 	t := dt_tr "Hosted part words"
 	console put -p "w$id" 1 1 "sites ${TSITES[*]-none}"
 	printf 'tr %%s %%s\n' "$$" "$t" >> %s
+	printf 'keep %%s %%s\n' "$$" "$TKEEP_V" >> %s
+	[ "$TKEEP_V" != first ] || tkeep_set second
 }
-''' % SAID)
+''' % (SAID, SAID))
 open(LCAT, "w").write('{\n "language": "ar",\n "strings": {\n  "Hosted part words": "TRANSLATED part words"\n }\n}\n')
-for f, n in zip(LLIBS, ("ONE", "TWO")):
-    open(f, "w").write("strict\n\nTSITE_%s_LIBDONE=1\n\ndeclare -ga TSITES\nTSITES+=(%s)\n" % (n, n.lower()))
+
+
+def sitelib(f, n):
+    open(f, "w").write("strict\n\nTSITE_%s_LIBDONE=1\n\ndeclare -ga TSITES\nTSITES+=(%s)\n" % (n.upper(), n))
+
+
+for f, n in zip(LLIBS, ("one", "two", "x")):
+    sitelib(f, n)
+# The setting's library: kept as it is read, and set by its own function,
+# which the app calls -- the name is in no file of the app's.
+open(LKEEP, "w").write(r'''strict
+
+TKEEP_LIBDONE=1
+
+TKEEP_V="${TKEEP_V-first}"
+command -v dt_keep > /dev/null && dt_keep TKEEP_V
+fn tkeep_set(v) {
+	dt_set TKEEP_V "$v"
+}
+''')
 if os.path.exists(SAID):
     os.unlink(SAID)
-t = session("lang", "dt_regload %s" % LAPP, {"XDG_DATA_HOME": DATA, "DT_LANG": "ar"})
+LENV = {"XDG_DATA_HOME": DATA, "XDG_CONFIG_HOME": CONF, "DT_LANG": "ar"}
+t = session("lang", "dt_regload %s" % LAPP, LENV)
 if result(t, "echo up") != "up":
     print("the session did not start:\n%s\n%s" % (t.screen().text(), log(t)[-3000:]))
     sys.exit(1)
+sitelib(LLATE, "three")
 do(t, "L := dt_new 'Test Lang' 8 40 3 2 tlang")
 lpid = None
 deadline = time.time() + 10 * SLOW
@@ -740,14 +771,46 @@ check("an installed app whose bundle carries its words as a part starts its "
 check("and its words are found where a language is read: dt_tr in its "
       "process answers the part's Arabic",
       lpid is not None and "tr %s TRANSLATED part words" % lpid in said(), (said(), log(t)[-800:]))
-check("a library its file needs that only registers itself, and a second on "
-      "the same line, are loaded in its process: their sites drawn in its window",
-      onscreen(t, "sites one two"),
+check("a pattern in its needs (lib/tsite-*) loads every library it matches in "
+      "its process -- the two there at the start and one installed after -- "
+      "and none it does not (tsitex): their sites drawn in its window",
+      onscreen(t, "sites one three two"),
       (t.screen().text(), result(t, 'echo "${TSITES[*]-none}"'), log(t)[-1200:]))
 check("and never in the desktop's own",
-      result(t, 'echo "${TSITES[*]-none} $(command -v tlang_draw || echo none)"') == "none none")
+      result(t, 'echo "${TSITES[*]-none} $(command -v tlang_draw tkeep_set || echo none)"') == "none none")
+check("a setting a library it needs keeps is kept by the desktop as the "
+      "app's own, read from the library, never run: its default there",
+      result(t, 'echo "$TKEEP_V"') in ("first", "second")
+      and "TKEEP_V" in result(t, 'echo "${DT_KEEP[*]}"').split(), result(t, 'echo "${DT_KEEP[*]}"'))
+saved = waitfor(t, '[ "$TKEEP_V" = second ] && grep -q \'"TKEEP_V": "second"\' "$DT_CONF"', 10)
+check("the app's process sets it through dt_set, from the library's own "
+      "function: the desktop takes it and saves it, nothing refused",
+      saved and "TKEEP_V" not in log(t),
+      (result(t, 'echo "$TKEEP_V"; cat "$DT_CONF"'), log(t)[-1500:]))
 t.close()
-for f in [LAPP, LCAT, SAID, t.mark, SAID + ".pend", scratch("hostparts-lang.hibr")] + LLIBS:
+# Started again on the same settings: the saved value is the desktop's
+# before any window, and the app's process has it from its hello.
+if os.path.exists(SAID):
+    os.unlink(SAID)
+t = session("lang2", "dt_regload %s" % LAPP, LENV)
+if result(t, "echo up") != "up":
+    print("the session did not start:\n%s\n%s" % (t.screen().text(), log(t)[-3000:]))
+    sys.exit(1)
+check("started again, the desktop has the value the app's process set",
+      result(t, 'echo "$TKEEP_V"') == "second", (result(t, 'echo "$TKEEP_V"'), log(t)[-1200:]))
+do(t, "L := dt_new 'Test Lang' 8 40 3 2 tlang")
+deadline = time.time() + 10 * SLOW
+kp = None
+while time.time() < deadline and kp is None:
+    t.collect(0.1)
+    kp = next((l for l in said() if l.startswith("keep ")), None)
+check("and the app's own process reads it there, kept across the restart",
+      kp is not None and kp.split()[2] == "second"
+      and "TKEEP_V" not in log(t),
+      (said(), log(t)[-1200:]))
+t.close()
+for f in [LAPP, LCAT, LLATE, LKEEP, SAID, t.mark, SAID + ".pend", scratch("hostparts-lang.hibr"),
+          scratch("hostparts-lang2.hibr")] + LLIBS:
     if os.path.exists(f):
         os.unlink(f)
 for d in ("apps", "lang", "lib", ""):
@@ -759,4 +822,6 @@ try:
     os.rmdir(DATA)
 except OSError:
     pass
-report(40)
+import shutil
+shutil.rmtree(CONF, ignore_errors=True)
+report(44)
