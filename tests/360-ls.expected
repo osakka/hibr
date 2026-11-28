@@ -24,8 +24,8 @@ link@
 small
 sub/
 --- by size:
-sub
 big
+sub
 link
 small
 --- reversed:
@@ -39,7 +39,7 @@ lrwxrwxrwx 1 link -> small
 -rw-r--r-- 1 small
 drwxr-xr-x 2 sub
 --- human size of big:
-2.0K
+7.8K
 --- dir itself:
 sub
 --- slot:

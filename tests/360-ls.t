@@ -1,6 +1,6 @@
 mod load ./build/mods/ls.so
 d=/tmp/hibr-ls-test
-rm -rf $d; mkdir -p $d/sub; printf 'x' > $d/small; printf '%02000d' 0 > $d/big
+rm -rf $d; mkdir -p $d/sub; printf 'x' > $d/small; printf '%08000d' 0 > $d/big
 touch $d/.hidden; ln -s small $d/link; chmod 755 $d/big
 cd $d
 echo "--- names:"; ls
