@@ -163,11 +163,20 @@ t = Term(p, rows=30, cols=110, settle=0.6, env={"DT_BARTIME": "12:00"})
 
 
 def do(cmd):
-    """Run cmd in the desktop, from its ticker, and wait until it is taken."""
-    open(MARK, "w").write(cmd + "\n")
-    deadline = time.time() + 5
+    """Run cmd in the desktop, from its ticker, and wait until it is taken.
+
+    Written whole with screen.putcmd (Gitea #651): opened for writing here,
+    the mark existed before its text, and a ticker looking in between read
+    an empty line, took the file away and ran nothing. And waited for until
+    it is gone, never for five seconds: a mark still there when the next
+    command was written was overwritten, and the command lost with it. The
+    bound is only so a desktop that has died cannot hang the suite."""
+    screen.putcmd(MARK, cmd + "\n")
+    deadline = time.time() + 60
     while os.path.exists(MARK) and time.time() < deadline:
         t.send(b"\x1b[I", settle=0.1, collect=0.1)
+    if os.path.exists(MARK):
+        print("rtchan: the desktop never took %r" % cmd, flush=True)
 
 
 def log():
@@ -210,7 +219,7 @@ LOCS = scratch("rtchan-locs")
 do('printf "%%s\\t%%s\\t%%s\\n" "${DT_LOCS["dav"]-}" "${DT_HOOKOWNER["rdav_"]-}" "${DT_LOCS["sneak"]-}${DT_LOCS["evil"]-}${DT_LOCS["sly"]-}" > %s' % LOCS)
 deadline = time.time() + 5
 while time.time() < deadline and not os.path.exists(LOCS):
-    time.sleep(0.1)
+    t.collect(0.1)
 locs = open(LOCS).read() if os.path.exists(LOCS) else ""
 check("a location naming another's prefix or scheme is refused, and the desktop's own kept",
       locs == "rdav\t\t\n" and re.search(r"registered sneak:// as rdav, whose rdav_\w+ is the desktop's; refused", log())
@@ -224,7 +233,7 @@ bad = ""
 deadline = time.time() + 5
 while time.time() < deadline and not bad:
     bad = open(SAID + ".bad").read() if os.path.exists(SAID + ".bad") else ""
-    time.sleep(0.1)
+    t.collect(0.1)
 check("one speaking another protocol is refused, and told why",
       bad.startswith("refused: ") and "protocol 99" in bad, bad)
 check("and the person is told hibr was updated, with the restart a click away",
@@ -241,7 +250,7 @@ do('echo "$DT_RTPATH" > %s.path; echo "$HIBR_VERSION" >> %s.path; echo "$DT_RTPR
 deadline = time.time() + 5
 while time.time() < deadline and not (os.path.exists(SAID + ".path") and
                                       len(open(SAID + ".path").read().split()) == 3):
-    time.sleep(0.05)
+    t.collect(0.05)
 path, ver, proto = open(SAID + ".path").read().split()
 
 
@@ -274,7 +283,7 @@ def issue(app):
     do('x := dt_rtissue %s; echo "$x" > %s.tok' % (app, SAID))
     deadline = time.time() + 10
     while time.time() < deadline and not (os.path.exists(SAID + ".tok") and open(SAID + ".tok", "rb").read().strip()):
-        time.sleep(0.05)
+        t.collect(0.05)
     # Read as bytes: a token is the desktop's to make whole, and one that
     # is not hex is a finding, never a decoding error here.
     raw = open(SAID + ".tok", "rb").read().strip() if os.path.exists(SAID + ".tok") else b""
@@ -310,7 +319,7 @@ for i in range(5):
     k.connect(path)
     k.sendall(("hello %s %s demo %s\n" % (proto, ver, issue("demo"))).encode())
     k.close()
-time.sleep(0.5)
+t.collect(0.5)
 try:
     k = client("demo")
     k.sendall(note("still%20here").encode())
@@ -326,7 +335,7 @@ if not alive:
 # Half a line, then nothing for three seconds: the desktop must not wait.
 half = client("demo")
 half.sendall(note("half%20a").rstrip("\n").encode())
-time.sleep(0.3)
+t.collect(0.3)
 took = max(answered(1) for _ in range(3))
 check("half a line and a pause hold the desktop up not at all", took < 0.6, round(took, 3))
 half.sendall("%20line\n".encode())
@@ -338,7 +347,7 @@ check("and the line is carried whole once its end arrives",
 # and every one is carried in the end, in order.
 flood = client("demo")
 flood.sendall(("tell dt_log flood\n" * 3000 + note("flood%20done")).encode())
-time.sleep(0.2)
+t.collect(0.2)
 took = max(answered(1) for _ in range(3))
 check("a flood of lines from one app holds the desktop up not at all", took < 0.6, round(took, 3))
 sc = t.until("flood done", tries=200, step=0.1)
@@ -384,7 +393,7 @@ k3.close()
 do('echo "$OTHER" > %s.other' % SAID)
 deadline = time.time() + 5
 while time.time() < deadline and not (os.path.exists(SAID + ".other") and open(SAID + ".other").read().strip()):
-    time.sleep(0.05)
+    t.collect(0.05)
 other = open(SAID + ".other").read().strip()
 g = client("demo")
 g.sendall(("tell dt_rslog from%%20demo\ntell dt_del %s\n" % other + note("guarded")).encode())
@@ -394,7 +403,7 @@ check("a request its own file never makes is refused by name",
 do('dt_iswin "$OTHER" && echo yes > %s.alive || echo no > %s.alive' % (SAID, SAID))
 deadline = time.time() + 5
 while time.time() < deadline and not os.path.exists(SAID + ".alive"):
-    time.sleep(0.05)
+    t.collect(0.05)
 alive = open(SAID + ".alive").read().strip() if os.path.exists(SAID + ".alive") else ""
 check("a request naming another app's window is refused, and the window stays",
       "which is not its own" in log() and alive == "yes", (alive, log()[-500:]))
@@ -405,7 +414,7 @@ g.close()
 do('echo "${DT_MAX["dt_notep"]-none}" > %s.blame' % SAID)
 deadline = time.time() + 5
 while time.time() < deadline and not os.path.exists(SAID + ".blame"):
-    time.sleep(0.05)
+    t.collect(0.05)
 blame = open(SAID + ".blame").read().strip() if os.path.exists(SAID + ".blame") else ""
 check("a carried request is timed under its own name", blame.isdigit(), blame)
 
@@ -447,8 +456,8 @@ def result(cmd):
     do(cmd)
     deadline = time.time() + 20
     while time.time() < deadline and not os.path.exists(SAID + ".pend"):
-        time.sleep(0.05)
-    time.sleep(0.1)
+        t.collect(0.05)
+    t.collect(0.1)
     return open(SAID + ".pend").read().strip() if os.path.exists(SAID + ".pend") else ""
 
 
@@ -475,7 +484,7 @@ while time.time() < deadline:
     gone = result('echo "${DT_RTC[%s]-gone}" > %s.pend' % (hfd, SAID))
     if gone == "gone":
         break
-    time.sleep(0.3)
+    t.collect(0.3)
 check("past DT_RTQMAX waiting and not shrinking for DT_RTQSECS, the app is let go, and the log says which and why",
       early != "gone" and gone == "gone" and "demo stopped reading" in log(), (early, gone, log()[-300:]))
 ended, eof = readall(hung, 50 * (LINE + 1), 10)
@@ -492,7 +501,7 @@ for k in (stuck, hung):
 # process does to the caches in one round does not either. Where there is
 # no schedstat it is the clock, as before.
 idle = [client("demo") for i in range(10)]
-time.sleep(0.3)
+t.collect(0.3)
 do('o=; for b in 1 2 3 4 5; do c0=; read -r c0 _ _ 2> /dev/null < /proc/$$/schedstat; '
    't0=${EPOCHREALTIME/./}; for i in {1..200}; do dt_rttick; done; t1=${EPOCHREALTIME/./}; c1=; '
    'read -r c1 _ _ 2> /dev/null < /proc/$$/schedstat; '
@@ -500,7 +509,7 @@ do('o=; for b in 1 2 3 4 5; do c0=; read -r c0 _ _ 2> /dev/null < /proc/$$/sched
    '[ -z "$o" ] || [ "$u" -lt "$o" ] && o=$u; done; echo "$o" > %s.idle' % SAID)
 deadline = time.time() + 20
 while time.time() < deadline and not os.path.exists(SAID + ".idle"):
-    time.sleep(0.05)
+    t.collect(0.05)
 us = open(SAID + ".idle").read().strip() if os.path.exists(SAID + ".idle") else ""
 # The sanitizer build runs several times slower; the bound scales with it,
 # as every timing check in the tree does.
@@ -521,9 +530,9 @@ os.mkfifo(FIFO)
 do('LT := dt_rtspawn loopdemo %s %s' % (LOOP, LOOP))
 deadline = time.time() + 10
 while time.time() < deadline and not os.path.exists(SAID + ".pid"):
-    time.sleep(0.05)
+    t.collect(0.05)
 apid = int(open(SAID + ".pid").read()) if os.path.exists(SAID + ".pid") else 0
-time.sleep(0.3)
+t.collect(0.3)
 def noted(text, secs=10):
     """Whether a note holding text is in the desktop's queue: this session
     keeps each note up a minute, so a new one waits behind the last rather
@@ -534,7 +543,7 @@ def noted(text, secs=10):
         got = result('for k in "${!DT_NOTEQ[@]}"; do printf "%%s\\n" "${DT_NOTEQ[$k]["text"]}"; done > %s.pend' % SAID)
         if text in got:
             return True, got
-        time.sleep(0.3)
+        t.collect(0.3)
     return False, got
 
 
@@ -621,8 +630,11 @@ do('dt_rttell "$LT" demo_askflood')
 af = waitfile(".askflood", 30)
 f1 = t.frames()
 print("ask round trip, a hundred in a row: %s us each, %s frames" % (af[0], f1 - f0 if f0 is not None and f1 is not None else "?"))
+# A round trip is the clock's, so the bound scales under the sanitizers as
+# PASSUS does: three sanitizer copies side by side read 15.3 ms (#651).
+ASKUS = 15000 * (4 if os.environ.get("ASAN_OPTIONS") else 1)
 check("a hundred asks in a row take under 15 ms each, never a held frame's wait",
-      af[0].isdigit() and int(af[0]) < 15000,
+      af[0].isdigit() and int(af[0]) < ASKUS,
       (af, "frames drawn %s" % (f1 - f0 if f0 is not None and f1 is not None else "?"),
        [l for l in log().split("\n") if "asked: dt_ids" in l][-3:],
        [l[26:200] for l in log().split("\n") if "app runtime" in l][-4:]))
@@ -633,7 +645,7 @@ while time.time() < deadline:
     pings = open(SAID + ".pings").read().split("\n")[:-1] if os.path.exists(SAID + ".pings") else []
     if len(pings) >= 301:
         break
-    time.sleep(0.1)
+    t.collect(0.1)
 check("a flood of 300 tells is run whole and in order",
       pings[1:] == ["n%d" % i for i in range(1, 301)], (len(pings), pings[-3:]))
 with open(FIFO, "w") as ff:
@@ -648,14 +660,14 @@ def cpu(pid):
 
 
 c0 = cpu(apid) if apid else 0
-time.sleep(3)
+t.collect(3)
 c1 = cpu(apid) if apid else 99
 check("idle for three seconds, the app's loop spends next to nothing (%d ticks)" % (c1 - c0),
       apid and c1 - c0 <= 2, c1 - c0)
 do('dt_rttell "$LT" dt_notep low "from the desktop, as the app"')
 deadline = time.time() + 5
 while time.time() < deadline and "not this app's own" not in log():
-    time.sleep(0.1)
+    t.collect(0.1)
 ok, got = noted("from the desktop, as the app", 1)
 check("a name the app interface defines is refused, never run",
       "the desktop told dt_notep, which is not this app's own" in log() and not ok, log()[-400:])
@@ -698,7 +710,7 @@ def show():
     do('dt_rttell "$LT" demo_show')
     deadline = time.time() + 10
     while time.time() < deadline and not (os.path.exists(SAID + ".show") and open(SAID + ".show").read().strip()):
-        time.sleep(0.05)
+        t.collect(0.05)
     return open(SAID + ".show").read().rstrip("\n").split("\t") if os.path.exists(SAID + ".show") else []
 
 
@@ -717,7 +729,7 @@ if os.path.exists(SAID + ".show"):
 focus = result('DT_FOCUS=990077; dt_rttell "$LT" demo_show; echo "$DT_FOCUS" > %s.pend' % SAID)
 deadline = time.time() + 10
 while time.time() < deadline and not (os.path.exists(SAID + ".show") and open(SAID + ".show").read().strip()):
-    time.sleep(0.05)
+    t.collect(0.05)
 seen = open(SAID + ".show").read().rstrip("\n").split("\t") if os.path.exists(SAID + ".show") else []
 do('DT_FOCUS=$OTHER')
 check("the focus moving reaches the app before the next thing it is told", seen[3:4] == [focus] and focus != "",
@@ -728,11 +740,11 @@ do('dt_rttell "$LT" demo_mark')
 # The focus moves in one pass and is read in a later one, so whatever the
 # batch that carried it rebuilt has been rebuilt by then.
 result('DT_FOCUS=990078; echo x > %s.pend' % SAID)
-time.sleep(0.3)
+t.collect(0.3)
 result('dt_rttell "$LT" demo_gl; echo x > %s.pend' % SAID)
 deadline = time.time() + 10
 while time.time() < deadline and not os.path.exists(SAID + ".gl"):
-    time.sleep(0.05)
+    t.collect(0.05)
 gl = open(SAID + ".gl").read().strip() if os.path.exists(SAID + ".gl") else "?"
 do('DT_FOCUS=$OTHER')
 check("a focus change leaves what the settings derive alone", gl == "kept", gl)
@@ -742,7 +754,7 @@ want = result('echo "${#DT_BTNS[@]} ${DT_BTNS[*]}" > %s.pend' % SAID)
 do('dt_rttell "$LT" demo_list')
 deadline = time.time() + 10
 while time.time() < deadline and not os.path.exists(SAID + ".list"):
-    time.sleep(0.05)
+    t.collect(0.05)
 got = open(SAID + ".list").read().strip() if os.path.exists(SAID + ".list") else "?"
 check("a list the desktop sends arrives whole and in order", got == want and int(want.split()[0]) > 1, (got, want))
 
@@ -763,7 +775,7 @@ def hello_from(f):
     do('x := dt_rtissue demo %s; echo "$x" > %s.tok' % (f, SAID))
     deadline = time.time() + 10
     while time.time() < deadline and not (os.path.exists(SAID + ".tok") and open(SAID + ".tok").read().strip()):
-        time.sleep(0.05)
+        t.collect(0.05)
     tok = open(SAID + ".tok").read().strip()
     os.unlink(SAID + ".tok")
     k = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -863,7 +875,7 @@ check("a value written again unchanged is not sent, and a registration is",
 do('dt_rttell "$LT" demo_app rtfresh')
 deadline = time.time() + 10
 while time.time() < deadline and not os.path.exists(SAID + ".app"):
-    time.sleep(0.05)
+    t.collect(0.05)
 got = open(SAID + ".app").read().strip() if os.path.exists(SAID + ".app") else "?"
 check("an app's own process sees an app registered after its hello", got.startswith("Fresh Title"), got)
 # A registry changed with nobody connected that reads it, and changed back,
@@ -879,9 +891,9 @@ k1, v1 = hello_from("/elsewhere/apps/vault.hibr")
 do('DT_VWITEMS=(first)')
 s1 = lines_in(k1, 1.5)
 k1.close()
-time.sleep(0.5)
+t.collect(0.5)
 do('DT_VWITEMS=(second)')
-time.sleep(0.3)
+t.collect(0.3)
 do('DT_VWITEMS=(first)')
 k2, v2 = hello_from("/elsewhere/apps/vault.hibr")
 do('DT_VWITEMS=(second)')
@@ -896,7 +908,7 @@ do('DT_VWITEMS=()')
 # one spent after its time is refused.
 do('DT_RTLAUNCHSECS=1')
 late = issue("demo")
-time.sleep(2.5)
+t.collect(2.5)
 k = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 k.connect(path)
 k.sendall(("hello %s %s demo %s\n" % (proto, ver, late)).encode())
@@ -913,7 +925,7 @@ open(QUIT, "w").write("exit 3\n")
 do('dt_rtspawn quitter %s %s' % (QUIT, QUIT))
 deadline = time.time() + 10
 while time.time() < deadline and "quitter started from" not in log():
-    time.sleep(0.1)
+    t.collect(0.1)
 noted = result('o=; for k in "${!DT_NOTEHIST[@]}"; do o+="${DT_NOTEHIST[$k]["text"]}|"; done; echo "$o" > %s.pend' % SAID)
 check("an app whose process exits before its hello is told to the person, and logged",
       "quitter did not start" in noted and
@@ -991,7 +1003,7 @@ do('dt_rttell "$LT" demo_slowask; sleep 3')
 sl = waitfile(".slow", 15)
 deadline = time.time() + 10
 while time.time() < deadline and "came after its time; dropped" not in log():
-    time.sleep(0.1)
+    t.collect(0.1)
 check("an ask the desktop does not answer within DT_RTASKMS gives up with 125, the desktop does not run it late, and its answer is dropped",
       sl[0] == "125" and "asked and not answered in 2000 ms" in log()
       and "asked for dt_new after it had stopped waiting; not run" in log()
@@ -1002,7 +1014,7 @@ check("an ask the desktop does not answer within DT_RTASKMS gives up with 125, t
 do('dt_rttell "$LT" demo_attr')
 deadline = time.time() + 10
 while time.time() < deadline and not os.path.exists(SAID + ".attr"):
-    time.sleep(0.05)
+    t.collect(0.05)
 attr = open(SAID + ".attr").read().strip() if os.path.exists(SAID + ".attr") else "?"
 check("a map arrives declared as the desktop declares it, and a list as a list", attr == "A a", attr)
 check("a write in a form no word match sees reaches the readers, with nothing marked",
@@ -1015,7 +1027,7 @@ screen.expect(r"DT_FOCUS: the desktop's, read only in an app's own process")
 do('dt_rttell "$LT" demo_write')
 deadline = time.time() + 10
 while time.time() < deadline and "read only in an app's own process" not in log():
-    time.sleep(0.1)
+    t.collect(0.1)
 w = open(SAID + ".wrote").read().strip() if os.path.exists(SAID + ".wrote") else "?"
 check("an app's own process cannot write the desktop's state: refused, and named",
       "DT_FOCUS: the desktop's, read only in an app's own process" in log() and w.startswith("1 "), (w, log()[-200:]))
@@ -1024,10 +1036,10 @@ check("an app's own process cannot write the desktop's state: refused, and named
 # seconds, so idle means nothing changing -- a queued note rewritten while
 # idle would still fail it.
 do('DT_NOTEMS=3600000')
-time.sleep(0.5)
+t.collect(0.5)
 seen = show()
 n1 = int(seen[4]) if len(seen) > 4 else -1
-time.sleep(3)
+t.collect(3)
 seen = show()
 n2 = int(seen[4]) if len(seen) > 4 else -1
 check("idle for three seconds, the desktop sends an app nothing", n2 - n1 == 1, (n1, n2))
@@ -1041,7 +1053,7 @@ def win(wid):
     do('dt_rttell "$LT" demo_win %s' % wid)
     deadline = time.time() + 10
     while time.time() < deadline and not (os.path.exists(SAID + ".win") and open(SAID + ".win").read().strip()):
-        time.sleep(0.05)
+        t.collect(0.05)
     return open(SAID + ".win").read().rstrip("\n").split("\t") if os.path.exists(SAID + ".win") else []
 
 
@@ -1054,7 +1066,7 @@ check("an app's own window's record is sent to its process", own[:2] == ["Loop W
 # place the app has not been sent.
 n1 = int(show()[4])
 result('for c in 41 42 43 44 45; do DT[$LW]["col"]=$c; dt_rtpass; done; echo x > %s.pend' % SAID)
-time.sleep(0.8)
+t.collect(0.8)
 n2 = int(show()[4])
 moved = win(lw)
 check("a window dragged sends its app its start and its end, not a line a step",
@@ -1062,14 +1074,14 @@ check("a window dragged sends its app its start and its end, not a line a step",
 result('dt_retitle "$LW" "Renamed"; dt_rttell "$LT" demo_win "$LW"; echo x > %s.pend' % SAID)
 deadline = time.time() + 10
 while time.time() < deadline and not (os.path.exists(SAID + ".win") and "Renamed" in open(SAID + ".win").read()):
-    time.sleep(0.05)
+    t.collect(0.05)
 got = open(SAID + ".win").read().rstrip("\n").split("\t") if os.path.exists(SAID + ".win") else []
 check("a window retitled reaches its app before the next thing it is told", got[:1] == ["Renamed"], got)
 other = result('echo "$OTHER" > %s.pend' % SAID)
 check("another app's window is never sent, where its own is", own[:2] == ["Loop Window", "30"] and
       win(other)[:1] == ["none"], (own, win(other)))
 result('dt_del "$LW"; echo x > %s.pend' % SAID)
-time.sleep(0.3)
+t.collect(0.3)
 check("a window that has gone is gone from its app too, having been there", got[:1] == ["Renamed"] and
       win(lw)[:1] == ["none"], (got, win(lw)))
 
@@ -1077,7 +1089,7 @@ check("a window that has gone is gone from its app too, having been there", got[
 # has gone: killed outright with a child of its own running, its
 # connection ends for the desktop, which lets it go.
 do('dt_rttell "$LT" demo_child')
-time.sleep(0.5)
+t.collect(0.5)
 os.kill(apid, signal.SIGKILL)
 deadline = time.time() + 3
 left = "?"
@@ -1085,7 +1097,7 @@ while time.time() < deadline:
     left = result('n=0; for c in "${!DT_RTC[@]}"; do [ "${DT_RTC["$c"]}" = loopdemo ] && n=$((n + 1)); done; echo "$n" > %s.pend' % SAID)
     if left == "0":
         break
-    time.sleep(0.2)
+    t.collect(0.2)
 check("an app killed with a child of its own running is let go: the child holds nothing of it",
       left == "0", left)
 for x in (SAID + ".pid", SAID + ".end"):
@@ -1094,16 +1106,16 @@ for x in (SAID + ".pid", SAID + ".end"):
 do('LT := dt_rtspawn loopdemo %s %s' % (LOOP, LOOP))
 deadline = time.time() + 10
 while time.time() < deadline and not os.path.exists(SAID + ".pid"):
-    time.sleep(0.05)
-time.sleep(0.3)
+    t.collect(0.05)
+t.collect(0.3)
 
 # A child the desktop starts after an app has connected -- a terminal's
 # shell, a job, a watcher -- must not hold the desktop's end of that app's
 # socket, or the app never sees its socket end, however the desktop goes.
 do('( sleep 60 ) &')
-time.sleep(0.3)
+t.collect(0.3)
 do("dt_rtclose")
-time.sleep(0.3)
+t.collect(0.3)
 check("closing takes the socket away", not os.path.exists(path), path)
 ends = []
 for k in idle:
@@ -1122,7 +1134,7 @@ for k in idle:
 check("and every app process sees its connection end", all(ends), ends)
 deadline = time.time() + 2
 while time.time() < deadline and not os.path.exists(SAID + ".end"):
-    time.sleep(0.05)
+    t.collect(0.05)
 end = open(SAID + ".end").read().strip() if os.path.exists(SAID + ".end") else ""
 check("an app's loop ends when the desktop closes its socket, on its own, within two seconds",
       end == "ended 0", end)
@@ -1139,8 +1151,8 @@ result('DT_GLYPHSET=ascii; dt_glyphs ascii; dt_save; echo x > %s.pend' % SAID)
 do('LT := dt_rtspawn loopdemo %s %s' % (LOOP, LOOP))
 deadline = time.time() + 10
 while time.time() < deadline and not os.path.exists(SAID + ".pid"):
-    time.sleep(0.05)
-time.sleep(0.5)
+    t.collect(0.05)
+t.collect(0.5)
 first = show()
 do('DT_GLYPHSET=unicode; dt_glyphs unicode; dt_save')
 back = show()
@@ -1148,12 +1160,12 @@ check("a setting changed with no app connected, and back, reaches the app it was
       first[1:2] == ["ascii"] and back[1:2] == ["unicode"], (first, back))
 deadline = time.time() + 10
 while time.time() < deadline and not os.path.exists(SAID + ".pid"):
-    time.sleep(0.05)
-time.sleep(0.5)
+    t.collect(0.05)
+t.collect(0.5)
 os.kill(t.pid, signal.SIGKILL)
 deadline = time.time() + 2
 while time.time() < deadline and not os.path.exists(SAID + ".end"):
-    time.sleep(0.05)
+    t.collect(0.05)
 end = open(SAID + ".end").read().strip() if os.path.exists(SAID + ".end") else ""
 check("a desktop killed outright ends an app's loop within two seconds, never by a signal",
       end == "ended 0", end)

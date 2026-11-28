@@ -17,9 +17,11 @@ said() {
 		[ -z "$v" ] || echo "$v${rest:+ $rest}"
 	done <<< "$1" >> "$out/served"
 }
-# Serve channel d for owner demo until it ends, at most five seconds.
+# Serve channel d for owner demo until it ends. The bound is only so a
+# client that never ends cannot hang the run: under the sanitizer's leak
+# pass five seconds was not always enough (Gitea #651).
 serve() {
-	local l s end=$((SECONDS + 5))
+	local l s end=$((SECONDS + 60))
 	while [ "$SECONDS" -lt "$end" ]; do
 		l := pty serve "$1" demo
 		s=$?
@@ -29,6 +31,19 @@ serve() {
 		[ "$s" = 1 ] && return 0
 		sleep 0.02
 	done
+}
+# What the zygote read of its fork's status, once it has one: the channel
+# ends when the fork closes it, which is before the fork has exited -- and
+# a fork leak-checked on its way out takes a while longer -- so a single
+# WNOHANG look could find it still running and answer nothing.
+reaped() {
+	local l= end=$((SECONDS + 60))
+	while [ "$SECONDS" -lt "$end" ]; do
+		l := zygote reaped
+		[ -n "$l" ] && break
+		sleep 0.02
+	done
+	ret "$l"
 }
 
 x := zygote pair
@@ -69,7 +84,7 @@ if [ "$pid" = 0 ]; then
 fi
 exec {a}>&-
 serve "$d" > /dev/null
-l := zygote reaped
+l := reaped
 echo "the zygote read its fork's status: ${l#* }"
 kp=$(cat "$out/kp")
 kill -0 "$kp" 2> /dev/null && echo "a program its client let go of runs on, held by nobody"
@@ -90,7 +105,7 @@ if [ "$pid" = 0 ]; then
 fi
 exec {a}>&-
 serve "$d" > /dev/null
-l := zygote reaped
+l := reaped
 echo "the second fork ended: ${l#* }"
 
 # One no client takes back is held by nobody: listed as lone -- what the

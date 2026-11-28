@@ -48,13 +48,12 @@ fn closer_close(int id) {
 open(HANGER, "w").write(r'''command -v dt_app > /dev/null && dt_app hanger "Hanger" 6 22
 fn hanger_draw(int id, int h, int w, int row, int col) {
 	console put -p "w$id" 1 1 "hangs on close"
-	echo "$$" > %s.hpid
 }
 fn hanger_close(int id) {
 	local e=$((SECONDS + 30))
 	while [ "$SECONDS" -lt "$e" ]; do :; done
 }
-''' % SAID)
+''')
 
 SESSION = r'''%s. %s
 dt_open
@@ -83,17 +82,24 @@ def session(name, body):
     open(p, "w").write(SESSION % (load(MOD), WM, body, mark, mark, mark))
     term = Term(p, rows=30, cols=120, settle=0.6, env={"DT_BARTIME": "12:00"})
     # Each session its own: a command meant for one must never be taken by
-    # the other's ticker.
-    term.mark = mark
+    # the other's ticker. Not term.mark, which is Term's own place in its
+    # output for the idle marker: a path there broke the first key sent
+    # waiting for idle.
+    term.cmdmark = mark
     return term
 
 
 def do(t, cmd):
     """Run cmd in t's desktop, from its ticker, and wait until it is taken."""
-    screen.putcmd(t.mark, cmd + "\n")
-    deadline = time.time() + 5
-    while os.path.exists(t.mark) and time.time() < deadline:
+    screen.putcmd(t.cmdmark, cmd + "\n")
+    # Until it is gone, not for five seconds: a mark still there when the
+    # next command is written is overwritten, and that command lost. The
+    # bound is only so a desktop that has died cannot hang the suite.
+    deadline = time.time() + 60
+    while os.path.exists(t.cmdmark) and time.time() < deadline:
         t.send(b"\x1b[I", settle=0.05, collect=0.05)
+    if os.path.exists(t.cmdmark):
+        print("hosted: the desktop never took %r" % cmd, flush=True)
 
 
 def result(t, cmd):
@@ -247,10 +253,12 @@ check("the process, with no window left, ends by itself",
 do(t, "dt_rthost hanger")
 waitfor(t, '[ -n "${DT_RTHOST[hanger]-}" ]')
 do(t, "H := dt_new Hanger 6 22 21 36 hanger")
-deadline = time.time() + 5
-while time.time() < deadline and not os.path.exists(SAID + ".hpid"):
-    t.collect(0.05)
-hpid = open(SAID + ".hpid").read().strip() if os.path.exists(SAID + ".hpid") else ""
+# Its process is the one bound to the window, read as the closer's is, once
+# the window is drawn -- never a file its _draw writes, waited for on the
+# clock, which under the sanitizers could miss (Gitea #651).
+waitfor(t, '[ -n "${DT_RVC[$H]-}" ] && [ -n "${DT_RTCPID[${DT_RVC[$H]}]-}" ]', 10 * SLOW)
+t.until("hangs on close", tries=int(100 * SLOW))
+hpid = result(t, 'echo "${DT_RTCPID[${DT_RVC[$H]}]-}"')
 t0 = time.time()
 do(t, "dt_del $H")
 gone = waitfor(t, '! dt_iswin "$H"', 3 * SLOW)
@@ -360,8 +368,82 @@ check("and one sent to a hosted window is declined by its own process, said "
       "hosted: key escape declined" in log(t), log(t)[-400:])
 
 t.close()
-for f in (CLOSER, HANGER, t.mark, SAID + ".pend", SAID + ".closed", SAID + ".hpid",
+for f in (CLOSER, HANGER, t.cmdmark, SAID + ".pend", SAID + ".closed", SAID + ".hpid",
           SAID + ".took", scratch("hosted-hosted.hibr")):
+    if os.path.exists(f):
+        os.unlink(f)
+
+# In an app's own process the desktop's state is read only, and what the
+# app changes goes through the desktop (ADR 0050, Gitea #653's guard for
+# fam-apply's fix): a kept setting set with dt_set, a window moved with
+# dt_move and resized with dt_resize, each read back in the same callback
+# as it now stands, with no refusal; and a bare write to the kept setting
+# or to DT refused, the log naming the file and line that wrote it.
+SETR = scratch("hosted-setrapp.hibr")
+SETRSRC = r"""command -v dt_app > /dev/null && dt_app setr "Setr" 6 30
+ST_VAL="${ST_VAL-one}"
+command -v dt_keep > /dev/null && dt_keep ST_VAL
+fn setr_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 1 "val $ST_VAL row ${DT[$id]["row"]}"
+}
+fn setr_key(int id, key) {
+	case $key in
+	m)
+		if [ "$ST_VAL" = one ]; then dt_set ST_VAL two; else dt_set ST_VAL one; fi
+		echo "set $? $ST_VAL" >> %(s)s.setr
+		;;
+	v)
+		dt_move "$id" 9 40
+		echo "move $? ${DT[$id]["row"]} ${DT[$id]["col"]}" >> %(s)s.setr
+		;;
+	z)
+		dt_resize "$id" 8 33
+		echo "resize $? ${DT[$id]["h"]} ${DT[$id]["w"]}" >> %(s)s.setr
+		;;
+	x)
+		ST_VAL=bare
+		echo "bare $? $ST_VAL" >> %(s)s.setr
+		;;
+	y)
+		DT[$id]["row"]=5
+		echo "barerow $? ${DT[$id]["row"]}" >> %(s)s.setr
+		;;
+	*) return 1 ;;
+	esac
+	return 0
+}
+""" % {"s": SAID}
+open(SETR, "w").write(SETRSRC)
+SL = SETRSRC.split("\n")
+BARELN = SL.index("\t\tST_VAL=bare") + 1
+ROWLN = SL.index('\t\tDT[$id]["row"]=5') + 1
+expect(r"%s:%d: ST_VAL: the desktop's, read only in an app's own process" % (re.escape(SETR), BARELN))
+expect(r"%s:%d: DT: the desktop's, read only in an app's own process" % (re.escape(SETR), ROWLN))
+if os.path.exists(SAID + ".setr"):
+    os.unlink(SAID + ".setr")
+t = session("setr", "dt_regload %s" % SETR)
+do(t, "S := dt_new Setr 6 30 3 4 setr")
+waitfor(t, '[ -n "${DT_RVC[$S]-}" ]', 10 * SLOW)
+t.until("val one", tries=int(100 * SLOW))
+said = []
+for i, k in enumerate((b"m", b"m", b"v", b"z", b"x", b"y")):
+    t.send(k)
+    deadline = time.time() + 20 * SLOW
+    while time.time() < deadline and len(said) <= i:
+        t.collect(0.05)
+        said = open(SAID + ".setr").read().splitlines() if os.path.exists(SAID + ".setr") else []
+check("an app's dt_set of a kept setting is read back at once in its own process, unrefused",
+      said[:2] == ["set 0 two", "set 0 one"], (said, log(t)[-600:]))
+check("and its dt_move and dt_resize of its window likewise",
+      said[2:4] == ["move 0 9 40", "resize 0 8 33"], (said, log(t)[-600:]))
+check("a bare write to the kept setting is refused, the log naming its file and line",
+      said[4:5] == ["bare 1 one"] and "%s:%d: ST_VAL: the desktop's, read only" % (SETR, BARELN) in log(t),
+      (said, log(t)[-600:]))
+check("and so is a bare write to DT, the window left where dt_move put it",
+      said[5:6] == ["barerow 1 9"] and "%s:%d: DT: the desktop's, read only" % (SETR, ROWLN) in log(t),
+      (said, log(t)[-600:]))
+t.close()
+for f in (SETR, t.cmdmark, SAID + ".setr", SAID + ".pend", scratch("hosted-setr.hibr")):
     if os.path.exists(f):
         os.unlink(f)
 
@@ -483,4 +565,4 @@ os.close(sfd)
 for f in (PIPE, STUCK, PACER, paced, SAID + ".fds"):
     if os.path.exists(f):
         os.unlink(f)
-report(24)
+report(28)
