@@ -9663,15 +9663,33 @@ check("and close, min, max on the left", "x _ □" in sc.row(6), sc.row(6))
 
 
 def hvrframes(feed):
+    """The frames drawn for feed, a list of (report, row): each report is
+    sent, and when row is given, waited for until that row of the window is
+    lit -- the frame its app's cells arrive in -- before the next is sent.
+
+    On the frames themselves, never on a timed window (Gitea #650): the app
+    draws in a process of its own, so its answer to a move comes a pass or
+    more after the move was read, and under a full sanitizer gate later
+    than the half second this collected for -- one frame of two counted.
+    And one move at a time, since two answers the desktop finds waiting
+    together are rightly drawn as one frame. Once the last row is lit the
+    desktop is let settle, so a frame of its own after the answer -- what
+    "one each" refuses -- is still counted."""
     path = scratch("hover-rows.hibr")
     open(path, "w").write(fixture("%s. %s\n\ndt_open\n%s\ndt_run\ndt_close\n"
                           % (load(MOD), WM, HVR)))
-    t = Term(path, env={"DT_TICK": "60", "DT_HOVER": "on"}, rows=ROWS,
-             cols=COLS, settle=0.8)
-    t.keys([0.5, hov(7, 14), 0.3])
+    t = Term(path, env={"DT_TICK": "60", "DT_HOVER": "on", "DT_BARTIME": "12:00"},
+             rows=ROWS, cols=COLS, settle=0.8)
+    lit = lambda r: lambda s: s.style(r, 14).get("bg") == WELL
+    t.keys([hov(7, 14)])
+    t.until(lit(7), tries=int(100 * SLOW))
+    orsettled(t)
     since = len(t.out)
-    t.keys(feed)
-    t.collect(0.5)
+    for k, r in feed:
+        t.keys([k])
+        if r is not None:
+            t.until(lit(r), tries=int(100 * SLOW))
+    orsettled(t)
     got = inframes(t, since)
     t.quit(b"qy", 1.0)
     os.unlink(path)
@@ -9680,10 +9698,13 @@ def hvrframes(feed):
 
 # The window is an app's, drawn by its own process (ADR 0050): the frame
 # that shows a row lit is the one its new cells arrive in, after the input
-# was read, so every frame after the moves counts -- on input or not.
-n, why = hvrframes([hov(7, 15 + i) for i in range(6)])
-check("moving along one row draws no frame", n + why[2] == 0, why)
-n, why = hvrframes([hov(8, 14), hov(9, 14)])
+# was read, so every frame after the moves counts -- on input or not. A
+# move that should draw nothing cannot be waited for, so the moves along
+# the row are followed by one onto the next, which draws one frame: any
+# frame they asked for comes before it, as the app answers in order.
+n, why = hvrframes([(hov(7, 15 + i), None) for i in range(6)] + [(hov(8, 14), 8)])
+check("moving along one row draws no frame", n + why[2] == 1, why)
+n, why = hvrframes([(hov(8, 14), 8), (hov(9, 14), 9)])
 check("and moving onto the next row draws one each", n + why[2] == 2, why)
 
 # The Control Strip's module under the pointer has its brackets lit.
