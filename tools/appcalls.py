@@ -386,7 +386,11 @@ def flips(rows):
 # is a round trip each time the path runs. What is left
 # is conditional -- a title changed, a note on an error, a bell -- or waits on
 # the openers being declared data (dt_isbundle, dt_locof, dt_loccan).
-FRAMEASKS = 38
+# 40 with Browser 2.59 (0.99.561): its one-time code fill (bw_otptick >
+# dt_vwget) asks only once a login's code field is found, and its vault
+# state (bw_bar > bw_vaultstate > dt_vwstate) asked each draw of a page with
+# a sign-in form and is kept, refreshed on a timer, from Browser 2.59.1.
+FRAMEASKS = 40
 
 
 def kinds(rows):

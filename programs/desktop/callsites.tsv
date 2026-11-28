@@ -17,7 +17,7 @@ local	wm/loop.hibr	165	dt_tickers	"$f"
 desktop	wm/native.hibr	296	dt_natver	v := "$b" --version 2> /dev/null
 local	wm/powerlist.hibr	47	dt_pwlocal	o=$("$DT_PWCTL" show-session "$XDG_SESSION_ID" -p Remote -p Seat 2> /dev/null)
 desktop	wm/recover.hibr	79	dt_supervise	"$HIBR" "$DT_SELF0" "${DT_SELFARGS[@]}"
-desktop	wm/restart.hibr	848	dt_updcheck	v=$("$HIBR" -c 'echo "$HIBR_VERSION"' 2> /dev/null)
+desktop	wm/restart.hibr	846	dt_updcheck	v=$("$HIBR" -c 'echo "$HIBR_VERSION"' 2> /dev/null)
 desktop	wm/rtkinds.hibr	1101	dt_rvbfn	DT_RTFROM=$c "$@"
 desktop	wm/rtserve.hibr	1292	dt_rtmsg	DT_CALLER=$who DT_RTFROM=$c "${a[1]}" "${a[@]:2}" || dt_log "app runtime: $who's ${a[1]} failed"
 desktop	wm/rtserve.hibr	1383	dt_rtanswer	x := "$name" "${args[@]}"

@@ -795,9 +795,19 @@ fn dt_wincolours(int id, bg, fg) {
 	dt_rtsend tell dt_wincolours "$id" "$bg" "$fg"
 }
 
+# Told to the desktop, wm/frame.hibr.
+fn dt_winframe(int id, how) {
+	dt_rtsend tell dt_winframe "$id" "$how"
+}
+
 # Told to the desktop, wm/rtfail.hibr.
 fn dt_winprog(int id, int pid) {
 	dt_rtsend tell dt_winprog "$id" "$pid"
+}
+
+# Told to the desktop, wm/frame.hibr.
+fn dt_winshadow(int id, how) {
+	dt_rtsend tell dt_winshadow "$id" "$how"
 }
 
 # Told to the desktop, wm/workspaces.hibr.
