@@ -165,7 +165,10 @@ fn dt_rthead(src) {
 		"# part:"*)
 			p=${l#"# part:"}
 			p=${p# }
-			[ -r "$root/$p" ] && out+="$root/$p"$'\n'
+			# Only a script is a file of the process: a part that is data
+			# -- a language's catalogue, lang/NAME.ar.json -- is read
+			# where its kind is read, never sourced here.
+			[[ $p == *.hibr ]] && [ -r "$root/$p" ] && out+="$root/$p"$'\n'
 			;;
 		"# needs:"*)
 			p=${l#"# needs:"}
