@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.99.561
+
+**An app can need an open set of libraries, and a library's settings are
+its own** (Gitea #652). A `# needs:` entry may be a pattern --
+`lib/video-*` -- meaning every installed library it matches, a site added
+later included, loaded in the app's process; the catalogue installs
+nothing for a pattern. A needed library's registrations (`dt_keep`,
+`dt_share`) are read as the app's own, so `dt_set` takes its settings from
+the app's process, the desktop saves them and the app's process has them
+again after a restart: Video's quality, captions and auto-skip now stick.
+
+**`catalogue install --from DIR` and `--verified`** (Gitea #649). A copy of
+the catalogue on disk, laid out as served, installs and updates with no
+network, checked exactly as one fetched is: the index's signature by its
+fingerprint, every bundle's sha256, a module refused from an unverified
+index. `--verified` makes an index that cannot be verified end the run for
+every kind, for a sealed image build. With `--system` as root it writes the
+system scope; without root, `--system` with either flag is refused rather
+than sent through pkexec.
+
+**A plain value in a window's kept state survives a restart** (Gitea #648):
+the restart wrote and read an entry with `json get` and `json parse`, which
+lose a plain string, number or boolean; one helper copies each entry by its
+JSON type for the desktop's restart and an app process's alike.
+
+**Video's window calls reach the desktop.** `dt_winframe` and
+`dt_winshadow`, which Video 1.11 makes from its own process, had no
+request: the call reached nothing, so its mini player kept its frame.
+
+**Tests.** No test session reaches the published catalogue (#653): the
+upgrade-time update had replaced the entry under test mid-session. Hover,
+the hosted hanger, rtchan and 999-farpty wait on their event, not a clock
+(#650, #651); rtchan's command could be lost to an empty-mark race.
+
 ## 0.99.560
 
 **Every app runs in a process of its own, on every desktop** (ADR 0050, the
