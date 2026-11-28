@@ -235,9 +235,30 @@ try:
         n = len(open(RUNS).read().split()) if os.path.exists(RUNS) else 0
         check("a second start on the same hibr asks the catalogue nothing", n == 1,
               "catalogue ran %d times" % n)
+
+        # A session that names no catalogue of its own -- every one a suite
+        # starts with an install() and no stamp -- must not reach the
+        # published one (Gitea #653): its update asks the harness's address
+        # nothing answers, and the entry under test stays as installed.
+        H2 = home("unnamed")
+        cat(H2, "install", "audio", ix="old.json")
+        TE2 = dict(H2, PATH=BIN + ":" + os.environ["PATH"], DT_NOTEMS="60000")
+        t = Term(S, env=TE2, rows=24, cols=100)
+        lg = os.path.join(H2["XDG_STATE_HOME"], "hibr", "desktop.log")
+        said = lambda: open(lg, errors="replace").read() if os.path.exists(lg) else ""
+        t.until(lambda s: "update did not finish" in said(), tries=300)
+        t.quit(b"q")
+        why = [l for l in said().splitlines() if "update did not finish" in l]
+        check("a session with an installed entry, no stamp and no catalogue "
+              "named asks only the harness's address nothing answers",
+              len(why) == 1 and sx.NOCATALOGUE in why[0], said()[-600:])
+        st2 = os.path.join(H2["XDG_STATE_HOME"], "hibr", "catalogue-hibr")
+        au = open(os.path.join(H2["XDG_DATA_HOME"], "hibr", "apps", "audio.hibr")).read()
+        check("and the entry under test is left as installed, with no stamp written",
+              "0.7.2" in au and "0.7.3" not in au and not os.path.exists(st2), au)
         os.unlink(S)
 finally:
     srv.terminate()
     srv.wait()
 
-report(9 if ONLYCAT else 14)
+report(9 if ONLYCAT else 16)

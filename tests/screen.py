@@ -769,6 +769,20 @@ os.environ["DT_BLITCAT"] = "/nonexistent/hibr-test"
 # then does not look in the runtime folder either; tests/traymod.py and
 # sound.py give theirs a dbus-daemon of their own.
 os.environ["DBUS_SESSION_BUS_ADDRESS"] = ""
+# Nor the published catalogue (Gitea #653). A desktop whose hibr is newer
+# than its catalogue-hibr stamp runs `catalogue update` at start
+# (wm/restart.hibr) when the ledger has entries -- which every session given
+# an install() has, with no stamp -- and against the live index that
+# replaced the entry under test with the published one mid-session: Video
+# 1.11 became 1.10 and read as a runtime bug for an afternoon. Writing the
+# stamp in install() would cover only the sessions it knows the state folder
+# of, and Term gives each its own; one address for the whole process tree
+# covers every session, every catalogue command a suite runs and every
+# helper not yet written. Port 0 is one nothing can listen on, so a fetch
+# is refused at once and never leaves the machine; a test of the catalogue
+# names its own server, as install() and tests/upgrade.py do.
+NOCATALOGUE = "http://127.0.0.1:0/hibr-tests-name-their-own/index.json"
+os.environ["HIBR_APPS_URL"] = NOCATALOGUE
 
 # What the desktop prints, when HIBR_TESTIDLE is set, each time a frame is on
 # screen and it is about to wait for input -- an OSC a terminal ignores,
