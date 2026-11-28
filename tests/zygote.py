@@ -112,9 +112,36 @@ fn keeper_draw(int id, int h, int w, int row, int col) {
 """ % OPENS)
 if os.path.exists(OPENS):
     os.unlink(OPENS)
+# An app whose _stash keeps a plain value -- a string, not a map -- in a map
+# it names with dt_keepstate, and whose _resume says what it got back: a
+# window carried to a fresh process must take it along (Gitea #648, where
+# `json get` answered the entry as bare text and the restore refused it).
+HOLDER = scratch("zygote-holder.hibr")
+HELD = scratch("zygote-holder.held")
+open(HOLDER, "w").write(r"""command -v dt_app > /dev/null && dt_app holder "Holder" 6 30
+declare -gA HV
+fn holder_open(int id, arg = "") {
+	HV[$id]=opened
+	return 0
+}
+fn holder_stash(int id, dir = "") {
+	HV[$id]="stashed by $$"
+	return 0
+}
+fn holder_resume(int id) {
+	echo "$$ ${HV[$id]-lost}" >> %s
+	return 0
+}
+fn holder_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 1 "held ${HV[$id]-lost}"
+}
+dt_keepstate holder HV
+""" % HELD)
+if os.path.exists(HELD):
+    os.unlink(HELD)
 p = scratch("zygote.hibr")
 open(p, "w").write(SESSION.replace(
-    '\ndt_open', '\ndt_regload %s\ndt_open' % KEEPER, 1)
+    '\ndt_open', '\ndt_regload %s\ndt_regload %s\ndt_open' % (KEEPER, HOLDER), 1)
     % (load(MOD), WM, TERM, MARK, MARK, MARK))
 os.chdir(HERE)
 t = Term(p, rows=30, cols=110, settle=0.6,
@@ -297,6 +324,12 @@ while time.time() < deadline and not opens():
 kpid = keeperpid()
 kval = opens()[0][1] if opens() else "?"
 t.until("kept " + kval, tries=50, step=0.1)
+do("dt_rthost holder")
+waitfor('[ -n "${DT_RTHOST[holder]-}" ]')
+do("H := dt_new Holder 6 30 20 60 holder")
+hid = result('echo "$H"')
+t.until("held opened", tries=50, step=0.1)
+hpid = result('echo "${DT_RTCPID[${DT_RTHOST[holder]-x}]-}"')
 
 # Nothing changed on disk: the Terminal's process and its zygote are kept,
 # the process joining the restarted desktop.
@@ -411,8 +444,20 @@ while time.time() < deadline and len(opens()) < 2:
 check("and the other app's process is replaced too, its window opened afresh there",
       keeperpid() not in ("", kpid) and len(opens()) == 2 and opens()[1][0] == keeperpid(),
       (kpid, keeperpid(), opens()))
+deadline = time.time() + 10
+while time.time() < deadline and "stashed" not in (open(HELD).read() if os.path.exists(HELD) else ""):
+    t.collect(0.2)
+# The last _resume is the fresh process's: one kept by an earlier
+# restart is resumed as well, with what it already held.
+held = open(HELD).read().splitlines()[-1].split(None, 1) if os.path.exists(HELD) else []
+sc = t.until("held stashed by " + hpid, tries=50, step=0.1)
+check("a plain value an app's _stash keeps in a map it names reaches its fresh process's _resume",
+      len(held) == 2 and held[0] != hpid and held[1].strip() == "stashed by %s" % hpid
+      and sc.find("held stashed by %s" % hpid) is not None,
+      (hpid, held, sc.text(), log()[n0:][-900:]))
 os.unlink(SLOWTERM)
 do("dt_del %s" % kid)
+do("dt_del %s" % hid)
 apid, zpid = napid2, nzpid
 
 # A module the zygote mapped replaced at its path -- as apt and `make`
@@ -1019,7 +1064,7 @@ print("an echo, keys 30 ms apart, from the key to its draw in the app's process:
 check("the echo of a key, the answer to it, is drawn at once, not held to DT_TERMMS",
       len(lat) >= 18 and med is not None and med < 15, (lat, log()[-600:]))
 t.close()
-for f in (p, p2, MARK, SAID, SAID + ".pend", WRITER, PIDF, PULSE, COUNT, ECHO, ELAT, FIFO, LIVE, LCOUNT, TERM, KEEPER, OPENS):
+for f in (p, p2, MARK, SAID, SAID + ".pend", WRITER, PIDF, PULSE, COUNT, ECHO, ELAT, FIFO, LIVE, LCOUNT, TERM, KEEPER, OPENS, HOLDER, HELD):
     if os.path.exists(f):
         os.unlink(f)
 shutil.rmtree(MODS, True)
@@ -1028,4 +1073,4 @@ check("the tree's modules are as this suite found them: nothing run beside it "
       "saw a module it mapped replaced",
       (now.st_ino, now.st_mtime_ns) == (TREEZY.st_ino, TREEZY.st_mtime_ns),
       ((TREEZY.st_ino, TREEZY.st_mtime_ns), (now.st_ino, now.st_mtime_ns)))
-report(54)
+report(55)

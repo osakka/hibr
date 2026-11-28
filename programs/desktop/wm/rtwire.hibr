@@ -70,6 +70,30 @@ fn dt_rtdec(v) {
 	ret "$v"
 }
 
+# One entry of a map copied to a place in another, whatever its shape and
+# keeping its JSON type -- a window's kept state on its way to a restart's
+# file and back (Gitea #648). `json get` answers a plain entry as its own
+# text, which is not JSON, so that text cannot go back through `json
+# parse`: a string, a number or a boolean was lost from every window's
+# state across a restart. A map or an array is JSON and is parsed into
+# place; anything else is set, a string as a string. Status 1 when the
+# source holds nothing there.
+fn dt_jcopy(src, path, dst, ...keys) {
+	local t v k p= n=$dst
+
+	t := json type "$src" "$path" 2> /dev/null || return 1
+	v := json get "$src" "$path" 2> /dev/null || return 1
+	for k in "${keys[@]}"; do
+		p+=".$k"
+		n+="[$k]"
+	done
+	case $t in
+	object | array) json parse "$n" "$v" ;;
+	string) json set "$dst" "$p" "$v" -s ;;
+	*) json set "$dst" "$p" "$v" ;;
+	esac
+}
+
 # What each connection has sent that is not yet a whole line, the
 # connections with whole lines still waiting for the next pass, how many
 # lines one pass carries -- so a flood holds nothing up -- and how long a

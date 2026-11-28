@@ -1,0 +1,16 @@
+0
+nothing at 12: status 1, nothing written
+1 string same
+2 string same
+3 string same
+4 string same
+5 string same
+6 string same
+7 number same
+8 boolean same
+9 null same
+10 object same
+11 array same
+{"1":"k123","2":"","3":"007","4":"true","5":"{\"a\":1}","6":"q\"b\\s\nl","7":42,"8":true,"9":null,"10":{"x":[1,"2",{"y":false}],"z":"007"},"11":[1,2]}
+{"1":"k123","2":"","3":{"a":1},"4":"true","5":"{\"a\":1}","6":"q\"b\\s\nl","7":42,"8":true,"9":null,"10":{"x":[1,"2",{"y":false}],"z":"007"},"11":[1,2]}
+{"3":7}

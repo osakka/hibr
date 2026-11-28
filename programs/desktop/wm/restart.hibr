@@ -321,8 +321,7 @@ fn dt_rswrite(f, int carry, why = "restart") {
 		[ -n "$ap" ] && [ -z "${DT_RVC[$id]+x}" ] || continue
 		read -ra ms <<< "${DT_KEEPSTATE["$ap"]}"
 		for m in "${ms[@]}"; do
-			j := json get "$m" ".$id" 2> /dev/null || continue
-			json parse DT_RS["app"]["$id"]["$m"] "$j"
+			dt_jcopy "$m" ".$id" DT_RS app "$id" "$m"
 		done
 	done
 	json set DT_RS .carry "${DT_RSCARRY[*]}" -s
@@ -568,8 +567,7 @@ dt_restore() {
 		else
 			read -ra ms <<< "${DT_KEEPSTATE["$ap"]}"
 			for m in "${ms[@]}"; do
-				j := json get DT_RS ".app.$id.$m" 2> /dev/null || continue
-				json parse "$m[$id]" "$j"
+				dt_jcopy DT_RS ".app.$id.$m" "$m" "$id"
 			done
 			if [ -n "$ap" ] && dt_has "${ap}_resume"; then
 				dt_appfn "$ap" "${ap}_resume" "$id"

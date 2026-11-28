@@ -1779,15 +1779,14 @@ dt_rtkept() {
 # by descriptor needs nothing here: its program is the desktop's child, and
 # the desktop hands its master to whichever process asks for it by its pid.
 fn dt_rtstash(int id, dir = "") {
-	local ap=${DT[$id]["app"]-} m j out="{}"
+	local ap=${DT[$id]["app"]-} m out="{}"
 	local -A kept
 
 	[ -n "$dir" ] && [ -d "$dir" ] || { dt_log "app runtime: window $id asked to keep its state in ${dir:-nothing}"; return 1; }
 	dt_has "${ap}_stash" && dt_appcall "$id" "${ap}_stash" "$dir"
 	json parse kept "{}"
 	for m in ${DT_RTKEEP["$ap"]-}; do
-		j := json get "$m" ".$id" 2> /dev/null || continue
-		json parse kept["$m"] "$j"
+		dt_jcopy "$m" ".$id" kept "$m"
 	done
 	out := json emit kept
 	printf '%s\n' "$out" > "$dir/rt-$id.json.$$" && mv -f "$dir/rt-$id.json.$$" "$dir/rt-$id.json"
@@ -1819,13 +1818,12 @@ dt_rtfreeze() {
 # the app's _resume, or its _open when it has neither, as a restart does
 # in-process (dt_restore).
 fn dt_rtresume(int id, dir = "") {
-	local ap=${DT[$id]["app"]-} m j f="$dir/rt-$id.json" got=
+	local ap=${DT[$id]["app"]-} m f="$dir/rt-$id.json" got=
 	local -A kept
 
 	if [ -r "$f" ] && json parse kept < "$f" 2> /dev/null; then
 		for m in "${!kept[@]}"; do
-			j := json get kept ".$m" 2> /dev/null || continue
-			json parse "$m[$id]" "$j" && got=1
+			dt_jcopy kept ".$m" "$m" "$id" && got=1
 		done
 	fi
 	if dt_has "${ap}_resume"; then
