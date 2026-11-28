@@ -593,20 +593,44 @@ fn dt_regload(file) {
 # The registrations of the libraries an installable needs (dt_needlibs),
 # read as its own (dt_regread's as): each library once for each
 # installable, so a rescan reads only one installed since -- and the
-# words a process may set (dt_rtmay) are worked out again with it.
+# words a process may set (dt_rtmay) are worked out again with it. A
+# setting the library keeps is sent to the installable's process and its
+# parts' (DT_RTAUD): the generated table knows only the libraries there
+# were when it was made, and a pattern names an open set.
 declare -gA DT_REGLIBS
 fn dt_reglibs(file) {
-	local l
-	local -a ls
+	local l i j k f fs rel
+	local -a ls ks
 
 	l := dt_needlibs "$file" || return 0
 	[ -n "$l" ] || return 0
 	mapfile -t ls <<< "$l"
 	for l in "${ls[@]}"; do
-		[ -n "$l" ] && [ -z "${DT_REGLIBS["$file $l"]+x}" ] || continue
+		[ -r "$l" ] && [ -z "${DT_REGLIBS["$file $l"]+x}" ] || continue
 		DT_REGLIBS["$file $l"]=1
 		DT_RTMAYOF=()
 		dt_regread "$l" "$file" || :
+		ks=()
+		for i in "${!DT_REGREC["regs"][@]}"; do
+			[ "${DT_REGREC["regs"][$i][1]}" = dt_keep ] || continue
+			for ((j = 3; j < ${#DT_REGREC["regs"][$i][@]}; j++)); do
+				ks+=("${DT_REGREC["regs"][$i][$j]}")
+			done
+		done
+		[ "${#ks[@]}" -gt 0 ] || continue
+		fs=$file
+		f := dt_rtpartfiles "$file" && fs+=$'\n'$f
+		while IFS= read -r f; do
+			[ -n "$f" ] || continue
+			rel := dt_rtkindrel "$f"
+			for k in "${ks[@]}"; do
+				[ "${DT_RTAUD["$k"]-}" != "*" ] || continue
+				[[ " ${DT_RTAUD["$k"]-} " == *" $rel "* ]] ||
+					DT_RTAUD["$k"]="${DT_RTAUD["$k"]-}${DT_RTAUD["$k"]:+ }$rel"
+			done
+		done <<< "$fs"
+		DT_RTWANTOF=()
+		DT_RTWANTSET=()
 	done
 	return 0
 }

@@ -2066,7 +2066,18 @@ try:
     h_opane = put("bundles/spkpane-2.hibr", OLDPANE)
     h_watch = put("bundles/spk-watch.hibr", MBAR)
     h_strip = put("bundles/spkstrip.hibr", SSTRIP)
+    # An app that needs an open set of libraries by a pattern beside an
+    # entry by name (Gitea #652): the entry is installed, and the pattern
+    # installs nothing and is missing nothing.
+    GAPP = (b"#!/usr/bin/env hibr\n# gapp -- sites of any number.\n"
+            b"# needs: menubar/spk, lib/tsite-*\n"
+            b"app gapp \"Sites\" 1.0\n")
+    h_gapp = put("bundles/gapp.hibr", GAPP)
     E7 = {"entries": {
+        "apps/gapp": {"title": "Sites", "version": "1.0", "kind": "apps",
+                      "name": "gapp", "about": "sites of any number",
+                      "needs": "menubar/spk, lib/tsite-*",
+                      "bundle": "bundles/gapp.hibr", "sha256": h_gapp},
         "menubar/spk": {"title": "Speaker", "version": "1.0", "kind": "menubar",
                         "name": "spk", "about": "a bar item",
                         "bundle": "bundles/spk.hibr", "sha256": h_mbar},
@@ -2116,6 +2127,13 @@ try:
         except (OSError, ValueError):
             return {}
 
+    rc, out, err = apps("install", "gapp", env=e7("g"))
+    check("an app whose needs hold a pattern installs, with the entry it "
+          "names, and nothing for the pattern",
+          rc == 0 and os.path.exists(d7("g", "apps", "gapp.hibr"))
+          and os.path.exists(d7("g", "menubar", "spk.hibr"))
+          and not os.path.exists(d7("g", "lib")) and "Nothing was installed" not in out + err,
+          (rc, out, err))
     rc, out, err = apps("install", "spk", env=e7("a"))
     check("installing a bundle by its bare name installs each of its members "
           "as itself, the bar item before the pane that needs it",
@@ -2202,4 +2220,4 @@ finally:
     srv.wait()
     shutil.rmtree(D, True)
 
-report(181)
+report(182)

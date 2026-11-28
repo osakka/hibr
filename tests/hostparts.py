@@ -752,7 +752,12 @@ fn tkeep_set(v) {
 if os.path.exists(SAID):
     os.unlink(SAID)
 LENV = {"XDG_DATA_HOME": DATA, "XDG_CONFIG_HOME": CONF, "DT_LANG": "ar"}
-t = session("lang", "dt_regload %s" % LAPP, LENV)
+# The app is one the inventory knows (DT_RTKNOWN), as Video is, so it is
+# sent only what the audience table names -- not every name, as a file the
+# inventory never read is: a setting its library keeps reaches it only
+# because the desktop says so when it reads the library.
+KNOWN = 'DT_RTKNOWN["apps/tlang.hibr"]=1\ndt_regload %s' % LAPP
+t = session("lang", KNOWN, LENV)
 if result(t, "echo up") != "up":
     print("the session did not start:\n%s\n%s" % (t.screen().text(), log(t)[-3000:]))
     sys.exit(1)
@@ -787,12 +792,25 @@ check("the app's process sets it through dt_set, from the library's own "
       "function: the desktop takes it and saves it, nothing refused",
       saved and "TKEEP_V" not in log(t),
       (result(t, 'echo "$TKEEP_V"; cat "$DT_CONF"'), log(t)[-1500:]))
+# A library the pattern matches installed while the desktop runs, which
+# keeps a setting: a rescan reads it as the app's, and its process may set
+# it and is sent it.
+LFOUR = os.path.join(DATA, "hibr", "lib", "tsite-four.hibr")
+open(LFOUR, "w").write('strict\n\nTSITE_FOUR_LIBDONE=1\n\nTSITE_K="${TSITE_K-a}"\n'
+                       'command -v dt_keep > /dev/null && dt_keep TSITE_K\n')
+do(t, "dt_rescan > /dev/null")
+check("a library installed while it runs that the pattern matches is read "
+      "at a rescan as the app's own: its setting kept, the app's process "
+      "allowed to set it and sent it",
+      waitfor(t, '[[ " ${DT_KEEP[*]} " == *" TSITE_K "* ]] && [ "$TSITE_K" = a ] && dt_rtmay tlang && '
+              '[ -n "${DT_RTMAY["tlang set:TSITE_K"]+x}" ] && [[ " ${DT_RTAUD["TSITE_K"]-} " == *" apps/tlang.hibr "* ]]', 6),
+      result(t, 'echo "${DT_KEEP[*]} / $TSITE_K / ${DT_RTAUD["TSITE_K"]-none}"'))
 t.close()
 # Started again on the same settings: the saved value is the desktop's
 # before any window, and the app's process has it from its hello.
 if os.path.exists(SAID):
     os.unlink(SAID)
-t = session("lang2", "dt_regload %s" % LAPP, LENV)
+t = session("lang2", KNOWN, LENV)
 if result(t, "echo up") != "up":
     print("the session did not start:\n%s\n%s" % (t.screen().text(), log(t)[-3000:]))
     sys.exit(1)
@@ -809,7 +827,7 @@ check("and the app's own process reads it there, kept across the restart",
       and "TKEEP_V" not in log(t),
       (said(), log(t)[-1200:]))
 t.close()
-for f in [LAPP, LCAT, LLATE, LKEEP, SAID, t.mark, SAID + ".pend", scratch("hostparts-lang.hibr"),
+for f in [LAPP, LCAT, LLATE, LKEEP, LFOUR, SAID, t.mark, SAID + ".pend", scratch("hostparts-lang.hibr"),
           scratch("hostparts-lang2.hibr")] + LLIBS:
     if os.path.exists(f):
         os.unlink(f)
@@ -824,4 +842,4 @@ except OSError:
     pass
 import shutil
 shutil.rmtree(CONF, ignore_errors=True)
-report(44)
+report(45)

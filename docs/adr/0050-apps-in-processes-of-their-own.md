@@ -2297,12 +2297,17 @@ rule as everywhere.
   would each own it. Each library once for each installable
   (`DT_REGLIBS`), and `dt_rescan` reads one installed since. `dt_rtmay`
   counts the needed libraries' text as the process's own, so a setting
-  the library keeps is one the process may `dt_set`; and
-  `tools/appstate.py` sends what a needed library reads to the processes
-  that need it (`DT_RTAUD`), so the saved value reaches the process.
-  `tools/hostaudit.py` reads the same libraries (`libfiles`), and fails an
-  entry whose process sets through `dt_set` a name the desktop would not
-  keep or that none of its files and needed libraries name.
+  the library keeps is one the process may `dt_set`; and the setting is
+  sent to that process (`DT_RTAUD`), added by `dt_reglibs` as it reads the
+  library -- the generated table (`tools/appstate.py`, which now also
+  gives a needed library's reads to the processes that need it) knows only
+  the libraries there were when it was made, and a pattern names an open
+  set. `tools/hostaudit.py` reads the same libraries (`libfiles`), and
+  names as a change an entry needs a `dt_set` its process may not make: a
+  name the desktop would not keep, or one none of its files and needed
+  libraries name (`--check` fails on one in this tree). A library dropped
+  into a folder by hand is loaded by the next process at once, and its
+  settings are read at the next rescan or start.
   `tests/hostparts.py` holds both: a pattern matching two libraries at the
   start and a third installed after, and a library's kept setting set from
   the app's process and read back by it after a restart.
