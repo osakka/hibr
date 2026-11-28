@@ -219,11 +219,11 @@ HOSTED = "\n".join("dt_regload %s" % f for f in (
     PANEL, MOUSE, APP, BPANE, BBAR, OPANE, OBAR, SPANE, DATETIME, TERM, APP2, SHP))
 
 
-def session(name, body):
+def session(name, body, env=None):
     p = scratch("hostparts-%s.hibr" % name)
     mark = scratch("hostparts-do-%s" % name)
     open(p, "w").write(SESSION % (load(MOD), WM, body, mark, mark, mark))
-    term = Term(p, rows=30, cols=110, settle=0.6, env={"DT_BARTIME": "12:00"})
+    term = Term(p, rows=30, cols=110, settle=0.6, env=dict({"DT_BARTIME": "12:00"}, **(env or {})))
     term.mark = mark
     return term
 
@@ -691,4 +691,72 @@ for d in ("apps", "control-panel", "menubar", ""):
         os.rmdir(os.path.join(ROOT, d))
     except OSError:
         pass
-report(36)
+
+# An installed app as the catalogue places one (data/hibr/<kind>/...), in a
+# session of its own in Arabic: its bundle carries its words as a part that
+# is data (`# part: lang/NAME.ar.json`, as the Browser, Video and Audio
+# do), and needs two libraries that only register a value as they are read
+# (`# needs: lib/A, lib/B`, as Video's sites add themselves to VIDEO_SITES)
+# -- no function in either that the app calls. Its process sources neither
+# the catalogue nor anything but scripts, and loads both libraries all the
+# same; the words are the language's, found where a language is read.
+DATA = scratch("hostparts-data")
+for d in ("apps", "lang", "lib"):
+    os.makedirs(os.path.join(DATA, "hibr", d), exist_ok=True)
+LAPP = os.path.join(DATA, "hibr", "apps", "tlang.hibr")
+LCAT = os.path.join(DATA, "hibr", "lang", "tlang.ar.json")
+LLIBS = [os.path.join(DATA, "hibr", "lib", "tsite-%s.hibr" % n) for n in ("one", "two")]
+open(LAPP, "w").write(r'''# An app of the test's own, with its words and its sites.
+# part: lang/tlang.ar.json
+# needs: lib/tsite-one, lib/tsite-two
+command -v dt_app > /dev/null && dt_app tlang "Test Lang" 8 40
+fn tlang_draw(int id, int h, int w, int row, int col) {
+	local t
+	t := dt_tr "Hosted part words"
+	console put -p "w$id" 1 1 "sites ${TSITES[*]-none}"
+	printf 'tr %%s %%s\n' "$$" "$t" >> %s
+}
+''' % SAID)
+open(LCAT, "w").write('{\n "language": "ar",\n "strings": {\n  "Hosted part words": "TRANSLATED part words"\n }\n}\n')
+for f, n in zip(LLIBS, ("ONE", "TWO")):
+    open(f, "w").write("strict\n\nTSITE_%s_LIBDONE=1\n\ndeclare -ga TSITES\nTSITES+=(%s)\n" % (n, n.lower()))
+if os.path.exists(SAID):
+    os.unlink(SAID)
+t = session("lang", "dt_regload %s" % LAPP, {"XDG_DATA_HOME": DATA, "DT_LANG": "ar"})
+if result(t, "echo up") != "up":
+    print("the session did not start:\n%s\n%s" % (t.screen().text(), log(t)[-3000:]))
+    sys.exit(1)
+do(t, "L := dt_new 'Test Lang' 8 40 3 2 tlang")
+lpid = None
+deadline = time.time() + 10 * SLOW
+while time.time() < deadline and lpid is None:
+    t.collect(0.1)
+    lpid = next((l.split()[1] for l in said() if l.startswith("tr ")), None)
+check("an installed app whose bundle carries its words as a part starts its "
+      "own process, which never reads the catalogue as a script",
+      lpid is not None and lpid == result(t, 'echo "${DT_RTCPID[${DT_RVC[$L]-0}]-}"')
+      and not any(x in log(t) for x in ("tlang.ar.json", "Hosted part words", "command not found")),
+      (lpid, result(t, 'echo "${DT_RVC[$L]-none} ${DT_RTCPID[*]-}"'), log(t)[-2000:]))
+check("and its words are found where a language is read: dt_tr in its "
+      "process answers the part's Arabic",
+      lpid is not None and "tr %s TRANSLATED part words" % lpid in said(), (said(), log(t)[-800:]))
+check("a library its file needs that only registers itself, and a second on "
+      "the same line, are loaded in its process: their sites drawn in its window",
+      onscreen(t, "sites one two"),
+      (t.screen().text(), result(t, 'echo "${TSITES[*]-none}"'), log(t)[-1200:]))
+check("and never in the desktop's own",
+      result(t, 'echo "${TSITES[*]-none} $(command -v tlang_draw || echo none)"') == "none none")
+t.close()
+for f in [LAPP, LCAT, SAID, t.mark, SAID + ".pend", scratch("hostparts-lang.hibr")] + LLIBS:
+    if os.path.exists(f):
+        os.unlink(f)
+for d in ("apps", "lang", "lib", ""):
+    try:
+        os.rmdir(os.path.join(DATA, "hibr", d))
+    except OSError:
+        pass
+try:
+    os.rmdir(DATA)
+except OSError:
+    pass
+report(40)
