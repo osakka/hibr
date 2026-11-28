@@ -359,7 +359,7 @@ fn fpick_draw(int id, int h, int w, int row, int col) {
 	local t d f=${FP[$id]["focus"]} on lab glyph pw m=0 lx=1
 	local -a labs
 
-	lw := dt_split FP_LISTW $((w - 1)) 20 $((w * 11 / 20 + 1))
+	lw := dt_split FP_LISTW $((w - 1)) 20 $((w * 11 / 20 + 1)) "${FP[$id]["live"]-}"
 	lw=$((lw - 1))
 	FP[$id]["lw"]=$lw
 	FP[$id]["w"]=$w
@@ -809,10 +809,11 @@ FP_LASTCLICK=
 fn fpick_mouse(int id, act, btn, int r, int c, mods = "") {
 	if [ "${FP[$id]["split"]}" = 1 ]; then
 		[ "$DT_MIRRORON" = 1 ] && c=$((${FP[$id]["w"]:-40} - c))
-		dt_splitmove FP_LISTW "$c" $((${FP[$id]["w"]:-40} - 1)) 20
+		FP[$id]["live"] := dt_splitmove "$c" $((${FP[$id]["w"]:-40} - 1)) 20
 		if [ "$act" = release ]; then
 			FP[$id]["split"]=
-			command -v dt_save > /dev/null && dt_save
+			dt_splitdone FP_LISTW "${FP[$id]["live"]}"
+			FP[$id]["live"]=
 		fi
 		return 0
 	fi

@@ -4,25 +4,31 @@
 # The Control Panel's list and pane, the file dialog's list and preview.
 #
 # Like every widget it keeps nothing: the divider's column lives in a
-# variable the app names -- a global it can dt_keep, so where it was left is
-# where it is next time -- and whether a drag is under way is the app's to
-# remember under its window id. A press on the divider's column starts a
-# drag, every drag report moves it, the release ends it:
+# variable the app names -- a setting it can dt_keep, so where it was left is
+# where it is next time -- and whether a drag is under way, and where it has
+# got to, is the app's to remember under its window id. A press on the
+# divider's column starts a drag, every drag report moves it, the release
+# ends it and keeps the column, through dt_set: a kept setting changes no
+# other way in an app's own process (ADR 0050), and once a drag rather than
+# once a report, since each change is saved and sent to every app process.
 #
-#   col := dt_split VAR w [min] [def]    the column, kept min from each edge;
-#                                        def, or a third of w, until dragged
+#   col := dt_split VAR w [min] [def] [live]
+#                                        the column, kept min from each edge:
+#                                        live while a drag is under way, else
+#                                        VAR, or def or a third of w
 #   dt_splitbar id col r0 h [on]         the divider, rows r0 to r0+h-1;
 #                                        on while it is being dragged
-#   dt_splitmove VAR c w [min]           put it at column c, clamped
+#   live := dt_splitmove c w [min]       column c, clamped: where the drag is
+#   dt_splitdone VAR live                the release: VAR becomes live
 # interface: shared
 
 strict
 
-# The divider's column in a window w wide: what the variable named holds,
-# or def until it holds something, kept at least min columns from either
-# edge.
-fn dt_split(var, int w, int min = 8, int? def = "") {
-	local c=${!var}
+# The divider's column in a window w wide: live while a drag is under way,
+# else what the variable named holds, or def until it holds something, kept
+# at least min columns from either edge.
+fn dt_split(var, int w, int min = 8, int? def = "", int? live = "") {
+	local c=${live:-${!var}}
 
 	[ -n "$c" ] || c=${def:-$((w / 3))}
 	[ "$c" -gt $((w - min)) ] && c=$((w - min))
@@ -46,9 +52,16 @@ fn dt_splitbar(int id, int col, int r0, int h, int on = 0) {
 	done
 }
 
-# Move the divider to column c of a window w wide, as far as min allows.
-fn dt_splitmove(var, int c, int w, int min = 8) {
+# Where a drag has moved the divider: column c of a window w wide, as far
+# as min allows.
+fn dt_splitmove(int c, int w, int min = 8) {
 	[ "$c" -gt $((w - min)) ] && c=$((w - min))
 	[ "$c" -lt "$min" ] && c=$min
-	printf -v "$var" '%s' "$c"
+	ret "$c"
+}
+
+# The drag ended at column live: the setting VAR becomes it, when it moved.
+fn dt_splitdone(var, int? live = "") {
+	[ -n "$live" ] && [ "$live" != "${!var}" ] || return 0
+	dt_set "$var" "$live"
 }

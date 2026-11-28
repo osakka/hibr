@@ -27,6 +27,15 @@ the inspect module, never run, and judged on four things:
             dt_appfn only where the desktop's calling function routes a
             hosted window (reads DT_RVC); a view of another KIND only once
             runtime.hibr's dt_rtview takes that kind
+  kept      it writes no kept setting -- the desktop's DT_KEEP or a name
+            any file passes to dt_keep -- except through dt_set: in its own
+            process the guard refuses the write, the setting silently stays
+            as it was, and the log names only the variable. A top-level
+            default (`X="${X-v}"`, `: "${X=v}"`, inside `declare -g` too)
+            writes the value already there and passes; so does a call that
+            hands a kept name to a platform function writing it by name
+            (`printf -v "$var"`, `local -n`), which is a write all the same
+            and is named. --check fails on one in this tree.
   more      pictures (img, media, web, xscr, pdf, frames draw at absolute
             coordinates or by descriptor, which the cell record does not
             carry), background work with no window (a ticker in an app,
@@ -404,6 +413,88 @@ GROUPS = {
 }
 
 
+# A write to a kept setting that is not one, by the function it is in: run
+# where the desktop is not (no guard, no dt_set), so its writes are its own.
+KEEPWRITE = {
+    "pe_conf": "lib/pim.hibr: read from the settings file by programs/contacts.hibr, a command with no desktop",
+}
+
+
+def keptnames(files):
+    """Every kept setting: the desktop's own list (DT_KEEP, asked of it) and
+    every name any file passes to dt_keep, the tree's and the catalogue's --
+    a list continued over lines with a backslash read whole."""
+    out = set(appstate.KEPT)
+    for f in set(files) | set(glob.glob(os.path.join(DESK, "**", "*.hibr"), recursive=True)):
+        text = re.sub(r"\\\n\s*", " ", open(f, errors="replace").read())
+        for m in re.finditer(r"\bdt_keep[ \t]+([A-Z][A-Z0-9_ \t]*)", text):
+            out |= set(m.group(1).split())
+    return out
+
+
+def isdefault(line, n):
+    """Whether a top-level line writes n only as its default -- `n="${n-v}"`,
+    `n=${n:-v}`, `: "${n=v}"`, alone, in `declare -g` or beside others --
+    which in an app's own process writes the value already there."""
+    return re.search(r'(?:^|[\s;])%s="?\$\{%s:?[-=]' % (n, n), line) is not None or \
+        re.search(r'(?:^|[\s;]):\s+"?\$\{%s:?=' % n, line) is not None
+
+
+def keptwrites(files, kept):
+    """Every write an installable makes to a kept setting, {file: [(line,
+    name, function)]}, from the parser (`inspect vars`): assignments, reads
+    into it, binds, declarations; not a name local to its function, a
+    top-level default, nor a function KEEPWRITE names."""
+    hibr = os.environ.get("HIBR", os.path.join(ROOT, "build", "hibr"))
+    env = dict(os.environ, HIBR_MODPATH=os.path.join(ROOT, "build", "mods"))
+    out = subprocess.run([hibr, "-c", 'need inspect || exit 1; for f; do inspect vars "$f" -j; printf "\\n"; done',
+                          "x"] + list(files), capture_output=True, text=True, env=env)
+    docs = [l for l in out.stdout.split("\n") if l.strip()]
+    if out.returncode or len(docs) != len(files):
+        sys.exit("FAIL inspect vars answered %d of %d installables (status %d)" % (len(docs), len(files), out.returncode))
+    got = collections.defaultdict(set)
+    for f, d in zip(files, docs):
+        text = None
+        for v in json.loads(d).get("vars", []):
+            n = v.get("name")
+            if n not in kept or v.get("access") != "write" or v.get("declared") in ("local", "param"):
+                continue
+            if v.get("owner") in KEEPWRITE:
+                continue
+            ln = v.get("span", {}).get("line", 0)
+            if text is None:
+                text = open(f, errors="replace").read().split("\n")
+            if not v.get("owner") and 0 < ln <= len(text) and isdefault(text[ln - 1], n):
+                continue
+            got[f].add((ln, n, v.get("owner") or "top level"))
+    return {f: sorted(x) for f, x in got.items()}
+
+
+def byname(table):
+    """The platform functions that run in an app's own process and write a
+    variable the caller names (`printf -v "$p"`, `local -n x=$p` then an
+    assignment), by name: a kept name handed to one is a kept write."""
+    out = set()
+    for f in (glob.glob(os.path.join(DESK, "widgets", "*.hibr")) + glob.glob(os.path.join(DESK, "lib", "*.hibr"))
+              + glob.glob(os.path.join(DESK, "wm", "*.hibr"))):
+        cur, params = None, ()
+        for line in open(f, errors="replace"):
+            m = re.match(r"(?:fn\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)\)\s*\{?\s*$", line)
+            if m:
+                cur = m.group(1)
+                params = tuple(re.findall(r"([a-z_][a-z0-9_]*)\s*(?:=|,|$)", re.sub(r"\b(int\??|str)\s+", "", m.group(2))))
+                continue
+            if line.startswith("}"):
+                cur = None
+                continue
+            if not cur or line.lstrip().startswith("#") or table.get(cur, ("local",))[0] != "local":
+                continue
+            for p in params:
+                if re.search(r'printf\s+-v\s+"?\$\{?%s\b|local\s+-n\s+\w+="?\$\{?%s\b' % (p, p), line):
+                    out.add(cur)
+    return out
+
+
 class Audit:
     def __init__(self, entries):
         self.entries = entries
@@ -435,6 +526,9 @@ class Audit:
             for r in records(f).get("functions", []):
                 self.defined.add(r["name"])
                 self.owner[r["name"]].add(f)
+        self.kept = keptnames(allfiles)
+        self.kw = keptwrites(allfiles, self.kept) if allfiles else {}
+        self.byname = byname(self.table)
         self.prefixes = set(n.split("_", 1)[0] + "_" for n in self.where if "_" in n
                             and sum(1 for m in self.where if m.startswith(n.split("_", 1)[0] + "_")) >= 5)
 
@@ -489,7 +583,7 @@ class Audit:
         try:
             facts = records(f, "calls", arguments=tuple(sorted(set(
                 ("dt_app", "dt_note", "dt_notep", "dt_notify", "dt_notifyp", "dt_has", "command")
-                + tuple(PICTURES) + REGNAMES)))).get("calls", [])
+                + tuple(PICTURES) + REGNAMES + tuple(self.byname))))).get("calls", [])
         except Exception as e:
             return None
         try:
@@ -598,6 +692,11 @@ class Audit:
                     need["change:calls another installable:" + n].append(
                         "%s:%s -> %s" % (os.path.basename(f), c.get("line", "?"),
                                          ",".join(sorted(os.path.basename(x) for x in self.owner[n]))))
+                if n in self.byname and n not in own and f in e["files"]:
+                    for a in (c.get("arguments") or []):
+                        if a.get("text") in self.kept and c.get("owner") not in KEEPWRITE:
+                            need["change:writes a kept setting:" + a["text"]].append(
+                                "%s:%s (by name, through %s)" % (os.path.basename(f), c.get("line", "?"), n))
                 if n == "dt_ticker" and kindof(f) in ("apps", "system") and self.carried.get("background") != "yes":
                     need["background"].append("%s:%s" % (os.path.basename(f), c.get("line", "?")))
             # State.
@@ -608,7 +707,15 @@ class Audit:
                     need["change:reads unshared desktop state:" + n].append(os.path.basename(f))
                 elif n in appstate.CONVERT:
                     need["convert:%s:%s" % (appstate.CONVERT[n], n)].append(os.path.basename(f))
+            # A kept setting is written through dt_set, or the guard refuses
+            # it in the app's own process: the file's own, once (a library
+            # is judged as its own entry).
+            if f in e["files"]:
+                for ln, n, fn in self.kw.get(f, ()):
+                    need["change:writes a kept setting:" + n].append("%s:%s (%s)" % (os.path.basename(f), ln, fn))
             for n in self.wfile.get(f, ()):
+                if n in self.kept:
+                    continue
                 k = appstate.klass(n, self.writes.get(n), appstate.WHERE.get(n, "?"))
                 if k in ("request", "shared"):
                     need["change:writes desktop state:" + n].append(os.path.basename(f))
@@ -795,6 +902,10 @@ def check(a, rows):
             if n.startswith("change:calls another installable:"):
                 cross += len(need[n])
                 print("  %s: %s" % (e["entry"], shortlist(need[n], 3)))
+            if n.startswith("change:writes a kept setting:"):
+                print("FAIL %s writes %s, a kept setting, not through dt_set -- refused in its own process: %s" % (
+                    e["entry"], n.rsplit(":", 1)[1], shortlist(sorted(set(need[n])), 4)))
+                fails += 1
             if n.startswith("change:unreadable"):
                 print("FAIL %s: inspect could not read %s" % (e["entry"], shortlist(need[n])))
                 fails += 1

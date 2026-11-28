@@ -122,7 +122,7 @@ void vr_pend(vr_name *w, int on)
 	}
 }
 
-/* What the variable table asks before a write: refuse it under the guard, else note what changed. */
+/* What the variable table asks before a write: refuse it under the guard, saying the file and line that wrote, else note what changed. */
 int vr_told(sh *s, const char *nm, const char *key, int ev)
 {
 	vr_name *w = vr_of(nm);
@@ -146,7 +146,8 @@ int vr_told(sh *s, const char *nm, const char *key, int ev)
 	if (ev == 3)
 		return 0;
 	if (vr_guard && !vr_apply) {
-		lg(HIBR_LERR, "%s: the desktop's, read only in an app's own process", nm);
+		lg(HIBR_LERR, "%s:%u: %s: the desktop's, read only in an app's own process",
+		   s->src ? s->src : "command line", s->ln, nm);
 		return 1;
 	}
 	if (ev == 1 && !w->gone)

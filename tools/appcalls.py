@@ -544,6 +544,12 @@ BREAKS = {
     "dt_clipdel": ("v0.99.559", "its entry is n, not a window's id"),
     "dt_clippin": ("v0.99.559", "its entry is n, not a window's id"),
     "dt_clipuse": ("v0.99.559", "its entry is n, not a window's id"),
+    # It wrote the divider's column into the setting the caller named, by
+    # name, and in an app's own process the guard refuses a kept setting's
+    # write: a dragged divider never moved there. It answers the column
+    # now, the caller keeps it while the drag lasts, and dt_splitdone keeps
+    # the setting through dt_set at the release.
+    "dt_splitmove": ("v0.99.559", "it answers the column; the setting is kept by dt_splitdone"),
 }
 
 

@@ -30,7 +30,7 @@ command -v dt_app > /dev/null && dt_app diagram "Diagram" 24 86 many "◈"
 declare -gA DIA
 
 # Where the divider sits, kept so it comes back where it was left.
-DIA_SPLIT=38
+DIA_SPLIT="${DIA_SPLIT-38}"
 command -v dt_keep > /dev/null && dt_keep DIA_SPLIT
 
 DIA_TYPES="Mermaid:mmd mermaid|Text:txt"
@@ -218,7 +218,7 @@ fn dia_render(int id) {
 fn diagram_dirty(int id) {
 	[ "${DIA[$id]["drawnver"]}" = "${TB[$id]["ver"]}" ] || return 0
 	[ "${DIA[$id]["drawngen"]}" = "${TB[$id]["gen"]}" ] || return 0
-	[ "${DIA[$id]["drawnsplit"]}" = "$DIA_SPLIT" ] || return 0
+	[ "${DIA[$id]["drawnsplit"]}" = "${DIA[$id]["live"]:-$DIA_SPLIT}" ] || return 0
 	[ "${DIA[$id]["drawntop"]}" = "${DIA[$id]["top"]:-0}" ] || return 0
 	[ "${DIA[$id]["drawnoff"]}" = "${DIA[$id]["off"]:-0}" ] || return 0
 	[ "${DIA[$id]["drawnfocus"]}" = "${DIA[$id]["focus"]}" ] || return 0
@@ -252,7 +252,7 @@ fn diagram_draw(int id, int h, int w, int row, int col) {
 	local sp n i r top off room vis t pens wide=0 len dr
 
 	dt_wclear "$id"
-	sp := dt_split DIA_SPLIT "$w" 16
+	sp := dt_split DIA_SPLIT "$w" 16 "" "${DIA[$id]["live"]-}"
 	dia_render "$id"
 	# The text, in the widget that already knows how to edit it.
 	TB[$id]["vis"]=$h
@@ -337,7 +337,7 @@ fn dia_foot(int id, int h, int w, int sp) {
 fn dia_drawn(int id) {
 	DIA[$id]["drawnver"]=${TB[$id]["ver"]}
 	DIA[$id]["drawngen"]=${TB[$id]["gen"]}
-	DIA[$id]["drawnsplit"]=$DIA_SPLIT
+	DIA[$id]["drawnsplit"]=${DIA[$id]["live"]:-$DIA_SPLIT}
 	DIA[$id]["drawntop"]=${DIA[$id]["top"]:-0}
 	DIA[$id]["drawnoff"]=${DIA[$id]["off"]:-0}
 	DIA[$id]["drawnfocus"]=${DIA[$id]["focus"]}
@@ -437,13 +437,15 @@ fn diagram_mouse(int id, act, btn, int r, int c, mods = "") {
 		;;
 	drag)
 		if [ -n "${DIA[$id]["drag"]}" ]; then
-			dt_splitmove DIA_SPLIT "$c" "${DT[$id]["w"]}" 16
+			DIA[$id]["live"] := dt_splitmove "$c" "${DT[$id]["w"]}" 16
 			return 0
 		fi
 		;;
 	release)
 		if [ -n "${DIA[$id]["drag"]}" ]; then
 			DIA[$id]["drag"]=
+			dt_splitdone DIA_SPLIT "${DIA[$id]["live"]-}"
+			DIA[$id]["live"]=
 			return 0
 		fi
 		;;

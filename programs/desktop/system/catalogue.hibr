@@ -529,7 +529,7 @@ fn catalogue_draw(int id, int h, int w, int row, int col) {
 	# (widgets/split.hibr) -- and it is the list's scrollbar as well,
 	# because a scrollbar's track is the same vertical line a divider
 	# is: one column doing both rather than two columns side by side.
-	listw := dt_split CAT_SPLIT "$w" 16 40
+	listw := dt_split CAT_SPLIT "$w" 16 40 "${CAT[$id]["live"]-}"
 	# One column short of the room left, always: the detail has a
 	# scrollbar of its own when the prose is longer than the pane, and
 	# a text width that changed as you moved between entries would
@@ -1121,7 +1121,7 @@ fn catalogue_key(int id, key) {
 fn catalogue_mouse(int id, act, btn, int r, int c, mods = "") {
 	local listw
 
-	listw := dt_split CAT_SPLIT "${DT[$id]["w"]:-80}" 16 40
+	listw := dt_split CAT_SPLIT "${DT[$id]["w"]:-80}" 16 40 "${CAT[$id]["live"]-}"
 	case $act in
 	press)
 		if [ "$c" = $((listw + 1)) ]; then
@@ -1133,9 +1133,13 @@ fn catalogue_mouse(int id, act, btn, int r, int c, mods = "") {
 		;;
 	drag)
 		[ "${CAT[$id]["drag"]}" = 1 ] || return 0
-		dt_splitmove CAT_SPLIT $((c - 1)) "${DT[$id]["w"]:-80}" 16
+		CAT[$id]["live"] := dt_splitmove $((c - 1)) "${DT[$id]["w"]:-80}" 16
 		;;
-	release) CAT[$id]["drag"]= ;;
+	release)
+		CAT[$id]["drag"]=
+		dt_splitdone CAT_SPLIT "${CAT[$id]["live"]-}"
+		CAT[$id]["live"]=
+		;;
 	esac
 	return 0
 }
@@ -1185,7 +1189,7 @@ fn catalogue_click(int id, int r, int? c = "", btn = "") {
 fn catalogue_wheel(int id, dir, int? r = "", int? c = "") {
 	local t listw
 
-	listw := dt_split CAT_SPLIT "${DT[$id]["w"]:-80}" 16 40
+	listw := dt_split CAT_SPLIT "${DT[$id]["w"]:-80}" 16 40 "${CAT[$id]["live"]-}"
 	if [ -n "$c" ] && [ "$c" -gt $((listw + 1)) ]; then
 		t := dt_scrollmove "$dir" "${CAT[$id]["dtop"]:-0}" \
 				   "${CAT[$id]["dn"]:-0}" \

@@ -300,7 +300,7 @@ fn panel_draw(int id, int h, int w, int row, int col) {
 	local -a lines m
 
 	dt_wclear "$id"
-	lw := dt_split CP_DIVCOL "$w" 8
+	lw := dt_split CP_DIVCOL "$w" 8 "" "${PW[$id]["live"]-}"
 	PW[$id]["lw"]=$lw
 	# Mirrored, the pane is first and the list after the divider, at the right.
 	dv=$lw
@@ -600,10 +600,11 @@ fn panel_mouse(int id, act, button, int r, int c, mods) {
 
 	if [ "${PW[$id]["split"]}" = 1 ]; then
 		case $DT_MIRRORON in 1) c=$((${PW[$id]["w"]:-40} - c + 1)) ;; esac
-		dt_splitmove CP_DIVCOL "$c" "${PW[$id]["w"]:-40}" 8
+		PW[$id]["live"] := dt_splitmove "$c" "${PW[$id]["w"]:-40}" 8
 		if [ "$act" = release ]; then
 			PW[$id]["split"]=
-			cp_save
+			dt_splitdone CP_DIVCOL "${PW[$id]["live"]}"
+			PW[$id]["live"]=
 		fi
 		return 0
 	fi

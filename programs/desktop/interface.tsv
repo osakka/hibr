@@ -19,11 +19,11 @@ local	dt_has	wm/names.hibr	372	97	waited	-	dt_has(name)	-	-
 local	dt_tput	wm/lang.hibr	321	52	told	-	dt_tput(int id, int r, int c, text, ...rest)	-	-
 local	cp_choice	widgets/rows.hibr	300	73	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
 local	dt_want	wm/loop.hibr	260	75	waited	-	dt_want(int ms)	-	-
-local	dt_sep	wm/menubuild.hibr	198	75	told	-	dt_sep()	-	-
+local	dt_sep	wm/menubuild.hibr	199	75	told	-	dt_sep()	-	-
 local	dt_menu	wm/menubuild.hibr	186	81	told	-	dt_menu(title)	-	-
 local	dt_wreg	widgets/hit.hibr	176	45	told	-	dt_wreg(id, int r, int c, int w, tag, int? h = "")	-	-
 local	dt_dim	wm/menubuild.hibr	168	36	told	-	dt_dim(label)	-	-
-local	dt_mark	wm/menubuild.hibr	113	36	told	-	dt_mark(lb, k, int on, ...rest)	-	-
+local	dt_mark	wm/menubuild.hibr	114	36	told	-	dt_mark(lb, k, int on, ...rest)	-	-
 local	dt_hit	widgets/hit.hibr	88	54	asked	-	dt_hit(id, int r, int c)	-	-
 local	dt_wclear	widgets/hit.hibr	80	48	told	-	dt_wclear(id)	-	-
 local	dt_dlgbtns	widgets/button.hibr	70	33	told	-	dt_dlgbtns(int id, int h, int w, focus, ...pairs)	-	-
@@ -112,7 +112,7 @@ local	tb_selall	widgets/textarea.hibr	8	8	told	-	tb_selall(int id)	-	-
 local	dt_imepre	wm/ime.hibr	8	5	asked	-	dt_imepre(int id, at)	-	-
 local	dt_keyassigned	wm/keymatch.hibr	8	4	waited	-	dt_keyassigned(key)	-	-
 local	dt_away	wm/winfacts.hibr	8	3	waited	-	dt_away(int id)	-	-
-local	dt_split	widgets/split.hibr	8	4	asked	-	dt_split(var, int w, int min = 8, int? def = "")	-	-
+local	dt_split	widgets/split.hibr	8	4	asked	-	dt_split(var, int w, int min = 8, int? def = "", int? live = "")	-	5@0.99.561
 local	bd_row	widgets/bidi.hibr	8	2	waited	-	bd_row(line, int a, int b)	-	-
 local	dt_davok	wm/servers.hibr	8	4	waited	-	dt_davok()	-	-
 local	dt_openers	wm/openfacts.hibr	8	4	told	-	dt_openers(path, kind = "", all = "")	-	3@0.99.555
@@ -155,7 +155,7 @@ local	dt_imekey	wm/ime.hibr	4	3	waited	-	dt_imekey(key, at)	-	-
 local	dt_splitbar	widgets/split.hibr	4	4	told	-	dt_splitbar(int id, int col, int r0, int h, int on = 0)	-	-
 local	dia_pens	lib/diagram.hibr	4	4	asked	-	dia_pens()	-	-
 local	dt_hscrollbar	widgets/scrollbar.hibr	4	4	told	-	dt_hscrollbar(int id, int row, int col0, int w, int total, int shown, int pos, key = "")	-	-
-local	dt_splitmove	widgets/split.hibr	4	4	told	-	dt_splitmove(var, int c, int w, int min = 8)	-	-
+local	dt_splitmove	widgets/split.hibr	4	4	asked	-	dt_splitmove(int c, int w, int min = 8)	-	-
 local	tb_order	widgets/textarea.hibr	4	2	waited	-	tb_order(int id)	-	-
 local	tb_insline	widgets/textarea.hibr	4	2	told	-	tb_insline(int id, int i, text)	-	-
 local	tb_vmove	widgets/textarea.hibr	4	2	told	-	tb_vmove(int id, int d)	-	-
@@ -241,6 +241,7 @@ local	dt_appnames	wm/namefacts.hibr	2	2	asked	-	dt_appnames()	-	-
 local	dt_kblabel	wm/keymatch.hibr	2	2	asked	-	dt_kblabel(int n)	-	-
 local	dt_subtext	wm/menubuild.hibr	2	2	told	-	dt_subtext(text)	-	-
 local	dt_notehist_what	wm/namefacts.hibr	2	2	asked	-	dt_notehist_what(int hid)	-	-
+local	dt_splitdone	widgets/split.hibr	2	2	told	dt_splitdone > dt_set	dt_splitdone(var, int? live = "")	0.99.561	-
 local	dt_pastefold	widgets/text.hibr	1	1	told	-	dt_pastefold(t, mode = "")	-	-
 local	dt_lcd	wm/glyphs.hibr	1	1	asked	-	dt_lcd(text)	-	-
 local	dt_fader	widgets/slider.hibr	1	1	told	-	dt_fader(int id, int r, int c, int h, int value, int min, int max, tag)	0.99.556	-
