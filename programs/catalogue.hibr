@@ -13,6 +13,10 @@
 #   catalogue index [URL]            the index this fetches from, or set it
 #   catalogue refresh                fetch the index again now
 #
+#   --system      the machine's scope rather than yours
+#   --from DIR    a copy of the catalogue on this machine, nothing fetched
+#   --verified    an index that cannot be verified ends the run, any kind
+#
 # The shape is ADR 0041's, and that record is this program's specification:
 # **an app is a folder of plain files, and a bundle is only how it travels.**
 # Installing is placing a file where a scan already looks -- every one of the
@@ -32,7 +36,12 @@
 #            over index.json by the apt repository's key (cat_verify), and
 #            since the index carries every bundle's sha256, it covers them
 #            all. A module from an unsigned or unverified catalogue is
-#            refused; a script installs with a warning.
+#            refused; a script installs with a warning, or is refused
+#            as well under `--verified`.
+#
+# `--from DIR` reads a copy of the catalogue's folder instead of fetching it
+# (Gitea #649). TLS has nothing to say about a folder; the other two are
+# checked exactly as for a fetch, since only `cat_pull` knows the difference.
 #
 # What it will not do, each refused rather than half-done: a bundle holding
 # a `.so` is refused with that word (native code has no sandbox, and root
@@ -126,6 +135,17 @@ fn cat_needwrite(verb, ...rest) {
 	done
 	[ -n "$d" ] || d=/
 	[ -w "$d" ] && return 0
+	# The helper takes the verbs and nothing that changes where the index
+	# comes from or how it is trusted, so `--from` and `--verified` would
+	# be dropped on the way through it -- an install from the network
+	# where a folder was asked for. Said instead; run as root they work.
+	if [ "$CAT_SCOPE" = system ] && { [ -n "$CAT_FROM" ] || [ "$CAT_VERIFIED" = 1 ]; }; then
+		cat_die "catalogue $verb --system writes $CAT_DATA, which is root's, and
+--from and --verified are not passed through hibr's root helper. Run it as
+root, where they are taken as given:
+
+  please catalogue $verb --system ..."
+	fi
 	if [ "$CAT_SCOPE" = system ] && [ "$EUID" != 0 ] && h := cat_helper; then
 		[ "$CAT_J" = 1 ] && rest=(--json "${rest[@]}")
 		exec pkexec "$h" "$verb" "${rest[@]}"
@@ -161,6 +181,27 @@ fn cat_helper() {
 # catalogue. Overridden by `catalogue index URL` or HIBR_APPS_URL.
 CAT_URL_DEFAULT=https://osakka.github.io/hibr-apps/index.json
 CAT_URL=
+# `--from DIR`: a copy of the catalogue's folder on this machine, laid out
+# as it is served (index.json, index.json.asc, bundles/...), read instead of
+# fetched (Gitea #649). It only changes where the index is -- `DIR/index.json`
+# -- so a bundle's relative address resolves into DIR exactly as it resolves
+# beside a served index, and everything after the read is the same code:
+# the signature, every sha256, the module refusal, the placing and the
+# ledger. A sealed build has no network, so under it an address that would
+# leave the machine is refused rather than tried. The index read from DIR
+# is kept in a folder of this run's own, never over the fetched index's
+# cache, so a later plain `catalogue list` is not answered from the copy.
+CAT_FROM=
+CAT_FROMTMP=
+# `--verified`: an index this cannot verify is the end of the run, for every
+# kind and every verb that reads it (Gitea #649). Without it a script from an
+# unverified catalogue installs into your own scope with a warning; with it,
+# nothing does. A flag and never a setting: a setting in a writable file is
+# off wherever it is missing, which is the unsafe direction for an image
+# build that must not install anything unverified.
+CAT_VERIFIED=0
+# Why the last cat_pull failed, as the end of a sentence.
+CAT_PULLWHY=
 # The kinds a bundle may install into, which are the desktop's own scan
 # roots -- and what a file is called in each. Five of them are scripts and
 # three are data: a theme, a colour scheme and a translation catalogue are
@@ -314,22 +355,65 @@ fn cat_fetch(int force = 0) {
 	if [ "$force" = 0 ] && [ -r "$CAT_INDEX" ]; then
 		return 0
 	fi
-	need dav 2> /dev/null || cat_die "the dav module is needed to fetch the index"
-	mkdir -p "$CAT_CACHE" || cat_die "cannot make $CAT_CACHE"
+	mkdir -p "${CAT_INDEX%/*}" || cat_die "cannot make ${CAT_INDEX%/*}"
 	tmp=$CAT_INDEX.new
 	rm -f "$tmp" 2> /dev/null
-	if ! dav get "$u" "$tmp" 2> /dev/null; then
+	if ! cat_pull "$u" "$tmp"; then
 		rm -f "$tmp" 2> /dev/null
-		cat_die "$u: the index could not be fetched${DAV_CODE:+ ($DAV_CODE)}"
+		cat_die "$u: the index $CAT_PULLWHY"
 	fi
 	mv -f "$tmp" "$CAT_INDEX" || cat_die "cannot put the index in place"
+	# A verdict is about the index it was reached for, and this is a new
+	# one.
+	CAT_SIGOK=
+	CAT_SIGWHY=
 	# The signature travels beside the index and is fetched with it. A
 	# catalogue that has none is not an error here -- it is a state
 	# `cat_verify` reads and every caller decides about, because the
 	# answer differs by kind (ADR 0044).
 	rm -f "$CAT_SIG" 2> /dev/null
-	dav get "$u.asc" "$CAT_SIG" 2> /dev/null ||
+	cat_pull "$u.asc" "$CAT_SIG" ||
 		rm -f "$CAT_SIG" 2> /dev/null
+	return 0
+}
+
+# The one place where a source is reached: an address is fetched with the
+# dav module, a path on this machine is copied (Gitea #649). Everything
+# either is used for -- the index, its signature, every bundle and part --
+# is read through here into a file of the catalogue's own, and checked
+# there, so nothing is ever placed straight from the source: placing moves
+# its file, and a copy of the catalogue is not this program's to empty.
+# Under `--from` nothing leaves the machine, so an address is refused here
+# as well as where the index names one.
+fn cat_pull(src, dest) {
+	CAT_PULLWHY=
+	case $src in
+	http://* | https://*)
+		[ -z "$CAT_FROM" ] ||
+			cat_die "$src: --from $CAT_FROM reads that folder alone, and this is on the network. Refused; nothing was fetched."
+		need dav 2> /dev/null || cat_die "the dav module is needed to fetch $src"
+		if ! dav get "$src" "$dest" 2> /dev/null; then
+			CAT_PULLWHY="could not be fetched${DAV_CODE:+ ($DAV_CODE)}"
+			return 1
+		fi
+		return 0
+		;;
+	/*)
+		# A folder is a source only by asking for one with --from, which
+		# is what makes its refusals hold: an index address set to a
+		# path would read a folder past every one of them.
+		[ -n "$CAT_FROM" ] ||
+			cat_die "$src: an index is an http:// or https:// address; a copy of the catalogue on this machine is read with --from DIR" ;;
+	*) cat_die "$src: neither an http(s) address nor a path on this machine" ;;
+	esac
+	if [ ! -f "$src" ] || [ ! -r "$src" ]; then
+		CAT_PULLWHY="is not a file that can be read here"
+		return 1
+	fi
+	if ! command cp -f -- "$src" "$dest" 2> /dev/null; then
+		CAT_PULLWHY="could not be copied"
+		return 1
+	fi
 	return 0
 }
 
@@ -433,6 +517,16 @@ publish a signed catalogue."
 fn cat_load(int force = 0) {
 	cat_fetch "$force"
 	[ "${#CAT_IX[@]}" -gt 0 ] && [ "$force" = 0 ] && return 0
+	# Before a word of it is read, so no verb -- not an update's
+	# replacing pass, not a bundle's members -- acts on an index
+	# `--verified` refuses.
+	if [ "$CAT_VERIFIED" = 1 ]; then
+		cat_verify
+		[ "$CAT_SIGOK" = 1 ] ||
+			cat_die "refusing a catalogue this cannot verify, as --verified asks
+$CAT_SIGWHY.
+Nothing was read from it and nothing was installed."
+	fi
 	CAT_IX=()
 	json parse CAT_IX < "$CAT_INDEX" 2> /dev/null ||
 		cat_die "$CAT_INDEX does not parse as JSON"
@@ -577,7 +671,17 @@ lost. Try again when it has finished."
 	done
 	printf '%s\n' "$$" > "$CAT_LOCK/pid" 2> /dev/null
 	CAT_LOCKED=1
-	trap 'cat_unlock; cat_tell' EXIT
+	trap cat_exit EXIT
+	return 0
+}
+
+# What a run leaves to its end: the lock, the desktops to tell, and the
+# folder a `--from` index was read into. One trap, since a second `trap`
+# replaces the first.
+fn cat_exit() {
+	cat_unlock
+	cat_tell
+	[ -n "$CAT_FROMTMP" ] && rm -rf "$CAT_FROMTMP" 2> /dev/null
 	return 0
 }
 
@@ -2030,11 +2134,23 @@ fn cat_bundleurl(bundle) {
 
 	case $bundle in
 	http://* | https://*)
+		[ -z "$CAT_FROM" ] ||
+			cat_die "$bundle: the index fetches this from the network, and --from $CAT_FROM reads that folder alone. Refused; nothing was fetched."
 		cat_hostwarn "$bundle"
 		ret "$bundle"
 		return 0
 		;;
 	esac
+	# On a server a `..` is the server's business; in a folder it is a
+	# file outside the catalogue, so a copy is read only below its own
+	# root. The sha256 would catch a changed file wherever it lay, which
+	# is not a reason to go and read it.
+	if [ -n "$CAT_FROM" ]; then
+		case /$bundle/ in
+		//* | */../* | */./*)
+			cat_die "$bundle: the index names a path that leaves $CAT_FROM. Refused; nothing was read." ;;
+		esac
+	fi
 	u := cat_url
 	ret "${u%/*}/$bundle"
 }
@@ -2088,9 +2204,7 @@ fn cat_getbundle(name, bundle, want) {
 	# cannot be named after it directly.
 	tmp="$CAT_CACHE/${name//\//-}.part"
 	rm -f "$tmp" 2> /dev/null
-	need dav 2> /dev/null || cat_die "the dav module is needed to fetch a bundle"
-	dav get "$u" "$tmp" 2> /dev/null ||
-		cat_die "$u: could not be fetched${DAV_CODE:+ ($DAV_CODE)}"
+	cat_pull "$u" "$tmp" || cat_die "$u: $CAT_PULLWHY"
 	if [ -z "$want" ]; then
 		rm -f "$tmp" 2> /dev/null
 		cat_die "$name: the index gives no sha256, so the bundle cannot be verified"
@@ -2111,6 +2225,16 @@ fn cat_getbundle(name, bundle, want) {
 		# paired with a bundle from after it, and the hashes cannot
 		# agree. Saying only "changed in transit or on a mirror" there
 		# reads as tampering for what is a cache being a cache.
+		#
+		# A folder on this machine has no cache in between, so there
+		# that half is false and only the other is said.
+		[ -z "$CAT_FROM" ] ||
+			cat_die "$name: the bundle in $CAT_FROM is not what its index describes
+  the index says $want
+  the file is    $got
+Refused, and nothing was written. A copy of the catalogue has no cache to
+blame: the file was changed after the index was signed, or the copy mixes
+two commits."
 		cat_die "$name: the bundle is not what the index describes
   the index says $want
   what arrived is $got
@@ -3633,6 +3757,17 @@ cat_help() {
 	"                              never placed is named and left alone" \
 	"  catalogue index [URL]       the index this fetches from, or set it" \
 	"  catalogue refresh           fetch the index again now" \
+	"" \
+	"  --from DIR on install, update, list, info or show reads a copy of" \
+	"  the catalogue on this machine instead of fetching one: DIR laid out" \
+	"  as served, index.json, index.json.asc and bundles/. Nothing is" \
+	"  fetched -- an address the index names is refused -- and everything" \
+	"  else is checked exactly as a fetch is: the signature, each sha256," \
+	"  the paths. For an image built with no network." \
+	"  --verified makes an index this cannot verify the end of the run, for" \
+	"  every kind and every verb: no gpg, no signature, a bad one or one by" \
+	"  another key. Without it a script installs into your own scope with a" \
+	"  warning." \
 	"  catalogue help              this" \
 	"" \
 	"An app is a folder of plain files and a bundle is only how it travels;" \
@@ -3663,6 +3798,8 @@ cat_usage() {
 	echo "       update [NAME...] | owns PATH | check [--repair] |" >&2
 	echo "       purge [-y] | index [URL] | refresh | help" >&2
 	echo "       --system on any of them: the machine's scope, not yours" >&2
+	echo "       --from DIR: a copy of the catalogue here, nothing fetched" >&2
+	echo "       --verified: an index that cannot be verified is refused" >&2
 	exit 2
 }
 
@@ -3671,17 +3808,43 @@ cat_usage() {
 CAT_J=0
 CAT_WANTSYS=0
 cat_args=()
+cat_fromnext=0
 for a in "$@"; do
+	if [ "$cat_fromnext" = 1 ]; then
+		CAT_FROM=$a
+		cat_fromnext=0
+		continue
+	fi
 	case $a in
 	-j | --json) CAT_J=1 ;;
 	--system) CAT_WANTSYS=1 ;;
+	--verified) CAT_VERIFIED=1 ;;
+	--from) cat_fromnext=1 ;;
+	--from=*) CAT_FROM=${a#--from=} ;;
 	*) cat_args+=("$a") ;;
 	esac
 done
+[ "$cat_fromnext" = 1 ] && cat_die "--from needs a folder: a copy of the catalogue, laid out as served" 2
 set -- "${cat_args[@]}"
 # Before any verb runs, so nothing reads a path from one scope and
 # writes to another.
 [ "$CAT_WANTSYS" = 1 ] && cat_scope system
+# Where the index is, for the whole run, before any verb asks: the copy's
+# own index.json, read into a folder of this run's own.
+if [ -n "$CAT_FROM" ]; then
+	case $CAT_FROM in /*) ;; *) CAT_FROM=$PWD/$CAT_FROM ;; esac
+	while [ "${CAT_FROM%/}" != "$CAT_FROM" ] && [ "$CAT_FROM" != / ]; do
+		CAT_FROM=${CAT_FROM%/}
+	done
+	[ -d "$CAT_FROM" ] || cat_die "--from $CAT_FROM: not a folder"
+	[ -r "$CAT_FROM/index.json" ] ||
+		cat_die "--from $CAT_FROM: there is no index.json in it. It wants a copy of the catalogue laid out as served: index.json, index.json.asc and bundles/."
+	CAT_URL=$CAT_FROM/index.json
+	CAT_FROMTMP=$CAT_CACHE/from.$$
+	CAT_INDEX=$CAT_FROMTMP/index.json
+	CAT_SIG=$CAT_FROMTMP/index.json.asc
+	trap cat_exit EXIT
+fi
 
 # A verb that writes asks first, so a scope this account cannot write to is
 # a sentence rather than a half-done install (Gitea #238). Reading is never

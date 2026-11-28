@@ -74,6 +74,8 @@ answered; anything that is not an address is refused.
 | `catalogue index [URL]` | the index this fetches from, or set it |
 | `catalogue refresh` | fetch the index again now |
 | `catalogue help` | the list above |
+| `--from DIR` | on `install`, `update`, `list`, `info` and `show`: read a copy of the catalogue on this machine instead of fetching one ([below](#a-copy-of-the-catalogue-with-no-network)) |
+| `--verified` | an index this cannot verify ends the run, for every kind and every verb |
 
 `uninstall` is `remove`, `upgrade` is `update`, `read` is `show` and
 `owner` is `owns`; `--json` is `-j`.
@@ -242,10 +244,55 @@ reading what the publisher hashed. A **module** is refused: there is
 nothing to read and the object runs as you. A machine with no `gpg` on it
 is the same case — scripts unaffected, modules refused.
 
+`--verified` makes the module's rule the rule for every kind: an index
+this cannot verify -- no `gpg`, no signature, one that does not check out,
+or one by a key other than the pinned one -- ends the run before a word of
+it is read, script or module, install or update. It is a flag on the
+command and deliberately not a setting: a setting in a file you can write
+is off wherever the file is missing, which is the wrong way round for a
+build that must never install something unverified.
+
 `HIBR_APPS_KEYFP` pins a different fingerprint, for somebody serving a
 catalogue of their own; the keyring `catalogue` reads is
 `$PREFIX/share/hibr/keyring.gpg`, installed beside the shell, and
 `HIBR_APPS_KEYRING` points elsewhere.
+
+### A copy of the catalogue, with no network
+
+An image built with no network still wants its apps from the catalogue,
+checked the way a fetch checks them. `--from DIR` reads a copy of the
+catalogue's folder -- the hibr-apps repository at a commit you pinned, laid
+out as it is served: `index.json`, `index.json.asc` and `bundles/` --
+instead of fetching one:
+
+<!-- not run: reads a copy of the catalogue that is not in this tree -->
+```sh
+catalogue --system install --from /src/hibr-apps --verified apps/calc cli/pbr
+```
+
+```text
+installed calc as /var/lib/hibr/apps/Accessories/calc.hibr
+installed pbr as /var/lib/hibr/cli/pbr.hibr
+```
+
+Only the read differs from a fetch. The index's signature is checked by
+fingerprint, each file against the `sha256` the index gives it, a module is
+refused from an index that cannot be verified, and what is placed is
+recorded in the same record, with its version, so the image knows what it
+has. Installing the same version again changes nothing, and `catalogue
+update --from DIR` with a newer copy updates what the image has.
+
+Nothing leaves the machine: an index in DIR that names a bundle by an
+`http://` or `https://` address is refused rather than fetched, and so is a
+path that climbs out of DIR. The index read from DIR is kept in a folder of
+the run's own and taken away at the end, so the index a plain `catalogue
+list` answers from is never replaced by the copy. `--verified` beside it
+makes sure a build cannot quietly install something unverified.
+
+Run `--system --from` as root. Through hibr's root helper (`pkexec`) it is
+refused, since the helper does not pass `--from` or `--verified` on, and an
+install from the network where a folder was asked for would be the worse
+answer.
 
 ## What it refuses
 

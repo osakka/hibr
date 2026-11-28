@@ -126,7 +126,7 @@ python3 tests/vw_crypto.py    the vw module's crypto, against Bitwarden's format
 python3 tests/vw.py           the vw command, against tests/bwserve.py
 python3 tests/archive.py      archive, against real tarballs, zips and disc images
 python3 tests/mermaid.py      mermaid, the properties every drawing must have
-python3 tests/appmgr.py       the catalogue, against a stand-in index
+python3 tests/appmgr.py       the catalogue, against a stand-in index and a copy on disk
 python3 tests/traymod.py      dbus, the tray's watcher and host, against tests/trayitem.py
 ```
 

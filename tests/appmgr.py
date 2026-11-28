@@ -1691,6 +1691,260 @@ try:
             check(name + " [no gpg here: the refusal says so]",
                   rc != 0 and "no gpg" in err, (rc, err))
 
+    # --- a copy of the catalogue on this machine (Gitea #649) ----------
+    #
+    # `--from DIR` reads a folder laid out as the catalogue is served --
+    # index.json, index.json.asc, bundles/ -- for an image built with no
+    # network. Only the read differs from a fetch, so every refusal a
+    # fetched catalogue gets is checked again here against the folder:
+    # the signature, the sha256, the module rule, the paths. The run that
+    # proves nothing is fetched is in a network namespace of its own,
+    # mapped to this same user (as root the shell would load modules only
+    # from the compiled-in folder, and --system would not be the
+    # scratch-root case it is here).
+    UNSHARE = shutil.which("unshare")
+    if UNSHARE and subprocess.run([UNSHARE, "-n", "--map-current-user", "true"],
+                                  capture_output=True).returncode != 0:
+        UNSHARE = None
+    FROM_NAMES = [
+        "--from installs from a signed copy with no network at all, and "
+        "records the version in the ledger",
+        "and the same install with no --from cannot reach anything there",
+        "a second install of the same version changes nothing: the ledger "
+        "and the file are byte for byte what they were",
+        "and update from the same copy has nothing to do",
+        "update from a newer copy installs the newer version",
+        "a bundle changed after the index was signed is refused, and "
+        "nothing is written",
+        "a copy with no signature: a script installs with a warning",
+        "and is refused under --verified, for a script as for a module",
+        "a signature that does not check out is refused under --verified",
+        "and so is one by a key this does not pin",
+        "a module from an unsigned copy is refused without --verified",
+        "an address on the network in a copy's index is refused, not fetched",
+        "and a path that climbs out of the copy is refused, not read",
+        "--system --from --verified installs into the machine's scope and "
+        "records it there",
+        "a non-root --system --from refuses rather than dropping --from on "
+        "the way through the root helper",
+        "--from leaves the fetched index's cache alone and nothing of its "
+        "own behind",
+    ]
+    if GPG:
+        FROMS = os.path.join(D, "from")
+
+        def fcopy(tag, entries, sign=True, files=None):
+            """A copy of a catalogue in FROMS/tag: its index from entries,
+            each file in files under bundles/, signed by the suite's key."""
+            root = os.path.join(FROMS, tag)
+            for rel, data in (files or {}).items():
+                p = os.path.join(root, rel)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                open(p, "wb").write(data)
+            os.makedirs(root, exist_ok=True)
+            ix = os.path.join(root, "index.json")
+            open(ix, "w").write(json.dumps({"entries": entries}, indent=1))
+            if sign:
+                subprocess.run([GPG, "--batch", "--yes", "--pinentry-mode",
+                                "loopback", "--passphrase", "", "--local-user",
+                                FP, "--armor", "--detach-sign", "-o",
+                                ix + ".asc", ix],
+                               env=dict(os.environ, GNUPGHOME=GH),
+                               capture_output=True)
+            return root
+
+        def fent(name, ver, rel, data, kind="apps"):
+            return {"title": name.title(), "version": ver, "kind": kind,
+                    "name": name, "bundle": rel,
+                    "sha256": hashlib.sha256(data).hexdigest()}
+
+        FAPP = APP.replace(b"demo", b"fromapp")
+        FAPP2 = FAPP.replace(b"hello", b"hello, newer")
+        FENT = {"apps/fromapp": fent("fromapp", "1.0", "bundles/fromapp.hibr", FAPP)}
+        F1 = fcopy("one", FENT, files={"bundles/fromapp.hibr": FAPP})
+        FD = os.path.join(HOME, "dfrom")
+        FC = os.path.join(HOME, "cfrom")
+        # No URL a fetch could use, and the suite's own key.
+        EF = dict(E221S, XDG_DATA_HOME=FD, XDG_CACHE_HOME=FC,
+                  HIBR_APPS_URL="http://127.0.0.1:%d/index221.json" % PORT)
+
+        def appsoff(*args, env=None):
+            """apps(), with no network where unshare can give it none."""
+            if not UNSHARE:
+                return apps(*args, env=env)
+            os.makedirs(TMP, exist_ok=True)
+            e = dict(os.environ, XDG_CONFIG_HOME=CONF, XDG_DATA_HOME=DATA,
+                     XDG_CACHE_HOME=CACHE, HIBR_APPS_URL=URL,
+                     HIBR_MODPATH=tree("build/mods"), TMPDIR=TMP)
+            e.pop("HIBR_HOLD", None)
+            e.update(env or {})
+            r = subprocess.run([UNSHARE, "-n", "--map-current-user", sx.HIBR,
+                                APPS] + list(args), capture_output=True,
+                               text=True, env=e, timeout=120)
+            return r.returncode, r.stdout, r.stderr
+
+        FPLACED = os.path.join(FD, "hibr", "apps", "fromapp.hibr")
+        FLEDGER = os.path.join(FD, "hibr", "apps.json")
+        rc, out, err = appsoff("install", "--from", F1, "--verified",
+                               "apps/fromapp", env=EF)
+        st = json.load(open(FLEDGER)) if os.path.exists(FLEDGER) else {}
+        check(FROM_NAMES[0] + ("" if UNSHARE else
+                               " [no unshare here: run with the network]"),
+              rc == 0 and os.path.exists(FPLACED)
+              and open(FPLACED, "rb").read() == FAPP
+              and st.get("installed", {}).get("apps/fromapp", {})
+                    .get("version") == "1.0"
+              and "not verified" not in out + err, (rc, out, err))
+        if UNSHARE:
+            # The control: the namespace really has no route, so the
+            # pass above is the folder's and not the server's.
+            rc, out, err = appsoff("install", "apps/demo", env=dict(
+                EF, XDG_DATA_HOME=os.path.join(HOME, "dfromctl"),
+                XDG_CACHE_HOME=os.path.join(HOME, "cfromctl")))
+            check(FROM_NAMES[1], rc != 0 and "could not be fetched" in err,
+                  (rc, out, err))
+        else:
+            check(FROM_NAMES[1] + " [no unshare here: not checked]", True)
+        before = (open(FLEDGER, "rb").read(), open(FPLACED, "rb").read(),
+                  os.stat(FPLACED).st_ino)
+        rc, out, err = appsoff("install", "--from", F1, "--verified",
+                               "apps/fromapp", env=EF)
+        after = (open(FLEDGER, "rb").read(), open(FPLACED, "rb").read(),
+                 os.stat(FPLACED).st_ino)
+        check(FROM_NAMES[2], rc == 0 and before[:2] == after[:2],
+              (rc, out, err, before[0], after[0]))
+        rc, out, err = appsoff("update", "--from", F1, "--verified", env=EF)
+        check(FROM_NAMES[3], rc == 0 and "everything is up to date" in out
+              and open(FPLACED, "rb").read() == FAPP, (rc, out, err))
+        F2 = fcopy("two", {"apps/fromapp": fent("fromapp", "1.1",
+                                                "bundles/fromapp.hibr", FAPP2)},
+                   files={"bundles/fromapp.hibr": FAPP2})
+        rc, out, err = appsoff("update", "--verified", "--from=" + F2, env=EF)
+        st = json.load(open(FLEDGER))
+        check(FROM_NAMES[4], rc == 0 and "1.0 -> 1.1" in out
+              and open(FPLACED, "rb").read() == FAPP2
+              and st["installed"]["apps/fromapp"]["version"] == "1.1",
+              (rc, out, err))
+
+        # Refusals, each into a data folder of its own so nothing earlier
+        # can make an absence pass.
+        def fresh(tag):
+            return dict(EF, XDG_DATA_HOME=os.path.join(HOME, "dfr-" + tag),
+                        XDG_CACHE_HOME=os.path.join(HOME, "cfr-" + tag))
+
+        def placed(tag, *p):
+            return os.path.exists(os.path.join(HOME, "dfr-" + tag, "hibr", *p))
+
+        FT = fcopy("tamper", FENT, files={"bundles/fromapp.hibr": FAPP})
+        open(os.path.join(FT, "bundles", "fromapp.hibr"), "ab").write(b"# x\n")
+        rc, out, err = appsoff("install", "--from", FT, "--verified",
+                               "apps/fromapp", env=fresh("t"))
+        check(FROM_NAMES[5], rc != 0 and "is not what its index describes" in err
+              and not placed("t", "apps", "fromapp.hibr"), (rc, out, err))
+
+        FU = fcopy("unsigned", dict(FENT, **{"mods/greet": dict(
+            fent("greet", "1.3", "bundles/greet.so", SOBYTES, "mods"),
+            arch=ARCH, abi=ABI)}), sign=False,
+            files={"bundles/fromapp.hibr": FAPP, "bundles/greet.so": SOBYTES})
+        rc, out, err = appsoff("install", "--from", FU, "apps/fromapp",
+                               env=fresh("u"))
+        check(FROM_NAMES[6], rc == 0 and "not verified" in out
+              and placed("u", "apps", "fromapp.hibr"), (rc, out, err))
+        rc, out, err = appsoff("install", "--from", FU, "--verified",
+                               "apps/fromapp", env=fresh("uv"))
+        check(FROM_NAMES[7], rc != 0 and "--verified" in err
+              and "no signature" in err
+              and not placed("uv", "apps", "fromapp.hibr"), (rc, out, err))
+        FB = fcopy("badsig", FENT, files={"bundles/fromapp.hibr": FAPP})
+        with open(os.path.join(FB, "index.json"), "a") as f:
+            f.write("\n")
+        rc, out, err = appsoff("install", "--from", FB, "--verified",
+                               "apps/fromapp", env=fresh("b"))
+        check(FROM_NAMES[8], rc != 0 and "--verified" in err
+              and "does not check out" in err
+              and not placed("b", "apps", "fromapp.hibr"), (rc, out, err))
+        rc, out, err = appsoff("install", "--from", F1, "--verified",
+                               "apps/fromapp",
+                               env=dict(fresh("k"), HIBR_APPS_KEYFP="0" * 40))
+        check(FROM_NAMES[9], rc != 0 and "--verified" in err
+              and not placed("k", "apps", "fromapp.hibr"), (rc, out, err))
+        rc, out, err = appsoff("install", "--from", FU, "mods/greet",
+                               env=fresh("m"))
+        check(FROM_NAMES[10], rc != 0 and "cannot verify" in err
+              and not placed("m", "mods", "greet.so"), (rc, out, err))
+
+        FN = fcopy("net", {"apps/fromapp": dict(FENT["apps/fromapp"], bundle=
+            "http://127.0.0.1:%d/bundles/demo.hibr" % PORT)},
+            files={"bundles/fromapp.hibr": FAPP})
+        rc, out, err = appsoff("install", "--from", FN, "apps/fromapp",
+                               env=fresh("n"))
+        check(FROM_NAMES[11], rc != 0 and "from the network" in err
+              and "--from" in err and not placed("n", "apps", "fromapp.hibr"),
+              (rc, out, err))
+        # A file outside the copy with the right hash: refused because of
+        # where it is, not because of what it holds.
+        open(os.path.join(FROMS, "outside.hibr"), "wb").write(FAPP)
+        FX = fcopy("climb", {"apps/fromapp": dict(FENT["apps/fromapp"],
+                                                  bundle="../outside.hibr")})
+        rc, out, err = appsoff("install", "--from", FX, "apps/fromapp",
+                               env=fresh("x"))
+        check(FROM_NAMES[12], rc != 0 and "leaves" in err
+              and not placed("x", "apps", "fromapp.hibr"), (rc, out, err))
+
+        FSYS = os.path.join(HOME, "fromsys")
+        rc, out, err = appsoff("--system", "install", "--from", F1,
+                               "--verified", "apps/fromapp",
+                               env=dict(fresh("s"), HIBR_SYSDIR=FSYS))
+        sst = os.path.join(FSYS, "apps.json")
+        sst = json.load(open(sst)) if os.path.exists(sst) else {}
+        check(FROM_NAMES[13], rc == 0
+              and open(os.path.join(FSYS, "apps", "fromapp.hibr"),
+                       "rb").read() == FAPP
+              and sst.get("installed", {}).get("apps/fromapp", {})
+                     .get("version") == "1.0"
+              and not placed("s", "apps", "fromapp.hibr"), (rc, out, err))
+
+        RO2 = os.path.join(HOME, "rofrom")
+        os.makedirs(RO2, exist_ok=True)
+        os.chmod(RO2, 0o555)
+        PKF = pkfake(HOME, "pkfrom", os.path.join(HOME, "pkfrom", "hibr-catalogue"))
+        try:
+            rc, out, err = apps("--system", "install", "--from", F1,
+                                "--verified", "apps/fromapp",
+                                env=dict(fresh("r"), HIBR_SYSDIR=RO2,
+                                         PATH=PKF + ":" + os.environ["PATH"]))
+            check(FROM_NAMES[14], rc != 0 and "pkexec" not in out
+                  and "root helper" in err
+                  and not os.path.exists(os.path.join(RO2, "apps")),
+                  (rc, out, err))
+        finally:
+            os.chmod(RO2, 0o755)
+
+        # The fetched index's cache is the URL's; a run from a copy reads
+        # into a folder of its own and takes it away at the end.
+        CC = os.path.join(HOME, "cfr-cache")
+        os.makedirs(os.path.join(CC, "hibr"), exist_ok=True)
+        open(os.path.join(CC, "hibr", "index.json"), "w").write("{}")
+        rc, out, err = appsoff("list", "--from", F1, env=dict(
+            fresh("c"), XDG_CACHE_HOME=CC))
+        check(FROM_NAMES[15], rc == 0 and "fromapp" in out
+              and open(os.path.join(CC, "hibr", "index.json")).read() == "{}"
+              and sorted(os.listdir(os.path.join(CC, "hibr"))) == ["index.json"],
+              (rc, out, err, os.listdir(os.path.join(CC, "hibr"))))
+    else:
+        for name in FROM_NAMES:
+            rc, out, err = apps("install", "--from", WWW, "--verified",
+                                "apps/demo", env=E221)
+            check(name + " [no gpg here: --verified refuses]",
+                  rc != 0 and "--verified" in err
+                  and ("no gpg" in err or "no signature" in err), (rc, err))
+    # Without --from a path is not a catalogue: an index address set to a
+    # folder would read it past every refusal --from makes.
+    rc, out, err = apps("install", "apps/demo",
+                        env=dict(E221, HIBR_APPS_URL=os.path.join(WWW, "index.json")))
+    check("an index address that is a path is refused without --from",
+          rc != 0 and "--from" in err, (rc, out, err))
+
     # The package is the floor every desktop stands on, and neither verb
     # could see it: the catalogue is a ledger of what it *placed*, the
     # package is nobody's install, so `list` marked a theme sitting in
@@ -1948,4 +2202,4 @@ finally:
     srv.wait()
     shutil.rmtree(D, True)
 
-report(164)
+report(181)
