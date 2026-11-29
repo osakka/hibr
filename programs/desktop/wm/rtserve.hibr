@@ -1025,27 +1025,60 @@ fn dt_rtmine(f) {
 	dt_rvmine "$DT_CALLER" "$f"
 }
 
-# The text of every part a file declares, joined, for dt_rtmay: and of
-# every library it or one of them needs (dt_needlibs), which runs in the
-# same process and whose registrations are read as its own -- a setting a
-# library keeps is one that process may set (Gitea #652).
-fn dt_rtparts(src) {
-	local p l fs ls out=
+# The files whose words count as src's own, for dt_rtmay, one a line: src,
+# every part it declares, and every library it or one of them needs
+# (dt_needlibs), which runs in the same process and whose registrations are
+# read as its own -- a setting a library keeps is one that process may set
+# (Gitea #652).
+fn dt_rtmayfiles(src) {
+	local p l fs ls out=$src
 	local -A got
 
-	fs := dt_rtpartfiles "$src" || return 1
+	fs := dt_rtpartfiles "$src" || { ret "$out"; return 0; }
 	while IFS= read -r p; do
-		[ -n "$p" ] && out+=$'\n'$(< "$p")
+		[ -n "$p" ] && out+=$'\n'$p
 	done <<< "$fs"
 	while IFS= read -r p; do
 		[ -n "$p" ] && ls := dt_needlibs "$p" || continue
 		while IFS= read -r l; do
 			[ -n "$l" ] && [ -z "${got["$l"]+x}" ] || continue
 			got["$l"]=1
-			out+=$'\n'$(< "$l")
+			out+=$'\n'$l
 		done <<< "$ls"
 	done <<< "$src"$'\n'"$fs"
 	ret "$out"
+}
+
+# Every word a file's text names, once, a space between them: what
+# dt_rtmay looks a request, a function that reaches one and a kept setting
+# up in. And `_rows(` when the text defines a pane's rows, the one thing it
+# asks that is not a word. Kept beside the file's registrations, and like
+# them worked out again once the file is newer or hibr is another version
+# (a package keeps its build's times, which may be older than what is
+# kept), primed as the file is read (dt_regread): cutting Video's 170 kB
+# into words took 77 ms of the tick its process said hello on, the first
+# time it started in a session (Gitea #657). The text is cut with a pattern
+# substitution, faster than rsub now (14 ms against 44 for that text), and
+# the words made unique in C before the shell walks them. Answered with ret.
+fn dt_rtwords(file) {
+	local c t w v IFS=' '
+	local -a ws
+
+	c=${XDG_CACHE_HOME:-$HOME/.cache}/hibr/regread/${file//\//%}.words
+	if [ -r "$c" ] && [ "$c" -nt "$file" ] && { IFS= read -r v && IFS= read -r w; } < "$c" &&
+		[ "$v" = "$HIBR_VERSION" ]; then
+		ret "$w"
+		return 0
+	fi
+	[ -r "$file" ] || return 1
+	t=$(< "$file")
+	read -ra ws <<< "${t//[^A-Za-z0-9_]/ }"
+	arr uniq ws
+	w="${ws[*]}"
+	[[ $t != *_rows\(* ]] || w+=" _rows("
+	mkdir -p "${c%/*}" 2> /dev/null && printf '%s\n%s\n' "$HIBR_VERSION" "$w" > "$c.$$" 2> /dev/null &&
+		mv -f "$c.$$" "$c" 2> /dev/null
+	ret "$w"
 }
 
 # What the panel's rows ask, read from their own words once (as a file's
@@ -1057,8 +1090,8 @@ dt_rtrowsmay() {
 	local -a ws
 	local -A has
 
-	t=$(< "$DT_HERE/widgets/rows.hibr")
-	read -ra ws <<< "${t//[^A-Za-z0-9_]/ }"
+	t := dt_rtwords "$DT_HERE/widgets/rows.hibr"
+	read -ra ws <<< "$t"
 	for f in "${ws[@]}"; do
 		has["$f"]=1
 	done
@@ -1074,7 +1107,7 @@ dt_rtrowsmay() {
 }
 
 fn dt_rtmay(name) {
-	local src t f
+	local src t f fs
 	local -a ws
 	local -A has
 
@@ -1087,27 +1120,26 @@ fn dt_rtmay(name) {
 	src := dt_rvsrc "$name"
 	[ -n "$src" ] && [ -r "$src" ] || return 1
 	[ "${DT_RTMAYOF["$name"]-}" = "$src" ] && return 0
-	t=$(< "$src")
 	# A bundle is one process, so what its parts name counts as its own: each
 	# `# part:` line of its file, found from the folder above the file's kind,
-	# as the catalogue places them.
-	dt_rtparts "$src" && t+=$'\n'$RET
-	# Every word the text names, once: a request, a function that reaches
-	# one and a kept setting are each a word, looked up in it rather than
-	# searched for in the whole text one by one (158 ms a file that way).
-	# The text is cut at what is not a word by rsub, in C: a pattern
-	# substitution in the shell was a sixth of a hello.
-	f := rsub -g "$t" '[^A-Za-z0-9_]+' ' '
-	read -ra ws <<< "$f"
-	for f in "${ws[@]}"; do
-		has["$f"]=1
-	done
+	# as the catalogue places them. Every word of each, once: a request, a
+	# function that reaches one and a kept setting are each a word, looked up
+	# in them rather than searched for in the whole text one by one (158 ms a
+	# file that way), and each file's words are read as kept (dt_rtwords).
+	fs := dt_rtmayfiles "$src"
+	while IFS= read -r f; do
+		[ -n "$f" ] && t := dt_rtwords "$f" || continue
+		read -ra ws <<< "$t"
+		for t in "${ws[@]}"; do
+			has["$t"]=1
+		done
+	done <<< "$fs"
 	# A pane of rows: the panel's rows run in its process for it
 	# (runtime.hibr's dt_rtrows), so what they ask -- a dropdown's list, a
 	# shortcut row's key capture -- is its to ask, read from them as its own
 	# file is read; and its process tells what its rows hold. Never a
 	# setting: those are its own file's alone.
-	if [[ $t == *_rows\(* ]]; then
+	if [ -n "${has["_rows("]+x}" ]; then
 		[ "${#DT_RTROWSMAY[@]}" -gt 0 ] || dt_rtrowsmay
 		for f in "${DT_RTROWSMAY[@]}"; do
 			DT_RTMAY["$name $f"]=1

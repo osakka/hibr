@@ -401,6 +401,9 @@ fn dt_regread(file, as = "") {
 	local -a w
 
 	dt_regrec "$file" || return 1
+	# Its words, for whatever process it runs in (dt_rtmay), kept beside the
+	# record now rather than worked out on the tick its process says hello.
+	dt_rtwords "$file" || :
 	if [ -z "$as" ]; then
 		for i in "${!DT_REGREC["fns"][@]}"; do
 			DT_REGFN["${DT_REGREC["fns"][$i]}"]=$file
