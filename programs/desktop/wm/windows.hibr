@@ -155,6 +155,7 @@ fn dt_winforget(id) {
 	[ -n "${DT_GRAB-}" ] && [ "${DT_FOCUS-}" = "$id" ] && DT_GRAB=
 	dt_has dt_fulltake && dt_fulltake "$id"
 	unset DT_WKEEP["$id"] DT_WKEEP["$id o"] DT_WKEEP["$id s"] DT_WKEEP["$id fs"]
+	unset DT_RVSIGNH[$id]
 	return 0
 }
 

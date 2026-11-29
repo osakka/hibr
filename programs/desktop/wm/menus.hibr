@@ -635,8 +635,7 @@ dt_editmenu() {
 	# of window, not that moment, which decides, so the menu keeps its
 	# shape while the window is open.
 	local sh
-	if [ -n "$who" ] && [ -n "${DT[$who]["signin"]}" ] &&
-	   sh := dt_appfn "${DT[$who]["app"]-}" "${DT[$who]["signin"]}" "$who"; then
+	if [ -n "$who" ] && sh := dt_signhost "$who"; then
 		dt_sep
 		dt_item "Fill Sign-In" l dt_vwfill
 		dt_rowaccel "${DT_KEYS["signin"]}"

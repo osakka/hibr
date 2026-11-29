@@ -1,6 +1,6 @@
 # class	function	defined in	calls	files	answer	reaches	signature	since	args -- tools/appcalls.py --write; since is the release a row first shipped in, - before the contract; args is N@release for each optional parameter added since, a call of N words or more needing that release; no field is ever empty, since a tab is IFS whitespace and a shell reading the table would lose one (ADR 0050)
 declare	dt_app	wm/apps.hibr	248	88	told	-	dt_app(name, title, int h, int w, once = "", icon = "", fixed = "", hidden = "", bare = "")	-	-
-declare	dt_keep	wm/settings.hibr	209	60	told	-	dt_keep()	-	-
+declare	dt_keep	wm/settings.hibr	210	60	told	-	dt_keep()	-	-
 declare	dt_keepstate	wm/restart.hibr	68	34	told	-	dt_keepstate(app, ...maps)	-	-
 declare	dt_editmenu	wm/menus.hibr	65	60	told	-	dt_editmenu()	-	-
 declare	cs_module	wm/strip.hibr	32	16	told	-	cs_module(name, title, w = "")	-	-
@@ -16,8 +16,8 @@ local	dt_item	wm/menubuild.hibr	694	80	told	-	dt_item()	-	-
 local	dt_tr	lib/tr.hibr	545	82	asked	-	dt_tr(key, ...rest)	-	-
 local	dt_has	wm/names.hibr	336	90	waited	-	dt_has(name)	-	-
 local	dt_tput	wm/lang.hibr	321	52	told	-	dt_tput(int id, int r, int c, text, ...rest)	-	-
-local	cp_choice	widgets/rows.hibr	292	72	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
-local	dt_want	wm/loop.hibr	267	75	waited	-	dt_want(int ms)	-	-
+local	cp_choice	widgets/rows.hibr	293	72	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
+local	dt_want	wm/loop.hibr	270	75	waited	-	dt_want(int ms)	-	-
 local	dt_sep	wm/menubuild.hibr	200	75	told	-	dt_sep()	-	-
 local	dt_menu	wm/menubuild.hibr	186	81	told	-	dt_menu(title)	-	-
 local	dt_wreg	widgets/hit.hibr	178	45	told	-	dt_wreg(id, int r, int c, int w, tag, int? h = "")	-	-

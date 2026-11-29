@@ -148,12 +148,6 @@ fn dt_rvnew(int id, ap = "") {
 fn dt_rvhas(ap, f) {
 	[[ ${DT_RTHAS["$ap"]-} == *" $f "* ]] || return 1
 	[ "$f" != idle ] || return 1
-	case $f in
-	signin)
-		dt_rvonce "has:$ap:$f" "app runtime: ${ap}_$f is not carried yet (ADR 0050); the window has none"
-		return 1
-		;;
-	esac
 	return 0
 }
 

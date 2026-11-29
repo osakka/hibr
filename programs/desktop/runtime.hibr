@@ -985,6 +985,21 @@ fn dt_rtawaketell(int id, ap = "") {
 	dt_rtsend tell dt_winawake "$id" "$a"
 }
 
+# A window's sign-in host (its app's _signin), worked out after each draw
+# and told to the desktop when it changes, which keeps it for the menu's
+# Fill Sign-In and its key (wm/vault.hibr's dt_signhost): the desktop never
+# asks an app across for an answer it needs at once (Gitea #659).
+declare -gA DT_RTSIGNH
+fn dt_rtsigntell(int id, ap = "") {
+	local h=
+
+	dt_has "${ap}_signin" || return 0
+	h := "${ap}_signin" "$id" 2> /dev/null || h=
+	[ "${DT_RTSIGNH[$id]-}" != "$h" ] || return 0
+	DT_RTSIGNH[$id]=$h
+	dt_rtsend tell dt_winsignhost "$id" "$h"
+}
+
 # The size a window first drawn here wants, when its app works one out (_size:
 # a terminal's rows and columns), told to the desktop, which takes it for
 # a window it launched at the registered size (dt_winsize): it never asks
@@ -1179,6 +1194,7 @@ fn dt_rtfns(v, ap) {
 	dt_has "${ap}_dirty" && f+=d
 	dt_has "${ap}_idle" && f+=i
 	dt_has "${ap}_awake" && f+=a
+	dt_has "${ap}_signin" && f+=s
 	console cells fns "$v" "${f:--}"
 }
 
@@ -1322,6 +1338,7 @@ dt_rtdraw() {
 		[ -n "${DT_RTTAT[$id]+x}" ] && [ "${DT_RTTAT[$id]}" = "${DT_TEXTAT["$id"]-}" ] ||
 			dt_rttextattell "$id"
 		[[ ${w[3]} != *a* ]] || dt_rtawaketell "$id" "$ap"
+		[[ ${w[3]} != *s* ]] || dt_rtsigntell "$id" "$ap"
 	done
 	t := console cells done "$drew"
 	# A press on a field that did not have the keys, which it has now:

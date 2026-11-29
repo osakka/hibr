@@ -164,6 +164,9 @@ dt_rtlisten() {
 	# does cp_pane (DT_RTPLAT, allowed to every process).
 	DT_RTALLOW[dt_winawake]=1
 	DT_RTWIN[dt_winawake]=1
+	# And a window's sign-in host, pushed the same way (dt_rtsigntell).
+	DT_RTALLOW[dt_winsignhost]=1
+	DT_RTWIN[dt_winsignhost]=1
 	DT_RTALLOW[dt_winsize]=1
 	# A job a process ran for the desktop has ended (wm/jobs.hibr's
 	# dt_jobremote, dt_jobended): told, so its tick reads the job's files now.
@@ -1178,6 +1181,7 @@ fn dt_rtmay(name) {
 		[ -z "${has["$f"]+x}" ] || DT_RTMAY["$name set:$f"]=1
 	done
 	DT_RTMAY["$name dt_winawake"]=1
+	DT_RTMAY["$name dt_winsignhost"]=1
 	DT_RTMAY["$name dt_winsize"]=1
 	DT_RTMAY["$name dt_wintextat"]=1
 	DT_RTMAY["$name dt_wintip"]=1

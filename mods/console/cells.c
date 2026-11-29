@@ -67,6 +67,11 @@ typedef struct cw_av {
 #ifndef CW_FAWAKE
 #define CW_FAWAKE 8
 #endif
+/* Its app has a _signin: the window's sign-in host is worked out after a
+   draw and told to the desktop (Gitea #659). */
+#ifndef CW_FSIGNIN
+#define CW_FSIGNIN 16
+#endif
 
 /* A translucency an app set, by the ID the record names it with. */
 typedef struct cw_ts {
@@ -2577,6 +2582,8 @@ void cw_rhand(sh *s, cw_av *v)
 			s_ch(&f, 'i');
 		if (v->fns & CW_FAWAKE)
 			s_ch(&f, 'a');
+		if (v->fns & CW_FSIGNIN)
+			s_ch(&f, 's');
 		if (!f.n)
 			s_ch(&f, '-');
 	}
@@ -2812,7 +2819,7 @@ int cw_rmark(const char *nm, int ac, char **av)
 }
 
 /* Say which of a view's window callbacks its app has: letters D (draw),
-   d (dirty), i (idle) and a (awake), or - for none. */
+   d (dirty), i (idle), a (awake) and s (signin), or - for none. */
 int cw_rfns(const char *nm, const char *f)
 {
 	cw_av *v = cw_afind(nm);
@@ -2822,7 +2829,8 @@ int cw_rfns(const char *nm, const char *f)
 	v->fns = 0;
 	for (; *f; f++)
 		v->fns |= *f == 'D' ? CW_FDRAW : *f == 'd' ? CW_FDIRTY :
-			  *f == 'i' ? CW_FIDLE : *f == 'a' ? CW_FAWAKE : 0;
+			  *f == 'i' ? CW_FIDLE : *f == 'a' ? CW_FAWAKE :
+			  *f == 's' ? CW_FSIGNIN : 0;
 	return HIBR_OK;
 }
 

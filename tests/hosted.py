@@ -536,6 +536,49 @@ for f in (GFXA, p2, t.cmdmark, SAID + ".gfxa", SAID + ".pend"):
     if os.path.exists(f):
         os.unlink(f)
 
+# A window's sign-in host, which the menu's Fill Sign-In and its key want at
+# once, is worked out in the app's own process after a draw and told to the
+# desktop when it changes; the desktop never asks it across (Gitea #659).
+# Its _signin was "not carried yet" until 0.99.563: Mail's account dialog
+# could not be filled from the Vault in its own process.
+SIGN = scratch("hosted-signapp.hibr")
+open(SIGN, "w").write(r"""command -v dt_app > /dev/null && dt_app signa "Signa" 6 30
+declare -gA SA
+fn signa_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 1 "host ${SA[$id]:-none}"
+}
+fn signa_key(int id, key) {
+	[ "$key" = h ] || return 1
+	SA[$id]=mail.example.org
+	return 0
+}
+fn signa_signin(int id) {
+	[ -n "${SA[$id]-}" ] || return 1
+	ret "${SA[$id]}"
+}
+""")
+p3 = scratch("hosted-signsess.hibr")
+open(p3, "w").write(SESSION % (load(MOD), WM, "dt_regload %s" % SIGN,
+                               scratch("hosted-do-sign"), scratch("hosted-do-sign"), scratch("hosted-do-sign")))
+t = Term(p3, rows=30, cols=120, settle=0.6, env={"DT_BARTIME": "12:00"})
+t.cmdmark = scratch("hosted-do-sign")
+do(t, "N := dt_new Signa 6 30 3 4 signa")
+waitfor(t, '[ -n "${DT_RVC[$N]-}" ]', 10 * SLOW)
+t.until("host none", tries=int(100 * SLOW))
+before = result(t, 'if h := dt_signhost "$N"; then echo "yes $h"; else echo no; fi')
+t.send(b"h")
+t.until("host mail.example.org", tries=int(100 * SLOW))
+waitfor(t, '[ -n "${DT_RVSIGNH[$N]-}" ]', 10 * SLOW)
+after = result(t, 'if h := dt_signhost "$N"; then echo "yes $h"; else echo no; fi')
+check("a window's sign-in host is told by its app's own process and answered by the desktop "
+      "without asking across: none before the form has one, its host after",
+      before == "no" and after == "yes mail.example.org" and "not carried yet" not in log(t),
+      (before, after, log(t)[-500:]))
+t.close()
+for f in (SIGN, p3, t.cmdmark, SAID + ".pend"):
+    if os.path.exists(f):
+        os.unlink(f)
+
 # A window woken by a pipe its own app watches, written to steadily and read
 # empty every pass -- Boxer's frames, one byte each from the core's thread --
 # with nothing else happening: no key, no click, no desktop asking. It is
@@ -759,4 +802,4 @@ os.close(bfd)
 for f in (BFIFO, BUSY, bsess):
     if os.path.exists(f):
         os.unlink(f)
-report(34)
+report(35)

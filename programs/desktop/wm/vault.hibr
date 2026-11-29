@@ -519,16 +519,44 @@ fn vwp_close(int id) { unset VWP["$id"]; }
 # The window whose sign-in a pick is filling, while the pick is open.
 DT_VWFILLWIN=
 
+# The host a window's sign-in form is for, or status 1: asked of a window
+# this process draws, and for one its app's own process draws, what that
+# process said after its last draw (dt_winsignhost) -- the menu and a key
+# want it now, and an app's own function is never asked across for an
+# answer (ADR 0050, Gitea #659).
+declare -gA DT_RVSIGNH
+fn dt_signhost(id = "") {
+	local h
+
+	[ -n "$id" ] && [ -n "${DT[$id]["signin"]-}" ] || return 1
+	if [ -n "${DT_RVC[$id]+x}" ]; then
+		[ -n "${DT_RVSIGNH[$id]-}" ] || return 1
+		ret "${DT_RVSIGNH[$id]}"
+		return 0
+	fi
+	h := dt_appfn "${DT[$id]["app"]-}" "${DT[$id]["signin"]}" "$id" || return 1
+	ret "$h"
+}
+
+# A window's sign-in host, told by its app's own process when it changes
+# (runtime.hibr's dt_rtsigntell); empty, the window has none now.
+fn dt_winsignhost(int id, host = "") {
+	if [ -n "$host" ]; then
+		DT_RVSIGNH[$id]=$host
+	else
+		unset DT_RVSIGNH[$id]
+	fi
+	return 0
+}
+
 # Fill the focused window's sign-in form from the vault: its app's _signin
 # says what the form is for, a host, and _signfill is handed the username
 # and the password once one of that host's logins is chosen. Status 1 for
 # a window with no such form, so a key it does not use stays its own.
 fn dt_vwfill(win = "") {
-	local id=${win:-${DT_FOCUS:-}} host cb
+	local id=${win:-${DT_FOCUS:-}} host
 
-	[ -n "$id" ] && [ -n "${DT[$id]["signin"]-}" ] || return 1
-	cb=${DT[$id]["signin"]}
-	host := dt_appfn "${DT[$id]["app"]-}" "$cb" "$id" || return 1
+	host := dt_signhost "$id" || return 1
 	DT_VWFILLWIN=$id
 	dt_vwpick "$host" dt_vwfilled
 	return 0
