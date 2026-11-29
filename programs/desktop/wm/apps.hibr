@@ -1027,8 +1027,26 @@ dt_rescan() {
 		t := dt_tr "%s was updated: Restart Desktop to use the new version" "$t"
 		dt_notifyp normal "$t" dt_restart
 	fi
+	dt_glyphsync
 	dt_changed
 	ret "$added $gone $changed"
+}
+
+# The person's glyph sets brought to every display's Blit (Blit ADR 0245):
+# what the catalogue placed in the glyphs folder, or took away, is said to
+# each display's Blit by the one thing that speaks to it -- hold's client
+# for each display of a held desktop, which also does it at every attach,
+# or the console's own connection to the one Blit an unheld desktop draws
+# on, which this asks at the desktop's start. Each asks its Blit to read
+# its system sources again first. Nothing where no display is a Blit
+# session.
+fn dt_glyphsync() {
+	if [ -n "${HIBR_HOLD-}" ]; then
+		hold glyphs sync > /dev/null 2>&1
+	else
+		console glyphs sync 2> /dev/null
+	fi
+	return 0
 }
 
 # Add one folder level's worth of the hibr menu: apps stored directly in

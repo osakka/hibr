@@ -240,14 +240,28 @@ CAT_PULLWHY=
 # amendment). The desktop sources it before the apps, as it does the
 # libraries hibr ships, and a name hibr ships is always hibr's: a copy
 # elsewhere cannot shadow it.
+#
+# `glyphs` is a glyph set for Blit (Blit ADR 0245, Gitea #658): a folder of
+# five files, `glyphs/<name>/` holding `names` (the entry's own file, the
+# set's names, JSON), `font`, `licence`, `glyphs.manifest` and `glyphs.sig`
+# (its four parts). The catalogue only places them; Blit is told by the
+# display that reads them. At system scope `$HIBR_SYSDIR/glyphs` is the
+# folder Blit reads as root on a rescan (its `glyph_system_dirs`), so every
+# folder and file there is root's and writable by no one else; at user
+# scope each display's own client hands the set to its Blit
+# (`hold glyphs`, `console glyphs`). A set is placed whole or not at all:
+# built beside the old and renamed into place, so nothing reading the
+# folder ever sees half of one.
 CAT_KINDS=(apps system control-panel control-strip menubar savers themes
-	  colours lang mods cli lib bundles)
+	  colours lang mods cli lib glyphs bundles)
 declare -gA CAT_KEXT=(
 	[apps]=.hibr [system]=.hibr [control-panel]=.hibr
 	[control-strip]=.hibr [menubar]=.hibr [savers]=.hibr
 	[themes]=.json [colours]=.json [lang]=.json
-	[mods]=.so [cli]=.hibr [lib]=.hibr [bundles]=.json
+	[mods]=.so [cli]=.hibr [lib]=.hibr [glyphs]=/names [bundles]=.json
 )
+# A glyph set's four parts, by the names Blit reads them by.
+CAT_GLPARTS=(glyphs.manifest glyphs.sig font licence)
 # What signs the catalogue. The apt repository's own key: one key for the
 # two things this project publishes, rather than a second to lose. The
 # *fingerprint* is the check and the keyring is only where to look -- a
@@ -1418,6 +1432,7 @@ fn cat_kindone(k) {
 	mods) ret "a module" ;;
 	cli) ret "a command" ;;
 	lib) ret "a library" ;;
+	glyphs) ret "a glyph set" ;;
 	*) ret "$k" ;;
 	esac
 }
@@ -1943,7 +1958,8 @@ fn cat_adopt(id) {
 	for i in "${!CAT_IX["$CAT_SECT"]["${CAT_ENT["key"]}"]["parts"][@]}"; do
 		pk=${CAT_IX["$CAT_SECT"]["${CAT_ENT["key"]}"]["parts"]["$i"]["kind"]}
 		pa=${CAT_IX["$CAT_SECT"]["${CAT_ENT["key"]}"]["parts"]["$i"]["as"]}
-		[ -e "$CAT_DATA/$pk/$pa" ] && got+=("$pk/$pa")
+		pa := cat_partrel "$pk" "$pa"
+		[ -e "$CAT_DATA/$pa" ] && got+=("$pa")
 	done
 	CAT_ST["installed"]["$id"]["version"]=${CAT_ENT["version"]}
 	CAT_ST["installed"]["$id"]["kind"]=${CAT_ENT["kind"]}
@@ -1987,8 +2003,9 @@ fn cat_current(kind) {
 		pa=${CAT_IX["$CAT_SECT"]["$key"]["parts"]["$i"]["as"]}
 		want=${CAT_IX["$CAT_SECT"]["$key"]["parts"]["$i"]["sha256"]}
 		[ -n "$want" ] || continue
-		[ -r "$CAT_DATA/$pk/$pa" ] || return 1
-		got := cat_sha "$CAT_DATA/$pk/$pa"
+		pa := cat_partrel "$pk" "$pa"
+		[ -r "$CAT_DATA/$pa" ] || return 1
+		got := cat_sha "$CAT_DATA/$pa"
 		[ "$got" = "$want" ] || return 1
 	done
 	return 0
@@ -2294,6 +2311,10 @@ filename -- a part decides where a file lands."
 		pname+=("$pn")
 		n=$((n + 1))
 	done
+	if [ "$kind" = glyphs ]; then
+		cat_putglyphs "$name" "$src" ptmp pname
+		return 0
+	fi
 	dest := cat_dest "$kind" "$name" "${CAT_ENT["dir"]}"
 	rel := cat_rel "$kind" "$name" "${CAT_ENT["dir"]}"
 	mkdir -p "${dest%/*}" || cat_die "cannot make ${dest%/*}"
@@ -2314,6 +2335,41 @@ filename -- a part decides where a file lands."
 		cat_say "installed $pk/$pn, which $name brings with it"
 	done
 	cat_say "installed $name as $dest"
+	return 0
+}
+
+# Place a glyph set, its names file at src and its parts (verified, in the
+# arrays named by tv and nv) as one folder: built beside the old one,
+# every folder 0755 and every file 0644 -- at system scope Blit reads it as
+# root and takes nothing writable by anyone else -- and renamed into place,
+# the old one moved aside first and taken away after, so a rescan never
+# meets half a set.
+fn cat_putglyphs(name, src, tv, nv) {
+	local d new old i
+	local -n tmps=$tv names=$nv
+
+	d=$CAT_DATA/glyphs
+	new=$d/.$name.new
+	old=$d/.$name.old
+	mkdir -p "$d" || cat_die "cannot make $d"
+	chmod 0755 "$d" 2> /dev/null
+	rm -rf "$new" "$old" 2> /dev/null
+	mkdir "$new" || cat_die "cannot make $new"
+	mv -f "$src" "$new/names" || cat_die "$name: cannot put its names in place"
+	for i in "${!tmps[@]}"; do
+		mv -f "${tmps["$i"]}" "$new/${names["$i"]}" ||
+			cat_die "$name: cannot put ${names["$i"]} in place"
+	done
+	chmod 0644 "$new"/* && chmod 0755 "$new" ||
+		cat_die "$name: cannot set the modes of $new"
+	[ -e "$d/$name" ] && { mv -f "$d/$name" "$old" || cat_die "cannot move $d/$name aside"; }
+	mv -f "$new" "$d/$name" || cat_die "cannot put $d/$name in place"
+	rm -rf "$old" 2> /dev/null
+	CAT_PLACED=("glyphs/$name/names")
+	for i in "${!names[@]}"; do
+		CAT_PLACED+=("glyphs/$name/${names["$i"]}")
+	done
+	cat_say "installed $name as $d/$name"
 	return 0
 }
 
@@ -2361,6 +2417,37 @@ fn cat_partok(kind, file) {
 	*.so | *.so.*) [ "$kind" = mods ] || return 1 ;;
 	esac
 	return 0
+}
+
+# Where a part lands, relative to the scope: at the root of its kind, or --
+# for a glyph set, whose files are one folder -- in the entry's own folder.
+fn cat_partrel(kind, file) {
+	if [ "$kind" = glyphs ]; then
+		ret "glyphs/${CAT_ENT["name"]}/$file"
+	else
+		ret "$kind/$file"
+	fi
+}
+
+# A glyph set's name is the id Blit gives it, after `x-`: 1 to 30 of a-z,
+# 0-9, `-` and `_` (ADR 0245 section 4), and it brings exactly its four
+# parts, each by the name Blit reads it by.
+fn cat_glok(name, key) {
+	local i pk pa n=0 g
+
+	case $name in
+	"" | *[!a-z0-9_-]*) return 1 ;;
+	esac
+	[ "${#name}" -le 30 ] || return 1
+	for i in "${!CAT_IX["$CAT_SECT"]["$key"]["parts"][@]}"; do
+		pk=${CAT_IX["$CAT_SECT"]["$key"]["parts"]["$i"]["kind"]}
+		pa=${CAT_IX["$CAT_SECT"]["$key"]["parts"]["$i"]["as"]}
+		[ "$pk" = glyphs ] || return 1
+		for g in "${CAT_GLPARTS[@]}"; do
+			[ "$g" = "$pa" ] && n=$((n + 1))
+		done
+	done
+	[ "$n" = "${#CAT_GLPARTS[@]}" ] && [ "$n" = "${#CAT_IX["$CAT_SECT"]["$key"]["parts"][@]}" ]
 }
 
 # Place a tarball: every member read out of it and written as a plain file.
@@ -2817,6 +2904,12 @@ fn cat_install(...names) {
 		if [ "$kind" = bundles ]; then
 			cat_bundlein "${CAT_ENT["id"]}"
 			continue
+		fi
+		if [ "$kind" = glyphs ] && { ! cat_glok "${CAT_ENT["name"]}" "${CAT_ENT["key"]}" ||
+		     [ "${CAT_ENT["bundle"]##*/}" != names ]; }; then
+			cat_die "$name: the index does not describe a glyph set Blit can take
+Refused. A glyph set's name is 1 to 30 of a-z, 0-9, - and _, its bundle is
+its names file, and it brings exactly ${CAT_GLPARTS[*]} (ADR 0245)."
 		fi
 		# Where the two kinds part. A script says what it is on the
 		# screen; its reader is the backstop, so an unverified
@@ -3291,6 +3384,9 @@ nothing behind them."
 				*) rm -rf "$CAT_DATA/$p" 2> /dev/null ;;
 				esac
 			done
+			# A glyph set's folder goes with its files, or a rescan
+			# would meet an empty one and say so.
+			[ "$kind" = glyphs ] && rmdir "$CAT_DATA/glyphs/$base" 2> /dev/null
 		fi
 		unset CAT_ST["installed"]["$name"]
 		cat_statesave

@@ -1355,6 +1355,7 @@ a Control Strip module
 a colour scheme
 a command
 a command; the file goes after it, in a terminal
+a glyph set
 a language
 a library
 a menu bar item

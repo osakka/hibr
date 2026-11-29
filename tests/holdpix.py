@@ -1908,7 +1908,7 @@ def hudrun(mode, wait_on):
 hl, fl = hudrun(None, 60)
 st = [x for x in fl if x["kind"] == "status"]
 check("a held program is told Blit's performance panel asks for its status",
-      "hud on" in hl and {"kind": "hello", "version": 5} in fl, (hl, fl))
+      "hud on" in hl and {"kind": "hello", "version": 6} in fl, (hl, fl))
 check("and its status reaches that Blit through hold as STA1, line for line",
       "sent 0" in hl and len(st) == 1 and st[0]["lines"] == ["fps=12 wakes=3", "held=0"]
       and not [x for x in fl if x.get("why") == "status"], (hl, fl))

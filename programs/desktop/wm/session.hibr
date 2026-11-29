@@ -152,6 +152,7 @@ dt_open() {
 	dt_tstamp "console"
 	# The chords kept from programs' windows, told to Blit (Gitea #530).
 	dt_has dt_keepsend && dt_keepsend
+	[ -n "${HIBR_HOLD-}" ] || dt_glyphsync
 	trap 'dt_onstop HUP' HUP
 	trap 'dt_onstop TERM' TERM
 	# What a cell left at the terminal's own default colour should darken

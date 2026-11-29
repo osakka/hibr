@@ -242,6 +242,7 @@ fn cat_kindname(k) {
 	mods) ret "Modules" ;;
 	cli) ret "Commands" ;;
 	lib) ret "Libraries" ;;
+	glyphs) ret "Glyph sets" ;;
 	*) ret "$k" ;;
 	esac
 }
@@ -369,6 +370,7 @@ fn cat_kindone(k) {
 	mods) t := dt_tr "a module" ;;
 	cli) t := dt_tr "a command" ;;
 	lib) t := dt_tr "a library" ;;
+	glyphs) t := dt_tr "a glyph set" ;;
 	*) t=$k ;;
 	esac
 	ret "$t"

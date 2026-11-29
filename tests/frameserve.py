@@ -3,10 +3,12 @@
 the only one since Blit 0.3.74: every line about a picture is
 `<WORD> <verb> <id> [arguments]`, the id the third word.
 
-    python3 tests/frameserve.py NAME TOKEN LOG [old|v3|nodma] [ver=X.Y.Z] [hello=SECS]
+    python3 tests/frameserve.py NAME TOKEN LOG [old|v3|nodma] [v5] [ver=X.Y.Z]
+                                [hello=SECS] [pagemax=N]
 
 With old it is a Blit older than 0.3.74, refusing a version 5 hello with
-EINVAL as that one does. v3 imports dmabufs (ADR 0223); without it, or with
+EINVAL as that one does. It takes a hello of version 5 or 6, as Blit 0.3.141
+does; with v5 it is a Blit older than that, refusing 6 with EINVAL. v3 imports dmabufs (ADR 0223); without it, or with
 nodma, the hello says dmabuf=0 and only memfd frames are taken.
 
 The performance panel (Blit ADR 0203): while a file LOG.hud exists the
@@ -33,6 +35,27 @@ do what Blit does when a peer's uid stops matching: "FRAME error 0 EACCES"
 to every connection, and each closed, which lets go of every dmabuf frame
 it held.
 
+Glyph sets (Blit ADR 0245 phase 2c, version 6 only; a version 5 client's
+GLYPHS line is `GLYPHS error <req> EINVAL`): `sets`, paged by after= and
+limit= (and cut to pagemax= sets a page, a stand-in's own knob, so paging
+is driven), `import` of five sealed memfds, `remove`, `rescan`, each
+answered `GLYPHS reply <req> <status> <length>` and JSON, and `GLYPHS
+changed 0 <generation>` to every version 6 connection when the view
+changes. Two shipped sets are always there (blit, nerd-fa). An import is
+checked as Blit checks it, in its order: three descriptors 403
+glyph_scope, not five 400 glyph_parts_invalid, an unsealed one 400, one
+over its limit 413, the signature 422 glyph_signature_invalid (the
+stand-in's key: the signature is SHA-512 over b"frameserve-glyph-key" and
+the manifest, 64 bytes), the manifest's grammar and its name against the
+set 422 glyph_manifest_invalid, each part's hash 422 glyph_hash_mismatch,
+the names' release against the manifest's 422 glyph_names_invalid, an
+administrator's set of that id 403 glyph_scope. LOG.sys, "name release" a
+line, is what the system sources hold, read by a rescan; LOG.http, the
+same, is what an administrator imported for this uid over HTTP, taken at
+once; while LOG.busy exists every import, removal and rescan is 409
+glyph_import_active, and its going is another's import finishing:
+`changed` to everyone. Every GLYPHS line is noted, kind "glyphs".
+
 It refuses what Blit refuses, since a stand-in that accepts anything cannot
 catch a client that sends the wrong thing: a wrong token, a frame before the
 hello, a memfd not sealed against shrinking, growing and writing, one too
@@ -42,6 +65,7 @@ Each refusal is also answered as Blit answers, "FRAME error <id> <code>\\n".
 """
 import collections
 import fcntl
+import hashlib
 import json
 import os
 import select
@@ -62,6 +86,8 @@ NODMA = not (len(sys.argv) > 4 and sys.argv[4] == "v3")
 VER = next((tuple(int(x) for x in a[4:].split(".")) for a in sys.argv[4:]
             if a.startswith("ver=")), (0, 3, 127))
 HELLOLATE = next((float(a[6:]) for a in sys.argv[4:] if a.startswith("hello=")), 0.0)
+V5 = "v5" in sys.argv[4:]
+PAGEMAX = next((int(a[8:]) for a in sys.argv[4:] if a.startswith("pagemax=")), 128)
 DELETED = collections.deque(maxlen=64)
 F_GET_SEALS = 1034
 SEALS = 0x0002 | 0x0004 | 0x0008
@@ -424,10 +450,189 @@ def status(data, fds):
     return out
 
 
+# Glyph sets (ADR 0245 phase 2c): the view this stand-in's one uid sees.
+GL = {"gen": 1, "busy": False}
+GLSHIPPED = ["blit", "nerd-fa"]
+GLSYS = {}      # id -> release, via dir
+GLUSER = {}     # id -> {"release", "via"}
+GLPARTS = ["glyphs.manifest", "glyphs.sig", "names", "font", "licence"]
+GLMAX = [512, 64, 4 << 20, 16 << 20, 256 << 10]
+GLKEY = b"frameserve-glyph-key"
+
+
+def glset(sid):
+    ver = hashlib.sha256(sid.encode()).hexdigest()
+    if sid in GLSHIPPED:
+        return {"id": sid, "owner": sid.split("-")[0], "scope": "terminal-local",
+                "version": ver, "count": 10, "faces": [sid], "source": "shipped"}
+    if sid in GLUSER:
+        u = GLUSER[sid]
+        inst = {"scope": "user", "uid": os.getuid(), "origin": "catalogue",
+                "via": u["via"], "verified": True, "state": "loaded",
+                "release": u["release"], "licence": None, "glyphs": 3, "bytes": 99}
+    else:
+        inst = {"scope": "system", "source": "/var/lib/hibr/glyphs",
+                "origin": "catalogue", "via": "dir", "verified": True,
+                "state": "loaded", "release": GLSYS[sid], "licence": None,
+                "glyphs": 3, "bytes": 99}
+    ver = hashlib.sha256((sid + inst["release"]).encode()).hexdigest()
+    return {"id": sid, "owner": "x", "scope": "terminal-local", "version": ver,
+            "count": 3, "faces": [sid], "source": "installed", "install": inst}
+
+
+def glproblem(status, code, detail="refused"):
+    return status, {"type": "about:blank", "title": code, "status": status,
+                    "code": code, "detail": detail}
+
+
+def glchanged(conns, vers):
+    GL["gen"] += 1
+    note(kind="glyphs", verb="changed", gen=GL["gen"])
+    for c, ok in list(conns.items()):
+        if ok and vers.get(c) == 6:
+            try:
+                c.send(b"GLYPHS changed 0 %d\n" % GL["gen"])
+            except OSError:
+                pass
+
+
+def glimport(sid, fds):
+    if len(fds) == 3:
+        return glproblem(403, "glyph_scope")
+    if len(fds) != 5:
+        return glproblem(400, "glyph_parts_invalid")
+    data = []
+    for i, fd in enumerate(fds):
+        try:
+            seals = fcntl.fcntl(fd, F_GET_SEALS)
+        except OSError:
+            seals = 0
+        st = os.fstat(fd)
+        if seals & SEALS != SEALS:
+            return glproblem(400, "glyph_parts_invalid", GLPARTS[i] + " not sealed")
+        if st.st_size <= 0 or st.st_size > GLMAX[i]:
+            return glproblem(413, "glyph_too_large", GLPARTS[i])
+        data.append(os.pread(fd, st.st_size, 0))
+    man, sig, names, font, lic = data
+    if hashlib.sha512(GLKEY + man).digest() != sig:
+        return glproblem(422, "glyph_signature_invalid")
+    lines = man.split(b"\n")
+    ok = man.endswith(b"\n") and len(lines) == 6 and lines[0] == b"blit-glyph-set-signature 1"
+    w = lines[1].split(b" ") if ok else []
+    ok = ok and len(w) == 3 and w[0] == b"set" and w[1].decode() == sid[2:] and \
+        w[2][:1].isdigit()
+    want = {}
+    for l, part in zip(lines[2:5] if ok else [], (b"font", b"names", b"licence")):
+        k = l.split(b" ")
+        if len(k) != 2 or k[0] != part or len(k[1]) != 64 or \
+                k[1].decode(errors="replace") != k[1].decode(errors="replace").lower():
+            ok = False
+            break
+        want[part] = k[1].decode()
+    if not ok:
+        return glproblem(422, "glyph_manifest_invalid")
+    for part, b in ((b"font", font), (b"names", names), (b"licence", lic)):
+        if hashlib.sha256(b).hexdigest() != want[part]:
+            return glproblem(422, "glyph_hash_mismatch", part.decode())
+    try:
+        rel = json.loads(names)["release"]
+    except (ValueError, KeyError, TypeError):
+        rel = None
+    if rel != w[2].decode():
+        return glproblem(422, "glyph_names_invalid")
+    if GLUSER.get(sid, {}).get("via") == "http":
+        return glproblem(403, "glyph_scope")
+    GLUSER[sid] = {"release": rel, "via": "frame"}
+    return 201, {"set": sid, "scope": "user", "origin": "catalogue",
+                 "verified": True, "allocated": 3}
+
+
+def glsys():
+    """The system sources as LOG.sys says they are: a rescan's whole run."""
+    want = {}
+    if os.path.exists(LOG + ".sys"):
+        for l in open(LOG + ".sys").read().splitlines():
+            if l.strip():
+                n, r = l.split()
+                want["x-" + n] = r
+    changed = want != GLSYS
+    GLSYS.clear()
+    GLSYS.update(want)
+    return changed
+
+
+def glyphline(conn, conns, vers, data, fds):
+    w = data.decode(errors="replace").rstrip("\n").split(" ")
+    req = w[2] if len(w) > 2 and w[2].isdigit() and len(w[2]) <= 10 else "0"
+    verb = w[1] if len(w) > 1 else ""
+    if vers.get(conn) != 6 or req == "0":
+        for fd in fds:
+            os.close(fd)
+        note(kind="glyphs", verb=verb, error="EINVAL", version=vers.get(conn))
+        conn.send(b"GLYPHS error %s EINVAL\n" % req.encode())
+        return
+    args = w[3:]
+    changed = False
+    sid = args[0] if args else ""
+    try:
+        if fds and verb != "import":
+            status, body = glproblem(400, "glyph_parts_invalid")
+        elif GL["busy"] and verb in ("import", "remove", "rescan"):
+            status, body = glproblem(409, "glyph_import_active")
+        elif verb == "sets":
+            after, limit, bad = None, 128, False
+            for a in args:
+                if a.startswith("after="):
+                    after = a[6:]
+                elif a.startswith("limit=") and a[6:].isdigit() and 1 <= int(a[6:]) <= 128:
+                    limit = int(a[6:])
+                else:
+                    bad = True
+            if bad:
+                status, body = glproblem(400, "malformed_query")
+            else:
+                ids = sorted(set(GLSHIPPED) | set(GLSYS) | set(GLUSER))
+                ids = [i for i in ids if after is None or i > after]
+                page = ids[:min(limit, PAGEMAX)]
+                status, body = 200, {"generation": GL["gen"],
+                                     "sets": [glset(i) for i in page],
+                                     "more": len(ids) > len(page)}
+        elif verb == "import" and len(args) == 1 and sid.startswith("x-"):
+            status, body = glimport(sid, fds)
+            changed = status == 201
+        elif verb == "remove" and len(args) == 1:
+            u = GLUSER.get(sid)
+            if not u:
+                status, body = glproblem(404, "uninstalled")
+            elif u["via"] != "frame":
+                status, body = glproblem(403, "glyph_scope")
+            else:
+                del GLUSER[sid]
+                changed = True
+                status, body = 200, {"set": sid, "scope": "user",
+                                     "uid": os.getuid(), "removed": True}
+        elif verb == "rescan" and not args:
+            changed = glsys()
+            status, body = 200, {"rescanned": True, "sets": sorted(GLSYS)}
+        else:
+            status, body = glproblem(400, "malformed_query")
+    finally:
+        for fd in fds:
+            os.close(fd)
+    note(kind="glyphs", verb=verb, req=int(req), status=status, set=sid or None,
+         code=body.get("code") if isinstance(body, dict) else None,
+         ids=[x["id"] for x in body["sets"]] if verb == "sets" and status == 200 else None)
+    if changed:
+        glchanged(conns, vers)
+    js = json.dumps(body, separators=(",", ":")).encode()
+    conn.send(b"GLYPHS reply %s %d %d\n" % (req.encode(), status, len(js)) + js)
+
+
 def main():
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
     srv.bind("\0" + NAME.lstrip("@"))
     srv.listen(8)
+    glsys()
     note(kind="listening")
     conns = {}
     vers = {}
@@ -492,6 +697,19 @@ def main():
             at = open(LOG + ".keys").read().strip()
             os.unlink(LOG + ".keys")
             sendkeys(routes, at or "10.00 10.00")
+        if os.path.exists(LOG + ".http"):
+            for l in open(LOG + ".http").read().splitlines():
+                if l.strip():
+                    n, rel = l.split()
+                    GLUSER["x-" + n] = {"release": rel, "via": "http"}
+            os.unlink(LOG + ".http")
+            glchanged(conns, vers)
+        busy = os.path.exists(LOG + ".busy")
+        if busy != GL["busy"]:
+            GL["busy"] = busy
+            note(kind="glyphs", verb="busy", on=busy)
+            if not busy:
+                glchanged(conns, vers)
         now = os.path.exists(LOG + ".hud")
         if now != hud:
             hud = now
@@ -524,7 +742,7 @@ def main():
                 for fd in fds:
                     os.close(fd)
                 ver = struct.unpack("<I", data[8:12])[0] if len(data) >= 12 else 0
-                if data[:8] != b"BLITFRM1" or OLD or ver != 5:
+                if data[:8] != b"BLITFRM1" or OLD or ver not in ((5,) if V5 else (5, 6)):
                     note(kind="refused", why="hello-version", version=ver)
                     s.send(b"ERROR 0 EINVAL\n")
                     del conns[s]
@@ -570,6 +788,9 @@ def main():
                 continue
             if data[:8] == b"DISPLAY ":
                 rateline(s, data, fds)
+                continue
+            if data[:7] == b"GLYPHS ":
+                glyphline(s, conns, vers, data, fds)
                 continue
             frame(s, images, data, fds)
 

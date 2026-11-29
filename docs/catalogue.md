@@ -19,9 +19,9 @@ catalogue install apps/
 
 A kind with a trailing slash is every entry of that kind, so
 `catalogue install themes/` is every theme and `catalogue install apps/` is a
-desktop. Nine kinds are the scan roots the desktop reads, and four more are described below: `apps`,
+desktop. Nine kinds are the scan roots the desktop reads, and five more are described below: `apps`,
 `system`, `control-panel`, `control-strip`, `menubar`, `savers`, `themes`,
-`colours`, `lang`, then `mods`, `cli`, `lib` and `bundles`.
+`colours`, `lang`, then `mods`, `cli`, `lib`, `glyphs` and `bundles`.
 
 The whole of it rests on one fact, which is why there is so little machinery
 here: **an app is a folder of plain files, and installing one is placing a
@@ -204,6 +204,25 @@ the first copy of a name winning -- so a name hibr ships is always hibr's,
 and a copy of it anywhere else is not read at all. A file is a library
 only if it sets its own `*_LIBDONE=1` on a line of its own, which is what
 the desktop looks for.
+
+`glyphs` is a **glyph set** for Blit: an icon font Blit's maintainer has
+signed, which Blit draws at codepoints of its own and a program names as
+`x-<name>/<glyph>` (Blit ADR 0245, hibr
+[ADR 0064](adr/0064-glyph-sets-reach-each-displays-blit.md)). It lands as
+one folder of five files, `glyphs/<name>/`, holding `names` (the entry's own
+file, the set's names in JSON), `font`, `licence`, `glyphs.manifest` and
+`glyphs.sig` (its four parts, each with its own `sha256`), built beside the
+old folder and renamed into place, every folder `0755` and every file
+`0644`. The catalogue only places it -- Blit verifies its own signature over
+the manifest, whatever hibr's index says. With `--system` it lands in
+`$HIBR_SYSDIR/glyphs`, which is the folder Blit reads as root on a rescan
+(its `glyph_system_dirs`), for every session; at your own scope each
+display's Blit is handed it by that display: hold's client for each display
+of a held desktop, at every attach, or the console's own connection where
+nothing is between. The desktop tells them on every rescan, which is what
+the catalogue asks of it after an install. `hold glyphs` and `console
+glyphs` say what each display's Blit holds. A name is 1 to 30 of `a-z`,
+`0-9`, `-` and `_`, the id Blit gives the set after `x-`.
 
 `bundles` is not a place at all: a bundle has no
 file of its own, only a list of other entries installed together. See
