@@ -274,6 +274,8 @@ void cn_ddrop(sh *s, unsigned sid);
 void cn_danswers(void (*fn)(void *ctx, const char *line), void *ctx);
 int cn_dinput(sh *s, unsigned sid, const char *verb, const char *path);
 int cn_dsay(sh *s, const char *line);
+int cn_dbfon(sh *s, const char *line);
+int cn_dbfread(void *ctx, int fd);
 extern char *cn_keepl;
 extern str cn_kbls, cn_kbres;
 extern long cn_kbcur, cn_kbgen;

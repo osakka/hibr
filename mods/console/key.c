@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 
 #include "cn.h"
+#include "../blitfr.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -344,6 +345,7 @@ int cn_wait1(int ms)
 	struct timespec ts;
 	sigset_t blk, old;
 	int k, mx, i, e, w;
+	long gw;
 
 	sigemptyset(&blk);
 	sigaddset(&blk, SIGWINCH);
@@ -369,6 +371,11 @@ int cn_wait1(int ms)
 			mx = cn_wfd[i];
 	}
 	mx = cn_fdhookset(&r, mx);
+	gw = bf_glwait();
+	if (gw >= 0 && (ms < 0 || gw < ms))
+		ms = (int)gw;
+	else
+		gw = -1;
 	ts.tv_sec = ms / 1000;
 	ts.tv_nsec = (long)(ms % 1000) * 1000000L;
 	k = pselect(mx + 1, &r, 0, 0, ms < 0 ? 0 : &ts, &old);
@@ -387,6 +394,10 @@ int cn_wait1(int ms)
 			if (cn_wis((size_t)i) && FD_ISSET(cn_wfd[i], &r))
 				return 2;
 		return w ? 2 : 3;
+	}
+	if (k == 0 && gw >= 0) {
+		bf_gltick();
+		return 3;
 	}
 	if (k == 0)
 		return 0;

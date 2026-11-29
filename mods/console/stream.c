@@ -436,6 +436,28 @@ void cn_dans(const char *line)
 	s_free(&o);
 }
 
+/* The console's own frame socket, nothing between it and Blit, open and
+   read by the wait, or -1: a new connection is asked again what the last
+   was asked, but for the line about to be said. */
+int cn_dbfon(sh *s, const char *line)
+{
+	int fd = cn_bfconn();
+
+	if (fd < 0)
+		return -1;
+	bf_answer = cn_dans;
+	if (cn_dbfhook != fd) {
+		cn_fdhook(fd, cn_dbfread, s);
+		cn_dbfhook = fd;
+		cn_keepnobtn = 0;
+		if (cn_kbasked && strcmp(line, "KEYBOARD list"))
+			bf_say(fd, "KEYBOARD list");
+		if (cn_rateasked && strcmp(line, "DISPLAY rate"))
+			bf_say(fd, "DISPLAY rate");
+	}
+	return fd;
+}
+
 /* Readable: the console's own frame socket, nothing between it and Blit. */
 int cn_dbfread(void *ctx, int fd)
 {
@@ -794,21 +816,9 @@ int cn_dsay(sh *s, const char *line)
 		}
 		return hf->input(cn_d3, line);
 	}
-	fd = cn_bfconn();
+	fd = cn_dbfon(s, line);
 	if (fd < 0)
 		return 0;
-	bf_answer = cn_dans;
-	if (cn_dbfhook != fd) {
-		cn_fdhook(fd, cn_dbfread, s);
-		cn_dbfhook = fd;
-		cn_keepnobtn = 0;
-		/* A new connection to Blit: what was asked on the last one is
-		   asked again, since that one's answers stopped with it. */
-		if (cn_kbasked && strcmp(line, "KEYBOARD list"))
-			bf_say(fd, "KEYBOARD list");
-		if (cn_rateasked && strcmp(line, "DISPLAY rate"))
-			bf_say(fd, "DISPLAY rate");
-	}
 	if (cn_keepnobtn && !strncmp(line, "INPUT keep", 10)) {
 		str o;
 		int ok;

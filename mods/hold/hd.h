@@ -264,7 +264,20 @@ enum {
 	/* Every app's pictures, `pid slots frames refused bytes early` a
 	   line, for `hold apps`. Its own request for the reason HD_GFXLIST
 	   is. */
-	HD_APPLIST = '3'
+	HD_APPLIST = '3',
+	/* Glyph sets (Blit ADR 0245): a request from the desktop, after the
+	   catalogue placed or took away a set, answered with nothing: the
+	   server passes it on to every display whose client has its Blit's
+	   frame socket, and each brings its Blit up to date with the
+	   person's own sets (bf_glsync, a rescan first). An older server
+	   closes the request, an older client ignores it. */
+	HD_GLSYNC = '4',
+	/* From a client: what its display's Blit was last read to hold, as
+	   bf_glreport says it, a set a line; sent after each read. */
+	HD_GLREP = '5',
+	/* Each display's glyph sets, its name before each of its lines, for
+	   `hold glyphs`. Its own request for the reason HD_GFXLIST is. */
+	HD_GLLIST = '6'
 };
 
 /* What one pass reads of the program's output: a pty hands over about 4 kB
@@ -462,6 +475,8 @@ struct hd_cli {
 	str dmafmt;
 	/* Whether its Blit's performance panel asks for status (HD_HUD). */
 	int hud;
+	/* The glyph sets its Blit was last read to hold (HD_GLREP). */
+	str glrep;
 	unsigned *fsid;
 	unsigned long long *fsseq;
 	size_t fsn;
@@ -614,6 +629,7 @@ int hd_dial(const char *path);
 int hd_askfd(int fd, int type, const char *p, size_t n, str *reply);
 int hd_ask(const char *path, int type, str *reply);
 int hd_askp(const char *path, int type, const char *p, size_t n, str *reply);
+int hd_glyphs(sh *s, int ac, char **av);
 void hd_size(int *sz);
 void hd_sizepx(int *sz);
 void hd_selftitle(const char *what, const char *path);

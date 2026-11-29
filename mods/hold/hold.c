@@ -448,6 +448,31 @@ int hd_fdlist(sh *s, int ac, char **av)
 	return HIBR_OK;
 }
 
+/* The glyph sets each display's Blit holds, its name and then
+   "id version scope via state release" a line: hold glyphs [name]. With
+   sync, every display brings its Blit up to date with the person's own
+   sets first asking it to read its system sources again (Blit ADR 0245):
+   hold glyphs sync [name], what the desktop does on a rescan. */
+int hd_glyphs(sh *s, int ac, char **av)
+{
+	int sync = ac > 2 && !strcmp(av[2], "sync"), ok;
+	str path, r;
+
+	s_init(&path);
+	if (!hd_which(ac > 2 + sync ? av[2 + sync] : 0, &path)) {
+		s_free(&path);
+		return 2;
+	}
+	s_init(&r);
+	ok = sync ? hd_askp(path.p, HD_GLSYNC, 0, 0, &r)
+		  : hd_ask(path.p, HD_GLLIST, &r);
+	s_free(&path);
+	if (ok && !sync)
+		hd_ret(s, r.p ? r.p : "");
+	s_free(&r);
+	return ok ? HIBR_OK : HIBR_FAIL;
+}
+
 /* Hand the server of the session this program is in one frame, on a
    connection of its own: what the console calls through "holdframes". */
 int hd_frame(sh *s, const unsigned char *h, int mfd)
@@ -956,6 +981,8 @@ int m_hold(sh *s, int ac, char **av)
 		return hd_frames(s, ac, av);
 	if (!strcmp(sub, "descriptors"))
 		return hd_fdlist(s, ac, av);
+	if (!strcmp(sub, "glyphs"))
+		return hd_glyphs(s, ac, av);
 	if (!strcmp(sub, "apps"))
 		return hd_appsv(s, ac, av);
 	if (!strcmp(sub, "stats"))

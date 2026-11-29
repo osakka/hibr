@@ -2,6 +2,7 @@
 
 #include "cn.h"
 #include "../uni.h"
+#include "../blitfr.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1191,6 +1192,37 @@ int m_console(sh *s, int ac, char **av)
 		}
 		if (was && !cn_canedit())
 			cn_imgunedit();
+		return HIBR_OK;
+	}
+	/* The person's own glyph sets in the Blit this console draws straight
+	   onto (Blit ADR 0245), where nothing is between: `console glyphs
+	   sync` opens the frame socket if it is not and brings that Blit up to
+	   date, a rescan of its system sources first; `console glyphs` is what
+	   it was last read to hold, "id version scope via state release" a
+	   set. Status 1 where there is no such socket, or it speaks no glyph
+	   sets: a held console's displays are hold's (`hold glyphs`). */
+	if (!strcmp(sub, "glyphs")) {
+		const char *m = ac > 2 ? av[2] : "";
+		str o;
+
+		if (!strcmp(m, "sync")) {
+			if (cn_dbfon(s, "") < 0 || bf_ver < 6)
+				return HIBR_FAIL;
+			bf_glsync(1);
+			return HIBR_OK;
+		}
+		if (*m) {
+			lg(HIBR_LERR, "usage: console glyphs [sync]");
+			return 2;
+		}
+		s_init(&o);
+		s_cat(&o, bf_glreport());
+		while (o.n && o.p[o.n - 1] == '\n')
+			o.p[--o.n] = 0;
+		hibr_ret(s, o.p ? o.p : "");
+		if (!s->bind && o.n)
+			printf("%s\n", o.p);
+		s_free(&o);
 		return HIBR_OK;
 	}
 	/* Whether a window's picture goes by descriptor (Blit ADR 0202): auto

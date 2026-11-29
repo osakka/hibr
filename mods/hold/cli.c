@@ -40,6 +40,14 @@ void hd_clians(const char *line)
 		hd_send(hd_clis, HD_FRMANS, line, strlen(line));
 }
 
+/* What this display's Blit was read to hold of the glyph sets, for the
+   server to report per display (Blit ADR 0245). */
+void hd_clirep(const char *rep)
+{
+	if (hd_clis >= 0)
+		hd_send(hd_clis, HD_GLREP, rep, strlen(rep));
+}
+
 void hd_onwinch(int n)
 {
 	(void)n;
@@ -257,6 +265,7 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 	   whatever shell started it, and may name another session or none. */
 	hd_clis = s;
 	bf_answer = hd_clians;
+	bf_glrep = hd_clirep;
 	bfd = bf_open();
 	/* Which Blit it is, before the server hears it takes frames and
 	   tells it every route there is: what a picture may be drawn as
@@ -280,6 +289,11 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 	if (early.n)
 		hd_send(s, HD_DATA, early.p, early.n);
 	s_free(&early);
+	/* The person's glyph sets brought to this display's Blit, at every
+	   attach and so after a renew too: a new connection reads its view
+	   afresh (Blit ADR 0245). */
+	if (bfd >= 0)
+		bf_glsync(1);
 	hd_selftitle("attached", path);
 	fflush(0);
 	raw = sv;
@@ -312,11 +326,12 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 			q[2].revents = 0;
 			nq = 3;
 		}
-		if (poll(q, (nfds_t)nq, -1) < 0) {
+		if (poll(q, (nfds_t)nq, (int)bf_glwait()) < 0) {
 			if (errno == EINTR)
 				continue;
 			break;
 		}
+		bf_gltick();
 		if (q[0].revents) {
 			k = read(0, rb.p, rb.cap - 1);
 			if (k <= 0) {
@@ -349,6 +364,7 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 			if (bf_drain(bfd, &hud) < 0) {
 				close(bfd);
 				bfd = -1;
+				bf_glreset(-1);
 				hud = 0;
 				hd_send(s, HD_FDCAP, (const char *)&zero,
 					sizeof zero);
@@ -370,6 +386,7 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 
 					close(bfd);
 					bfd = -1;
+					bf_glreset(-1);
 					hd_send(s, HD_FDCAP, (const char *)&zero,
 						sizeof zero);
 				}
@@ -405,6 +422,9 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 					hd_send(s, HD_FRMANS, e.p, e.n);
 					s_free(&e);
 				}
+			} else if (t == HD_GLSYNC) {
+				if (bfd >= 0)
+					bf_glsync(1);
 			} else if (t == HD_STATUS) {
 				if (bfd >= 0 && hud)
 					bf_status(bfd, in.p, in.n);
@@ -431,8 +451,10 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 	   takes a new connection's frames for the same ids. */
 	if (bfd >= 0)
 		close(bfd);
+	bf_glreset(-1);
 	hd_clis = -1;
 	bf_answer = 0;
+	bf_glrep = 0;
 	sigaction(SIGWINCH, &oa, 0);
 	if (renew) {
 		tcsetattr(0, TCSADRAIN, &sv);

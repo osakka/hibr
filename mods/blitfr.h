@@ -160,4 +160,37 @@ int bf_drain(int fd, int *hud);
    bf_status in blitfr.c for what is cut). 1 when it went. */
 int bf_status(int fd, const char *p, size_t n);
 
+/* Glyph sets over the frame channel (Blit ADR 0245 phase 2c, version 6):
+   the person's own sets, placed by the catalogue in
+   $XDG_DATA_HOME/hibr/glyphs/<name>/, brought into the display's Blit on
+   the one connection this process has to it. bf_ver is the version the
+   last hello was taken at (6, or 5 from a Blit older than 0.3.141, which
+   has no glyph sets). */
+extern int bf_ver;
+
+/* A new connection, or -1 for none: what was asked on the last is gone.
+   bf_dial calls it. */
+void bf_glreset(int fd);
+
+/* Bring the display's Blit up to date: rescan 1 asks it to read its system
+   sources first. Asked again while one runs, it runs once more after. */
+void bf_glsync(int rescan);
+
+/* One GLYPHS message (a reply, a change, a refusal), n bytes at m, as
+   bf_drain hands it over. */
+void bf_glmsg(const char *m, size_t n);
+
+/* How many ms until a sync held by Blit being busy (409) is tried again,
+   or -1 when none is; and try it, once due. */
+long bf_glwait(void);
+void bf_gltick(void);
+
+/* What the display's Blit was last read to hold, a set a line:
+   "id version scope via state release", "-" for what a set has not
+   (a shipped set's scope is "shipped"), and a set that could not be
+   brought there as "id - user frame failed reason". Handed to bf_glrep,
+   when it is set, after each read. */
+const char *bf_glreport(void);
+extern void (*bf_glrep)(const char *rep);
+
 #endif

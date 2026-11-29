@@ -433,6 +433,7 @@ void cn_fdfail(void)
 	if (cn_bfd >= 0)
 		close(cn_bfd);
 	cn_bfd = -1;
+	bf_glreset(-1);
 	cn_hud = 0;
 	cn_imgfd = 0;
 	cn_imgfddrop();

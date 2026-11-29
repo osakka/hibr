@@ -121,6 +121,7 @@ void hd_cdrop(vec *cls, int fd)
 			s_free(&cn->title);
 			s_free(&cn->ptrsh);
 			s_free(&cn->dmafmt);
+			s_free(&cn->glrep);
 			free(cn);
 			cls->p[i] = cls->p[--cls->n];
 			return;
@@ -1027,6 +1028,40 @@ void hd_conn(int c, vec *cls, int id, int tid, int m, int *quit, int *upg)
 		hd_send(c, HD_HUDQ, on ? "on" : "off", on ? 2 : 3);
 		break;
 	}
+	case HD_GLSYNC: {
+		size_t ci;
+
+		for (ci = 0; ci < cls->n; ci++) {
+			struct hd_cli *cn2 = cls->p[ci];
+
+			if (cn2->fdok)
+				hd_send(cn2->fd, HD_GLSYNC, 0, 0);
+		}
+		hd_send(c, HD_GLSYNC, "", 0);
+		break;
+	}
+	case HD_GLLIST: {
+		size_t ci;
+		const char *l, *e;
+
+		s_init(&o);
+		for (ci = 0; ci < cls->n; ci++) {
+			struct hd_cli *cn2 = cls->p[ci];
+
+			for (l = cn2->glrep.p; l && *l; l = e) {
+				e = strchr(l, '\n');
+				e = e ? e + 1 : l + strlen(l);
+				if (o.n)
+					s_ch(&o, '\n');
+				s_cat(&o, cn2->name.p ? cn2->name.p : "");
+				s_ch(&o, ' ');
+				s_add(&o, l, (size_t)(e - l) - (e[-1] == '\n'));
+			}
+		}
+		hd_send(c, HD_GLLIST, o.p, o.n);
+		s_free(&o);
+		break;
+	}
 	case HD_FDLIST: {
 		size_t ci;
 
@@ -1579,13 +1614,22 @@ void hd_loop(sh *s, const char *path, int l, int m, int id, int tid,
 					   frame it held, whoever sent it:
 					   Blit drops a connection's dmabufs
 					   with it. */
-					if (!v)
+					if (!v) {
 						hd_f3client(fd);
+						s_free(&cn->glrep);
+					}
 					cn->fsn = 0;
 					lg(HIBR_LDBG, "hold: a display %s frames by descriptor",
 					   v ? "takes" : "no longer takes");
 					if (v)
 						hd_inreplay(cn);
+				}
+			} else if (t == HD_GLREP) {
+				struct hd_cli *cn = hd_cfind(&cls, fd);
+
+				if (cn) {
+					cn->glrep.n = 0;
+					s_add(&cn->glrep, in.p ? in.p : "", in.n);
 				}
 			} else if (t == HD_CARRY && in.n == 2 * sizeof(int)) {
 				struct hd_cli *cn = hd_cfind(&cls, fd);
@@ -1947,6 +1991,7 @@ void hd_crenew(struct hd_cli *cn)
 	cn->dma = 0;
 	s_free(&cn->dmafmt);
 	s_init(&cn->dmafmt);
+	s_free(&cn->glrep);
 	cn->hud = 0;
 	cn->fsn = 0;
 	cn->inrep = 0;
