@@ -54,7 +54,9 @@ line, is what the system sources hold, read by a rescan; LOG.http, the
 same, is what an administrator imported for this uid over HTTP, taken at
 once; while LOG.busy exists every import, removal and rescan is 409
 glyph_import_active, and its going is another's import finishing:
-`changed` to everyone. Every GLYPHS line is noted, kind "glyphs".
+`changed` to everyone. Every GLYPHS line is noted, kind "glyphs", its
+answer's status as "http": never as "status", the word a suite counting
+STA1 lines looks for in this log.
 
 It refuses what Blit refuses, since a stand-in that accepts anything cannot
 catch a client that sends the wrong thing: a wrong token, a frame before the
@@ -619,7 +621,7 @@ def glyphline(conn, conns, vers, data, fds):
     finally:
         for fd in fds:
             os.close(fd)
-    note(kind="glyphs", verb=verb, req=int(req), status=status, set=sid or None,
+    note(kind="glyphs", verb=verb, req=int(req), http=status, set=sid or None,
          code=body.get("code") if isinstance(body, dict) else None,
          ids=[x["id"] for x in body["sets"]] if verb == "sets" and status == 200 else None)
     if changed:

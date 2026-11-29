@@ -206,7 +206,7 @@ p, lg, env = fdsrv("pagemax=2")
 open(lg + ".sys", "w").write("sysset 3.0\n")
 nm = held()
 t = attach(nm, env)
-imp = wait(lambda: len(gl(lg, verb="import", status=201)) >= 2 and
+imp = wait(lambda: len(gl(lg, verb="import", http=201)) >= 2 and
            report_of(nm) and line(report_of(nm), "x-arrows") and report_of(nm))
 L = log(lg)
 hello = [x for x in L if x["kind"] == "hello"]
@@ -219,8 +219,8 @@ check("and asks Blit to read its system sources first, then the view a page at a
       g[:8])
 check("every set of the person's folder the view lacks is imported: five sealed "
       "parts in Blit's order, its signature, manifest and hashes all taken",
-      sorted(x["set"] for x in gl(lg, verb="import", status=201)) == ["x-arrows", "x-icons"]
-      and not gl(lg, verb="import", status=400) and not gl(lg, verb="import", status=422),
+      sorted(x["set"] for x in gl(lg, verb="import", http=201)) == ["x-arrows", "x-icons"]
+      and not gl(lg, verb="import", http=400) and not gl(lg, verb="import", http=422),
       g)
 rep = report_of(nm)
 check("the display reports what its Blit holds, read again after the imports, "
@@ -240,17 +240,17 @@ check("the catalogue updates a set in place and removes one with its folder",
 n0 = len(L)
 st, _ = hibr("need hold; hold glyphs sync %s" % nm)
 wait(lambda: [x for x in log(lg)[n0:] if x["kind"] == "glyphs" and
-              x["verb"] == "remove" and x.get("status") == 200] and
+              x["verb"] == "remove" and x.get("http") == 200] and
      line(report_of(nm), "x-icons") and line(report_of(nm), "x-icons")[6] == "1.1")
 g = [x for x in log(lg)[n0:] if x["kind"] == "glyphs"]
 check("hold glyphs sync reaches every display: a rescan, then the release the "
       "folder has now imported over the old",
       st == 0 and g and g[0]["verb"] == "rescan" and
-      [x for x in g if x["verb"] == "import" and x["set"] == "x-icons" and x["status"] == 201],
+      [x for x in g if x["verb"] == "import" and x["set"] == "x-icons" and x["http"] == 201],
       g)
 rep = report_of(nm)
 check("and a set the folder no longer has is taken off that Blit",
-      [x for x in g if x["verb"] == "remove" and x["set"] == "x-arrows" and x["status"] == 200]
+      [x for x in g if x["verb"] == "remove" and x["set"] == "x-arrows" and x["http"] == 200]
       and line(rep, "x-arrows") is None and line(rep, "x-icons")[6] == "1.1", (g, rep))
 
 # ---- Blit busy -------------------------------------------------------------
@@ -259,14 +259,14 @@ wait(lambda: gl(lg, verb="busy", on=True), 3)
 mkset("later", "1.0")
 n0 = len(log(lg))
 hibr("need hold; hold glyphs sync %s" % nm)
-busy = wait(lambda: [x for x in log(lg)[n0:] if x.get("status") == 409])
+busy = wait(lambda: [x for x in log(lg)[n0:] if x.get("http") == 409])
 check("Blit busy with another import answers 409, and the client holds rather "
       "than counting the set as refused",
       busy and not [x for x in log(lg)[n0:] if x.get("verb") == "import" and
-                    x.get("status") == 201], log(lg)[n0:])
+                    x.get("http") == 201], log(lg)[n0:])
 os.unlink(lg + ".busy")
 ok = wait(lambda: [x for x in log(lg)[n0:] if x.get("verb") == "import" and
-                   x.get("set") == "x-later" and x.get("status") == 201])
+                   x.get("set") == "x-later" and x.get("http") == 201])
 check("and imports it once Blit says it has changed", ok, log(lg)[n0:])
 
 # ---- refusals: reported, and never tried twice on one connection ----------
@@ -277,13 +277,13 @@ wait(lambda: gl(lg, verb="import", set="x-forged") and gl(lg, verb="import", set
 rep = wait(lambda: line(report_of(nm), "x-forged") and report_of(nm))
 check("a change Blit announces is read: an administrator's set for this uid is "
       "seen, and the person's own of that id refused 403 and reported",
-      gl(lg, verb="import", set="x-admin", status=403) and
+      gl(lg, verb="import", set="x-admin", http=403) and
       any(l.split()[1:2] == ["x-admin"] and "http loaded 4.0" in l
           for l in (rep or "").splitlines()) and
       any(l.split()[1:2] == ["x-admin"] and "failed glyph_scope:403" in l
           for l in (rep or "").splitlines()), rep)
 check("a forged set is refused by its signature and reported, with the reason",
-      gl(lg, verb="import", set="x-forged", status=422, code="glyph_signature_invalid") and
+      gl(lg, verb="import", set="x-forged", http=422, code="glyph_signature_invalid") and
       any(l.split()[1:2] == ["x-forged"] and "glyph_signature_invalid:422" in l
           for l in (rep or "").splitlines()), rep)
 n0 = len(log(lg))
@@ -330,7 +330,7 @@ wait(lambda: os.path.exists(out) and "x-solo" in open(out).read())
 t.quit(None, 0.3)
 txt = open(out).read() if os.path.exists(out) else ""
 check("unheld, console glyphs sync brings the console's own Blit up to date",
-      "sync 0" in txt and gl(lg, verb="import", set="x-solo", status=201), txt)
+      "sync 0" in txt and gl(lg, verb="import", set="x-solo", http=201), txt)
 check("and console glyphs is what that Blit holds, a set a line",
       any(l.split()[:1] == ["x-solo"] and l.split()[2:5] == ["user", "frame", "loaded"]
           for l in txt.splitlines()), txt)
