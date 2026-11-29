@@ -432,7 +432,7 @@ fn dt_regread(file, as = "") {
 				if [ -n "${DT_REGREC["defs"]["$k"]+x}" ]; then
 					declare -g "$k=${DT_REGREC["defs"]["$k"]}"
 				else
-					dt_log "registrations: $file keeps $k with no default written out; kept with none"
+					dt_log "registrations: $file:${DT_REGREC["regs"][$i][2]-?}: keeps $k with no default written out, so the setting starts empty until it is set"
 				fi
 			done
 		fi
@@ -444,6 +444,43 @@ fn dt_regread(file, as = "") {
 			dt_log "registrations: $file:${DT_REGREC["regs"][$i][2]-?}: $n refused its words"
 	done
 	return "$st"
+}
+
+# The default a top-level line writes for the kept setting k, read and never
+# run: the forms tools/hostaudit.py's isdefault takes as a default (Gitea
+# #656) -- `k="${k-v}"`, `k=${k:-v}`, `k="${k:=v}"`, `: "${k=v}"` -- on
+# their own, inside `declare -g` (any of its flags) or beside other
+# assignments on the line, and the plain `k="v"` and `k=v`. The value is
+# written out, or one level of another variable's default,
+# `k="${k:-${Y:-v}}"` or `k="${k:-$Y}"`, which is that variable as this
+# process has it, read by name (Y is a name, so nothing runs). Anything else
+# -- a substitution, an expansion further in -- is no default: status 1.
+# tests/regread.py holds both readers to one table of lines.
+fn dt_regdefault(k, ln) {
+	local a='(^|[[:space:];])' e='([[:space:];]|$)' lit='[^}$`\\"]*' y
+
+	ln=${ln#"${ln%%[![:space:]]*}"}
+	ln=${ln%"${ln##*[![:space:]]}"}
+	[[ $ln =~ ^declare[[:space:]]+-g[a-zA-Z]*[[:space:]]+(.*)$ ]] && ln=${BASH_REMATCH[1]}
+	if [[ $ln =~ $a$k=\"?\$\{$k:?[-=]($lit)\}\"?$e ]] ||
+		[[ $ln =~ $a:[[:space:]]+\"?\$\{$k:?=($lit)\}\"?$e ]]; then
+		ret "${BASH_REMATCH[2]}"
+	fi
+	if [[ $ln =~ $a$k=\"?\$\{$k:?[-=]\$\{([A-Za-z_][A-Za-z0-9_]*)(:?)[-=]($lit)\}\}\"?$e ]]; then
+		y=${BASH_REMATCH[2]}
+		if [ -n "${BASH_REMATCH[3]}" ]; then
+			ret "${!y:-${BASH_REMATCH[4]}}"
+		fi
+		ret "${!y-${BASH_REMATCH[4]}}"
+	fi
+	if [[ $ln =~ $a$k=\"?\$\{$k:?[-=]\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?\}\"?$e ]]; then
+		y=${BASH_REMATCH[2]}
+		ret "${!y-}"
+	fi
+	if [[ $ln =~ $a$k=\"($lit)\"$e ]] || [[ $ln =~ $a$k=([^\$\`\\\"\'[:space:]\;\&\|\(\)\<\>]*)$e ]]; then
+		ret "${BASH_REMATCH[2]}"
+	fi
+	return 1
 }
 
 # What reading a file finds, into DT_REGREC: every registration at its top
@@ -486,14 +523,7 @@ fn dt_regparse(file) {
 		k=${v["vars"][$i]["name"]-}
 		[[ $k =~ ^[A-Z][A-Z0-9_]*$ ]] || continue
 		ln=${lines[$((${v["vars"][$i]["span"]["line"]:-0} - 1))]-}
-		ln=${ln#"${ln%%[![:space:]]*}"}
-		ln=${ln%"${ln##*[![:space:]]}"}
-		if [[ $ln =~ ^$k=\"?\$\{$k:?-([^\}\$\`\\\"]*)\}\"?$ ]] ||
-			[[ $ln =~ ^:\ \"?\$\{$k:?=([^\}\$\`\\\"]*)\}\"?$ ]]; then
-			DT_REGREC["defs"]["$k"]=${BASH_REMATCH[1]}
-		elif [[ $ln =~ ^$k=\"([^\$\`\\\"]*)\"$ ]] || [[ $ln =~ ^$k=([^\$\`\\\"\'\ \;\&\|\(\)\<\>]*)$ ]]; then
-			DT_REGREC["defs"]["$k"]=${BASH_REMATCH[1]}
-		fi
+		x := dt_regdefault "$k" "$ln" && DT_REGREC["defs"]["$k"]=$x
 	done
 	m=0
 	for i in "${!r["calls"][@]}"; do

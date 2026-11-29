@@ -377,5 +377,41 @@ check("the desktop joins this tree's installables by `# needs:` into exactly the
       "and GROUPS holds, every member of one started as the same process",
       proc and joined == hostaudit.groups(hostaudit.tree_entries()) == sorted(hostaudit.GROUPS["tree"]) and not bad,
       (joined, bad, p.stderr[-600:]))
+# A kept setting's default, written the ways an entry writes one (Gitea
+# #656): the reader (dt_regdefault) takes as a default every line
+# tools/hostaudit.py's isdefault does, with its value -- browserset's
+# `declare -g NAME="${NAME-v}"` among them, which the reader once refused
+# and so kept the setting with none -- and a plain `X=v` beside them, which
+# is a value and not only a default; and neither takes a line that would
+# have to run something. One table for both readers.
+DEFLINES = [
+    ('X="${X-v}"', "v", True), ("X=${X:-v}", "v", True), ('X="${X:=v}"', "v", True),
+    (': "${X=v}"', "v", True), (": ${X:=v}", "v", True),
+    ('declare -g X="${X-v}"', "v", True), ('declare -gx X="${X-}"', "", True),
+    ('declare -g A="${A-1}" X="${X-2}"', "2", True), ('A=1; X="${X-3}"', "3", True),
+    ("X=${X:-${DFY:-v}}", "dfy", True), ('X="${X:-${DFZ:-z}}"', "z", True),
+    ('X="${X:-$DFY}"', "dfy", True),
+    ('X="v"', "v", False), ("X=v", "v", False),
+    ('X="${X-$(cmd)}"', None, True), ('X="${X-`cmd`}"', None, True), ("X=$DFY", None, False),
+    ('XX="${XX-v}"', None, False), ('AX="${X-v}"', None, False),
+]
+DEFPROBE = r'''
+. %(desk)s/desktop.hibr 2> /dev/null
+DFY=dfy
+while IFS= read -r l; do
+	if x := dt_regdefault X "$l"; then printf 'y|%%s\n' "$x"; else printf 'n|\n'; fi
+done
+'''
+d = tempfile.mkdtemp(prefix="regread-def-")
+p = subprocess.run([HIBR, "-c", DEFPROBE % {"desk": DESK}, "x"], capture_output=True, text=True, cwd=d, timeout=60,
+                   input="".join(l + "\n" for l, _, _ in DEFLINES),
+                   env=dict(os.environ, HIBR_MODPATH=MODS, HOME=d, XDG_CONFIG_HOME=d + "/config",
+                            XDG_STATE_HOME=d + "/state", XDG_CACHE_HOME=d + "/cache", XDG_DATA_HOME=d + "/data"))
+shutil.rmtree(d, ignore_errors=True)
+got = [None if o.startswith("n|") else o[2:] for o in p.stdout.splitlines()]
+bad = [(l, v, g) for (l, v, _), g in zip(DEFLINES, got) if v != g] + \
+    [(l, "isdefault", a) for l, _, a in DEFLINES if hostaudit.isdefault(l, "X") != a]
+check("a kept setting's default is read from every form hostaudit takes as one, declare -g and nested included, "
+      "and nothing that would run", len(got) == len(DEFLINES) and not bad, (bad, got, p.stderr[-400:]))
 shutil.rmtree(os.path.dirname(FIXTURE), ignore_errors=True)
-report(10)
+report(11)
