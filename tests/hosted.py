@@ -565,4 +565,109 @@ os.close(sfd)
 for f in (PIPE, STUCK, PACER, paced, SAID + ".fds"):
     if os.path.exists(f):
         os.unlink(f)
-report(28)
+# A hosted app drawing while its desktop goes (Gitea #655): the desktop's
+# end of the cells channel closed under a frame the app is sending is never
+# the app's fault -- the desktop quitting, dying, or letting it go -- so it
+# is said as information, once, and never as an error, which the suites'
+# check for shell errors read in every session closing on such an app (the
+# Browser's). The app's draw takes a fifth of a second (under a stall), so the desktop's
+# end is certain to go while a frame is under way; it is drawn again and
+# again for a fifo the suite keeps writing to. A desktop killed outright
+# leaves its socket where it was, the case the error came from; one that
+# quits takes it first. Held and unheld.
+import signal, subprocess, shutil, tempfile
+BFIFO = scratch("hosted-busy.fifo")
+BUSY = scratch("hosted-busy.hibr")
+if os.path.exists(BFIFO):
+    os.unlink(BFIFO)
+os.mkfifo(BFIFO)
+open(BUSY, "w").write(r'''command -v dt_app > /dev/null && dt_app busy "Busy" 6 30
+declare -gA BZ
+fn busy_open(int id, ...rest) {
+	local fd
+	exec {fd}<> %s
+	BZ[$id]=$fd
+	console watch "$fd"
+	return 0
+}
+fn busy_idle(int id) {
+	local c
+	while read -t 0 -u "${BZ[$id]}"; do
+		read -r -n 1 -u "${BZ[$id]}" c || break
+	done
+	return 0
+}
+fn busy_dirty(int id) {
+	busy_idle "$id"
+	return 0
+}
+fn busy_draw(int id, int h, int w, int row, int col) {
+	local e=$((${EPOCHREALTIME/./} + 200000))
+	while [ "${EPOCHREALTIME/./}" -lt "$e" ]; do :; done
+	console put -p "w$id" 1 1 "tick $EPOCHREALTIME"
+}
+''' % BFIFO)
+bfd = os.open(BFIFO, os.O_RDWR | os.O_NONBLOCK)
+bstop = threading.Event()
+
+
+def bwriter():
+    while not bstop.is_set():
+        try:
+            os.write(bfd, b"x")
+        except OSError:
+            pass
+        time.sleep(0.005)
+
+
+threading.Thread(target=bwriter, daemon=True).start()
+bsess = scratch("hosted-busy-s.hibr")
+open(bsess, "w").write("%s. %s\ndt_open\ndt_regload %s\nB := dt_new Busy 6 30 3 4 busy\ndt_run\ndt_close\n"
+                       % (load(MOD, "build/mods/pty.so", "build/mods/term.so", "build/mods/hold.so"), WM, BUSY))
+HOLDC = load("build/mods/pty.so", "build/mods/term.so", "build/mods/hold.so")
+
+
+def busyend(how, held):
+    """A desktop with the busy app drawing, ended by how; what its log says
+    of the cells channel, and whether the app had drawn twice first."""
+    st = tempfile.mkdtemp(prefix="hosted-busy-")
+    env = {"XDG_STATE_HOME": os.path.join(st, "state"), "TMPDIR": st, "DT_BARTIME": "12:00"}
+    if held:
+        t = Term("-c", HOLDC + "hold new busy %s %s" % (screen.HIBR, bsess), rows=24, cols=80, env=env, settle=1.5)
+    else:
+        t = Term(bsess, rows=24, cols=80, env=env, settle=0.6)
+    t.until(lambda s: s.find("tick") is not None, 100 * SLOW)
+    a = re.search(r"tick (\S+)", t.screen().text())
+    t.collect(0.8)
+    b = re.search(r"tick (\S+)", t.screen().text())
+    drew = bool(a and b and a.group(1) != b.group(1))
+    lg = log(t)
+    m = re.findall(r"desktop: started: hibr \S+, pid (\d+)", lg)
+    if how == "kill" and m:
+        # The desktop this session started, by the pid it logged; its
+        # parent is this suite's own pty child or, held, hold's server.
+        os.kill(int(m[-1]), signal.SIGKILL)
+    else:
+        t.send(b"qy", settle=0.2)
+    time.sleep(1.5 * SLOW)
+    lg = log(t)
+    if held:
+        subprocess.run([screen.HIBR, "-c", HOLDC + "hold kill busy"], env=dict(os.environ, **env),
+                       capture_output=True)
+    t.close()
+    shutil.rmtree(st, True)
+    return drew, [l for l in lg.splitlines() if "cells:" in l], bool(m)
+
+
+for held in (False, True):
+    for how in ("kill", "quit"):
+        drew, said, pid = busyend(how, held)
+        check("a hosted app drawing while its %s desktop %s logs no error for the closed cells channel"
+              % ("held" if held else "unheld", "is killed" if how == "kill" else "quits"),
+              drew and pid and not any("hibr: cells" in l for l in said), (drew, pid, said))
+bstop.set()
+os.close(bfd)
+for f in (BFIFO, BUSY, bsess):
+    if os.path.exists(f):
+        os.unlink(f)
+report(32)

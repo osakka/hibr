@@ -78,8 +78,11 @@ typedef struct cw_ts {
 static int cw_afd = -1;
 /* Where the desktop this console's records go to listens, as the channel's
    peer named it when it was opened, and that file's identity then: once it
-   is gone or another, the desktop has closed down, and a write it no longer
-   reads is the end of its session rather than a fault -- said once. */
+   is gone or another, the desktop has closed down. A write it no longer
+   reads is never this app's fault, whether the desktop is closing down --
+   its process can still be ending while its end of the channel is closed
+   -- or has let this app go (Gitea #655): said once, as information, and
+   which of the two by this. */
 static char *cw_peer;
 static dev_t cw_peerdev;
 static ino_t cw_peerino;
@@ -1188,10 +1191,13 @@ long cw_flush(void)
 		if (hibr_wrall(cw_afd, o.p, o.n) < 0) {
 			int e = errno;
 
-			if ((e == EPIPE || e == ECONNRESET) && cw_deskgone()) {
-				if (!cw_gonesaid)
+			if (e == EPIPE || e == ECONNRESET) {
+				if (!cw_gonesaid && cw_deskgone())
 					lg(HIBR_LINF, "cells: the desktop has closed down (%s is gone); its last frame from here is not sent",
 					   cw_peer);
+				else if (!cw_gonesaid)
+					lg(HIBR_LINF, "cells: the desktop closed this app's channel (%s); its last frame from here is not sent",
+					   strerror(e));
 				cw_gonesaid = 1;
 			} else
 				lg(HIBR_LERR, "cells: the desktop's end has gone: %s",
