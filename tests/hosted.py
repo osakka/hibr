@@ -447,6 +447,59 @@ for f in (SETR, t.cmdmark, SAID + ".setr", SAID + ".pend", scratch("hosted-setr.
     if os.path.exists(f):
         os.unlink(f)
 
+# A key held for an app's answer, while the desktop itself is busy: the app
+# answers at once, and the desktop then spends twice DT_HOLDMS on its own
+# (a ticker, standing in for a long flush of a playing film). The answer is
+# in its socket when the next pass begins, and that pass must read it before
+# judging the key late: Video's escape was declined, revoked and the
+# desktop's own escape run, the app's answer counted against the desktop's
+# busy time.
+TAKER = scratch("hosted-taker.hibr")
+BUSYF = scratch("hosted-busy.flag")
+open(TAKER, "w").write(r"""command -v dt_app > /dev/null && dt_app taker "Taker" 6 30
+fn taker_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 1 "takes escape"
+}
+fn taker_key(int id, key) {
+	[ "$key" = escape ] || return 1
+	echo "took $key" >> %(s)s.took2
+	return 0
+}
+""" % {"s": SAID})
+for f in (SAID + ".took2", BUSYF):
+    if os.path.exists(f):
+        os.unlink(f)
+t = session("takesess", r"""dt_regload %s
+tk_busy() {
+	[ -n "$DT_RVHOLD" ] && [ -f %s ] || return 0
+	command rm -f %s
+	local e=$(( ${EPOCHREALTIME/./} / 1000 + 2 * DT_HOLDMS ))
+	while (( ${EPOCHREALTIME/./} / 1000 < e )); do :; done
+}
+dt_ticker tk_busy""" % (TAKER, BUSYF, BUSYF))
+do(t, "K := dt_new Taker 6 30 3 4 taker")
+waitfor(t, '[ -n "${DT_RVC[$K]-}" ]', 10 * SLOW)
+t.until("takes escape", tries=int(100 * SLOW))
+# The busy ticker is the stall this check makes on purpose.
+expect(r"held: tk_busy held the desktop")
+expect(r"late: taker answered")
+open(BUSYF, "w").close()
+t.send(b"\x1b", settle=0.3, collect=0.3)
+deadline = time.time() + 20 * SLOW
+while time.time() < deadline and not os.path.exists(SAID + ".took2"):
+    t.collect(0.1)
+t.collect(1.0)
+lg = log(t)
+check("a held key the app answers in time is taken though the desktop was busy past "
+      "DT_HOLDMS: its answer is read before the key is judged late",
+      os.path.exists(SAID + ".took2") and "did not answer key escape" not in lg
+      and "key escape declined" not in lg and not os.path.exists(BUSYF),
+      (os.path.exists(BUSYF), lg[-600:]))
+t.close()
+for f in (TAKER, BUSYF, t.cmdmark, SAID + ".took2", SAID + ".pend", scratch("hosted-takesess.hibr")):
+    if os.path.exists(f):
+        os.unlink(f)
+
 # A window woken by a pipe its own app watches, written to steadily and read
 # empty every pass -- Boxer's frames, one byte each from the core's thread --
 # with nothing else happening: no key, no click, no desktop asking. It is
@@ -670,4 +723,4 @@ os.close(bfd)
 for f in (BFIFO, BUSY, bsess):
     if os.path.exists(f):
         os.unlink(f)
-report(32)
+report(33)

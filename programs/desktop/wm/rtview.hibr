@@ -1131,8 +1131,20 @@ dt_rvtick() {
 
 	now=$((${EPOCHREALTIME/./} / 1000))
 	for s in "${!DT_RVASK[@]}"; do
+		[ -n "${DT_RVASK["$s"]+x}" ] || continue
 		read -r kind id end _ _ _ fl <<< "${DT_RVASK["$s"]}"
 		[ "$now" -ge "$end" ] || continue
+		# Past its time by the clock, which counts the desktop's own busy
+		# time too: what the app has said is read first, and an answer that
+		# came in time is taken, not declined (Video's escape, declined after
+		# a 391 ms flush of the desktop's own while its answer sat unread).
+		c=
+		[[ $id != +([0-9]) ]] || c=${DT_RVC[$id]-}
+		if [ -n "$c" ] && [ "$c" != - ] && [ -n "${DT_RTC["$c"]+x}" ]; then
+			dt_rtserve1 "$c"
+			[ -n "${DT_RVASK["$s"]+x}" ] || continue
+			read -r kind id end _ _ _ fl <<< "${DT_RVASK["$s"]}"
+		fi
 		# A callback handed back to its app (dt_rvappfn) names a function,
 		# not a window: past its time it is said once, and its answer still
 		# runs what waits on it when it comes (DT_RVTHENQ).

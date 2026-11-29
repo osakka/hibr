@@ -456,8 +456,8 @@ fn dt_rtsend1(e) {
 # dt_rtlines (wm/rtwire.hibr), which never waits, and its whole lines are
 # carried, at most DT_RTLINES a pass.
 dt_rttick() {
-	local c x w st t0
-	local -a ready got
+	local c x w t0
+	local -a ready
 
 	[ -n "$DT_RTLFD" ] || return 0
 	[ "${#DT_RTLAUNCH[@]}" = 0 ] || dt_rtlaunches
@@ -465,7 +465,6 @@ dt_rttick() {
 	for c in "${!DT_RTPEND[@]}"; do
 		dt_rtsay "$c" ""
 	done
-	[ "${#DT_RVASK[@]}${#DT_RTENDPID[@]}${#DT_RVLATE[@]}" = 000 ] || dt_rvtick
 	[ "${#DT_RTCELLC[@]}" = 0 ] || dt_rvtakes
 	[ -z "$DT_RTPTYN" ] || dt_rtptytick
 	[ "${#DT_RVROWQ[@]}" = 0 ] || dt_rvrowsdrain
@@ -513,22 +512,35 @@ dt_rttick() {
 			continue
 		fi
 		[ -n "${DT_RTC["$c"]+x}" ] || continue
-		dt_rtlines "$c"
-		st=$?
-		if [ "$st" = 1 ]; then
-			dt_rtdrop "$c"
-			continue
-		fi
-		[ -n "${DT_RTMORE["$c"]+x}" ] && dt_want "${DT_TERMMS:-70}"
-		got=("${DT_RTGOT[@]}")
-		for x in "${got[@]}"; do
-			dt_rtmsg "$c" "$x" || continue 2
-		done
-		if [ "$st" = 2 ]; then
-			dt_log "app runtime: ${DT_RTC["$c"]} sent ${#DT_RTBUF["$c"]} bytes with no end of line; let go"
-			dt_rtdrop "$c" "it sent a line with no end"
-		fi
+		dt_rtserve1 "$c"
 	done
+	[ "${#DT_RVASK[@]}${#DT_RTENDPID[@]}${#DT_RVLATE[@]}" = 000 ] || dt_rvtick
+	return 0
+}
+
+# What one app's connection has said, read and carried: never waits. Used by
+# each pass for the connections that woke it, and by dt_rvtick before it
+# judges an ask late (an answer that came while the desktop was busy is in
+# its socket, unread, since the wait that names who woke came before it).
+fn dt_rtserve1(int c) {
+	local st x
+	local -a got
+
+	dt_rtlines "$c"
+	st=$?
+	if [ "$st" = 1 ]; then
+		dt_rtdrop "$c"
+		return 0
+	fi
+	[ -n "${DT_RTMORE["$c"]+x}" ] && dt_want "${DT_TERMMS:-70}"
+	got=("${DT_RTGOT[@]}")
+	for x in "${got[@]}"; do
+		dt_rtmsg "$c" "$x" || return 0
+	done
+	if [ "$st" = 2 ]; then
+		dt_log "app runtime: ${DT_RTC["$c"]} sent ${#DT_RTBUF["$c"]} bytes with no end of line; let go"
+		dt_rtdrop "$c" "it sent a line with no end"
+	fi
 	return 0
 }
 
