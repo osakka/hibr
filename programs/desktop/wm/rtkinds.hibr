@@ -31,11 +31,18 @@ declare -gA DT_RVPC DT_RVPF DT_RVPK
 # were last shown, and whose it is (its prefix).
 declare -gA DT_RVX DT_RVXGEN DT_RVXARGS DT_RVXDIRTY DT_RVXP
 
-# The callbacks each kind carries, its others said once and left out: a
-# pane's body is drawn, clicked, scrolled, typed into and pressed in; a
-# strip module drawn and clicked; a saver begun and stepped. A pane's rows,
-# a module's _shown and the rest are asks or another track's.
+# The callbacks each kind carries as calls: a pane's body is drawn,
+# clicked, scrolled, typed into and pressed in (and a pane of rows is
+# rows); a strip module drawn and clicked; a saver begun and stepped.
 declare -gA DT_RVKINDCALLS=([pane]=" draw click wheel key mouse rows " [strip]=" draw click " [saver]=" start frame ")
+# And those its own process answers on a track of its own: a strip
+# module's _shown, which it tells when the answer changes (runtime.hibr's
+# dt_rtshowntell), and its _context, built there when its menu opens
+# (wm/context.hibr, dt_rvbarctx). Every other function of a prefix is its
+# own helper -- wiretap's wtstrip_g, which only its _draw calls -- that the
+# desktop never calls, so nothing is said of it; a callback the desktop
+# does call and nothing carries is said where it is called (dt_rvpfn).
+declare -gA DT_RVKINDOWN=([strip]=" shown context ")
 
 # The file who stands for: an app's, or who itself when it is a file -- a
 # pane, a strip module or a saver started by its file. Answered with ret.
@@ -512,8 +519,8 @@ fn dt_rvkinds_in(int c, who, p, ...kinds) {
 		elif [[ ${DT_RVKINDCALLS["$k"]} == *" $f "* ]]; then
 			DT_RVFN["${p}_$f"]=1
 			h+="$f "
-		else
-			dt_rvonce "has:$p:$f" "app runtime: ${p}_$f is not carried yet (ADR 0050); the $k has none"
+		elif [[ ${DT_RVKINDOWN["$k"]-} == *" $f "* ]]; then
+			h+="$f "
 		fi
 	done
 	DT_RVP["$p"]=$k
@@ -609,7 +616,8 @@ dt_rvpfn() {
 		dt_rvxsend "$c" "$x" "${p}_mouse" "$@"
 		;;
 	strip:shown)
-		dt_rvonce "ask:$p:$what" "app runtime: ${p}_$what is asked, which is not carried yet (ADR 0050); the module shows"
+		# Its process tells whether it shows (cs_modshown), on its first
+		# pass after its hello: until it has, it shows, as before it began.
 		return 0
 		;;
 	*)

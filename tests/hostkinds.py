@@ -14,7 +14,9 @@ process and a press on a drawn one reaching its handler. Each ends: the
 strip turned off, the panel showing another pane or closing, the saver
 stopped, and the process with no view left goes by itself; a bar item whose
 process ends goes off the bar. An item's process naming another's item is
-refused.
+refused. A strip module shaped as wiretap's has its context menu built and
+its _shown told by its own process, and a helper of its own (_g) is not
+taken for a callback the desktop lacks (Gitea #657).
 
     python3 tests/hostkinds.py
 
@@ -553,8 +555,89 @@ check("the strip turned off lets its module's process go, and the desktop "
       (spid, result(t, 'echo "${!DT_RVX[@]} / ${!DT_RVP[@]} / ${!DT_RVFN[@]}"'), log(t)[-600:]))
 
 t.close()
-for f in (TPANE, TBAR, DBAR, SAID + ".bar", t.mark, SAID + ".pend", SAID + ".tp",
-          scratch("hostkinds-hosted.hibr")):
+
+# A strip module shaped as wiretap's (Gitea #657): its glyph from a helper
+# of its own (_g, which only its own process calls), a click opening its
+# context menu, which its process builds when the menu opens, and a _shown
+# it works out there and tells. The desktop says of none of the three that
+# it is not carried: wiretap's three said so in every desktop's log.
+TSTRIP = scratch("hostkinds-tstrip.hibr")
+HIDE = scratch("hostkinds-tstrip-hide")
+open(TSTRIP, "w").write(r"""strict
+app tstrip "A strip module of the test's own" 1.0
+command -v cs_module > /dev/null && cs_module tstrip Tstrip 4
+fn tstrip_shown() {
+	[ ! -e %s ]
+}
+fn tstrip_g() {
+	ret "QG"
+}
+fn tstrip_draw(int row, int col) {
+	local g
+	g := tstrip_g
+	console pen "$DT_INK" "$DT_FACE"
+	console put "$row" "$col" "<$g>"
+	dt_want 200
+}
+fn tstrip_click(int row, int col) {
+	dt_context_open tstrip "" "$row" "$col"
+	return 0
+}
+fn tstrip_context(id = "") {
+	dt_menu "Tstrip"
+	dt_item "Tstrip Item One" o :
+	dt_item "Tstrip Item Two" t :
+	return 0
+}
+""" % HIDE)
+if os.path.exists(HIDE):
+    os.unlink(HIDE)
+# Named apart from the module's own file, which scratch would otherwise
+# give the session's name too.
+t = session("wiremod", "dt_regload %s\ndt_regload %s" % (PANEL, TSTRIP))
+if result(t, "echo up") != "up":
+    print("the wiretap-shaped module's session did not start:\n%s" % log(t)[-2000:])
+    sys.exit(1)
+do(t, "dt_rthostk strip tstrip")
+
+
+def tslot():
+    sc = t.screen()
+    for y in range(sc.rows):
+        x = "".join(sc.g[y]).find("<QG>")
+        if x >= 0:
+            return y, x
+    return None
+
+
+def uncarried(f):
+    return [l for l in log(t).split("\n") if "tstrip_%s" % f in l and "carried" in l]
+
+
+check("its slot shows what its draw put there, the glyph its own _g answered "
+      "in its process, and the desktop does not take that helper for a "
+      "callback it lacks",
+      held(lambda: tslot() is not None) and waitfor(t, '[ -n "${DT_RVPC[tstrip]-}" ]')
+      and not uncarried("g"), (uncarried("g"), t.screen().text(), log(t)[-800:]))
+ts = tslot()
+if ts:
+    t.send(screen.press(ts[0], ts[1] + 1), settle=0.1, collect=0.1)
+    t.send(screen.release(ts[0], ts[1] + 1), settle=0.1, collect=0.1)
+check("a click opens its context menu, built by its own process, with its "
+      "items, and nothing says its _context is not carried",
+      held(lambda: "Tstrip Item One" in t.screen().text() and "Tstrip Item Two" in t.screen().text())
+      and not uncarried("context"), (uncarried("context"), t.screen().text(), log(t)[-800:]))
+t.send(b"\x1b", settle=0.2, collect=0.2)
+open(HIDE, "w").close()
+check("its _shown, worked out in its own process, is told: saying no takes "
+      "the module off the strip, and nothing says its _shown is not carried",
+      waitfor(t, '[ "${CS_MODS[tstrip]["shown"]-}" = 0 ] && [[ " ${CS_MOD_LIST[*]} " != *" tstrip "* ]]', 6)
+      and held(lambda: tslot() is None) and not uncarried("shown"),
+      (uncarried("shown"), result(t, 'echo "${CS_MODS[tstrip]["shown"]-unset} / ${CS_MOD_LIST[*]}"'),
+       log(t)[-800:]))
+t.close()
+for f in (TPANE, TBAR, DBAR, SAID + ".bar", t.mark, SAID + ".pend", SAID + ".tp", TSTRIP, HIDE,
+          scratch("hostkinds-hosted.hibr"), scratch("hostkinds-wiremod.hibr")):
     if os.path.exists(f):
         os.unlink(f)
-report(29)
+report(32)

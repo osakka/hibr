@@ -2028,7 +2028,11 @@ the protocol still 7.
   the desktop also acts on it, when it is withheld (B, as a window's); a
   press is an ask, and one the pane's `_mouse` declines (`took SEQ 1`) runs
   the panel's own `panel_click`, which is what the panel does in-process.
-  A module's `_shown` is an ask not carried: it shows, said once.
+  A module's `_shown` is told by its own process when its answer changes
+  (`cs_modshown`), and it shows until it has; its `_context` is built
+  there when its menu opens, as a bar item's is. Any other function of the
+  prefix is its own helper (wiretap's `wtstrip_g`), which the desktop never
+  calls and says nothing of (Gitea #657).
 - **Ends.** The panel showing another pane or closing, the strip no longer
   listing the module (`cs_relist`), the saver stopping: `forget`, and the
   process with no view left ends by itself (or `DT_RTENDSECS` later). A
