@@ -1068,7 +1068,7 @@ void bg_failed(const char *id, const char *why)
 	s_ch(&bg_fail, ' ');
 	s_cat(&bg_fail, why);
 	s_ch(&bg_fail, '\n');
-	lg(HIBR_LWRN, "glyphs: %s did not reach this display's Blit: %s", id, why);
+	lg(HIBR_LDBG, "glyphs: %s did not reach this display's Blit: %s", id, why);
 }
 
 /* The view read, the actions are done: the report, and whatever was asked
@@ -1356,7 +1356,7 @@ void bf_glmsg(const char *m, size_t n)
 		return;
 	}
 	if (!strcmp(w.p, "error")) {
-		lg(HIBR_LWRN, "glyphs: Blit refused a line: %.*s", (int)strcspn(m, "\n"), m);
+		lg(HIBR_LDBG, "glyphs: Blit refused a line: %.*s", (int)strcspn(m, "\n"), m);
 		bg_step = BG_DEAD;
 		s_free(&w);
 		return;
@@ -1381,7 +1381,7 @@ void bf_glmsg(const char *m, size_t n)
 	}
 	b++;
 	if ((size_t)(b - m) + len != n) {
-		lg(HIBR_LWRN, "glyphs: an answer of %lu bytes came as %lu",
+		lg(HIBR_LDBG, "glyphs: an answer of %lu bytes came as %lu",
 		   len, (unsigned long)(n - (size_t)(b - m)));
 		bg_step = BG_DEAD;
 		return;
@@ -1391,14 +1391,14 @@ void bf_glmsg(const char *m, size_t n)
 	switch (bg_step) {
 	case BG_RESCAN:
 		if (st != 200)
-			lg(HIBR_LWRN, "glyphs: Blit's rescan answered %d %s", st, code.p);
+			lg(HIBR_LDBG, "glyphs: Blit's rescan answered %d %s", st, code.p);
 		bg_page();
 		break;
 	case BG_SETS:
 		if (st == 200) {
 			bg_sets(b);
 		} else {
-			lg(HIBR_LWRN, "glyphs: Blit's sets answered %d %s", st, code.p);
+			lg(HIBR_LDBG, "glyphs: Blit's sets answered %d %s", st, code.p);
 			bg_step = BG_IDLE;
 		}
 		break;
@@ -1409,7 +1409,7 @@ void bf_glmsg(const char *m, size_t n)
 			bg_tried.p[bg_tried.n] = 0;
 			bg_hold();
 		} else if (st == 200 || st == 201) {
-			lg(HIBR_LINF, "glyphs: %s %s this display's Blit", w.p,
+			lg(HIBR_LDBG, "glyphs: %s %s this display's Blit", w.p,
 			   bg_cur.p[0] == 'r' ? "taken off" : "imported into");
 			bg_next();
 		} else {

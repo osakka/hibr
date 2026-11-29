@@ -214,8 +214,9 @@ g = [x for x in L if x["kind"] == "glyphs"]
 check("a display's client says its hello at version 6 where Blit takes it",
       hello and hello[0]["version"] == 6, hello)
 check("and asks Blit to read its system sources first, then the view a page at a time",
-      g and g[0]["verb"] == "rescan" and g[1]["verb"] == "sets" and
-      len([x for x in g[:6] if x["verb"] == "sets"]) >= 3, g[:8])
+      g and g[0]["verb"] == "rescan" and
+      [x["set"] for x in g if x["verb"] == "sets"][:2] == ["limit=128", "after=nerd-fa"],
+      g[:8])
 check("every set of the person's folder the view lacks is imported: five sealed "
       "parts in Blit's order, its signature, manifest and hashes all taken",
       sorted(x["set"] for x in gl(lg, verb="import", status=201)) == ["x-arrows", "x-icons"]
@@ -322,7 +323,7 @@ open(script, "w").write(
     + "i=0\nwhile [ $i -lt %d ]; do r := console glyphs; " % (100 * SLOW)
     + "case $r in *x-solo*loaded*) break ;; esac; console key 100 > /dev/null; "
     "i=$((i + 1)); done\n"
-    "printf '%%s\\n' \"$r\" >> " + out + "\n"
+    "printf '%s\\n' \"$r\" >> " + out + "\n"
     "console close\n")
 t = Term(script, rows=24, cols=60, env=dict({"XDG_DATA_HOME": DATA, "HOME": D}, **env))
 wait(lambda: os.path.exists(out) and "x-solo" in open(out).read())
