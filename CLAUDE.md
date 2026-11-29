@@ -90,11 +90,12 @@ shots, dav) that draw through the desktop, which the hand-written
 
 Sanitizers come in two tiers. `tests/asan.py --quick` is the gate a release
 that changes C waits for (minutes): run.sh, self.hibr, the parser fuzzer,
-the quick C module suites (`QUICK` in `tests/asan.py`, 32 of them:
-inspect_symbols, inspect_spans, inspect_records, cat, console, cellwire, term_diff,
-md_spec, html_tree, mail, pim, pim_rrule, dav, fetch, uni_bidi, uni_shape,
-hcal_icu, salat_adhan, vw_crypto, vw, sixel, kitgfx, holdpix, dmabuf,
-frames, holdrenew, holdseam, holdlock, native, archive, mermaid, pdfapp),
+the quick C module suites (`QUICK` in `tests/asan.py`, 37 of them with
+run.sh: inspect_symbols, inspect_spans, inspect_records, inspect_vars, cat,
+console, cellwire, term_diff, md_spec, html_tree, mail, pim, pim_rrule, dav,
+fetch, uni_bidi, uni_shape, hcal_icu, salat_adhan, vw_crypto, vw, sixel,
+kitgfx, holdpix, dmabuf, frames, holdrenew, holdseam, hostpix, holdlock,
+native, archive, mermaid, pdfapp, traymod, glyphsets),
 and the suites a
 module changed since the last tag reaches -- the desktop's pty suites only
 when that module is one they draw through (console, term, pty, hold): a

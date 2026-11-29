@@ -77,6 +77,7 @@ python3 tests/holdpix.py    pictures, pixels and pointers through hold
 python3 tests/dmabuf.py     frames by dmabuf through hold's server
 python3 tests/frames.py     a program's frames through the frames module's socket
 python3 tests/native.py     programs' own windows through Blit's compositor, against stand-ins
+python3 tests/glyphsets.py  glyph sets placed by the catalogue reaching each display's Blit
 python3 tests/holdlock.py   the pointer lock going to the display showing the window
 python3 tests/holdrenew.py  hold upgrade renewing two stacked displays' clients
 python3 tests/holdseam.py   a picture across the seam of two stacked displays, cut for each

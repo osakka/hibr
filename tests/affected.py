@@ -102,6 +102,7 @@ SUITE_MODS = {
     "traymod": ["dbus", "console"],
     "keepawake": ["frames", "dbus", "console", "hold", "pty", "blitfr"],
     "natscale": ["frames", "console", "hold", "pty", "term", "blitfr"],
+    "glyphsets": ["console", "hold", "pty", "term", "blitfr"],
     "widgetroles": ["console"],
     "hostkinds": ["zygote", "pty", "fdmsg", "console"],
     "hostparts": ["zygote", "pty", "fdmsg", "console"],
@@ -294,7 +295,7 @@ def path_suites(path, req, prov, where, desk=None, since=None):
     if path == "programs/contacts.hibr":
         return {"contactscmd", "run.sh"}, "the contacts command"
     if path == "programs/catalogue.hibr":
-        return {"appmgr", "upgrade", "run.sh"}, "the application manager"
+        return {"appmgr", "upgrade", "glyphsets", "run.sh"}, "the application manager"
     if path.startswith(("docs/", "examples/", "programs/")):
         return {"run.sh"}, "documentation, an example or a program (530/540)"
     # The surveys tests/appcalls.py runs: a change to one is a change to
