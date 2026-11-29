@@ -230,6 +230,13 @@ check("the display reports what its Blit holds, read again after the imports, "
       line(rep, "x-sysset")[3:] == ["system", "dir", "loaded", "3.0"] and
       line(rep, "blit")[3] == "shipped", rep)
 
+rc1, o1 = catalogue("info", "--from", CAT, "glyphs/icons")
+rc2, o2 = catalogue("list", "--from", CAT)
+check("the catalogue names a glyph set and the folder each part lands in",
+      rc1 == 0 and "kind      glyphs" in o1 and "glyphs/icons/glyphs.manifest" in o1
+      and "glyphs/icons/licence" in o1 and rc2 == 0 and
+      any(l.split()[:2] == ["glyphs", "icons"] for l in o2.splitlines()), (o1, o2))
+
 # ---- the desktop's rescan relayed: an update and a removal ---------------
 publish(("icons", "1.1"), ("arrows", "2.0"))
 rc1, o1 = catalogue("update", "--from", CAT, "glyphs/icons")
@@ -295,6 +302,44 @@ check("neither is tried again on the same connection, and the administrator's "
       "set is never removed", not again and
       not gl(lg, verb="remove", set="x-admin"), again)
 
+# ---- Blit busy, and nothing said when it is free: the client's own clock ---
+open(lg + ".qbusy", "w").close()
+mkset("quiet", "1.0")
+n0 = len(log(lg))
+hibr("need hold; hold glyphs sync %s" % nm)
+qb = wait(lambda: [x for x in log(lg)[n0:] if x.get("set") == "x-quiet" and x.get("http") == 409])
+os.unlink(lg + ".qbusy")
+ok = wait(lambda: [x for x in log(lg)[n0:] if x.get("set") == "x-quiet" and x.get("http") == 201], 15)
+check("a 409 no change follows is tried again on the client's own clock",
+      qb and ok, log(lg)[n0:])
+
+# ---- one set in and out twice on one connection ----------------------------
+publish(("cyc", "1.0"))
+n0 = len(log(lg))
+for i in range(2):
+    catalogue("install", "--from", CAT, "glyphs/cyc")
+    hibr("need hold; hold glyphs sync %s" % nm)
+    wait(lambda: len([x for x in log(lg)[n0:] if x.get("verb") == "import" and
+                      x.get("set") == "x-cyc" and x.get("http") == 201]) > i)
+    catalogue("remove", "glyphs/cyc")
+    hibr("need hold; hold glyphs sync %s" % nm)
+    wait(lambda: len([x for x in log(lg)[n0:] if x.get("verb") == "remove" and
+                      x.get("set") == "x-cyc" and x.get("http") == 200]) > i)
+cyc = [x["verb"] for x in log(lg)[n0:] if x.get("set") == "x-cyc"]
+check("a set installed, removed and installed again reaches Blit each time on "
+      "one connection", cyc == ["import", "remove", "import", "remove"], cyc)
+
+# ---- a folder that cannot be read is not a folder with nothing in it --------
+os.chmod(GLD, 0)
+n0 = len(log(lg))
+hibr("need hold; hold glyphs sync %s" % nm)
+wait(lambda: len([x for x in log(lg)[n0:] if x.get("verb") == "sets"]) >= 1)
+time.sleep(1.0 * SLOW)
+os.chmod(GLD, 0o755)
+gone = [x for x in log(lg)[n0:] if x.get("verb") == "remove"]
+check("a person's folder that cannot be read takes nothing off Blit",
+      not gone and line(report_of(nm), "x-icons"), gone)
+
 # ---- a new attach reads afresh ----------------------------------------------
 t.quit(None, 0.5)
 drop("forged")
@@ -312,23 +357,51 @@ kill(nm)
 p.terminate()
 p.wait()
 
+# ---- a renewed display: hold upgrade ----------------------------------------
+p, lg, env = fdsrv()
+nm = held()
+script = os.path.join(D, "renew.hibr")
+open(script, "w").write("need hold\n. %s\ndt_holdgo -m -n one %s 0 0\nsleep 30\n"
+                        % (sx.tree("programs/desktop/wm/hold.hibr"), nm))
+t = Term(script, rows=24, cols=60, settle=0.5,
+         env=dict({"TMPDIR": D, "HOME": D, "XDG_DATA_HOME": DATA}, **env))
+wait(lambda: report_of(nm))
+imp0 = len(gl(lg, verb="import"))
+hibr("need hold; hold upgrade %s" % nm)
+ok = wait(lambda: len([x for x in log(lg) if x["kind"] == "hello"]) >= 2 and
+          len(gl(lg, verb="rescan")) >= 2 and len(gl(lg, verb="sets")) >= 2, 20)
+hel = [x for x in log(lg) if x["kind"] == "hello"]
+check("a display renewed by hold upgrade says its hello at 6 again and reads "
+      "its Blit's sets afresh, importing nothing it has",
+      ok and all(x["version"] == 6 for x in hel) and imp0 and
+      len(gl(lg, verb="import")) == imp0, (hel, imp0, log(lg)))
+t.quit(None, 0.5)
+kill(nm)
+p.terminate()
+p.wait()
+
 # ---- unheld: the console on its own socket ----------------------------------
 mkset("solo", "1.0")
 p, lg, env = fdsrv()
+open(lg + ".qbusy", "w").close()
 out = os.path.join(D, "solo.out")
 script = os.path.join(D, "solo.hibr")
 open(script, "w").write(
     load("console") + "console open\n"
     "console glyphs sync; echo \"sync $?\" >> %s\n" % out
-    + "i=0\nwhile [ $i -lt %d ]; do r := console glyphs; " % (100 * SLOW)
+    + "i=0\nwhile [ $i -lt %d ]; do r := console glyphs; " % (200 * SLOW)
     + "case $r in *x-solo*loaded*) break ;; esac; console key 100 > /dev/null; "
     "i=$((i + 1)); done\n"
     "printf '%s\\n' \"$r\" >> " + out + "\n"
     "console close\n")
 t = Term(script, rows=24, cols=60, env=dict({"XDG_DATA_HOME": DATA, "HOME": D}, **env))
-wait(lambda: os.path.exists(out) and "x-solo" in open(out).read())
+qb = wait(lambda: gl(lg, verb="import", set="x-solo", http=409))
+os.unlink(lg + ".qbusy")
+wait(lambda: os.path.exists(out) and "x-solo" in open(out).read(), 20)
 t.quit(None, 0.3)
 txt = open(out).read() if os.path.exists(out) else ""
+check("unheld, a 409 no change follows is tried again on the console's own clock",
+      qb and gl(lg, verb="import", set="x-solo", http=201), log(lg))
 check("unheld, console glyphs sync brings the console's own Blit up to date",
       "sync 0" in txt and gl(lg, verb="import", set="x-solo", http=201), txt)
 check("and console glyphs is what that Blit holds, a set a line",
@@ -367,4 +440,4 @@ p.terminate()
 p.wait()
 
 shutil.rmtree(D, ignore_errors=True)
-report(20)
+report(26)

@@ -54,7 +54,8 @@ line, is what the system sources hold, read by a rescan; LOG.http, the
 same, is what an administrator imported for this uid over HTTP, taken at
 once; while LOG.busy exists every import, removal and rescan is 409
 glyph_import_active, and its going is another's import finishing:
-`changed` to everyone. Every GLYPHS line is noted, kind "glyphs", its
+`changed` to everyone. LOG.qbusy is the same with nothing said when it
+goes, as when the import that held Blit failed or was another uid's. Every GLYPHS line is noted, kind "glyphs", its
 answer's status as "http": never as "status", the word a suite counting
 STA1 lines looks for in this log.
 
@@ -706,12 +707,15 @@ def main():
                     GLUSER["x-" + n] = {"release": rel, "via": "http"}
             os.unlink(LOG + ".http")
             glchanged(conns, vers)
-        busy = os.path.exists(LOG + ".busy")
+        loud = os.path.exists(LOG + ".busy")
+        busy = loud or os.path.exists(LOG + ".qbusy")
         if busy != GL["busy"]:
             GL["busy"] = busy
             note(kind="glyphs", verb="busy", on=busy)
-            if not busy:
+            if not busy and GL.get("loud"):
                 glchanged(conns, vers)
+        if busy:
+            GL["loud"] = loud
         now = os.path.exists(LOG + ".hud")
         if now != hud:
             hud = now

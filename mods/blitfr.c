@@ -990,8 +990,9 @@ int bg_release(int dfd, const char *name, str *rel)
 	return !strpbrk(rel->p, " \t\r");
 }
 
-/* The sets in the folder, "name release" a line, into o. */
-void bg_local(str *o)
+/* The sets in the folder, "name release" a line, into o; 0 when the
+   folder could not be opened, which is not the same as holding none. */
+int bg_local(str *o)
 {
 	str d, rel;
 	DIR *dp;
@@ -1021,10 +1022,36 @@ void bg_local(str *o)
 		}
 		close(dfd);
 	}
-	if (dp)
-		closedir(dp);
+	if (!dp) {
+		lg(HIBR_LDBG, "glyphs: %s cannot be read: %s", d.p, strerror(errno));
+		s_free(&rel);
+		s_free(&d);
+		return errno == ENOENT;
+	}
+	closedir(dp);
 	s_free(&rel);
 	s_free(&d);
+	return 1;
+}
+
+/* Take every line of s that begins with pre out of it. */
+void bg_drop(str *s, const char *pre)
+{
+	size_t i = 0, n = strlen(pre), e;
+
+	while (s->p && i < s->n) {
+		e = i;
+		while (e < s->n && s->p[e] != '\n')
+			e++;
+		if (e < s->n)
+			e++;
+		if (e - i >= n && !strncmp(s->p + i, pre, n)) {
+			memmove(s->p + i, s->p + e, s->n - e + 1);
+			s->n -= e - i;
+		} else {
+			i = e;
+		}
+	}
 }
 
 /* A part of a set as a sealed memfd, or -1: a regular file, not a link,
@@ -1183,14 +1210,14 @@ void bg_planit(void)
 {
 	str loc, nm, rel, a, w;
 	const char *p, *e;
-	int have;
+	int have, read;
 
 	s_init(&loc);
 	s_init(&nm);
 	s_init(&rel);
 	s_init(&a);
 	s_init(&w);
-	bg_local(&loc);
+	read = bg_local(&loc);
 	bg_clear(&bg_plan);
 	for (p = loc.p; p && *p; p = e + 1) {
 		e = strchr(p, '\n');
@@ -1231,7 +1258,7 @@ void bg_planit(void)
 		s_cat(&bg_plan, w.p);
 		s_ch(&bg_plan, '\n');
 	}
-	for (p = bg_view.p; p && *p; p = e + 1) {
+	for (p = read ? bg_view.p : 0; p && *p; p = e + 1) {
 		e = strchr(p, '\n');
 		bg_word(p, 2, &w);
 		if (strcmp(w.p, "user"))
@@ -1411,6 +1438,15 @@ void bf_glmsg(const char *m, size_t n)
 		} else if (st == 200 || st == 201) {
 			lg(HIBR_LDBG, "glyphs: %s %s this display's Blit", w.p,
 			   bg_cur.p[0] == 'r' ? "taken off" : "imported into");
+			code.n = 0;
+			s_cat(&code, bg_cur.p[0] == 'r' ? "i " : "r ");
+			s_cat(&code, w.p);
+			s_ch(&code, bg_cur.p[0] == 'r' ? ' ' : '\n');
+			bg_drop(&bg_tried, code.p);
+			code.n = 0;
+			s_cat(&code, w.p);
+			s_ch(&code, ' ');
+			bg_drop(&bg_fail, code.p);
 			bg_next();
 		} else {
 			s_cat(&code, ":");

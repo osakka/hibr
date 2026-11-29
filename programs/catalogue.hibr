@@ -2094,10 +2094,11 @@ fn cat_info(want, int j = 0) {
 	for i in "${!CAT_IX["$CAT_SECT"]["${CAT_ENT["key"]}"]["parts"][@]}"; do
 		pk=${CAT_IX["$CAT_SECT"]["${CAT_ENT["key"]}"]["parts"]["$i"]["kind"]}
 		pa=${CAT_IX["$CAT_SECT"]["${CAT_ENT["key"]}"]["parts"]["$i"]["as"]}
+		pa := cat_partrel "$pk" "$pa"
 		if [ "$pn" = 0 ]; then
-			printf 'brings    %s/%s\n' "$pk" "$pa"
+			printf 'brings    %s\n' "$pa"
 		else
-			printf '          %s/%s\n' "$pk" "$pa"
+			printf '          %s\n' "$pa"
 		fi
 		pn=$((pn + 1))
 	done
