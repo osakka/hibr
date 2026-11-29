@@ -4303,6 +4303,24 @@ went in the shell.
   across a dozen dialogs. And a hosted close is an ask: between the app's
   `_close` and the desktop's `forget`, its process must not draw the window
   from the state `_close` just freed (`DT_RTSHUT`).
+- **An app in its own process is drawn when it asks, not every frame**
+  (Gitea #654, 0.99.562). In the desktop's process every window was drawn
+  on every frame something else asked for, so a `_draw`, `_dirty` or
+  `_idle` could poll -- an engine tab's answer, a timed read on a socket --
+  and be called again soon whatever it did. In its own process a window
+  is drawn when the app says when (`dt_want`), when something it watches
+  wakes it, or when input arrives, so such a poll runs once and then waits
+  for whatever unrelated thing wakes it next. Video 1.11.1's home search
+  polled every site's tab from `video_draw` (`vp_hubpoll`) and asked for
+  nothing, and the titles came in 42 s late; 1.11.2 asks with `dt_want
+  300` while `searching`. The `dt_want` belongs with the poll: Video's
+  draw already asked for a frame, but only while a title played (`... &&
+  dt_want 1`), which said nothing about the search -- the trap above about
+  gating a drawing taking its `dt_want` with it, from the other side.
+  `tools/hostaudit.py --polls` names every such poll (`--check` fails one
+  in this tree), and what it does not count, with its reasons: a job's
+  status (the jobs ticker asks for a pass while one runs), a descriptor
+  the entry watches, and the engine's pipe watched from a window's opening.
 
 ## Testing discipline
 

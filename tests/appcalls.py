@@ -93,6 +93,70 @@ if said != want:
     fails.append("FAIL tools/hostaudit.py's kept-setting rule named %s in its fixture, where %s was wanted: %s"
                  % (said, want, (kd.stdout + kd.stderr).strip()[-300:]))
 subprocess.run(["rm", "-rf", kfix])
+# The frame-path poll rule (Gitea #654), against fixture apps of its own,
+# in Video 1.11.1's shape: the root asks for a frame on a condition of its
+# own and calls a function that polls an engine tab and asks for none --
+# named; the same with a dt_want in the poller, a helper polled from a
+# poller that asks, a root that asks on every way out, and a timed read on
+# a descriptor the app watches are not.
+pfix = tempfile.mkdtemp(prefix="hibr-pollrule-")
+os.makedirs(os.path.join(pfix, "apps"))
+with open(os.path.join(pfix, "apps", "pw.hibr"), "w") as o:
+    o.write('''app pw "frame-path poll rule fixture" 1.0
+declare -gA PW
+dt_app pwa "Polls and waits"
+dt_app pwb "Polls and asks"
+dt_app pwc "Asks every way"
+fn pwa_draw(int id, int h, int w, int row, int col) {
+	if [ -n "${PW[$id]["searching"]}" ]; then
+		pw_poll "$id"
+	fi
+	[ "${PW[$id]["view"]}" = play ] && web dirty "${PW[$id]["t"]}" && dt_want 1
+}
+fn pw_poll(int id) {
+	web loading "${PW[$id]["t"]}" && return 0
+	PW[$id]["searching"]=
+}
+fn pwb_draw(int id, int h, int w, int row, int col) {
+	[ -n "${PW[$id]["searching"]}" ] && pw_ask "$id"
+}
+fn pw_ask(int id) {
+	pw_get "$id"
+	[ -n "${PW[$id]["searching"]}" ] && dt_want 300
+}
+fn pw_get(int id) {
+	PW[$id]["a"] := web evget "${PW[$id]["t"]}" 1
+}
+fn pwc_draw(int id, int h, int w, int row, int col) {
+	pw_get "$id"
+	if [ -n "${PW[$id]["searching"]}" ]; then
+		dt_want 300
+	else
+		dt_want 2000
+	fi
+}
+''')
+with open(os.path.join(pfix, "apps", "pf.hibr"), "w") as o:
+    o.write('''app pf "frame-path poll rule fixture, a watched descriptor" 1.0
+dt_app pf "Reads what it watches"
+fn pf_open(int id, arg = "") {
+	exec {PF_FD}< /dev/null
+	console watch "$PF_FD"
+}
+fn pf_idle(int id) {
+	local l
+	while read -r -t 0 -u "$PF_FD"; do read -r -u "$PF_FD" l || break; done
+}
+''')
+pd = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "hostaudit.py"), "--root", pfix, "--polls"],
+                    cwd=ROOT, env=env, capture_output=True, text=True)
+psaid = [l.strip().split("  ")[0].rsplit("/", 1)[-1] + " " + l.split("reached from ", 1)[1].split(",")[0]
+         for l in pd.stdout.splitlines() if "reached from" in l]
+pwant = ["pw.hibr:13 pwa_draw > pw_poll"]
+if psaid != pwant:
+    fails.append("FAIL tools/hostaudit.py's frame-path poll rule named %s in its fixture, where %s was wanted: %s"
+                 % (psaid, pwant, (pd.stdout + pd.stderr).strip()[-300:]))
+subprocess.run(["rm", "-rf", pfix])
 passed = 0
 for l in out.splitlines():
     if l.endswith("failed") and " passed, " in l:
@@ -101,5 +165,5 @@ if calls.returncode and not fails:
     fails.append("FAIL tools/appcalls.py --check exited %d: %s" % (calls.returncode, out.strip()[-300:]))
 for l in fails:
     print(l if l.startswith("FAIL") else "FAIL " + l)
-print("\n%d passed, %d failed" % (passed + (state.returncode == 0) + (said == want), len(fails)))
+print("\n%d passed, %d failed" % (passed + (state.returncode == 0) + (said == want) + (psaid == pwant), len(fails)))
 sys.exit(1 if fails else 0)

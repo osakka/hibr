@@ -146,6 +146,7 @@ tools/hostaudit.py [--md FILE] [--tsv FILE]   # every entry, tree and catalogue
 tools/hostaudit.py --root DIR                 # a checkout laid out by kind (huiamp)
 tools/hostaudit.py --detail ENTRY...          # one entry's calls, callbacks and state
 tools/hostaudit.py --check                    # the tree's half: tests/appcalls.py
+tools/hostaudit.py --polls                    # frame-path polls with no dt_want, by entry
 ```
 
 What the tree carries for a hosted process is read from it -- `dt_rvhas`,
@@ -155,6 +156,16 @@ land; which track carries a kind is the one table written by hand
 (`TRACK`). The check fails a call by a platform prefix to a name no file
 defines, which `appcalls.py`'s table cannot see, and holds the calls from
 one installable into a separate one (`CROSS`) to a count that only lowers.
+It also fails a poll from a frame path that asks for no next frame (Gitea
+#654): a function a window's `_draw`, `_dirty`, `_idle` or `_awake`, a
+pane's `_draw` or `_rows`, a strip module's or a bar item's drawing
+reaches, that asks whether something outside has answered (`web
+loading`, `evget`, `dirty`..., a timed `read` or `recv`, `console
+waiting`) with no `dt_want` in its own body or below it. In its own
+process an app is drawn when it asks, so such a poll runs once (Video
+1.11.1's home search). A caller's `dt_want` does not count unless it is
+the root's on every way out; the catalogue's findings are listed by
+`--polls`, report only.
 
 ## budgets.py
 

@@ -6,6 +6,7 @@
   python3 tools/hostaudit.py --root DIR [--md FILE]       # a checkout laid out by kind (huiamp)
   python3 tools/hostaudit.py --detail ENTRY...            # one entry's calls, callbacks and state
   python3 tools/hostaudit.py --check                      # the tree's half, as a gate
+  python3 tools/hostaudit.py --polls                      # frame-path polls with no dt_want (Gitea #654)
 
 An entry is what one process runs: its file and its parts (`# part:`),
 a catalogue entry's bundle and the parts its index names. Each is read by
@@ -497,6 +498,69 @@ def byname(table):
     return out
 
 
+# A poll from a frame path (ADR 0050): in the desktop's own process every
+# window was drawn every frame, so a _draw, _dirty or _idle that read
+# whether something outside had answered -- an engine tab, a socket -- was
+# called again next frame; in an app's own process it is called when the
+# app asks (dt_want) or something it watches wakes it, so such a poll runs
+# once and then waits for whatever unrelated wakes it next (Video 1.11.1's
+# vp_hubpoll, 42 s). The verbs that ask whether an answer has come: web's
+# readiness and answer reads, a timed read or recv on a descriptor, and
+# whether input is waiting. Not a job's status: the jobs ticker runs in
+# the app's own process and asks for a pass while one runs and when it
+# ends (wm/jobs.hibr, dt_jobtick, dt_jobended). Not a plain file read,
+# which is the app's own data far more often than an answer awaited.
+POLLWEB = ("loading", "evget", "poll", "dirty", "dlstate", "dlasks", "permasks", "fileans", "take")
+POLLCMDS = ("web", "console", "read", "recv")
+
+
+def ispoll(name, words):
+    """Whether a call asks if something outside has answered (POLLWEB), and
+    whether that is a read on a descriptor -- woken by the kernel when the
+    entry watches one (console watch, dt_watchstart)."""
+    if name == "web":
+        return (words[:1] and words[0] in POLLWEB), False
+    if name == "console":
+        return words[:1] == ["waiting"], False
+    if name == "recv":
+        return True, True
+    if name == "read":
+        return any(re.fullmatch(r"-[a-zA-Z]*[tu][a-zA-Z]*", w) for w in words), True
+    return False, False
+
+
+def tailasks(lines, lo, hi):
+    """Whether lines[lo:hi] (a function's body, its braces outside) end in
+    a dt_want on every way through: a last line that asks, not on the right
+    of && or ||, or an if whose every arm, an else among them, so ends.
+    How Switchboard's _draw asks for its next frame, where Video's asked
+    only while playing (`... && dt_want 1`)."""
+    body = [(i, l) for i, l in enumerate(lines[lo:hi], lo) if l.strip() and not l.lstrip().startswith("#")]
+    if not body:
+        return False
+    i, last = body[-1]
+    t = last.strip()
+    if t == "fi":
+        ind = len(last) - len(last.lstrip("\t"))
+        arms, k, other = [], len(body) - 2, False
+        while k >= 0:
+            j, l = body[k]
+            if len(l) - len(l.lstrip("\t")) == ind:
+                w = l.strip()
+                if re.match(r"(else|elif\b)", w) or re.match(r"if\b", w):
+                    arms.append((j + 1, i))
+                    i = j
+                    other = other or w == "else"
+                    if re.match(r"if\b", w):
+                        return other and all(tailasks(lines, a, b) for a, b in arms)
+                else:
+                    return False
+            k -= 1
+        return False
+    m = re.search(r"\bdt_want\b", t)
+    return bool(m) and not re.search(r"&&|\|\|", t[:m.start()]) and not re.match(r"(if|elif|while)\b", t)
+
+
 class Audit:
     def __init__(self, entries):
         self.entries = entries
@@ -619,6 +683,114 @@ class Audit:
         except Exception:
             pass
         return facts
+
+    def framepolls(self, e):
+        """Every function a frame path reaches (a window's _draw, _dirty,
+        _idle or _awake, a pane's _draw or _rows, a strip module's _draw, a bar item's
+        drawing) that polls (ispoll) with no dt_want in its own body or in
+        any function of its own process it calls: [(file, line, poll,
+        chain)], one for each such function, at its first poll. A dt_want
+        in a caller does not count -- Video 1.11.1's video_draw asked for a
+        frame while playing, which said nothing about its search -- nor
+        one in the platform's bodies, which almost everything reaches."""
+        if e.get("data") or e["kind"] in ("lib", "cli"):
+            return []
+        files = list(e["files"]) + sorted(self.joined(e) - set(e["files"])) + sorted(self.libfiles(e))
+        defs, graph, polls, roots = {}, collections.defaultdict(list), collections.defaultdict(list), []
+        watches = False
+        watchers, webfd, opens = set(), set(), []
+        for f in files:
+            for r in records(f).get("functions", []):
+                defs.setdefault(r["name"], f)
+            cs = records(f, "calls", arguments=POLLCMDS + ("cp_pane", "cs_module", "dt_app", "dt_baridraw")).get("calls", [])
+            for c in cs:
+                n, o = c.get("name"), c.get("owner") or ""
+                w = [a.get("text") or "" for a in (c.get("arguments") or [])]
+                if not n:
+                    continue
+                if n == "console" and w[:1] == ["watch"] or n == "dt_watchstart":
+                    watches = True
+                    watchers.add(o)
+                if n == "web" and w[:1] == ["fd"]:
+                    webfd.add(o)
+                if f in e["files"] and w and n == "dt_app":
+                    opens.append(w[0] + "_open")
+                if f in e["files"] and w and n in ("dt_app", "cp_pane", "cs_module"):
+                    sfx = {"dt_app": ("draw", "dirty", "idle", "awake"), "cp_pane": ("draw", "rows"), "cs_module": ("draw",)}[n]
+                    roots += [w[0] + "_" + x for x in sfx]
+                if f in e["files"] and n == "dt_baridraw" and len(w) > 1:
+                    roots.append(w[1])
+                if not o:
+                    continue
+                graph[o].append(n)
+                p, fd = ispoll(n, w)
+                if p:
+                    polls[o].append((f, c.get("span", {}).get("line", c.get("line", 0)), " ".join([n] + w[:1]), fd))
+        if watches:
+            polls = {o: [x for x in v if not x[3]] for o, v in polls.items()}
+        # The engine's pipe (`web fd`) carries every answer a page gives, so
+        # an entry that watches it from opening a window -- not only once
+        # a frame path has come to it, as Video watched it for a title
+        # playing -- is woken by the answer its web poll waits for.
+        seen, todo = set(), [x for x in opens if x in defs]
+        while todo:
+            x = todo.pop()
+            if x not in seen:
+                seen.add(x)
+                todo += [m for m in graph.get(x, ()) if m in defs]
+        if seen & webfd & watchers:
+            polls = {o: [x for x in v if not x[2].startswith("web ")] for o, v in polls.items()}
+
+        def wanted(n):
+            seen, todo = set(), [n]
+            while todo:
+                x = todo.pop()
+                if x in seen:
+                    continue
+                seen.add(x)
+                if "dt_want" in graph.get(x, ()):
+                    return True
+                todo += [m for m in graph.get(x, ()) if m in defs]
+            return False
+        # Down from each root, never past a function that asks for a frame
+        # itself: one that polls, or whose callees do, with a dt_want in its
+        # own body has said when it is to be called again. The root's own
+        # dt_want is not that -- it is usually its drawing's, as Video's.
+        out, chain = [], {}
+        # A root that asks for its next frame on every way out has said when
+        # it is to be drawn again, whatever it polls on the way.
+        spans = {}
+        for f in files:
+            for r in records(f).get("functions", []):
+                spans.setdefault(r["name"], (f, r["body"]["span"]["line"], r["body"]["span"]["endline"]))
+        text = {}
+        for r in list(roots):
+            if r in spans:
+                f, a, b = spans[r]
+                text.setdefault(f, open(f, errors="replace").read().split("\n"))
+                if tailasks(text[f], a, b - 1):
+                    roots.remove(r)
+        todo = [r for r in roots if r in defs]
+        for r in todo:
+            chain.setdefault(r, [r])
+        while todo:
+            n = todo.pop(0)
+            if len(chain[n]) > 1 and "dt_want" in graph.get(n, ()):
+                continue
+            for m in graph.get(n, ()):
+                if m in defs and m not in chain:
+                    chain[m] = chain[n] + [m]
+                    todo.append(m)
+        # A poller reached only through one already named is that one's
+        # (Video's vp_ask, asked from vp_hubpoll): one dt_want there is
+        # the fix for both.
+        named = set()
+        for n in sorted(chain, key=lambda x: (len(chain[x]), x)):
+            if polls.get(n) and not wanted(n) and not named & set(chain[n]):
+                f, ln, what, _ = polls[n][0]
+                out.append((f, ln, what, chain[n]))
+                named.add(n)
+        return out
 
     def keptread(self):
         """Every setting the desktop keeps once it has read what is here: its
@@ -859,6 +1031,8 @@ def main():
         want = args[args.index("--detail") + 1:]
         entries = [e for e in entries if e["entry"] in want or any(w in e["entry"] for w in want)]
     a = Audit(entries)
+    if "--polls" in args:
+        return polls(a, entries)
     rows = [(e, row(a, e)) for e in entries]
     if "--check" in args:
         return check(a, rows)
@@ -880,6 +1054,8 @@ def main():
                 print("   reads %-22s %s" % (n, k))
             for n in sorted(need):
                 print("   need  %s: %s" % (n, shortlist(need[n], 4)))
+            for f, ln, what, ch in a.framepolls(e):
+                print("   poll  %s:%s %s, from %s, with no dt_want" % (os.path.basename(f), ln, what, " > ".join(ch)))
         return 0
     head = hdr(a, rows)
     print(head)
@@ -912,6 +1088,25 @@ def main():
         ", ".join("%s %d" % kv for kv in sorted(c.items()))))
     for r in out:
         print("%-34s %-9s %-9s %-24s %s | %s" % (r[0][:34], r[1][:9], r[2][:9], r[3][:24], r[4][:70], r[5][:90]))
+    return 0
+
+
+def polls(a, entries):
+    """Every frame-path poll with no dt_want (Audit.framepolls), by entry,
+    each where it is: the tree's fail --check, the catalogue's are its
+    maintainers' to fix and only reported."""
+    n = 0
+    for e in entries:
+        got = a.framepolls(e)
+        if not got:
+            continue
+        print("%s (%s %s):" % (e["entry"], e["where"], e["version"]))
+        for f, ln, what, ch in got:
+            n += 1
+            print("  %s:%s  %s, reached from %s, asks for no next frame" % (
+                os.path.relpath(f, APPS) if f.startswith(APPS + os.sep) else os.path.relpath(f, ROOT)
+                if f.startswith(ROOT + os.sep) else f, ln, what, " > ".join(ch)))
+    print("%d frame-path polls with no dt_want" % n)
     return 0
 
 
@@ -981,6 +1176,13 @@ def check(a, rows):
             if n.startswith("change:unreadable"):
                 print("FAIL %s: inspect could not read %s" % (e["entry"], shortlist(need[n])))
                 fails += 1
+    # A poll from a frame path that asks for no next frame (Audit.framepolls).
+    for e, _ in rows:
+        for f, ln, what, ch in a.framepolls(e):
+            print("FAIL %s polls (%s) at %s:%s from %s and asks for no next frame: in its own process it is "
+                  "called again only when something unrelated wakes it -- dt_want while it waits" % (
+                      e["entry"], what, os.path.relpath(f, ROOT), ln, " > ".join(ch)))
+            fails += 1
     if cross > CROSS:
         print("FAIL %d calls from one installable into a separate one, more than the %d held to: "
               "in a process of its own the guard is false and the feature goes quiet (ADR 0050, Review 6a)"
