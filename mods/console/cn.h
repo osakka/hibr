@@ -476,6 +476,7 @@ void cn_transget(unsigned *fb, unsigned *mat);
 #define CN_CWGFX "DT_GFX"
 #endif
 int cw_verb(sh *s, int ac, char **av);
+void cw_pmoved(const char *pane, cn_pane *p);
 int cw_alpha(const char *pane, int row, int col, int h, int w,
 	     const unsigned char *rgba, int iw, int ih);
 void cw_overpx(int *w, int *h);

@@ -24,8 +24,9 @@ DT_PLACE="${DT_PLACE-smart}"
 DT_PLACES=(smart cascade center)
 
 # Where a window of h rows and w columns goes, as "row col h w" -- h and w
-# shrunk to fit the display if they must.
-fn dt_place(int h, int w) {
+# shrunk to fit the display if they must. A window placed again (skip) is
+# not in its own way.
+fn dt_place(int h, int w, skip = "") {
 	local top left=${DT_PRIMARY_COL:-0} pw=${DT_PRIMARY_W:-$DT_COLS}
 	# The primary's first content row, which is 1 only while the primary
 	# starts at the top of the union (Gitea #240).
@@ -83,6 +84,7 @@ fn dt_place(int h, int w) {
 	fi
 	dt_wins
 	for id in "${DT_WINS[@]}"; do
+		[ "$id" != "$skip" ] || continue
 		dt_hidden "$id" && continue
 		dt_away "$id" && continue
 		R[n]=${DT[$id]["row"]}

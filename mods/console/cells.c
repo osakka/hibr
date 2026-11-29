@@ -2442,6 +2442,25 @@ int cw_show(const char *nm, int all)
 	return HIBR_OK;
 }
 
+/* A pane moved whole, which a window manager does by copying its cells
+   (cn_pset): a view drawn through it is not drawn again, so its app's
+   pictures, which are streams the console's own move leaves alone
+   (cn_imgmove), are placed again at the pane's new place here -- moved by
+   their placement alone. Left to the next draw, they were dropped at the
+   flush as no longer where their pane is, and the window showed the
+   desktop through it until something drew it again. */
+void cw_pmoved(const char *pane, cn_pane *p)
+{
+	size_t i;
+	cw_view *v;
+
+	for (i = 0; i < cw_vs.n; i++) {
+		v = cw_vs.p[i];
+		if (v->nvp && v->pane && !strcmp(v->pane, pane))
+			cw_vpshow(v, p);
+	}
+}
+
 /* Place a view's pictures where its app said, each as a stream of the
    desktop's own whose frames the app sends hold itself: one image id for
    its life, taken fresh by the desktop, moved in place, parked off screen

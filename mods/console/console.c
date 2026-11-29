@@ -152,10 +152,17 @@ cn_pane *cn_pset(const char *nm, int row, int col, int h, int w)
 	   place go at the next flush, whether or not anything writes a cell. */
 	if (p->row != row || p->col != col || p->h != h || p->w != w)
 		p->drawn = 1;
-	p->row = row;
-	p->col = col;
-	p->h = h;
-	p->w = w;
+	{
+		int moved = p->h == h && p->w == w &&
+			    (p->row != row || p->col != col);
+
+		p->row = row;
+		p->col = col;
+		p->h = h;
+		p->w = w;
+		if (moved)
+			cw_pmoved(nm, p);
+	}
 	cn_owninval();
 	lg(HIBR_LDBG, "pane %s at %d,%d size %dx%d", nm, row, col, h, w);
 	return p;

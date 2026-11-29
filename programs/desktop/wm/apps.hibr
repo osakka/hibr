@@ -1264,12 +1264,21 @@ fn dt_launch(n, arg = "") {
 # in-process before the window was made. Any other window is the size it
 # was made, and one the person has resized or zoomed meanwhile keeps theirs.
 fn dt_winsize(int id, int h, int w) {
-	local was=${DT[$id]["fit"]-}
+	local was=${DT[$id]["fit"]-} pl r c
 
 	[ -n "$was" ] || return 0
 	DT[$id]["fit"]=
 	[ "$was" = "${DT[$id]["h"]} ${DT[$id]["w"]}" ] || return 0
+	# Placed again at its own size, as dt_launch placed it in-process: the
+	# spot found for the registered size may be a gap it does not fit, and
+	# grown where it stood it was cut off at the screen's edge.
+	pl := dt_place "$h" "$w" "$id"
+	read -r r c h w <<< "$pl"
+	# Moved before and after, since each keeps the window on screen at the
+	# size it has then: one grown or shrunk at the wrong end is cut off.
+	dt_move "$id" "$r" "$c"
 	dt_resize "$id" "$h" "$w"
+	dt_move "$id" "$r" "$c"
 }
 
 # The about app shows the machine's own numbers, live; without it (a session

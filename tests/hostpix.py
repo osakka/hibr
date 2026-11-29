@@ -911,6 +911,19 @@ check("through the real runtime: an installed app started in its own process "
 s0, s1 = ctls(tc0, c0), ctls(tc1, c1)
 check("and the desktop places it on both displays' terminals where the "
       "window shows it", placed(s0, Ic) and placed(s1, Ic), (s0[-6:], s1[-6:]))
+# A window moved whole is copied, not drawn again (Gitea #337), and an app's
+# picture is a stream the console's own move leaves alone: until 0.99.563
+# it was dropped at the flush as no longer where its pane was, and the
+# window showed the desktop through it until something drew it again.
+c0 = len(tc0.out)
+cdo("dt_move $W 9 12")
+time.sleep(1.5 * SLOW)
+s0 = ctls(tc0, c0)
+mine = [c for c in s0 if c.get("i") == str(Ic)]
+check("a window moved whole has its app's picture placed again where it "
+      "now is, under the same id, and not left deleted",
+      placed(s0, Ic) and mine and mine[-1].get("a") == "p"
+      and not deleted(s0, Ic, "I"), s0[-8:])
 c0 = len(tc0.out)
 cdo("dt_min $W")
 time.sleep(1.5 * SLOW)
@@ -984,4 +997,4 @@ check("outside a held session an app's picture is drawn as cells, and no "
       "picture is said to the desktop",
       any(l.startswith(b"r ") for l in recs) and not any(l.startswith(b"p ") for l in recs),
       recs[:8])
-report(43)
+report(44)

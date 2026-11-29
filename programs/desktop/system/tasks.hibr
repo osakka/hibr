@@ -203,10 +203,8 @@ TK_NAMEMIN=15
 
 # Whose processes the list shows: everyone's, only this user's own, or only
 # this desktop's -- the desktop process and everything descended from it,
-# which is its terminal windows' shells and whatever they are running. The
-# apps are not processes of their own and cannot be filtered for as such:
-# Files, the Calculator and the rest are functions inside the one desktop,
-# which is what makes them cost nothing to have open.
+# which is its terminal windows' shells and whatever they are running, and
+# each app's own process (ADR 0050).
 #
 # The figures under the graphs stay whole-machine whichever is chosen --
 # they say what the machine is doing, not what this list adds up to -- and
@@ -235,9 +233,10 @@ fn tasks_kin() {
 	local -a q ks
 
 	TK_KIN=()
-	TK_KIN["$$"]=1
-	q[0]=$$
-	if [ -r "/proc/$$/task/$$/children" ]; then
+	d := tasks_root
+	TK_KIN["$d"]=1
+	q[0]=$d
+	if [ -r "/proc/$d/task/$d/children" ]; then
 		while [ "$i" -lt "$n" ]; do
 			p=${q[$i]}
 			i=$((i + 1))
@@ -278,6 +277,39 @@ fn tasks_kin() {
 		done
 	done
 	return 0
+}
+
+# The desktop's own process, which the "this desktop" filter starts from:
+# Task Manager runs in a process of its own, forked by the zygote the
+# desktop started (ADR 0050), so this one's parent's parent -- read from
+# /proc, or ps where there is none. Its own process where it runs inside
+# the desktop.
+fn tasks_root() {
+	local z
+
+	if [ -z "${DT_RTZAPP-}" ]; then
+		ret "$$"
+		return 0
+	fi
+	z := tasks_parent "$$"
+	z := tasks_parent "$z"
+	case $z in '' | *[!0-9]* | 0 | 1) z=$$ ;; esac
+	ret "$z"
+}
+
+# A process's parent: /proc's stat, where its name may hold brackets and
+# blanks so the fields follow the last ")", or ps where there is no /proc.
+fn tasks_parent(p) {
+	local l z
+
+	if read -r l 2> /dev/null < "/proc/$p/stat"; then
+		l=${l##*) }
+		read -r _ z _ <<< "$l"
+	else
+		z=$(command ps -o ppid= -p "$p" 2> /dev/null) # fork: macOS only, no /proc
+		z=${z// /}
+	fi
+	ret "$z"
 }
 
 # What a filter is called where a person reads it.
