@@ -756,7 +756,7 @@ fn arc_extracted(int n, int st) {
 		return 0
 	fi
 	to := dt_joblast "$n"
-	dt_has fb_relist && fb_relist "${DTJ[$n]["into"]}"
+	dt_changed
 	dt_notep low "Extracted %s" "${to##*/}"
 	[ "$DT_ARCOPEN" = 1 ] && [ -n "$to" ] && dt_launch files "$to"
 	return 0
@@ -842,7 +842,7 @@ fn arc_compressed(int n, int st) {
 		arc_fail "$n" "${out##*/}"
 		return 0
 	fi
-	dt_has fb_relist && fb_relist "${DTJ[$n]["dir"]}"
+	dt_changed
 	dt_notep low "Made %s" "${out##*/}"
 	return 0
 }

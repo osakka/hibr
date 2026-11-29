@@ -241,12 +241,19 @@ each checked on every gate by `tests/deps.py` and `tests/scopes.py`:
   line `NAME_LIBDONE=1`; the desktop loads every marked library before any
   app. An app may still guard its own source of it, for when it is sourced
   on its own.
-- **Another app** is reached only behind a check in the same function:
-  `dt_has fb_scan && fb_scan ...` when the app can simply do less, or
-  `dt_needs files fb_scan || return 0` when it cannot, which tells the person
-  *"files is not installed. Find it in the Catalogue."* Links between apps
-  are optional integrations, never dependencies: either side can be
-  installed or removed and the other keeps working.
+- **Another app** is never called by its functions: every installable
+  runs in a process of its own (ADR 0050), so another app's functions are
+  not there, and `dt_has fb_scan && fb_scan ...` is false for ever -- the
+  feature simply goes quiet, with nothing in the log. Reach it through the
+  desktop instead: `dt_launch browser "$url"` opens it (and tells the
+  person when it is not installed), `dt_changed` tells every window showing
+  files to look again, and `dt_offers browser_draw` asks whether anything
+  installed offers a function, for a choice between two ways of doing a
+  thing. The files an entry brings with `# part:` share its process, so
+  `dt_has` is right for a function of its own parts. Links between apps are
+  optional integrations, never dependencies: either side can be installed
+  or removed and the other keeps working. `tools/hostaudit.py --check`
+  fails on a call into a separate installable.
 
 The Control Panel, the saver framework and the bar's own four items (the
 application menu, the clock, the notification icon and the workspace

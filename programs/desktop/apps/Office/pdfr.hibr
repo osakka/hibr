@@ -672,7 +672,7 @@ fn pr_follow(int id, target) {
 	case ${t[0]} in
 	page) pr_goto "$id" "${t[1]}" "${t[2]%.*}" ;;
 	uri)
-		if dt_has browser_open; then
+		if dt_offers browser_draw; then
 			dt_launch browser "${t[1]}"
 		else
 			dt_notep low "This links to %s" "${t[1]}"

@@ -137,38 +137,6 @@ dt_pwsays() {
 	ret "$t"
 }
 
-# The battery's own glyph for a charge: five levels, and a mark when
-# charging.
-fn dt_pwglyph(int? pct = "") {
-	local l=$(( (${pct:-0} + 12) / 25 ))
-
-	[ "$l" -gt 4 ] && l=4
-	ret "${GL["bat$l"]}"
-}
-
-# One glyph for the power as it is now, for a place with room for one
-# (the Control Strip's module): the battery's level, its charge inside it
-# where the glyph set draws that (Blit's), and the power symbol where there
-# is no battery.
-dt_pwicon() {
-	local l g
-
-	if [ "${DT_PW["n"]:-0}" = 0 ]; then
-		ret "${GL[power]}"
-		return 0
-	fi
-	g := dt_pwglyph "${DT_PW["pct"]}"
-	l=$(( (${DT_PW["pct"]:-0} + 12) / 25 ))
-	[ "$l" -gt 4 ] && l=4
-	if [ "${DT_PW["state"]}" = charging ] && [ -n "${GL["batchg$l"]}" ]; then
-		g=${GL["batchg$l"]}
-	elif [ "${DT_PW["state"]}" != charging ] && [ "${DT_PW["ac"]:-0}" = 1 ] &&
-	     [ -n "${GL[batfull]}" ]; then
-		g=${GL[batfull]}
-	fi
-	ret "$g"
-}
-
 # The item on the menu bar while Control Panel > Power > Power on Menu Bar
 # is on: the battery's level and its charge where there is a battery, and
 # where there is none the power symbol, on the computer's own desktop only

@@ -43,7 +43,7 @@ fn cliphist_do(int? w = "", k = "", int? dir = "") {
 	case $k in
 	DT_CLIPKEEP) cp_toggle "$k"; dt_clipsave; return 0 ;;
 
-	clipopen) dt_has clipboard_draw && dt_launch clipboard ;;
+	clipopen) dt_offers clipboard_draw && dt_launch clipboard ;;
 	clipclear) dt_clipclear; dt_notep low "Clipboard history cleared, pins kept" ;;
 	esac
 	cp_save

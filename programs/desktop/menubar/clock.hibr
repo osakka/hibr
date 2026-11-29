@@ -46,6 +46,6 @@ dt_clockhook() {
 
 fn dt_clockpress(btn, int r, int c) {
 	dt_mclose
-	dt_has clock_draw && dt_launch clock
+	dt_offers clock_draw && dt_launch clock
 	return 0
 }

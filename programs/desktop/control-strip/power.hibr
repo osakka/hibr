@@ -25,7 +25,7 @@ pwr_shown() {
 fn pwr_draw(int row, int col) {
 	local g=${GL[power]}
 
-	dt_has dt_pwicon && g := dt_pwicon
+	g := dt_pwicon
 	console pen "$DT_INK" "$DT_FACE"
 	console put "$row" "$col" "$g"
 }
@@ -35,13 +35,9 @@ fn pwr_click(int row, int col) {
 	return 0
 }
 
-# The bar item's own menu where it is installed; the computer's own rows
-# where it is not.
+# The computer's own rows: the bar item's menu is built in the bar item's
+# own process, which a menu here cannot reach (ADR 0050).
 fn pwr_context(id = "") {
-	if dt_has pw_context; then
-		pw_context "$id"
-		return 0
-	fi
 	dt_menu "Power"
 	dt_has dt_pwitems && dt_pwitems
 	return 0

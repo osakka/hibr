@@ -42,6 +42,6 @@ dt_prayerbar() {
 
 fn dt_prayerpress(btn, int r, int c) {
 	dt_mclose
-	dt_has prayer_draw && dt_launch prayer
+	dt_offers prayer_draw && dt_launch prayer
 	return 0
 }

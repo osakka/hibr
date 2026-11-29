@@ -197,7 +197,7 @@ fn wallset_key(int w, key) {
 fn wallset_do(int w, k, int dir) {
 	case $k in
 	wdispdel) cp_wddel ;;
-	wallimg) dt_has wp_dialog && wp_dialog ;;
+	wallimg) dt_launch wallpick ;;
 	esac
 	return 0
 }

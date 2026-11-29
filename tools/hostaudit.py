@@ -1139,7 +1139,7 @@ def hdr(a, rows):
 # it, since it reads only names the platform defines -- and the calls one
 # installable makes into another separate one are held to this many and
 # only lowered (each is converted before the flip, ADR 0050 Review 6a).
-CROSS = 23
+CROSS = 0
 
 
 def check(a, rows):
