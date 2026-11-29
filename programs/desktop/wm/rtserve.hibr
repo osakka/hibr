@@ -135,6 +135,11 @@ dt_rtlisten() {
 	if ! listen -b "$p" DT_RTLFD 2> /dev/null; then
 		DT_RTLFD=
 		dt_log "app runtime: cannot listen at $p"
+		# Every app it opens would be a blank face: said to the person too,
+		# not only in the log (another desktop of this session's name is the
+		# usual cause).
+		local nm=${p##*/}
+		dt_has dt_notep && dt_notep high "Apps cannot start: another desktop named %s is using its place" "${nm%.rt}"
 		return 1
 	fi
 	DT_RTPATH=$p

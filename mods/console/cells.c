@@ -1269,9 +1269,10 @@ int cw_deskgone(void)
    alone cannot say it has closed down (Gitea #655). */
 int cw_pidgone(long pid)
 {
-	str p = {0};
+	str p = {0}, t = {0};
 	FILE *f;
-	int c, gone;
+	char *r;
+	int c, gone = 0;
 
 	if (kill((pid_t)pid, 0) < 0 && errno == ESRCH)
 		return 1;
@@ -1280,13 +1281,17 @@ int cw_pidgone(long pid)
 	s_free(&p);
 	if (!f)
 		return 0;
-	gone = 0;
-	while ((c = fgetc(f)) != EOF && c != ')')
-		;
-	while (c != EOF && (c = fgetc(f)) == ' ')
-		;
-	gone = c == 'Z';
+	while ((c = fgetc(f)) != EOF && c != '\n') {
+		char ch = (char)c;
+
+		s_add(&t, &ch, 1);
+	}
 	fclose(f);
+	/* The name is in brackets and may hold brackets: the state follows the
+	   LAST ')' (CLAUDE.md's rule for /proc/PID/stat). */
+	if (t.p && (r = strrchr(t.p, ')')) && r[1] == ' ')
+		gone = r[2] == 'Z';
+	s_free(&t);
 	return gone;
 }
 

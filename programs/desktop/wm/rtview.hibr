@@ -1160,7 +1160,16 @@ dt_rvtick() {
 		# (wm/rtkinds.hibr): kept until answered, its stall said.
 		case $kind in pkey | pmouse | bpress | kcall)
 			# A pane's key held for its answer is declined now and
-			# revoked, as a window's is.
+			# revoked, as a window's is -- its connection read first, as a
+			# window's is, so an answer that came while the desktop was
+			# busy is taken (its record ends with the connection).
+			if [ "$DT_RVHOLD" = "$s" ]; then
+				read -r _ _ _ _ _ _ _ c <<< "${DT_RVASK["$s"]}"
+				if [ -n "$c" ] && [ -n "${DT_RTC["$c"]+x}" ]; then
+					dt_rtserve1 "$c"
+					[ -n "${DT_RVASK["$s"]+x}" ] || continue
+				fi
+			fi
 			if [ "$DT_RVHOLD" = "$s" ]; then
 				dt_rvkrevoke "$s"
 				dt_rvunhold "$s" 1

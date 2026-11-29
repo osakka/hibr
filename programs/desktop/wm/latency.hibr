@@ -184,10 +184,17 @@ fn dt_inhtook(int seq, st = "") {
 	[ "$t" -gt "${DT_LAT["am:$ap"]:-0}" ] && DT_LAT["am:$ap"]=$t
 	ms=$((t / 1000))
 	if [ "$DT_HOLDBY" = cpu ]; then
-		read -r c2 _ _ 2> /dev/null < "/proc/$$/schedstat" || c2=$cpu
-		on2=$on
-		[ "$p" = - ] || read -r on2 _ _ 2> /dev/null < "/proc/$p/schedstat" || on2=$on
-		ms=$(((c2 - cpu + on2 - on) / 1000000))
+		# On the processor, what the app is charged is its own process's
+		# time: the desktop's since the input is the desktop's (a long flush
+		# of a film of its own, or anything else it did meanwhile), which
+		# made an app that answered at once read as late (Gitea #661). With
+		# no process to ask, both, as before.
+		if [ "$p" != - ] && read -r on2 _ _ 2> /dev/null < "/proc/$p/schedstat"; then
+			ms=$(((on2 - on) / 1000000))
+		else
+			read -r c2 _ _ 2> /dev/null < "/proc/$$/schedstat" || c2=$cpu
+			ms=$(((c2 - cpu) / 1000000))
+		fi
 	fi
 	DT_INHANS[$seq]="$t $ms"
 	return 0

@@ -824,7 +824,11 @@ EXPECTED = []
 # And the idle marker given past what an app's own process owed the screen
 # ("test idle:", wm/rtview.hibr's dt_rvsettled): a window that never drew,
 # an input never answered -- a slow app is seen, never waited out quietly.
+# And a desktop that cannot listen for its apps' processes (two desktops of
+# one suite process sharing a runtime folder, found by hibr-browser): every
+# app it opens is left a placeholder, and that line was the only trace.
 SLOWLINE = re.compile(rb" desktop: ((?:held|late|refused|test idle): [^\r\n]*"
+                      rb"|app runtime: cannot listen [^\r\n]*"
                       rb"|dt_set: [^\r\n]*"
                       rb"|app runtime: [^\r\n]* set [A-Z][A-Z0-9_]*, which its own file never names)\r?\n")
 os.environ.setdefault("DT_HOLDMS", str(300 * (8 if os.environ.get("ASAN_OPTIONS") else 1)))

@@ -171,6 +171,7 @@ Applications Menu
 Apply
 Apply Changes
 Apps
+Apps cannot start: another desktop named %s is using its place
 Apps: %s available
 Apr
 April

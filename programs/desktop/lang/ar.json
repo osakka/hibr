@@ -209,6 +209,7 @@
   "Append": "إلحاق",
   "Apply": "تطبيق",
   "Apps": "التطبيقات",
+  "Apps cannot start: another desktop named %s is using its place": "لا تبدأ التطبيقات: سطح مكتب آخر باسم %s يشغل مكانه",
   "Apps: %s available": "التطبيقات: %s متاحة",
   "Apr": "أبريل",
   "April": "أبريل",
