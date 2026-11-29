@@ -78,14 +78,15 @@ typedef struct cw_ts {
 static int cw_afd = -1;
 /* Where the desktop this console's records go to listens, as the channel's
    peer named it when it was opened, and that file's identity then: once it
-   is gone or another, the desktop has closed down. A write it no longer
-   reads is never this app's fault, whether the desktop is closing down --
-   its process can still be ending while its end of the channel is closed
-   -- or has let this app go (Gitea #655): said once, as information, and
-   which of the two by this. */
+   is gone or another, or its process has ended (a desktop killed leaves
+   the file behind, Gitea #655), the desktop has closed down, and a write it
+   no longer reads is the end of its session rather than a fault -- said
+   once. A desktop still running that cut this app off stays an error. */
 static char *cw_peer;
 static dev_t cw_peerdev;
 static ino_t cw_peerino;
+/* The desktop process at the far end, when the channel opened (0 unknown). */
+static long cw_peerpid;
 static int cw_gonesaid;
 static vec cw_avs;
 static unsigned *cw_lid;
@@ -1191,13 +1192,10 @@ long cw_flush(void)
 		if (hibr_wrall(cw_afd, o.p, o.n) < 0) {
 			int e = errno;
 
-			if (e == EPIPE || e == ECONNRESET) {
-				if (!cw_gonesaid && cw_deskgone())
-					lg(HIBR_LINF, "cells: the desktop has closed down (%s is gone); its last frame from here is not sent",
-					   cw_peer);
-				else if (!cw_gonesaid)
-					lg(HIBR_LINF, "cells: the desktop closed this app's channel (%s); its last frame from here is not sent",
-					   strerror(e));
+			if ((e == EPIPE || e == ECONNRESET) && cw_deskgone()) {
+				if (!cw_gonesaid)
+					lg(HIBR_LINF, "cells: the desktop has closed down (%s); its last frame from here is not sent",
+					   cw_peer ? cw_peer : "its process has ended");
 				cw_gonesaid = 1;
 			} else
 				lg(HIBR_LERR, "cells: the desktop's end has gone: %s",
@@ -1225,7 +1223,17 @@ void cw_peerat(int fd)
 
 	free(cw_peer);
 	cw_peer = 0;
+	cw_peerpid = 0;
 	cw_gonesaid = 0;
+#ifdef SO_PEERCRED
+	{
+		struct ucred u;
+		socklen_t l = sizeof u;
+
+		if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &u, &l) == 0)
+			cw_peerpid = (long)u.pid;
+	}
+#endif
 	memset(&a, 0, sizeof a);
 	if (getpeername(fd, (struct sockaddr *)&a, &n) < 0 || a.sun_family != AF_UNIX ||
 	    n <= offsetof(struct sockaddr_un, sun_path) || !a.sun_path[0])
@@ -1247,11 +1255,39 @@ int cw_deskgone(void)
 {
 	struct stat st;
 
+	if (cw_peerpid > 0 && cw_pidgone(cw_peerpid))
+		return 1;
 	if (!cw_peer)
 		return 0;
 	if (stat(cw_peer, &st) < 0)
 		return errno == ENOENT;
 	return st.st_dev != cw_peerdev || st.st_ino != cw_peerino;
+}
+
+/* Whether process pid has ended: gone, or a zombie its parent has not
+   reaped yet -- a desktop killed leaves its socket file behind, so the file
+   alone cannot say it has closed down (Gitea #655). */
+int cw_pidgone(long pid)
+{
+	str p = {0};
+	FILE *f;
+	int c, gone;
+
+	if (kill((pid_t)pid, 0) < 0 && errno == ESRCH)
+		return 1;
+	s_fmt(&p, "/proc/%ld/stat", pid);
+	f = fopen(p.p, "r");
+	s_free(&p);
+	if (!f)
+		return 0;
+	gone = 0;
+	while ((c = fgetc(f)) != EOF && c != ')')
+		;
+	while (c != EOF && (c = fgetc(f)) == ' ')
+		;
+	gone = c == 'Z';
+	fclose(f);
+	return gone;
 }
 
 /* Make this console an app's own, its records to fd. Opened again, it is a
