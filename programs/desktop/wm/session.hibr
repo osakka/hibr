@@ -60,12 +60,11 @@ DT_LOGMAX="${DT_LOGMAX-8388608}"
 dt_logturn() {
 	local n
 
-	[ -f "$DT_LOG" ] || return 0
+	[ -f "$DT_LOG" ] || return 1
 	n=$(command wc -c < "$DT_LOG" 2> /dev/null)
 	n=${n//[!0-9]/}
-	[ "${n:-0}" -gt "$DT_LOGMAX" ] || return 0
+	[ "${n:-0}" -gt "$DT_LOGMAX" ] || return 1
 	mv -f -- "$DT_LOG" "$DT_LOG.1" 2> /dev/null
-	return 0
 }
 
 # The desktop's standard error becomes its log, once, from its first line
@@ -82,7 +81,6 @@ dt_logopen() {
 	# mkdir is a process, and startup should not pay for one per folder
 	# every time: only when the folder is not there yet.
 	[ -d "${DT_LOG%/*}" ] || mkdir -p "${DT_LOG%/*}" 2> /dev/null || return 0
-	dt_logturn
 	exec {DT_ERR}>&2 2>> "$DT_LOG"
 	# The shell's own errors are most of the log, so they carry the time
 	# as well.
@@ -104,6 +102,11 @@ dt_open() {
 	local sess
 
 	dt_logopen
+	# The turn waits for the session's own settings (a DT_LOGMAX set there or
+	# kept), so it is here and not in the early open: past its size the log
+	# becomes desktop.log.1, what the scans wrote with it, and standard error
+	# goes on in a new one.
+	[ -z "$DT_ERR" ] || ! dt_logturn || exec 2>> "$DT_LOG"
 	dt_tstamp "apps"
 	dt_supervise
 	# Which desktop programs started from here are in, by the standard

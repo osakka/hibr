@@ -5801,12 +5801,10 @@ t.close()
 # off the screen could not be answered from the suites either way.
 RZ = tempfile.mkdtemp(prefix="hibr-rz-")
 rzs = os.path.join(RZ, "session.hibr")
-open(rzs, "w").write(fixture("%s. %s\n%s%s\nDT_WALLMODE=stretch\n"
+open(rzs, "w").write(fixture("%s. %s\n%s\nDT_WALLMODE=stretch\n"
                      "dt_open\ndt_new \"Rz\" 6 20 2 2\ndt_run\ndt_close\n"
                      % (load(MOD, "build/mods/pty.so", "build/mods/term.so",
-                             "build/mods/hold.so"), WM, CSSRC,
-                        'DT_SAVERDIRS+=("%s")\ndt_savers\n'
-                        % tree("programs/desktop/savers"))))
+                             "build/mods/hold.so"), WM, CSSRC)))
 RZENV = {"TMPDIR": RZ, "DT_TICK": "60", "XDG_CONFIG_HOME": RZ}
 RZC = load("build/mods/pty.so", "build/mods/term.so", "build/mods/hold.so")
 atexit.register(lambda: shutil.rmtree(RZ, True))

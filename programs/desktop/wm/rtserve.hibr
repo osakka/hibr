@@ -465,6 +465,7 @@ dt_rttick() {
 	for c in "${!DT_RTPEND[@]}"; do
 		dt_rtsay "$c" ""
 	done
+	[ "${#DT_RVASK[@]}${#DT_RTENDPID[@]}${#DT_RVLATE[@]}" = 000 ] || dt_rvtick
 	[ "${#DT_RTCELLC[@]}" = 0 ] || dt_rvtakes
 	[ -z "$DT_RTPTYN" ] || dt_rtptytick
 	[ "${#DT_RVROWQ[@]}" = 0 ] || dt_rvrowsdrain
@@ -514,7 +515,6 @@ dt_rttick() {
 		[ -n "${DT_RTC["$c"]+x}" ] || continue
 		dt_rtserve1 "$c"
 	done
-	[ "${#DT_RVASK[@]}${#DT_RTENDPID[@]}${#DT_RVLATE[@]}" = 000 ] || dt_rvtick
 	return 0
 }
 
