@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.99.563
+
+**Glyph sets reach every display's Blit** (Gitea #658, Blit ADR 0245, ADR
+0064). The catalogue has a fourteenth kind, `glyphs`: a signed icon font,
+placed as `glyphs/<name>/`. Each display's hold client, or the console
+when the desktop is not held, brings the person's sets to its own Blit over
+the frame socket at version 6, at every attach and whenever the desktop
+rescans: what that Blit lacks is imported, and only what a session
+imported and the person no longer has is removed. It reads Blit's view
+again when Blit says it changed, and goes on at version 5, with no glyph
+sets, on an older Blit. `hold glyphs` and `console glyphs` say what each
+display's Blit holds.
+
+**Mail's sign-in fills from the Vault in its own process** (Gitea #659).
+A window's sign-in host is worked out in its app's process after each draw
+and told to the desktop when it changes, so Fill Sign-In and its key have
+it at once; `_signin` was the last callback not carried across.
+
+**No installable calls another by its functions.** In an app's own process
+another app's functions are never there, so a `dt_has` guard on one is
+false for ever and the feature goes quiet: Archives did not refresh Files
+after an extract, the Wallpaper pane's Choose button did nothing, the
+power strip never showed the battery, and the PDF Reader's links never
+opened the Browser. Each goes through the desktop now (`dt_changed`,
+`dt_launch`, `dt_offers`, shared code), and `tools/hostaudit.py` allows
+none. Found by Boxer's suite.
+
+**A desktop with no picture protocol tells its apps so** (Gitea #662). An
+unheld desktop on a kitty terminal told its apps' processes they could
+place pixels, which only a held display carries; they are told `none` and
+draw cells.
+
+**Follow-ups to the hosted runtime** (Gitea #661): a key held for an app
+on a busy desktop reads the app's connection before it is judged late; an
+app is charged only its own process's CPU for a stall; a second desktop of
+the same name that cannot start apps says so in a note.
+
 ## 0.99.562
 
 **Nothing the desktop logs reaches the screen** (Gitea #656). At every login
