@@ -505,12 +505,12 @@ def byname(table):
 # app asks (dt_want) or something it watches wakes it, so such a poll runs
 # once and then waits for whatever unrelated wakes it next (Video 1.11.1's
 # vp_hubpoll, 42 s). The verbs that ask whether an answer has come: web's
-# readiness and answer reads, a timed read or recv on a descriptor, and
+# readiness and answer reads (not fileans, which gives one), a timed read or recv on a descriptor, and
 # whether input is waiting. Not a job's status: the jobs ticker runs in
 # the app's own process and asks for a pass while one runs and when it
 # ends (wm/jobs.hibr, dt_jobtick, dt_jobended). Not a plain file read,
 # which is the app's own data far more often than an answer awaited.
-POLLWEB = ("loading", "evget", "poll", "dirty", "dlstate", "dlasks", "permasks", "fileans", "take")
+POLLWEB = ("loading", "evget", "poll", "dirty", "dlstate", "dlasks", "permasks", "take")
 POLLCMDS = ("web", "console", "read", "recv")
 
 
@@ -525,7 +525,7 @@ def ispoll(name, words):
     if name == "recv":
         return True, True
     if name == "read":
-        return any(re.fullmatch(r"-[a-zA-Z]*[tu][a-zA-Z]*", w) for w in words), True
+        return any(re.fullmatch(r"-[a-zA-Z]*t[a-zA-Z]*", w) for w in words), True
     return False, False
 
 

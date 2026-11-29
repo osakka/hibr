@@ -98,7 +98,9 @@ subprocess.run(["rm", "-rf", kfix])
 # own and calls a function that polls an engine tab and asks for none --
 # named; the same with a dt_want in the poller, a helper polled from a
 # poller that asks, a root that asks on every way out, and a timed read on
-# a descriptor the app watches are not.
+# a descriptor the app watches are not; nor is a web poll in an app that
+# watches the engine's pipe from opening a window, where one that watches
+# it only once a frame path has come to it (as Video did) is named.
 pfix = tempfile.mkdtemp(prefix="hibr-pollrule-")
 os.makedirs(os.path.join(pfix, "apps"))
 with open(os.path.join(pfix, "apps", "pw.hibr"), "w") as o:
@@ -148,11 +150,39 @@ fn pf_idle(int id) {
 	while read -r -t 0 -u "$PF_FD"; do read -r -u "$PF_FD" l || break; done
 }
 ''')
+with open(os.path.join(pfix, "apps", "pe.hibr"), "w") as o:
+    o.write('''app pe "frame-path poll rule fixture, the engine's pipe" 1.0
+dt_app pe "Watches the pipe from its opening"
+fn pe_open(int id, arg = "") {
+	pe_watch
+}
+fn pe_watch() {
+	local fd
+	fd := web fd
+	console watch "$fd"
+}
+fn pe_draw(int id, int h, int w, int row, int col) {
+	web loading t1 && return 0
+}
+''')
+with open(os.path.join(pfix, "apps", "pg.hibr"), "w") as o:
+    o.write('''app pg "frame-path poll rule fixture, the pipe watched once drawn" 1.0
+dt_app pg "Watches the pipe once drawn"
+fn pg_draw(int id, int h, int w, int row, int col) {
+	pg_tick
+	web loading t2 && return 0
+}
+fn pg_tick() {
+	local fd
+	fd := web fd
+	console watch "$fd"
+}
+''')
 pd = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "hostaudit.py"), "--root", pfix, "--polls"],
                     cwd=ROOT, env=env, capture_output=True, text=True)
 psaid = [l.strip().split("  ")[0].rsplit("/", 1)[-1] + " " + l.split("reached from ", 1)[1].split(",")[0]
          for l in pd.stdout.splitlines() if "reached from" in l]
-pwant = ["pw.hibr:13 pwa_draw > pw_poll"]
+pwant = ["pg.hibr:5 pg_draw", "pw.hibr:13 pwa_draw > pw_poll"]
 if psaid != pwant:
     fails.append("FAIL tools/hostaudit.py's frame-path poll rule named %s in its fixture, where %s was wanted: %s"
                  % (psaid, pwant, (pd.stdout + pd.stderr).strip()[-300:]))
