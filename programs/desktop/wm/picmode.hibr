@@ -37,9 +37,19 @@ DT_WALLIMGMODE="${DT_WALLIMGMODE-follow}"
 # (ADR 0050). Before the desktop's first frame, the console's own.
 DT_GFX="${DT_GFX-}"
 dt_share DT_GFX
+# And what an app's own process may draw as, which is another question: its
+# pictures reach a display only through the session's own hold (ADR 0050,
+# "Pictures, by hold"), so outside one it draws cells, whatever the
+# terminal can do (Gitea #662). Set beside DT_GFX (dt_imggfxtake).
+DT_GFXAPP="${DT_GFXAPP-}"
+dt_share DT_GFXAPP
 dt_imggfx() {
 	local g
 
+	if [ -n "${DT_RTZAPP-}" ]; then
+		ret "${DT_GFXAPP:-none 0 0}"
+		return 0
+	fi
 	if [ -n "$DT_GFX" ]; then
 		ret "$DT_GFX"
 		return 0

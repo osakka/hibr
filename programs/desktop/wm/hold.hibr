@@ -11,12 +11,27 @@ strict
 # an unchanged one is sent to no app (the variable table reports only a
 # change). The desktop's frame's own: an app's process reads the answer
 # shared from here (wm/picmode.hibr's dt_imggfx).
+DT_HOLDOWN=
 dt_imggfxtake() {
-	local g
+	local g a
 
 	command -v console > /dev/null || return 0
 	g := console gfx 2> /dev/null || g="none 0 0"
 	[ "$g" = "$DT_GFX" ] || DT_GFX=$g
+	# Whether this desktop is its own session's held program (one or two
+	# hops below hold's server: itself, or under its supervisor), asked once:
+	# only then do its apps' pictures reach a display. A desktop started from
+	# a terminal window inside another session sits further down, and its
+	# apps' pictures would go to that other session's displays.
+	if [ -z "$DT_HOLDOWN" ]; then
+		DT_HOLDOWN=0
+		if dt_holdsrv > /dev/null && [ "${DT_HOLDHOPS:-9}" -le 2 ]; then
+			DT_HOLDOWN=1
+		fi
+	fi
+	a=$g
+	[ "$DT_HOLDOWN" = 1 ] || a="none 0 0"
+	[ "$a" = "$DT_GFXAPP" ] || DT_GFXAPP=$a
 }
 
 # Detach only works when the desktop is a held session.  A session calls

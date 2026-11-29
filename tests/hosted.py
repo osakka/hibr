@@ -500,6 +500,42 @@ for f in (TAKER, BUSYF, t.cmdmark, SAID + ".took2", SAID + ".pend", scratch("hos
     if os.path.exists(f):
         os.unlink(f)
 
+# Outside hold an app's pictures reach no display (ADR 0050, "Pictures, by
+# hold"), so its own process must not believe it can place pixels, though
+# the terminal can and the desktop draws its own pictures there: Video drew
+# a picture nowhere on an unheld kitty terminal (Gitea #662). The app asks
+# dt_imggfx in its own process; the desktop asks its own.
+GFXA = scratch("hosted-gfxapp.hibr")
+open(GFXA, "w").write(r"""command -v dt_app > /dev/null && dt_app gfxa "Gfxa" 6 30
+fn gfxa_draw(int id, int h, int w, int row, int col) {
+	local g
+	g := dt_imggfx
+	console put -p "w$id" 1 1 "app gfx: $g"
+	echo "$g" > %(s)s.gfxa
+}
+""" % {"s": SAID})
+if os.path.exists(SAID + ".gfxa"):
+    os.unlink(SAID + ".gfxa")
+p2 = scratch("hosted-gfxsess.hibr")
+open(p2, "w").write(SESSION % (load(MOD), WM, "dt_regload %s" % GFXA,
+                               scratch("hosted-do-gfx"), scratch("hosted-do-gfx"), scratch("hosted-do-gfx")))
+t = Term(p2, rows=30, cols=120, settle=0.6, cellw=8, cellh=16,
+         env={"DT_BARTIME": "12:00", "HIBR_GFX": "kitty"})
+t.cmdmark = scratch("hosted-do-gfx")
+do(t, "G := dt_new Gfxa 6 30 3 4 gfxa")
+deadline = time.time() + 20 * SLOW
+while time.time() < deadline and not os.path.exists(SAID + ".gfxa"):
+    t.collect(0.1)
+appg = open(SAID + ".gfxa").read().split() if os.path.exists(SAID + ".gfxa") else []
+deskg = result(t, 'g := dt_imggfx; echo "$g"').split()
+check("outside hold an app's own process is told it cannot place pixels, "
+      "while the desktop's own answer is the terminal's",
+      appg[:1] == ["none"] and deskg[:1] == ["kitty"], (appg, deskg, log(t)[-400:]))
+t.close()
+for f in (GFXA, p2, t.cmdmark, SAID + ".gfxa", SAID + ".pend"):
+    if os.path.exists(f):
+        os.unlink(f)
+
 # A window woken by a pipe its own app watches, written to steadily and read
 # empty every pass -- Boxer's frames, one byte each from the core's thread --
 # with nothing else happening: no key, no click, no desktop asking. It is
@@ -723,4 +759,4 @@ os.close(bfd)
 for f in (BFIFO, BUSY, bsess):
     if os.path.exists(f):
         os.unlink(f)
-report(33)
+report(34)
