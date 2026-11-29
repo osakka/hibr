@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.99.562
+
+**Nothing the desktop logs reaches the screen** (Gitea #656). At every login
+and Restart Desktop the desktop read its installables' registrations
+before its log was open, so their log lines were written to the terminal
+under it: "registrations: … keeps NAME with no default written out". Its
+standard error is its log from its first line now, and the line names the
+file and line and says the setting starts empty until it is set. The
+reader takes a kept setting's default in every form the audit takes
+(`declare -g NAME="${NAME-value}"` too).
+
+**A key an app answered in time is taken though the desktop was busy.** A
+key held for an app's answer was judged late by the clock, which counts
+the desktop's own busy time, while the answer sat unread: Video's Escape
+was declined and the desktop's own Escape ran after a long flush of a
+playing film. The app's connection is read before an answer is judged
+late.
+
+**Opening an app is cheaper.** The words a process may use are kept per
+file and read again only when the file changes: Video's first frame of
+work went from 85-109 ms to 15-18 ms. The first desktop start after an
+update spends about a quarter of a second making them once.
+
+**A strip module in its own process says nothing it need not** (Gitea
+#657): its own helpers were logged as callbacks "not carried yet".
+
+**A desktop killed under an app is not an app's error** (Gitea #655): its
+socket file is left behind, so the desktop's process is checked too; a
+desktop still running that cut an app off is still an error.
+
+**An audit for work that waits on a redraw** (Gitea #654): an app in its
+own process is drawn when it asks, not every frame, and
+`tools/hostaudit.py --polls` names a poll from a frame path that asks for
+no next frame. It found Video's home search and its screen-saver hold.
+
 ## 0.99.561
 
 **An app can need an open set of libraries, and a library's settings are
