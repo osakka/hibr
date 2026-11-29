@@ -76,7 +76,14 @@ dt_supervise() {
 	title -s "$pn" "$pf"
 	while :; do
 		t0=$EPOCHSECONDS
-		"$HIBR" "$DT_SELF0" "${DT_SELFARGS[@]}"
+		# Started on the terminal this one's log took (DT_ERR), as a
+		# desktop is, so it makes its own standard error its log and
+		# keeps that terminal for what has to reach the person.
+		if [ -n "$DT_ERR" ]; then
+			"$HIBR" "$DT_SELF0" "${DT_SELFARGS[@]}" 2>&"$DT_ERR"
+		else
+			"$HIBR" "$DT_SELF0" "${DT_SELFARGS[@]}"
+		fi
 		st=$?
 		export -n DT_RESTORE
 		DT_RESTORE=

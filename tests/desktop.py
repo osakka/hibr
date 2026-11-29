@@ -5959,10 +5959,42 @@ atexit.register(unresume)
 # The shipped session holds itself first: hold starts it again inside a
 # session of its own, and that desktop's first frame comes when it comes,
 # so the check waits for its icons rather than for a fixed time.
+# An entry a person installed whose kept setting writes no default (Gitea
+# #656): reading it says so in the log, and at every login and Restart
+# Desktop those lines were drawn over the desktop, since the scans run
+# before dt_open made standard error the log. A bar item and an app, so a
+# log opened later than desktop.hibr's own bar scan still fails.
+
+
+def keepfix(conf):
+    """One function, so a part can copy it whole (appslice)."""
+    os.makedirs(os.path.join(conf, "hibr", "menubar"), exist_ok=True)
+    os.makedirs(os.path.join(conf, "hibr", "apps"), exist_ok=True)
+    open(os.path.join(conf, "hibr", "menubar", "zqbar.hibr"), "w").write(
+        "# zqbar: a bar item that keeps a setting with no default\n"
+        "command -v dt_keep > /dev/null && dt_keep ZQKA\n")
+    open(os.path.join(conf, "hibr", "apps", "zqapp.hibr"), "w").write(
+        'app zqapp "An app that keeps a setting with no default" 1.0\n'
+        'command -v dt_app > /dev/null && dt_app zqapp "Zq" 6 30 once\n'
+        "command -v dt_keep > /dev/null && dt_keep ZQKB\n")
+
+
+def keeplog(path):
+    try:
+        return open(path, errors="replace").read()
+    except OSError:
+        return ""
+
+
+keepfix(RENV["XDG_CONFIG_HOME"])
 t = Term(SESSION, env=RENV)
 sc = t.until(lambda s: s.find("Home") is not None and s.find("Trash") is not None, 300)
 check("run plainly, the shipped session is already detachable",
       sc.find("Home") is not None and sc.find("Trash") is not None, sc)
+lg = keeplog(os.path.join(RENV["XDG_STATE_HOME"], "hibr", "desktop.log"))
+check("and what reading an installed entry logs went to desktop.log, none of it to the screen (Gitea #656)",
+      b"ZQK" not in t.out and "zqbar.hibr:2: keeps ZQKA" in lg and "zqapp.hibr:3: keeps ZQKB" in lg,
+      (t.out[-2000:], lg[-1500:]))
 # A window open when it detaches is what proves --resume brings back more
 # than a bare desktop: F10, then Applications' own letter, then the app's,
 # the same way a person would from the hibr menu. A letter on a submenu row
@@ -6007,6 +6039,29 @@ check("and quitting it from there ends the whole session",
       b"[desktop ended, status 0]" in t.out, t.out.decode(errors="replace"))
 t.close()
 unresume()
+
+# The same unheld, from its first byte, and again after Restart Desktop,
+# which hands standard error back to the terminal before its exec.
+KEEPD = tempfile.mkdtemp(prefix="hibr-keep-")
+keepfix(os.path.join(KEEPD, "config"))
+kpath = os.path.join(KEEPD, "s.hibr")
+open(kpath, "w").write("%s. %s\ndt_apps\ndt_open\ndt_run\ndt_close\n" % (load(MOD), WM))
+t = Term(kpath, env={"XDG_CONFIG_HOME": os.path.join(KEEPD, "config"),
+                     "XDG_STATE_HOME": os.path.join(KEEPD, "state")}, settle=1.0)
+klog = os.path.join(KEEPD, "state", "hibr", "desktop.log")
+lg = keeplog(klog)
+check("an unheld desktop writes what reading an installed entry logs to desktop.log, nothing of it on the terminal",
+      t.idle and b"ZQK" not in t.out and "zqbar.hibr:2: keeps ZQKA" in lg and "zqapp.hibr:3: keeps ZQKB" in lg
+      and "starts empty until it is set" in lg, (t.out[-2000:], lg[-1500:]))
+n = len(t.out)
+t.keys([b"\x1b[21~", b"r"])
+t.collect(2.5)
+lg = keeplog(klog)
+check("and after Restart Desktop, the new start's lines are in the log again and still not on the terminal",
+      b"ZQK" not in t.out and lg.count("keeps ZQKA") == 2 and lg.count("keeps ZQKB") == 2,
+      (t.out[n:][-2000:], lg[-1500:]))
+t.quit(b"qy", 1.2)
+shutil.rmtree(KEEPD, True)
 
 # --session names which one, for more than one side by side.  A directory
 # of its own, not RESUME -- unresume() has already removed that one, TMPDIR
@@ -10906,4 +10961,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1124)
+report(1127)

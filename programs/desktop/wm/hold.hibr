@@ -250,6 +250,11 @@ fn dt_autohold(base, int resume, int join, dname, int standby = 0) {
 	[ -n "$DT_RESTORE" ] && return 0
 	[ -t 0 ] && [ -t 1 ] || return 0
 	need hold || return 0
+	# From here this start talks to the person -- a refusal, hold's own
+	# attach -- or hands the screen to a held desktop, so standard error
+	# is the terminal again; only a hold that would not start leaves this
+	# a desktop, which takes its log back.
+	dt_logclose
 	[ "$standby" = 1 ] && dt_standby "$base" "$dname"
 	[ -n "$dname" ] || dname := dt_dispname
 	[ "$join" = 1 ] && dt_autojoin "$base" "$dname"
@@ -273,7 +278,7 @@ fn dt_autohold(base, int resume, int join, dname, int standby = 0) {
 		exit 1
 		;;
 	esac
-	hold new -d "$base" "${HIBR:-hibr}" "$0" "${DT_SELFARGS[@]}" || return 0
+	hold new -d "$base" "${HIBR:-hibr}" "$0" "${DT_SELFARGS[@]}" || { dt_logopen; return 0; }
 	dt_holdattach "$base" "$dname"
 }
 

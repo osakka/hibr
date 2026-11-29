@@ -68,9 +68,42 @@ dt_logturn() {
 	return 0
 }
 
+# The desktop's standard error becomes its log, once, from its first line
+# as a desktop (Gitea #656): desktop.hibr calls this before its first scan,
+# so what reading an installable logs, and any error a scan makes, goes to
+# desktop.log rather than over the screen -- before the console is open it
+# would be drawn on the terminal (hold's, at a login, or the one a Restart
+# Desktop gives back), and stay there under the first frame. DT_ERR keeps
+# the terminal, for what has to reach the person (dt_autohold's refusals,
+# a display that would not open) and for dt_logclose. A no-op once done,
+# so dt_open's call costs nothing; the turn (dt_logturn) is once a start.
+dt_logopen() {
+	[ -z "$DT_ERR" ] || return 0
+	# mkdir is a process, and startup should not pay for one per folder
+	# every time: only when the folder is not there yet.
+	[ -d "${DT_LOG%/*}" ] || mkdir -p "${DT_LOG%/*}" 2> /dev/null || return 0
+	dt_logturn
+	exec {DT_ERR}>&2 2>> "$DT_LOG"
+	# The shell's own errors are most of the log, so they carry the time
+	# as well.
+	shopt -s logtime
+	return 0
+}
+
+# Give standard error back to the terminal DT_ERR kept: at the end, before
+# Restart Desktop's exec, and where a start turns into something that talks
+# to the person rather than a desktop (dt_autohold).
+dt_logclose() {
+	[ -n "$DT_ERR" ] || return 0
+	exec 2>&"$DT_ERR" {DT_ERR}>&-
+	DT_ERR=
+	return 0
+}
+
 dt_open() {
 	local sess
 
+	dt_logopen
 	dt_tstamp "apps"
 	dt_supervise
 	# Which desktop programs started from here are in, by the standard
@@ -108,7 +141,11 @@ dt_open() {
 	pf := dt_procfull desktop "$sess"
 	title -s "$pn" "$pf"
 	dt_load
-	console open || return 1
+	if ! console open; then
+		[ -z "$DT_ERR" ] || echo "desktop: the display would not open; the reason is in $DT_LOG" >&"$DT_ERR"
+		dt_logclose
+		return 1
+	fi
 	dt_tstamp "console"
 	# The chords kept from programs' windows, told to Blit (Gitea #530).
 	dt_has dt_keepsend && dt_keepsend
@@ -139,17 +176,8 @@ dt_open() {
 	# and getting no click at all is gone.
 	dt_mouseset drag
 	console cursor off
-	# mkdir is a process, and startup should not pay for one per folder
-	# every time: only when the folder is not there yet.
-	if [ -d "${DT_LOG%/*}" ] || mkdir -p "${DT_LOG%/*}" 2> /dev/null; then
-		dt_logturn
-		exec {DT_ERR}>&2 2>> "$DT_LOG"
-		# The shell's own errors are most of the log, so they carry
-		# the time as well; and each start says which build wrote what
-		# follows it.
-		shopt -s logtime
-		dt_log "started: hibr $HIBR_VERSION, pid $$, session ${sess:-desktop}"
-	fi
+	# Each start says which build wrote what follows it.
+	[ -z "$DT_ERR" ] || dt_log "started: hibr $HIBR_VERSION, pid $$, session ${sess:-desktop}"
 	dt_langapply
 	dt_has cs_relist && cs_relist
 	dt_size
@@ -432,10 +460,7 @@ dt_close() {
 	dt_hwstop
 	dt_snapdrop
 	dt_has dt_writeflush && dt_writeflush
-	if [ -n "$DT_ERR" ]; then
-		exec 2>&$DT_ERR {DT_ERR}>&-
-		DT_ERR=
-	fi
+	dt_logclose
 	dt_mouseset off
 	console signals on
 	console close

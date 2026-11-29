@@ -81,6 +81,11 @@ for dt_part in localeset settings session latency windows workspaces tile place 
 done
 unset dt_part
 DT_REGOWN=
+# A desktop's standard error is its log from here, before the first scan
+# (Gitea #656). Only where it is a terminal -- the desktop's own start, a
+# held one, a Restart Desktop -- and not in an interactive shell: a script
+# sourcing this for what it defines keeps the standard error it was given.
+[ -t 2 ] && [[ $- != *i* ]] && dt_logopen
 # The bar's own items: whatever has been installed in a person's scopes,
 # then the four that are the window manager's -- the application menu, the
 # clock, the notification icon and the workspace numbers (Gitea #392). The
