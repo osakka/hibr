@@ -1463,6 +1463,10 @@ class Panel:
             parts = re.split(r"\s{2,}", s.strip(), maxsplit=1)
             # A value ends where another window's frame covers the row.
             v = re.split(r"[└┘┌┐├┤]", parts[1])[0].rstrip() if len(parts) > 1 else ""
+            # And where the pane's own scroll bar runs down its right edge,
+            # a pane taller than its window: its track or its thumb is not
+            # part of the value ('1-64 of 156 │' is '1-64 of 156').
+            v = re.sub(r"\s+[│█]$", "", v)
             out.append((r, parts[0], v))
         return out
 
