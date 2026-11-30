@@ -39,12 +39,13 @@ DT_GFX="${DT_GFX-}"
 dt_share DT_GFX
 # And whether an app's own picture reaches a display, which is another
 # question: only through the session's own hold (ADR 0050, "Pictures, by
-# hold"), so outside one an app draws its pictures as cells, whatever the
-# terminal can do (Gitea #662). 1 when it does; set beside DT_GFX
-# (dt_imggfxtake) and asked by dt_imgpix alone. What a cell measures, the
-# pointer's pixel and a picture over the cells, which crosses the cells
-# channel, are the terminal's, in every process: answering them "none"
-# outside hold broke all three.
+# hold"), so outside one a picture that cannot fall back to cells draws
+# nowhere (Gitea #662). 1 when it does; set beside DT_GFX (dt_imggfxtake)
+# and asked by dt_imgreach alone. What a cell measures, the pointer's pixel,
+# a picture over the cells (which crosses the cells channel) and whether
+# img draw places pixels (it falls back to cells by itself) are the
+# terminal's, in every process: answering them "none" outside hold broke
+# all four.
 DT_APPPIX="${DT_APPPIX-}"
 dt_share DT_APPPIX
 dt_imggfx() {
@@ -93,7 +94,6 @@ dt_imgpix() {
 	local g w h
 	local -a p
 
-	[ -z "${DT_RTZAPP-}" ] || [ "${DT_APPPIX-}" = 1 ] || return 1
 	g := dt_imggfx
 	read -ra p <<< "$g"
 	w=${p[1]:-0}
@@ -103,6 +103,15 @@ dt_imgpix() {
 	kitty | sixel) [ "$w" -gt 1 ] && [ "$h" -gt 1 ] && return 0 ;;
 	esac
 	return 1
+}
+
+# Whether a picture this process places by descriptor reaches a display:
+# the terminal places pixels (dt_imgpix), and an app's own process is
+# inside the session's hold (ADR 0050). For what cannot fall back to cells
+# by itself -- an engine's view handed over as frames; img draw can.
+dt_imgreach() {
+	[ -z "${DT_RTZAPP-}" ] || [ "${DT_APPPIX-}" = 1 ] || return 1
+	dt_imgpix
 }
 
 # Whether a picture drawn now will be real pixels rather than cells: the
