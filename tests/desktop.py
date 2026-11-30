@@ -835,6 +835,17 @@ check("a key right after a resize is not dropped by the debounce",
       sc.find("Screen Saver") is not None, sc)
 t.quit(b"qy", 1.0)
 os.unlink(path)
+# And every key read while it settles, not only the last: `qy` at once
+# after a resize kept the y alone and the desktop never quit (Gitea #618).
+open(path, "w").write(fixture("%s. %s\ndt_open\n%s\ndt_run\ndt_close\n"
+                      % (load(MOD), WM, ONE)))
+t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
+t.resize(ROWS, COLS + 1)
+t.quit(b"qy", 3.0)
+check("keys typed while a resize settles are all kept, in order: q then y "
+      "quits", t.exited, t.screen())
+t.close()
+os.unlink(path)
 
 # A burst of drag reports is drawn once it has caught up, not once per
 # report: a frame slower than the reports arrive left the window crawling
@@ -10959,4 +10970,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1127)
+report(1128)

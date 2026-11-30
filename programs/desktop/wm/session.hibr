@@ -670,7 +670,8 @@ fn dt_mousecheck() {
 }
 
 dt_run() {
-	local k rsz=0 last now pk= skipn=0 frames=0 lastdraw=0 t0 hq lastper=0 nowu hold
+	local k rsz=0 last now skipn=0 frames=0 lastdraw=0 t0 hq lastper=0 nowu hold i
+	local -a pk=()
 	local wst=0 wfor= wby= wk
 
 	dt_runatstart
@@ -903,7 +904,10 @@ dt_run() {
 			fi
 			DT_STAT["w:$wk"]=$((${DT_STAT["w:$wk"]:-0} + 1))
 		fi
-		[ -n "$k" ] && pk=$k
+		# Every key read while a resize settles is kept, in order: only the
+		# last was, and typing while a terminal resized -- or a display
+		# attached -- lost the rest (Gitea #618).
+		[ -n "$k" ] && pk+=("$k")
 		if console resizing; then
 			rsz=1
 			last := dt_ms
@@ -915,12 +919,20 @@ dt_run() {
 				console reassert
 				dt_size
 				rsz=0
-				k=$pk
+				k=
+				if [ "${#pk[@]}" -gt 0 ]; then
+					i=0
+					while [ "$i" -lt $((${#pk[@]} - 1)) ]; do
+						dt_inheld "${pk[$i]}"
+						i=$((i + 1))
+					done
+					k=${pk[$i]}
+				fi
 			else
 				continue
 			fi
 		fi
-		pk=
+		pk=()
 		# Input held while a key's answer was awaited from an app's own
 		# process goes first, in the order it came, once the answer is in
 		# (wm/rtfail.hibr); and while one is awaited, this joins it. Its
@@ -931,13 +943,7 @@ dt_run() {
 		# behind it would otherwise wait for a release held behind it.
 		[ -z "$DT_RVHOLD" ] || dt_rttick
 		[ -z "$DT_RVHELD" ] || [ -n "$DT_RVHOLD" ] || dt_rvdrain
-		if [ -n "$k" ] && dt_saverseen; then
-			if [ -z "$DT_RVHOLD" ]; then
-				dt_input "$k"
-			else
-				DT_RVHELD+=("$k")
-			fi
-		fi
+		[ -z "$k" ] || dt_inheld "$k"
 		[ -n "$DT_PTRLOCK" ] && dt_ptrlockcheck
 		[ "${#DT_FULLS[@]}" = 0 ] || dt_fullcheck
 		[ -z "$DT_PHASEUSED" ] || dt_keyphasecheck
@@ -946,6 +952,18 @@ dt_run() {
 }
 
 dt_quit() { DT_QUIT=1; }
+
+# A key or report the loop read, acted on now -- or, while a key's answer
+# is awaited from an app's own process, held behind it in order.
+fn dt_inheld(k) {
+	dt_saverseen || return 0
+	if [ -z "$DT_RVHOLD" ]; then
+		dt_input "$k"
+	else
+		DT_RVHELD+=("$k")
+	fi
+	return 0
+}
 
 # One of the person's inputs acted on. Numbered as it is acted on, not as it
 # was read: a key that came during a resize waits out the settling, and
