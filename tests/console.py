@@ -1126,7 +1126,7 @@ FACE = ("console open\nconsole flush\n"
         "console pen '#ff0000' default\nconsole face 2\nf1 := console face\n"
         "console put 3 2 'ABC'\n"
         "console pen '#ff0000' default\nconsole put 4 2 'DEF'\n"
-        "console face 7\nconsole put 5 2 'GHI'\n"
+        "console face 40\nconsole put 5 2 'GHI'\n"
         "console face 1\nconsole put 6 2 'JK'\nconsole face 2\nconsole put 6 4 'LM'\n"
         "for n in 1 2 3 4 5 6 7 8 9 10 11; do console pen; console face $n; "
         "console put 8 $((n * 2)) X; done\n"
@@ -1166,7 +1166,7 @@ check("a cell drawn in a face is bound with FNT and selected: %r" % sc.fnt,
       sc.row(3) == "  ABC", (sc.f[3][:6], raw[-400:]))
 check("the pen puts the face back, and one not listed is the primary",
       sc.f[4][2:5] == [0, 0, 0] and sc.f[5][2:5] == [0, 0, 0] and
-      sc.row(5) == "  GHI" and (7 not in [n for _, n in sc.fnt]),
+      sc.row(5) == "  GHI" and (40 not in [n for _, n in sc.fnt]),
       (sc.f[4][:6], sc.f[5][:6]))
 check("two faces side by side each take their own slot",
       sc.f[6][2:6] == [1, 1, 2, 2] and sc.row(6) == "  JKLM", sc.f[6][:7])
