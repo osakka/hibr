@@ -135,6 +135,10 @@ void cn_askcolours(void)
 	cn_pixapply();
 	cn_saidsix = 0;
 	cn_editoks = 0;
+	/* The terminal answering may be another, or have been reset: its slots
+	   are bound again as faces are next drawn (Gitea #660). */
+	gx_facereset(&cn_fs);
+	cn_lset = 0;
 	s_init(&q);
 	s_cat(&q, cn_askbg);
 	for (i = 0; i < 16; i++) {

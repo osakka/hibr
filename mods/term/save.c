@@ -180,6 +180,10 @@ int tm_savefile(tm_t *t, const char *path)
 		fprintf(f, "%s %ld\n", fl[i].nm, fl[i].u ?
 			(long)*(unsigned *)fl[i].p : (long)*(int *)fl[i].p);
 	free(fl);
+	fprintf(f, "face %d\n", t->face);
+	for (i = 1; i <= 9; i++)
+		if (t->fnt[i])
+			fprintf(f, "fnt%d %d\n", i, t->fnt[i]);
 	fprintf(f, "s0g %d %d\n", t->sv[0].g[0], t->sv[0].g[1]);
 	fprintf(f, "s1g %d %d\n", t->sv[1].g[0], t->sv[1].g[1]);
 	tm_wstr(f, "title", t->title.p ? t->title.p : "", t->title.n);
@@ -291,6 +295,17 @@ int tm_loadfile(tm_t *t, const char *path)
 				break;
 			g[0] = (unsigned char)a;
 			g[1] = (unsigned char)b;
+		} else if (!strcmp(nm.p, "face") ||
+			   (!strncmp(nm.p, "fnt", 3) && nm.p[3] >= '1' &&
+			    nm.p[3] <= '9' && !nm.p[4])) {
+			if (fscanf(f, "%d\n", &a) != 1)
+				break;
+			if (a < 0 || a > 255)
+				a = 0;
+			if (nm.p[1] == 'a')
+				t->face = (unsigned char)a;
+			else
+				t->fnt[nm.p[3] - '0'] = (unsigned char)a;
 		} else if (!strcmp(nm.p, "title")) {
 			char *p;
 			if (fscanf(f, "%lu", &len) != 1 || fgetc(f) != '\n')

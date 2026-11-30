@@ -925,7 +925,9 @@ check("a display that said nothing is sent what it always was, not taken for a n
 # terminal said Fnt is sent the FNT bindings and the SGR 1x the program's
 # cells need, and one whose terminal did not is sent neither and draws the
 # same text in its primary.
-def faceheld():
+def faceheld(late=False):
+    """A Fnt display and a plain one; late, the plain one first and the Fnt
+    one joining a screen already drawn and quiet."""
     nm = name()
     prog = os.path.join(D, "face%s.hibr" % nm)
     answer = os.path.join(D, "faces%s" % nm)
@@ -937,26 +939,50 @@ def faceheld():
         + 'printf "%s\\n" "$fl" > ' + answer + "\n"
         + "console pen '#ffffff' '#000000'\nconsole put 1 1 'PLAIN'\n"
         + "console face 2\nconsole put 2 2 'FACED'\nconsole flush\n"
-        + "i=0\nwhile [ $i -lt %d ]; do console key 1000 > /dev/null; " % (14 * SLOW)
+        + "i=0\nwhile [ $i -lt %d ]; do console flush > /dev/null; "
+          "console key 1000 > /dev/null; " % (18 * SLOW)
         + "i=$((i + 1)); done\nconsole close\n")
     one = os.path.join(D, "fone%s.hibr" % nm)
     two = os.path.join(D, "ftwo%s.hibr" % nm)
-    open(one, "w").write(load("hold") + 'hold new -d %s "$HIBR" %s\n' % (nm, prog)
-                         + "sleep 0.8\nhold attach -m -n one %s 0 0\n" % nm)
-    open(two, "w").write(load("hold") + "hold attach -m -n two %s 0 0\n" % nm)
-    t1 = Term(one, rows=24, cols=60, settle=1.0, env={"TMPDIR": D},
-              caps=["rgb", "fnt=1:hack,2:ibm-3270"])
-    for _ in range(int(40 * SLOW)):
-        t1.collect(0.25)
-        if os.path.exists(answer) and "FACED" in t1.screen().text():
-            break
-    t2 = Term(two, rows=24, cols=60, settle=1.0, env={"TMPDIR": D}, caps=["rgb"])
-    for _ in range(int(24 * SLOW)):
-        t2.collect(0.25)
-        t1.collect(0.05)
-        if "FACED" in t2.screen().text():
-            break
-    t2.collect(0.5)
+    new = 'hold new -d %s "$HIBR" %s\nsleep 0.8\n' % (nm, prog)
+    open(one, "w").write(load("hold") + ("" if late else new)
+                         + "hold attach -m -n one %s 0 0\n" % nm)
+    open(two, "w").write(load("hold") + (new if late else "")
+                         + "hold attach -m -n two %s 0 0\n" % nm)
+    caps1 = ["rgb", "fnt=" + FNTS]
+    if late:
+        t2 = Term(two, rows=24, cols=60, settle=1.0, env={"TMPDIR": D},
+                  caps=["rgb"])
+        for _ in range(int(60 * SLOW)):
+            t2.collect(0.25)
+            if os.path.exists(answer) and "FACED" in t2.screen().text():
+                break
+        t2.collect(1.0)
+        t1 = Term(one, rows=24, cols=60, settle=1.0, env={"TMPDIR": D},
+                  caps=caps1)
+        for _ in range(int(32 * SLOW)):
+            t1.collect(0.25)
+            t2.collect(0.05)
+            s1 = t1.screen()
+            at = s1.find("FACED")
+            if at and s1.f[at[0]][at[1]] == 2:
+                break
+        t1.collect(0.5)
+    else:
+        t1 = Term(one, rows=24, cols=60, settle=1.0, env={"TMPDIR": D},
+                  caps=caps1)
+        for _ in range(int(40 * SLOW)):
+            t1.collect(0.25)
+            if os.path.exists(answer) and "FACED" in t1.screen().text():
+                break
+        t2 = Term(two, rows=24, cols=60, settle=1.0, env={"TMPDIR": D},
+                  caps=["rgb"])
+        for _ in range(int(24 * SLOW)):
+            t2.collect(0.25)
+            t1.collect(0.05)
+            if "FACED" in t2.screen().text():
+                break
+        t2.collect(0.5)
     said = open(answer).read().strip() if os.path.exists(answer) else ""
     r1, r2 = bytes(t1.raw), bytes(t2.raw)
     s1, s2 = t1.screen(), t2.screen()
@@ -966,9 +992,12 @@ def faceheld():
     return said, r1, r2, s1, s2
 
 
+FNTS = ",".join("%d:%s" % (n, nm) for n, nm in enumerate(
+    ["hack", "ibm-3270", "terminus", "unifont", "spleen", "cozette", "tamzen",
+     "gohu", "fixed-6x13", "dina", "creep"], 1))
 said, r1, r2, s1, s2 = faceheld()
 check("a held program learns its display's faces through hold: %r" % said,
-      said.splitlines() == ["1 hack", "2 ibm-3270"])
+      said.splitlines() == [x.replace(":", " ") for x in FNTS.split(",")])
 fat = s1.find("FACED")
 check("a display that said Fnt is sent the binding and the face: %r" % s1.fnt,
       fat is not None and 2 in [n for _, n in s1.fnt] and
@@ -978,6 +1007,11 @@ check("and one that did not gets neither, the same text in its primary",
       s2.find("FACED") is not None and not s2.fnt and
       not re.search(rb"\x1b\[\d;\d+ D", r2) and
       not re.search(rb"\x1b\[1[0-9]m", r2), r2[-400:])
+said, r1, r2, s1, s2 = faceheld(late=True)
+fat = s1.find("FACED")
+check("a display that said Fnt joining a quiet screen already drawn gets the "
+      "faces", fat is not None and s1.f[fat[0]][fat[1]:fat[1] + 5] == [2] * 5 and
+      s2.find("FACED") is not None and not s2.fnt, (fat, said, r1[-400:]))
 
 
 # `hold attach` says why it came back, so nothing has to guess from a `hold
@@ -2321,4 +2355,4 @@ check("a window zoomed through a smaller mode and back, un-zoomed, is where it "
       and rgeom(z3, "Wide") == rwas("Wide"), rshow(z1) + "\n" + rshow(z2) + "\n" + rshow(z3))
 
 shutil.rmtree(D, True)
-report(124)
+report(125)

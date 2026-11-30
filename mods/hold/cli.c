@@ -239,6 +239,9 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 	   can be sent. */
 	if (tc.blit >= 0)
 		hd_send(s, HD_BLIT, (const char *)&tc.blit, sizeof tc.blit);
+	if (tc.fnt == 1)
+		hd_send(s, HD_FNTS, tc.fnts ? tc.fnts : "",
+			tc.fnts ? strlen(tc.fnts) : 0);
 	hd_send(s, HD_GFX, (const char *)&gx, sizeof gx);
 	if (kbd) {
 		int one = 1;
@@ -286,9 +289,6 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 	if (tc.rep == 1)
 		hd_send(s, HD_REP, (const char *)&one, sizeof one);
 	hd_send(s, HD_DEPTH, (const char *)&depth, sizeof depth);
-	if (tc.fnt == 1)
-		hd_send(s, HD_FNTS, tc.fnts ? tc.fnts : "",
-			tc.fnts ? strlen(tc.fnts) : 0);
 	gx_tcfree(&tc);
 	hd_sizepx(px);
 	hd_send(s, HD_SIZE, (const char *)px, 4 * sizeof(int));

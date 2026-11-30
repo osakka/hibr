@@ -482,13 +482,20 @@ class Screen:
                         self.p = [[m.group(0) if m else ""] * self.cols
                                   for _ in range(self.rows)]
                 elif fin == "m":
-                    for x in (seq.split(";") if seq else [""]):
-                        x = x.split(":")[0]
+                    a = seq.split(";") if seq else [""]
+                    k = 0
+                    while k < len(a):
+                        x = a[k].split(":")[0]
+                        if x in ("38", "48", "58") and ":" not in a[k] \
+                                and k + 1 < len(a):
+                            k += 5 if a[k + 1] == "2" else 3
+                            continue
                         if x in ("", "0", "10"):
                             self.face = 0
                         elif x in ("11", "12", "13", "14", "15", "16", "17",
                                    "18", "19"):
                             self.face = self.slots.get(int(x) - 10, self.face)
+                        k += 1
                     self.pen = self.sgr(seq)
                 i = j + 1
                 continue

@@ -41,3 +41,10 @@
 3	-	 
 4	-	 
 5	-	 
+-- a save keeps each cell's face, the pen's, and the slots bound
+0	f4	A
+1	f4	B
+2	f3	C
+3	-	 
+4	-	 
+5	-	 

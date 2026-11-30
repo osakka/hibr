@@ -37,3 +37,14 @@ echo "-- and so does DECSTR"
 fresh
 term feed "$t" "${E}[1;3 D${E}[!p${E}[11mA"
 show
+echo "-- a save keeps each cell's face, the pen's, and the slots bound"
+fresh
+term feed "$t" "${E}[1;3 D${E}[2;4 D${E}[12mA"
+f=${TMPDIR:-/tmp}/hibr-219-$$.term
+term save "$t" "$f"
+p := pty spawn -r 4 -c 12 /bin/sleep 5
+t := term adopt -r 4 -c 12 "$p" "$f"
+rm -f "$f"
+term feed "$t" "B${E}[11mC"
+show
+pty close "$p"

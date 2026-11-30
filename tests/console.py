@@ -1128,6 +1128,10 @@ FACE = ("console open\nconsole flush\n"
         "console pen '#ff0000' default\nconsole put 4 2 'DEF'\n"
         "console face 7\nconsole put 5 2 'GHI'\n"
         "console face 1\nconsole put 6 2 'JK'\nconsole face 2\nconsole put 6 4 'LM'\n"
+        "for n in 1 2 3 4 5 6 7 8 9 10 11; do console pen; console face $n; "
+        "console put 8 $((n * 2)) X; done\n"
+        "console pen '#ff0000' default\nconsole face 3\nconsole put 9 2 R\n"
+        "console pen '#0000ff' default\nconsole face 3\nconsole put 9 3 B\n"
         "console flush\nn := console flush\n"
         "printf '%s|%s|%s|%s\\n' \"${fl//$'\\n'/;}\" \"$f0\" \"$f1\" \"$n\" > OUT\n"
         "console close\n")
@@ -1147,9 +1151,14 @@ def facerun(caps):
     return got, t.raw, t.screen()
 
 
-got, raw, sc = facerun(["rgb", "fnt=1:hack,2:ibm-3270"])
-check("a terminal's faces are listed as it said them: " + got,
-      got.split("|")[0] == "1 hack;2 ibm-3270")
+FNTS = ",".join("%d:%s" % (n, nm) for n, nm in enumerate(
+    ["hack", "ibm-3270", "terminus", "unifont", "spleen", "cozette", "tamzen",
+     "gohu", "fixed-6x13", "dina", "creep"], 1))
+got, raw, sc = facerun(["rgb", "fnt=" + FNTS])
+check("a terminal's faces are listed as it said them, a list longer than any "
+      "other answer: " + got,
+      got.split("|")[0] == FNTS.replace(":", " ").replace(",", ";") and
+      len(FNTS) * 2 > 64)
 check("the pen's face is the primary until set, then the one set: " + got,
       got.split("|")[1:3] == ["0", "2"])
 check("a cell drawn in a face is bound with FNT and selected: %r" % sc.fnt,
@@ -1161,6 +1170,11 @@ check("the pen puts the face back, and one not listed is the primary",
       (sc.f[4][:6], sc.f[5][:6]))
 check("two faces side by side each take their own slot",
       sc.f[6][2:6] == [1, 1, 2, 2] and sc.row(6) == "  JKLM", sc.f[6][:7])
+check("eleven faces in one frame each keep their own, nine slots rebound",
+      [sc.f[8][n * 2] for n in range(1, 12)] == list(range(1, 12)) and
+      len(sc.fnt) >= 11, (sc.f[8][:24], sc.fnt))
+check("two colours in one face keep the face between them",
+      sc.f[9][2:4] == [3, 3] and sc.row(9) == "  RB", (sc.f[9][:5], raw[-200:]))
 check("and a flush with nothing new sends nothing: " + got,
       got.split("|")[3:] == ["0"])
 got, raw, sc = facerun(["rgb"])
@@ -1227,4 +1241,4 @@ for x in FKS:
     if os.path.exists(x):
         os.unlink(x)
 
-report(len(WANT) + len(MWANT) + 147)
+report(len(WANT) + len(MWANT) + 149)

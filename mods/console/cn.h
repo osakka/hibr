@@ -387,6 +387,7 @@ void cn_gottcap(gx_tcap *tc);
    terminal's state is. A face is only ever sent to a terminal that said
    Fnt, and only one it listed. */
 extern unsigned cn_pface, cn_lface;
+extern int cn_lset;
 extern gx_faces cn_fs;
 void cn_face(unsigned f);
 #ifndef CN_ECHMIN
