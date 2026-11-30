@@ -584,6 +584,40 @@ for f in (SIGN, p3, t.cmdmark, SAID + ".pend"):
     if os.path.exists(f):
         os.unlink(f)
 
+# A window made larger before its app has drawn at the new size: its new
+# rows and columns are its own background meanwhile, never the wallpaper or
+# a window behind showing through (Gitea #664). The app here redraws a
+# second late at any size but its first, so those frames are the desktop's.
+GROW = scratch("hosted-growapp.hibr")
+GSLOW = scratch("hosted-grow-slow")
+open(GROW, "w").write(r"""command -v dt_app > /dev/null && dt_app growa "Growa" 8 20
+fn growa_draw(int id, int h, int w, int row, int col) {
+	[ ! -e %s ] || [ "$h" = 6 ] || sleep 1
+	console fill -p "w$id" 0 0 "$h" "$w" "#"
+}
+""" % GSLOW)
+p4 = scratch("hosted-growsess.hibr")
+open(p4, "w").write(SESSION % (load(MOD), WM, "dt_regload %s" % GROW,
+                               scratch("hosted-do-grow"), scratch("hosted-do-grow"), scratch("hosted-do-grow")))
+t = Term(p4, rows=30, cols=120, settle=0.6, env={"DT_BARTIME": "12:00"})
+t.cmdmark = scratch("hosted-do-grow")
+do(t, "G := dt_new Growa 8 20 4 10 growa")
+waitfor(t, '[ -n "${DT_RVC[$G]-}" ]', 10 * SLOW)
+t.until("#" * 18, tries=int(100 * SLOW))
+open(GSLOW, "w").close()
+do(t, "dt_resize $G 16 50")
+t.collect(0.4)
+sc = t.screen()
+grown = "".join(sc.row(r)[11:59] for r in range(5, 19))
+check("a window grown before its app draws at the new size shows its own "
+      "background in the new area, never the wallpaper through it",
+      "·" not in grown and "#" in grown, sc)
+os.unlink(GSLOW)
+t.close()
+for f in (GROW, p4, t.cmdmark, SAID + ".pend"):
+    if os.path.exists(f):
+        os.unlink(f)
+
 # A window woken by a pipe its own app watches, written to steadily and read
 # empty every pass -- Boxer's frames, one byte each from the core's thread --
 # with nothing else happening: no key, no click, no desktop asking. It is
@@ -807,4 +841,4 @@ os.close(bfd)
 for f in (BFIFO, BUSY, bsess):
     if os.path.exists(f):
         os.unlink(f)
-report(35)
+report(36)

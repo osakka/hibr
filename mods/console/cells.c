@@ -650,9 +650,12 @@ int cw_alpha(const char *pane, int row, int col, int h, int w,
 /* A picture this app draws into one of its views: its frame goes to the
    session's server under a slot of the app's own, and the desktop is told
    where it is at the next flush. The same picture in the same place costs
-   nothing; another of the same size in that place is the slot's next frame
-   (a film is one slot); one of another size is a new slot. 0 where it
-   cannot go, and the caller draws cells. */
+   nothing; another in that place is the slot's next frame, of the same
+   size (a film is one slot) or of another (a window resized), its
+   placement moved to the new rectangle: a new slot there was a new image
+   id on every step of a resize, and the old one deleted in that step left
+   the window empty until the new id's first frame landed (Gitea #664). 0
+   where it cannot go, and the caller draws cells. */
 int cw_image(const char *pane, int row, int col, int h, int w,
 	     const unsigned char *rgb, int iw, int ih, unsigned flags)
 {
@@ -682,19 +685,27 @@ int cw_image(const char *pane, int row, int col, int h, int w,
 		cw_pic *x = cw_pics.p[i];
 
 		if (!x->sid && !x->px && !strcmp(x->view, v->nm) && x->r == r &&
-		    x->c == c && x->h == h && x->w == w) {
+		    x->c == c) {
 			p = x;
 			break;
 		}
 	}
-	if (p && p->sum == sum && p->pw == iw && p->ph == ih) {
+	if (p && p->sum == sum && p->pw == iw && p->ph == ih && p->h == h &&
+	    p->w == w) {
 		p->live = 1;
 		if ((pp = cn_pfind(pane)))
 			pp->drawn = 1;
 		return 1;
 	}
-	if (p && (p->pw != iw || p->ph != ih))
-		p = 0;
+	if (p && (p->h != h || p->w != w)) {
+		p->h = h;
+		p->w = w;
+		p->said = 0;
+	}
+	if (p) {
+		p->pw = iw;
+		p->ph = ih;
+	}
 	mfd = bf_memfd(rgb, (size_t)iw * ih * 3);
 	if (mfd < 0)
 		return 0;

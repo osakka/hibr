@@ -941,8 +941,14 @@ check("a window shrunk under its app's picture keeps it placed, under the "
       "same id, until the app's own frame at the new size comes",
       placed(s0, Ic) and mine and mine[-1].get("a") == "p"
       and not deleted(s0, Ic, "I") and not deleted(s0, Ic, "i"), s0[-8:])
+c0 = len(tc0.out)
 os.unlink(os.path.join(D, "picapp-%d.slow" % os.getpid()))
 time.sleep(1.5 * SLOW)
+s0 = ctls(tc0, c0)
+check("and once the app has drawn at the new size it is still that id, its "
+      "frame of the new size sent under it: never a new image, never one "
+      "deleted, so a real Blit has no gap to paint (Gitea #664)",
+      not deleted(s0, Ic, "I") and (apppic(lca) or [0])[-1] == Ic, (s0[-8:], apppic(lca)[-3:]))
 cdo("dt_resize $W 10 30")
 time.sleep(1.5 * SLOW)
 # Drawn again at another size, the picture is a new slot of its own.
@@ -1020,4 +1026,4 @@ check("outside a held session an app's picture is drawn as cells, and no "
       "picture is said to the desktop",
       any(l.startswith(b"r ") for l in recs) and not any(l.startswith(b"p ") for l in recs),
       recs[:8])
-report(45)
+report(46)
