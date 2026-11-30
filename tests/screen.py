@@ -34,7 +34,41 @@ ROWS, COLS = 24, 80
 # test that wants saved settings to carry over passes the same env itself.
 import atexit, shutil, tempfile, unicodedata
 HOME = tempfile.mkdtemp(prefix="hibr-screen-")
-atexit.register(lambda d=HOME, p=os.getpid(): os.getpid() == p and shutil.rmtree(d, True))
+def _holdsweep(d):
+    """End every hold server listening under folder d, by its socket and
+    never by a pid: a desktop holds itself, its server double-forks away
+    from the harness, and 36 test sessions were found running for days, 1.5
+    of 4 cores (Gitea #622). `hold kill` asks the session's own server, so
+    nothing outside this suite's folders can be reached."""
+    import subprocess
+    try:
+        lines = open("/proc/net/unix").read().splitlines()[1:]
+    except OSError:
+        return
+    for ln in lines:
+        f = ln.split()
+        if len(f) < 8 or not f[7].startswith(d + "/"):
+            continue
+        sock = f[7]
+        hd = os.path.dirname(sock)
+        if not os.path.basename(hd).startswith("hibr-hold-"):
+            continue
+        try:
+            subprocess.run([HIBR, "-c", load("hold") + "hold kill %s" % os.path.basename(sock)],
+                           env=dict(os.environ, TMPDIR=os.path.dirname(hd)),
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=5)
+        except (OSError, subprocess.SubprocessError, NameError):
+            pass
+
+
+def _goneall(d, pid):
+    if os.getpid() == pid:
+        _holdsweep(d)
+        shutil.rmtree(d, True)
+
+
+atexit.register(_goneall, HOME, os.getpid())
 
 # A stand-in for hibr-ime's module, which these suites cannot depend on
 # (Gitea #543): tests/imestand.c, built here into this run's own folder and
@@ -101,6 +135,7 @@ def _gone(d, pid):
     child that fails to exec exits through atexit too, and must not take
     its parent's folders with it."""
     if os.getpid() == pid:
+        _holdsweep(d)
         shutil.rmtree(d, True)
 
 
