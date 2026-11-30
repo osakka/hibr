@@ -63,6 +63,9 @@ dt_appfn() { local DT_CALLER=$1; ${DT_RTHOST[$1]+dt_rvappfn} "${@:2}" && ret -k;
 # and the input declined (dt_rvunbound), so the desktop's own action on a
 # key -- Quit, Close -- still runs.
 declare -gA DT_RVC
+# The process that opened a window, which draws it when it has its app
+# (dt_new, dt_rvbind; Gitea #665).
+declare -gA DT_RVOWN
 dt_wincall() { [ -z "${DT_RVC[$1]+x}" ] || { dt_rvcall "$@"; return; }; [ -z "${DT_RTHOST[${DT[$1]["app"]:--}]+x}" ] || { dt_rvunbound "$@"; return; }; dt_appfn "${DT[$1]["app"]-}" dt_appcall "$@"; }
 dt_winget() { [ -z "${DT_RVC[$1]+x}" ] || { dt_rvget "$@"; return; }; [ -z "${DT_RTHOST[${DT[$1]["app"]:--}]+x}" ] || { dt_rvunbound "$@"; return; }; dt_appfn "${DT[$1]["app"]-}" dt_appget "$@" && ret -k; }
 

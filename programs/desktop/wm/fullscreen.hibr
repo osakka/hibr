@@ -47,6 +47,10 @@ fn dt_fulltake(id) {
 		[ "$x" = "$id" ] || keep+=("$x")
 	done
 	DT_FULLS=("${keep[@]}")
+	# The bar comes back with it: a full-screen window that closed -- a
+	# game ending -- left the bar stepped down under nothing, empty until
+	# a restart (Gitea #669).
+	[ "${DT_FULLBAR-}" != "$id" ] || dt_fullbar
 }
 
 # Work out which window covers the bar's display. The bar's pane is the one

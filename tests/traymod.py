@@ -460,6 +460,20 @@ if zc is not None:
     check("and the letter goes when the program does", bool(sc), bar().row(0))
 
 
+# One program registered twice, under two bus names -- its unique one and a
+# well-known one, as Steam is across a restart -- is one icon on the bar,
+# never two (Gitea #670).
+yp1, ylog1 = item(d, "--title", "Yarrow", "--id", "yarrow", name="yarrow1")
+yp2, ylog2 = item(d, "--title", "Yarrow", "--id", "yarrow", name="yarrow2")
+sc = until(lambda: "Y" in bar().row(0) and bar(), 10)
+time.sleep(1.0)
+row0 = bar().row(0)
+check("one program registered under two bus names is one icon on the bar",
+      sc and row0.count("Y") == 1, row0)
+for yl in (ylog1, ylog2):
+    open(yl + ".quit", "w").close()
+until(lambda: "Y" not in bar().row(0), 10)
+
 check("the desktop shows programs' notifications by default",
       until(lambda: owned("org.freedesktop.Notifications"), 10), None)
 np, nlog = notifier(d, "Ping", "from the stand-in")
@@ -822,4 +836,4 @@ fresh = startup(new_home, 3)
 check("a desktop that had the keyboard and the tray from the package is told once where they went",
       first and not again, (first, again))
 check("and a new desktop is told nothing", not fresh, fresh)
-report(49)
+report(50)

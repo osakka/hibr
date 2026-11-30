@@ -189,7 +189,7 @@ fn dt_rvbind(int id) {
 
 	# One whose app has gone keeps its last picture, never bound again.
 	[ "${DT_RVC[$id]}" != - ] || return 0
-	c=${DT_RTHOST["$ap"]-}
+	c=${DT_RVOWN[$id]:-${DT_RTHOST["$ap"]-}}
 	[ -n "$c" ] || return 1
 	fd=${DT_RTCELLS["$c"]-}
 	[ -n "$fd" ] || return 1
@@ -785,7 +785,12 @@ fn dt_rvhas_in(int c, ap = "", ...kinds) {
 	fi
 	# A pane, a strip module or a saver of its file: drawn in a view of its
 	# own kind (wm/rtkinds.hibr). One prefix is never both in one file.
-	if [ -n "$ap" ] && [ -n "$src" ] && [ "${DT_APPS["$ap"]["src"]-}" != "$src" ]; then
+	# An app a part of its registers -- a pane's dialog, the Browser's Web
+	# App box -- is its own as much as its entry's: compared with the entry
+	# file alone, each was taken for a pane, dropped, and its window waited
+	# for a process for ever, blank (Gitea #665). dt_rvmine is the one answer.
+	if [ -n "$ap" ] && [ -n "$src" ] &&
+	   ! { [ -n "${DT_APPS["$ap"]["src"]-}" ] && dt_rvmine "$who" "${DT_APPS["$ap"]["src"]}"; }; then
 		dt_rvkinds_in "$c" "$who" "$ap" "${kinds[@]}" && return 0
 		# One of its own process's that this desktop registered nothing
 		# for -- a part's pane in a session with no Control Panel, where
@@ -795,7 +800,7 @@ fn dt_rvhas_in(int c, ap = "", ...kinds) {
 		dt_rvdefines "$who" "$ap" && return 0
 	fi
 	if [ -z "$ap" ] || [ -z "${DT_APPS["$ap"]["src"]-}" ] ||
-		[ "${DT_APPS["$ap"]["src"]}" != "$src" ]; then
+		! dt_rvmine "$who" "${DT_APPS["$ap"]["src"]}"; then
 		dt_log "app runtime: $who said what ${ap:-nothing} has, which its file does not register; refused"
 		return 0
 	fi

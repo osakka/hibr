@@ -161,8 +161,18 @@ SHP = os.path.join(ROOT, "control-panel", "shp.hibr")
 open(APP2, "w").write("# A second bundle of the test's own.\n# part: control-panel/shp.hibr\n"
                       'command -v dt_app > /dev/null && dt_app tbun2 "Test Bundle Two" 10 30\n')
 open(SHP, "w").write(r'''command -v cp_pane > /dev/null && cp_pane shp "Shared Part" "+"
+command -v dt_app > /dev/null && dt_app shpd "Shared Dialog" 6 34 "" "" fixed hidden
 fn shp_draw(int id, int h, int w, int bx) {
 	console put -p "w$id" 1 "$bx" "shared $$"
+}
+declare -gA SHPD
+fn shp_open() {
+	local rid
+	rid := dt_new "Shared Dialog" 6 34 3 40 shpd
+	SHPD[$rid]="filled by $$"
+}
+fn shpd_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 1 "${SHPD[$id]:-EMPTY}"
 }
 ''')
 # Another's: a pane and an item no bundle declares, and a pane that holds
@@ -394,6 +404,24 @@ check("a part two bundles declare stays the first process's while it runs, "
       waitfor(t, '[ -n "${DT_RVPALT[shp]-}" ] && [ "${DT_RVPC[shp]-}" = "${DT_RVPC[tbunp]}" ] && '
               '[ "${DT_RTC[${DT_RVPALT[shp]%% *}]-}" = tbun2 ]'),
       (result(t, 'echo "${DT_RVPC[shp]-} / ${DT_RVPALT[shp]-} / ${DT_RVPC[tbunp]-}"'), log(t)[-1200:]))
+# A dialog opened by a process that has its app is drawn there, with what
+# it filled in after dt_new: one file in two processes -- a part two
+# bundles declare, a pane that is a part of its app -- sent the window to
+# whichever said it had the app last, and it came up empty (Gitea #665).
+# Opened from each of the two processes, so the one that does not hold the
+# app's name is among them.
+for which, cref in (("first", '${DT_RVPC[shp]}'), ("second", '${DT_RVPALT[shp]%% *}')):
+    cpid = result(t, 'echo "${DT_RTCPID[%s]-}"' % cref)
+    do(t, 'dt_rttell "${DT_RTCTOK[%s]}" shp_open' % cref)
+    want = "filled by %s" % cpid
+    check("a dialog the %s of two processes holding its file opens shows "
+          "what that process filled in after dt_new" % which,
+          bool(cpid) and onscreen(t, want, 8), (want, t.screen().text()[:600], log(t)[-800:]))
+    # Minimised, not closed: a process left with no window ends, and the
+    # second's is wanted later, holding the shared part.
+    do(t, 'for i in "${!DT[@]}"; do [ "${DT[$i]["title"]-}" = "Shared Dialog" ] && '
+          '[ "${DT[$i]["min"]-}" != 1 ] && dt_min "$i"; done; :')
+    time.sleep(0.5)
 check("its hook runs in that process, from its first pass, and puts its "
       "text on the bar", onscreen(t, "B:60000") and "hook %s 60000" % bpid in said(),
       (said(), bpid, t.screen().text()[:220]))
@@ -598,6 +626,21 @@ check("a dialog the hosted pane opens is centred over the panel's window, "
       "its process sent the window it is drawn in",
       dialog(t) == want and result(t, 'echo "${DT[$P]["rtpane"]-}"') == DATETIME,
       (dialog(t), want, geom(t, "P"), result(t, 'echo "${DT[$P]["rtpane"]-}"')))
+# And it shows what the pane filled in after dt_new handed back its id --
+# the clock's own format in the text box: a pane's dialog opened by a
+# double-click came up blank (Gitea #665).
+bt = result(t, 'echo "$DT_BARTIME"')
+dr = dialog(t).split()
+seen = ""
+deadline = time.time() + 5 * SLOW
+while time.time() < deadline and dr:
+    sc = t.screen()
+    seen = "\n".join(sc.row(int(dr[0]) + i) for i in range(9))
+    if bt and bt in seen:
+        break
+    t.collect(0.1)
+check("and it shows what the pane filled in after dt_new: the clock's "
+      "format in its text box", bool(bt) and bt in seen, (bt, seen, log(t)[-600:]))
 do(t, 'dt_rttell "${DT_RTCTOK[${DT_RVPC[datetime]}]}" dtp_run echo hi')
 check("a command the hosted pane runs in a terminal reaches the new "
       "window's own record, from the request's own words",
@@ -681,6 +724,23 @@ check("the shared part is the second bundle's process's once the first's "
       (shp_first, result(t, 'echo "${DT_RVPC[shp]-} ${DT_RVPALT[shp]-}"'), log(t)[-1000:]))
 expect(r"tbunb_hook: command not found|tbunb_hook: not found")
 
+# Restart Desktop: every bar item comes back by itself, its hook run again
+# in its process -- after a restart only the desktop's own items were on
+# the bar, and each other needed switching off and on (Gitea #668).
+# Its process kept across the restart, as one with a window is: its hook
+# says nothing new, since nothing it reads has changed, so what it shows
+# must be said again by the runtime itself.
+do(t, "dt_new 'Test Bundle' 6 24 2 2 tbun")
+onscreen(t, "B:", 10)
+hooks0 = len([l for l in said() if l.startswith("hook ")])
+do(t, "dt_restart")
+deadline = time.time() + 20 * SLOW
+while time.time() < deadline and "joined the restarted desktop" not in log(t):
+    t.collect(0.2)
+check("after Restart Desktop a bar item whose process was kept is back on "
+      "the bar by itself",
+      onscreen(t, "B:", 15) and "app process" in log(t) and " (tbun) kept" in log(t),
+      (hooks0, said()[-6:], t.screen().text()[:240], log(t)[-1500:]))
 t.close()
 for f in (APP, APP2, SHP, BPANE, BBAR, OPANE, OBAR, SPANE, TERM, SAID, t.mark, SAID + ".pend",
           scratch("hostparts-hosted.hibr")):
@@ -842,4 +902,4 @@ except OSError:
     pass
 import shutil
 shutil.rmtree(CONF, ignore_errors=True)
-report(45)
+report(49)

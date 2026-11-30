@@ -39,6 +39,15 @@ fn dt_new(title, int h, int w, int row, int col, ap = "", arg = "") {
 	# dialog, a bare window -- is that process's to read and act on too
 	# (wm/rtserve.hibr's dt_rtowns, the window table shared by owner).
 	[ -z "${DT_RTFROM-}" ] || [ "$ap" = "$DT_CALLER" ] || DT[$id]["rtown"]=$DT_CALLER
+	# And drawn by the process that opened it, when that process has its
+	# app: one file can be in two processes -- a pane that is also a part
+	# of its app -- and the window went to whichever said it had the app
+	# last, where nothing the opener filled in after dt_new was: a pane's
+	# edit dialog came up blank (Gitea #665).
+	if [ -n "${DT_RTFROM-}" ] && [ -n "$ap" ] &&
+	   [[ ${DT_RTCAPPS["$DT_RTFROM"]-} == *$'\t'"$ap"$'\t'* || ${DT_RTC["$DT_RTFROM"]-} = "$ap" ]]; then
+		DT_RVOWN[$id]=$DT_RTFROM
+	fi
 	# What a terminal window runs goes with the window, in its own record,
 	# so its _open reads it in whichever process runs it (dt_newcmd) -- a
 	# terminal's alone: a window of another app opened first, as Files
@@ -155,7 +164,7 @@ fn dt_winforget(id) {
 	[ -n "${DT_GRAB-}" ] && [ "${DT_FOCUS-}" = "$id" ] && DT_GRAB=
 	dt_has dt_fulltake && dt_fulltake "$id"
 	unset DT_WKEEP["$id"] DT_WKEEP["$id o"] DT_WKEEP["$id s"] DT_WKEEP["$id fs"]
-	unset DT_RVSIGNH[$id]
+	unset DT_RVSIGNH[$id] DT_RVOWN[$id]
 	return 0
 }
 

@@ -10682,6 +10682,13 @@ a, b, told = fsrun("", [press(0, 3), release(0, 3), 0.4],
                    pre="fsw_click() { echo \"click $2 $3 $4\" >> %s; }" % FSTOLD)
 check("a press anywhere in it is its app's, the top row included",
       "click 0 3 left" in told and b.row(0) == "#" * 50, (b, told))
+# A full-screen window that closes -- a game that ends -- gives the bar
+# back: it stayed stepped down under nothing, empty until a restart
+# (Gitea #669).
+a, b, told = fsrun("", [b"x", 0.6],
+                   pre='fsw_key() { [ "$2" = x ] && dt_del "$1"; return 0; }')
+check("a full-screen window that closes gives the bar back",
+      a.row(0) == "#" * 50 and b.find("File") is not None and b.find("File")[0] == 0, b)
 a, b, told = fsrun('dt_fullscreen "$FSID" off\ndt_shade "$FSID"\ndt_fullscreen "$FSID" on', [0.3])
 check("a shaded window opens out to go full screen", a.row(10) == "#" * 50, a)
 _fsj = scratch("fs-state.json")
@@ -10970,4 +10977,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1128)
+report(1129)

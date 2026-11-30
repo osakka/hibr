@@ -222,6 +222,11 @@ dt_traybar() {
 	done
 	for n in "${want[@]}"; do
 		id=${TRAY_ID["$n"]-}
+		# One icon an item: a program registered twice under two bus
+		# names -- its unique one and its well-known one, as Steam is
+		# across a restart -- is the same item (Gitea #670).
+		[ -z "$id" ] || [ -z "${placed["id:$id"]+x}" ] || continue
+		[ -z "$id" ] || placed["id:$id"]=1
 		dt_trayin "$DT_TRAYHIDE" "$id" && continue
 		[ -n "${TRAY_IDLE["$n"]-}" ] && ! dt_trayin "$DT_TRAYALWAYS" "$id" && continue
 		if [ "$DT_TRAYMAX" -gt 0 ] && [ "${#TRAY_SHOWN[@]}" -ge "$DT_TRAYMAX" ]; then
