@@ -86,6 +86,12 @@ open(BPANE, "w").write(r'''command -v cp_pane > /dev/null && cp_pane tbunp "Bund
 TBP_ON=0
 TBP_N=0
 TBP_V=a
+TBP_HOME="${TBP_HOME-start}"
+command -v dt_keep > /dev/null && dt_keep TBP_HOME
+fn tbunp_inplace(v) {
+	printf -v TBP_HOME '%%s' "$v"
+	cp_save
+}
 fn tbunp_rows(int w) {
 	CP[$w][0]["kind"]=head; CP[$w][0]["text"]="Bundle"
 	CP[$w][1]["kind"]=set; CP[$w][1]["text"]="Switch"; CP[$w][1]["key"]=sw
@@ -422,6 +428,14 @@ for which, cref in (("first", '${DT_RVPC[shp]}'), ("second", '${DT_RVPALT[shp]%%
     do(t, 'for i in "${!DT[@]}"; do [ "${DT[$i]["title"]-}" = "Shared Dialog" ] && '
           '[ "${DT[$i]["min"]-}" != 1 ] && dt_min "$i"; done; :')
     time.sleep(0.5)
+# A kept setting its pane assigns in place and then saves -- printf -v and
+# cp_save, as panes did when they ran in the desktop -- reaches the desktop
+# and is saved: left in the pane's process it was never saved (Gitea #671).
+do(t, 'dt_rttell "${DT_RTCTOK[${DT_RVPC[tbunp]}]}" tbunp_inplace "https://example.test/home"')
+check("a kept setting a pane assigns in place and saves reaches the desktop "
+      "and its settings file",
+      waitfor(t, '[ "$TBP_HOME" = "https://example.test/home" ] && grep -q \'"TBP_HOME": "https://example.test/home"\' "$DT_CONF"', 8),
+      (result(t, 'echo "$TBP_HOME"; cat "$DT_CONF"'), log(t)[-800:]))
 check("its hook runs in that process, from its first pass, and puts its "
       "text on the bar", onscreen(t, "B:60000") and "hook %s 60000" % bpid in said(),
       (said(), bpid, t.screen().text()[:220]))
@@ -902,4 +916,4 @@ except OSError:
     pass
 import shutil
 shutil.rmtree(CONF, ignore_errors=True)
-report(49)
+report(50)

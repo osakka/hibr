@@ -301,6 +301,17 @@ fn dt_rtsend(verb, name, ...args) {
 		MB[$((MB_N - 1))]["edit"]=1
 		return 0
 	fi
+	# The settings its file keeps, which it may change: one it assigns in
+	# place, as code did when apps ran in the desktop, is sent to the
+	# desktop when it asks for a save (dt_rtkeptout).
+	if [ "$verb" = declare ] && [ "$name" = dt_keep ]; then
+		for h in "${args[@]}"; do
+			[[ $h =~ ^[A-Z][A-Z0-9_]*$ ]] || continue
+			DT_RTKEEPN["$h"]=1
+			# Mirrored already, before its file was read: own it now.
+			[ -z "${DT_RTMIRV["$h"]+x}" ] || varwatch own "$h"
+		done
+	fi
 	if [ "$verb" = declare ] && [ "$name" = cs_module ]; then
 		DT_RTKP["${args[0]-}"]=strip
 		return 0
@@ -332,6 +343,7 @@ fn dt_rtsend(verb, name, ...args) {
 	# from the file already (dt_regread): here it does nothing.
 	[ "$verb" != declare ] || [ -z "${DT_LOADING-}" ] || return 0
 	[ -n "$DT_RTFD" ] || { dt_log "app runtime: $name with no desktop connected"; return 1; }
+	[ "$name" != dt_save ] || dt_rtkeptout
 	case $verb in
 	tell)
 		# A window playing video is the desktop's to know, which holds
@@ -373,6 +385,32 @@ fn dt_rtsend(verb, name, ...args) {
 	return 0
 }
 DT_RTLOADL=()
+declare -gA DT_RTKEEPN DT_RTMIRV
+
+# A kept setting of this file's that this process assigned in place --
+# `printf -v BW_HOME ...; cp_save`, as a pane did when it ran in the
+# desktop -- reaches the desktop through dt_set before the save it asked
+# for, compared with what the desktop last sent: left here, it was never
+# saved, and the setting came back at the next start (Gitea #671). The
+# desktop's own rule for what this app may set stands (DT_RTMAY).
+dt_rtkeptout() {
+	local n v
+	local -a pairs=()
+
+	for n in "${!DT_RTKEEPN[@]}"; do
+		declare -p "$n" > /dev/null 2>&1 || continue
+		[[ $(declare -p "$n" 2> /dev/null) != "declare -"[aA]* ]] || continue
+		# Only one the desktop has sent: with nothing to compare, the
+		# file's default would overwrite the person's saved value.
+		[ -n "${DT_RTMIRV["$n"]+x}" ] || continue
+		v=${!n}
+		[ "${DT_RTMIRV["$n"]}" != "$v" ] || continue
+		pairs+=("$n" "$v")
+		DT_RTMIRV["$n"]=$v
+	done
+	[ "${#pairs[@]}" = 0 ] || dt_set "${pairs[@]}"
+	return 0
+}
 
 # An asked request: `ask SEQ NAME WORDS...`, and this process waits for its
 # answer (owner, 2026-11-19: DT_RTASKMS, 2000 ms). Only the desktop's
@@ -1297,6 +1335,7 @@ fn dt_rtview(name, gen, h, w, kind = "", ...args) {
 dt_rtdraw() {
 	local w id ap t drew=
 
+	dt_rtkeptout
 	console cells pass "${DT_TERMMS:-70}" "${DT_ANSWERMS:-300}" "$DT_INK" "$DT_FACE"
 	while w := console cells next; do
 		if [ "${w[5]}" != win ]; then
@@ -1880,7 +1919,9 @@ fn dt_rtmirrored(...w) {
 		esac
 		json parse "$name" <<< "$v" ||
 			dt_log "app runtime: the desktop sent $name as JSON this app could not read; kept the old"
+		case $kind in A | a) ;; *) DT_RTMIRV["$name"]=${!name-} ;; esac
 		varwatch add "$name"
+		[ -z "${DT_RTKEEPN["$name"]+x}" ] || varwatch own "$name"
 		;;
 	jsonk)
 		k := dt_rtdec "${w[2]-}"

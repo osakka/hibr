@@ -17,6 +17,8 @@
  *   varwatch guard on|off   refuse every write to a watched variable --
  *                           an app's copies of the desktop's state
  *   varwatch apply on|off   except while the copy itself is being updated
+ *   varwatch own NAME...    except these, which this process's own file
+ *                           keeps: written here, sent on by the runtime
  *
  * Into the result slot, and printed unless := is catching it.
  */
@@ -40,7 +42,7 @@ unsigned vh(const char *k);
 typedef struct vr_name {
 	struct vr_name *nx;
 	char *nm;
-	int gone, whole, nk, moved;
+	int gone, whole, nk, moved, own;
 	vec keys;
 } vr_name;
 
@@ -145,7 +147,7 @@ int vr_told(sh *s, const char *nm, const char *key, int ev)
 	}
 	if (ev == 3)
 		return 0;
-	if (vr_guard && !vr_apply) {
+	if (vr_guard && !vr_apply && !w->own) {
 		lg(HIBR_LERR, "%s:%u: %s: the desktop's, read only in an app's own process",
 		   s->src ? s->src : "command line", s->ln, nm);
 		return 1;
@@ -264,6 +266,18 @@ int m_varwatch(sh *s, int ac, char **av)
 			}
 		}
 		return st;
+	}
+	/* A setting this process's own file keeps: written here as code wrote
+	   it when apps ran in the desktop, and sent on by the runtime (Gitea
+	   #671); the desktop's own rule for what an app may set stands. */
+	if (!strcmp(av[1], "own")) {
+		int i;
+		vr_name *w;
+
+		for (i = 2; i < ac; i++)
+			if ((w = vr_of(av[i])))
+				w->own = 1;
+		return HIBR_OK;
 	}
 	if (!strcmp(av[1], "guard") || !strcmp(av[1], "apply")) {
 		on = ac == 3 ? vr_onoff(av[2]) : -1;
