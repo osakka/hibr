@@ -13,7 +13,7 @@ strict
 # shared from here (wm/picmode.hibr's dt_imggfx).
 DT_HOLDOWN=
 dt_imggfxtake() {
-	local g a
+	local g a=
 
 	command -v console > /dev/null || return 0
 	g := console gfx 2> /dev/null || g="none 0 0"
@@ -29,9 +29,8 @@ dt_imggfxtake() {
 			DT_HOLDOWN=1
 		fi
 	fi
-	a=$g
-	[ "$DT_HOLDOWN" = 1 ] || a="none 0 0"
-	[ "$a" = "$DT_GFXAPP" ] || DT_GFXAPP=$a
+	[ "$DT_HOLDOWN" = 1 ] && a=1
+	[ "$a" = "$DT_APPPIX" ] || DT_APPPIX=$a
 }
 
 # Detach only works when the desktop is a held session.  A session calls

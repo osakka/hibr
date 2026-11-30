@@ -504,14 +504,17 @@ for f in (TAKER, BUSYF, t.cmdmark, SAID + ".took2", SAID + ".pend", scratch("hos
 # hold"), so its own process must not believe it can place pixels, though
 # the terminal can and the desktop draws its own pictures there: Video drew
 # a picture nowhere on an unheld kitty terminal (Gitea #662). The app asks
-# dt_imggfx in its own process; the desktop asks its own.
+# dt_imgpix in its own process and the desktop its own; both are told what
+# the terminal and its cells are (dt_imggfx), which a pointer's pixel and a
+# picture over the cells need.
 GFXA = scratch("hosted-gfxapp.hibr")
 open(GFXA, "w").write(r"""command -v dt_app > /dev/null && dt_app gfxa "Gfxa" 6 30
 fn gfxa_draw(int id, int h, int w, int row, int col) {
-	local g
+	local g p=no
 	g := dt_imggfx
-	console put -p "w$id" 1 1 "app gfx: $g"
-	echo "$g" > %(s)s.gfxa
+	dt_imgpix && p=yes
+	console put -p "w$id" 1 1 "app gfx: $g $p"
+	echo "$g $p" > %(s)s.gfxa
 }
 """ % {"s": SAID})
 if os.path.exists(SAID + ".gfxa"):
@@ -527,10 +530,12 @@ deadline = time.time() + 20 * SLOW
 while time.time() < deadline and not os.path.exists(SAID + ".gfxa"):
     t.collect(0.1)
 appg = open(SAID + ".gfxa").read().split() if os.path.exists(SAID + ".gfxa") else []
-deskg = result(t, 'g := dt_imggfx; echo "$g"').split()
+deskg = result(t, 'p=no; dt_imgpix && p=yes; g := dt_imggfx; echo "$g $p"').split()
 check("outside hold an app's own process is told it cannot place pixels, "
-      "while the desktop's own answer is the terminal's",
-      appg[:1] == ["none"] and deskg[:1] == ["kitty"], (appg, deskg, log(t)[-400:]))
+      "while the desktop's own answer is yes, and both are told the terminal "
+      "and its cells",
+      appg == ["kitty", "8", "16", "no"] and deskg == ["kitty", "8", "16", "yes"],
+      (appg, deskg, log(t)[-400:]))
 t.close()
 for f in (GFXA, p2, t.cmdmark, SAID + ".gfxa", SAID + ".pend"):
     if os.path.exists(f):
