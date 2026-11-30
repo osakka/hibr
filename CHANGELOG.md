@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.99.564
+
+Loose ends, as one release.
+
+**Keys typed while a terminal resizes are kept** (Gitea #618). The
+desktop waits a moment for a resize to settle, and kept only the last key
+read meanwhile: typing while a terminal resized, or right after a display
+attached to a held desktop, lost the rest. Every key is kept, in order.
+
+**Network's bar item no longer sticks at its busy mark** (Gitea #623).
+Its read handed back the whole network map, the desktop's own busy with
+it, so a read ending after a join put the busy mark back. It hands back
+its own fields alone, as Bluetooth's has since #371.
+
+**Two more of bash's refusals** (Gitea #616): `declare -n r=1x` is refused
+as not a name, and `b[1]=tmp cmd` refuses the subscripted assignment and
+still runs the command.
+
+**Smaller things.** `dt_iconsel` hands back its index by name, where it
+left a line in the log (#557); a wallpaper that cannot be shown names its
+setting in the log; `console watching` and `console translucent` build
+their answers in a `str`, not a fixed buffer (#636). And for the suites:
+a held desktop's hold server is ended with its suite's folder, where 36
+were found running for days (#622), and the hold test makes its folder
+under `/tmp`, so a deep `TMPDIR` cannot make every socket path too long
+(#620).
+
 ## 0.99.563
 
 **Glyph sets reach every display's Blit** (Gitea #658, Blit ADR 0245, ADR
