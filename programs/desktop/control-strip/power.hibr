@@ -13,7 +13,7 @@
 strict
 
 
-app pwr "A Control Strip module for the computer's power" 1.0
+app pwr "A Control Strip module for the computer's power" 1.0.1
 command -v cs_module > /dev/null && cs_module pwr Power 1
 
 # On the computer's own desktop, or wherever there is a battery to show.
