@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.99.565
+
+**A window keeps its picture while it is resized** (Gitea #664). Shrinking
+a window whose app shows a picture -- the Browser's page, a game's screen
+-- took the picture away until the app drew at the new size, and for good
+when that frame was skipped: the content area blinked or stayed off. The
+desktop now keeps the picture, cut to the window, until the app's own
+frame at the new size comes. (Moving a window was fixed in 0.99.563.)
+
 ## 0.99.564
 
 Loose ends, as one release.
