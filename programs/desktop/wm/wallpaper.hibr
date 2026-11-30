@@ -544,6 +544,7 @@ dt_wall() {
 dt_wallbad() {
 	[ "$DT_WALLBAD" = "$DT_WALLIMG" ] && return 0
 	DT_WALLBAD=$DT_WALLIMG
+	dt_log "wallpaper: Control Panel > Wallpaper (DT_WALLIMG) names $DT_WALLIMG, which cannot be shown; said once until another is chosen"
 	dt_note "Cannot show the wallpaper picture %s" "${DT_WALLIMG##*/}"
 	# Raised in the middle of a frame, after the notes were drawn: an idle
 	# desktop would draw no other to show it in.

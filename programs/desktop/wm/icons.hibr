@@ -324,9 +324,12 @@ dt_iconsel() {
 		[ -n "${DI_MARK["${DI[$i]["key"]}"]}" ] && out="$out $i"
 		i=$((i + 1))
 	done
+	# The current icon's own index, taken and handed back by name: passed
+	# on with ret -k it was whatever the slot held, and a current icon
+	# that had gone bound empty (Gitea #557).
 	if [ -z "$out" ] && [ -n "$DI_CUR" ]; then
-		dt_iconidx "$DI_CUR" || return 1
-		ret -k
+		i := dt_iconidx "$DI_CUR" || return 1
+		out=$i
 	fi
 	[ -n "$out" ] || return 1
 	ret "${out# }"
