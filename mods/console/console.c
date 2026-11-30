@@ -1473,13 +1473,14 @@ int m_console(sh *s, int ac, char **av)
 		const char *m = ac > 2 ? av[2] : "";
 
 		if (!*m) {
-			char now[16];
+			str now;
 
-			snprintf(now, sizeof now, "%d",
-				 cn_translucent(-1, DP_DEFAULT));
-			hibr_ret(s, now);
+			s_init(&now);
+			s_num(&now, cn_translucent(-1, DP_DEFAULT));
+			hibr_ret(s, now.p);
 			if (!s->bind)
-				printf("%s\n", now);
+				printf("%s\n", now.p);
+			s_free(&now);
 			return HIBR_OK;
 		}
 		fg = DP_DEFAULT;
@@ -1758,14 +1759,11 @@ int m_console(sh *s, int ac, char **av)
 	if (!strcmp(sub, "watching")) {
 		int *fds;
 		size_t n = cn_wlist(&fds), i;
-		char b[32];
 
 		s_init(&k);
-		for (i = 0; i < n; i++) {
-			snprintf(b, sizeof b, "%s%d%s", i ? " " : "", fds[i],
-				 cn_wmuted(fds[i]) ? ":muted" : "");
-			s_cat(&k, b);
-		}
+		for (i = 0; i < n; i++)
+			s_fmt(&k, "%s%d%s", i ? " " : "", fds[i],
+			      cn_wmuted(fds[i]) ? ":muted" : "");
 		hibr_ret(s, k.p ? k.p : "");
 		if (!s->bind)
 			printf("%s\n", k.p ? k.p : "");
