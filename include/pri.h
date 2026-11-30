@@ -142,6 +142,7 @@ int pf_ctl(int c);
 
 int ismeta(int c);
 int isname(const char *t);
+int b_refok(const char *t);
 void lx_init(lex *l, sh *s, const char *src);
 int lx_next(lex *l);
 word *lx_word(lex *l, int dq);

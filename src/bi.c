@@ -2648,6 +2648,13 @@ int b_decl(sh *s, int ac, char **av)
 				*q = '=';
 			return HIBR_FAIL;
 		}
+		if (q && (at & A_REF) && q[1] && !b_refok(q + 1)) {
+			lg(HIBR_LERR, "declare: `%s': invalid variable name for name reference",
+			   q + 1);
+			*q = '=';
+			n = 1;
+			continue;
+		}
 		if (!glob && s->scope.n) {
 			vec *fr = (vec *)s->scope.p[s->scope.n - 1];
 			if (asg_hide(s, fr, av[i]) != HIBR_OK) {
@@ -2694,6 +2701,30 @@ int b_decl(sh *s, int ac, char **av)
 			*q = '=';
 	}
 	return n ? HIBR_FAIL : HIBR_OK;
+}
+
+/* Whether a name reference's target is one: a name, or a name and its
+   subscripts, as bash takes it -- `declare -n r=1x` was accepted. */
+int b_refok(const char *t)
+{
+	size_t n = 0;
+
+	while (t[n] && t[n] != '[')
+		n++;
+	if (!n)
+		return 0;
+	{
+		str w;
+		int ok;
+
+		s_init(&w);
+		s_add(&w, t, n);
+		ok = isname(w.p);
+		s_free(&w);
+		if (!ok)
+			return 0;
+	}
+	return !t[n] || t[strlen(t) - 1] == ']';
 }
 
 /* Make variables readonly, or list the ones that are: -a and -A make the

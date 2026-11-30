@@ -1489,6 +1489,11 @@ void asg_push(sh *s, vec *asg, vec *old, vec *env, int sc)
 		if (!q)
 			continue;
 		*q = 0;
+		if (strchr(kv, '[')) {
+			lg(HIBR_LERR, "`%s': not a valid identifier", kv);
+			*q = '=';
+			continue;
+		}
 		k = asg_keep(s, old, kv, sc);
 		if (hibr_set(s, k, q + 1, 1) != HIBR_OK) {
 			sv = (struct sav *)old->p[--old->n];
