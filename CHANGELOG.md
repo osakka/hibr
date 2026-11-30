@@ -2,6 +2,14 @@
 
 ## 0.99.567
 
+**A setting an app's pane changes is saved** (Gitea #671). The Browser's
+home page and search engine, edited in its Control Panel pane, came back
+as they were: the pane changes the setting in place and saves, as panes did
+when they ran in the desktop, and in a pane's own process the desktop's
+settings were read only. A setting the app's own file keeps is written in
+its own process now and goes to the desktop; nothing changes for an app's
+author.
+
 **A window's picture no longer blinks while it is resized** (Gitea #664).
 Each step of a resize made the window's picture a new image and deleted
 the old one in the same step, and Blit paints nothing for a new image until
