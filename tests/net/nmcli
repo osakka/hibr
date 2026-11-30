@@ -11,7 +11,13 @@ given, a wrong one, a connection or a network that does not exist.
 
 State is a JSON file in $HIBR_NMSTATE, and every call's argv is appended
 to its log, which is how a check proves a password never reached a
-command line. `monitor` prints a line whenever the state file changes."""
+command line. `monitor` prints a line whenever the state file changes.
+
+Its "late" map slows a command as a busy machine does, in seconds:
+"connectivity" answers that late, the first question a read asks, and
+"connect" returns that long after the state it changed was written -- so a
+read the change starts is still running when the connect has ended, the
+race Gitea #623 is about."""
 import json
 import os
 import sys
@@ -225,6 +231,7 @@ def main(a):
         for p in PERMS:
             print("%-66s%s" % ("org.freedesktop.NetworkManager." + p, perm(s, p)))
     elif obj in ("n", "networking") and verb == "connectivity":
+        time.sleep(s.get("late", {}).get("connectivity", 0))
         print(s.get("conn", "full"))
     elif obj in ("g", "general"):
         out([{"RUNNING": "running", "STATE": "connected", "WIFI": s["wifi"]}], fields or ["RUNNING"])
@@ -458,5 +465,8 @@ def main(a):
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
+        w = sys.argv[1:]
+        if "connect" in w or "up" in w:
+            time.sleep(load().get("late", {}).get("connect", 0))
     except BrokenPipeError:
         pass

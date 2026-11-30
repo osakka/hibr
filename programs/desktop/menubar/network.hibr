@@ -378,7 +378,7 @@ dt_netread() {
 		DT_NETRESCAN=yes
 		DT_NETRSCWANT=
 	fi
-	DT_NETRJOB := dt_jobvars net state dt_netreaddone dt_netreadnow DT_NET DT_NETAG \
+	DT_NETRJOB := dt_jobvars net state dt_netreaddone dt_netreadnow DT_NETRD DT_NETAG \
 		DT_NETAK DT_NETAS DT_NETAU DT_NETCD DT_NETCN DT_NETCS DT_NETCT DT_NETCU \
 		DT_NIPA DT_NIPR 2> /dev/null ||
 		{ DT_NETRJOB=; dt_log "network: the read could not start as a job"; }
@@ -387,6 +387,12 @@ dt_netread() {
 
 # A read is back: the bar shows it, and an owed one starts.
 fn dt_netreaddone(int? n = "", int? st = "") {
+	local k
+
+	for k in "${!DT_NETRD[@]}"; do
+		DT_NET["$k"]=${DT_NETRD["$k"]}
+	done
+	DT_NETRD=()
 	DT_NETRJOB=
 	DT_NETKNOWN=1
 	dt_netbar
@@ -407,12 +413,25 @@ fn dt_netreaddone(int? n = "", int? st = "") {
 	return 0
 }
 
-# The read itself, in the job.
+# The read itself, in the job. What it hands back is its own fields alone
+# (DT_NETRD), merged into DT_NET when it lands: handing back DT_NET whole
+# put back the desktop's own busy and err as they were when the read began,
+# so a read ending after a connect left the bar's busy mark up (Gitea #623).
+declare -gA DT_NETRD
 dt_netreadnow() {
+	local k
+
 	case ${DT_NET["kind"]} in
 	nm) dt_netnmread ;;
 	ip) dt_netipread ;;
 	esac
+	DT_NETRD=()
+	for k in "${!DT_NET[@]}"; do
+		case $k in
+		busy | err) ;;
+		*) DT_NETRD["$k"]=${DT_NET["$k"]} ;;
+		esac
+	done
 	return 0
 }
 

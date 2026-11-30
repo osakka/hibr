@@ -188,6 +188,9 @@ def srun(net, feed, until=None, panel=False, env=None, rows=30, cols=100, during
     return sc
 
 
+GL_ELLIPSIS = "\u2026"
+
+
 def bar(sc):
     return sc.row(0)
 
@@ -239,6 +242,18 @@ try:
               until=lambda sc: n.inuse() == ["Cafe Free"] and sc.find("Joined Cafe Free"))
     check("a click on an open network joins it", n.inuse() == ["Cafe Free"], (n.inuse(), sc))
     check("and a note says so", sc.find("Joined Cafe Free") is not None, sc)
+
+    # A machine as busy as a gate's: the join's state change starts a read
+    # that answers well after the join has ended, and the read handed the
+    # desktop's own busy back as it was when it began, so the bar kept its
+    # busy mark for good (Gitea #623, as Bluetooth's did in #371).
+    n = Net()
+    n.poke(lambda s: s.update(late={"connectivity": 1.5, "connect": 0.6}))
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(cf, lc), release(cf, lc), 4.0],
+              until=lambda sc: n.inuse() == ["Cafe Free"] and sc.find("Joined Cafe Free")
+              and GL_ELLIPSIS not in bar(sc))
+    check("a read that ends after a join does not put the bar's busy mark back",
+          n.inuse() == ["Cafe Free"] and GL_ELLIPSIS not in bar(sc), (bar(sc), sc))
 
     # A saved network: its own connection is brought up, never a new one.
     n = Net()
@@ -454,4 +469,4 @@ try:
 finally:
     shutil.rmtree(D, True)
 
-report(36)
+report(37)
