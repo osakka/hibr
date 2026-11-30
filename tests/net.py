@@ -249,7 +249,9 @@ try:
     # busy mark for good (Gitea #623, as Bluetooth's did in #371).
     n = Net()
     n.poke(lambda s: s.update(late={"connectivity": 1.5, "connect": 0.6}))
-    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", press(cf, lc), release(cf, lc), 4.0],
+    # The pause lets the read the open menu starts land first, so the one
+    # the join's state change starts runs with busy set.
+    sc = srun(n, [press(0, col), release(0, col), "Neighbour 5G", 2.5, press(cf, lc), release(cf, lc), 5.0],
               until=lambda sc: n.inuse() == ["Cafe Free"] and sc.find("Joined Cafe Free")
               and GL_ELLIPSIS not in bar(sc))
     check("a read that ends after a join does not put the bar's busy mark back",
