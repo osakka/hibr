@@ -9,6 +9,7 @@ answer. The zone is Europe/London throughout, so the times written are
 known.
 Run it directly:  python3 tests/calapp.py [path-to-hibr]
 """
+import calendar
 import base64, datetime, json, os, re, subprocess, sys, tempfile, time, urllib.request
 from zoneinfo import ZoneInfo
 
@@ -159,7 +160,10 @@ try:
     check("the first sync lists today's events under the month, with their times",
           sc.find("10:00-10:15  Standup") and sc.find("14:00-15:00  Design review -- Room 4"), sc)
     n = sum(sc.row(r).count("Standup") for r in range(40))
-    check("a weekly event is in the month once a week", n >= 3, (n, sc))
+    # The series starts today, so the month holds one a week from today to
+    # its end -- one alone on its last days: a fixed three failed there.
+    weeks = len(range(today.day, calendar.monthrange(today.year, today.month)[1] + 1, 7))
+    check("a weekly event is in the month once a week", n >= weeks, (n, weeks, sc))
 
     sc = waitfor(t, "Coffee break at", 25)
     check("a reminder goes off on its own time, said with the event's start", sc.find("Coffee break at"), sc)
