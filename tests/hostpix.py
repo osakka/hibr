@@ -852,9 +852,10 @@ open(PICAPP, "w").write(
     "need img\n"
     "command -v dt_app > /dev/null && dt_app picapp \"Pic\" 10 30\n"
     "fn picapp_draw(int id, int h, int w, int row, int col) {\n"
+    "\t[ ! -e %s.slow ] || [ \"$h\" = 8 ] || sleep 1\n"
     "\tconsole put -p \"w$id\" 1 1 \"picture\"\n"
-    "\timg draw %s 2 1 6 12 -m pixels -p \"w$id\"\n"
-    "}\n" % P[2])
+    "\timg draw %s 2 1 $((h - 2)) 12 -m pixels -p \"w$id\"\n"
+    "}\n" % (os.path.join(D, "picapp-%d" % os.getpid()), P[2]))
 sessc = os.path.join(D, "sessC-%d.hibr" % os.getpid())
 open(sessc, "w").write(
     "%s. %s\n"
@@ -924,6 +925,28 @@ check("a window moved whole has its app's picture placed again where it "
       "now is, under the same id, and not left deleted",
       placed(s0, Ic) and mine and mine[-1].get("a") == "p"
       and not deleted(s0, Ic, "I"), s0[-8:])
+# Shrunk under its picture, a window keeps it, cut to the pane, until its
+# app's frame at the new size comes: refused for passing the pane's edge it
+# went at the flush and the window was blank, for good when that frame was
+# skipped (Gitea #664).
+# The app here redraws a second late at any size but its first, so the
+# frames between are the desktop's alone.
+open(os.path.join(D, "picapp-%d.slow" % os.getpid()), "w").close()
+c0 = len(tc0.out)
+cdo("dt_resize $W 6 14")
+time.sleep(0.6)
+s0 = ctls(tc0, c0)
+mine = [c for c in s0 if c.get("i") == str(Ic)]
+check("a window shrunk under its app's picture keeps it placed, under the "
+      "same id, until the app's own frame at the new size comes",
+      placed(s0, Ic) and mine and mine[-1].get("a") == "p"
+      and not deleted(s0, Ic, "I") and not deleted(s0, Ic, "i"), s0[-8:])
+os.unlink(os.path.join(D, "picapp-%d.slow" % os.getpid()))
+time.sleep(1.5 * SLOW)
+cdo("dt_resize $W 10 30")
+time.sleep(1.5 * SLOW)
+# Drawn again at another size, the picture is a new slot of its own.
+Ic = (apppic(lca) or [Ic])[-1]
 c0 = len(tc0.out)
 cdo("dt_min $W")
 time.sleep(1.5 * SLOW)
@@ -997,4 +1020,4 @@ check("outside a held session an app's picture is drawn as cells, and no "
       "picture is said to the desktop",
       any(l.startswith(b"r ") for l in recs) and not any(l.startswith(b"p ") for l in recs),
       recs[:8])
-report(44)
+report(45)

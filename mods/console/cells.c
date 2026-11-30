@@ -2515,14 +2515,30 @@ void cw_vpshow(cw_view *v, cn_pane *p)
 					      "left out", v->nm, x->slot);
 			continue;
 		}
-		if (!cn_imgdmas(cw_sh, v->pane, p->row + v->r + x->r - prow,
-				p->col + v->c + x->c - pcol, x->h, x->w, x->sid,
-				&cid, 0)) {
-			if (!x->said++)
-				lg(HIBR_LDBG, "cells: %s's picture %u cannot be "
-					      "placed here; left out", v->nm,
-				   x->slot);
-			continue;
+		/* A window shrunk under its picture keeps it, cut to the pane
+		   until its app's frame at the new size comes: refused for
+		   passing the pane's edge, it went at the flush and the window
+		   was blank, for good when that frame was skipped (Gitea #664).
+		   Scaled into the smaller rectangle for those frames, never
+		   left out. */
+		{
+			int r0 = p->row + v->r + x->r - prow;
+			int c0 = p->col + v->c + x->c - pcol;
+			int hh = x->h, ww = x->w;
+
+			if (r0 + hh > ph)
+				hh = ph - r0;
+			if (c0 + ww > pw)
+				ww = pw - c0;
+			if (hh < 1 || ww < 1 ||
+			    !cn_imgdmas(cw_sh, v->pane, r0, c0, hh, ww, x->sid,
+					&cid, 0)) {
+				if (!x->said++)
+					lg(HIBR_LDBG, "cells: %s's picture %u cannot be "
+						      "placed here; left out", v->nm,
+					   x->slot);
+				continue;
+			}
 		}
 		if (cid == x->gid || !v->k->pid)
 			continue;
