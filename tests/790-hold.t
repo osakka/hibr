@@ -11,7 +11,11 @@ mod load ./build/mods/hold.so
 H=$PWD/build/hibr
 M=$PWD/build/mods
 export HIBR_RC=/dev/null
-export TMPDIR=$(mktemp -d)
+# Under /tmp whatever the caller's TMPDIR is: a session's socket path must
+# fit sun_path's 108 bytes, and hold refuses a longer one, which a scratch
+# TMPDIR deep in a caller's folders made it do for every session here, each
+# check then waiting out its own bound (Gitea #620).
+export TMPDIR=$(mktemp -d /tmp/hibr-hold.XXXXXX)
 L="mod load $M/pty.so; mod load $M/term.so; mod load $M/hold.so"
 
 # What a client printed, without the escapes and the prompt noise. A row
@@ -576,4 +580,9 @@ sleep 0.3
 echo "left: $(hold list | wc -l)"
 hold kill t1 2>/dev/null; echo "kill again: $?"
 
+echo "--- a socket path too long is refused at once, with a message"
+long=$TMPDIR/$(printf 'd%.0s' $(seq 1 90))
+mkdir -p "$long"
+r=$(TMPDIR=$long timeout 10 "$H" -c "$L; hold new toolong sleep 30" 2>&1)
+echo "status $?: $(echo "$r" | grep -o 'path too long for a socket')"
 rm -rf "$TMPDIR"

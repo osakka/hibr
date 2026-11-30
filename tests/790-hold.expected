@@ -114,3 +114,5 @@ kill t4: 0
 kill t5: 0
 left: 0
 kill again: 1
+--- a socket path too long is refused at once, with a message
+status 2: path too long for a socket
