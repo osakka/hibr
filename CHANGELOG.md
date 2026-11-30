@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.99.566
+
+**A Control Panel pane's edit dialog is never blank** (Gitea #665). Web
+Apps, the Browser's own pane, the Vault's and others opened their edit
+dialogs empty since apps moved into their own processes: a dialog app a
+pane's file or a part's file registers was not taken as that process's, so
+its window waited for a process for ever, and where one file ran in two
+processes the window went to whichever claimed it last. A window is now
+drawn by the process that opened it, and an app any of a process's files
+registers is its own. Nothing changes for an app's author: open a dialog,
+fill it in, and it shows.
+
+**The menu bar comes back after a full-screen game** (Gitea #669). A
+full-screen window that closed -- a game ending -- left the bar stepped
+down under nothing until a restart.
+
+**One tray icon a program** (Gitea #670). A program registered under two
+bus names, as Steam is across a restart, showed twice.
+
+**Faces per cell** (Gitea #660, ADR 0065, Blit ADR 0243 step 4). A
+terminal that says it has fonts (`Fnt`, `Fnts`) is asked for them, and a
+cell can be drawn in one: `console face N`, `console faces`. The terminal
+emulator and hold carry a program's faces to every display that has them;
+one that has none draws the primary font.
+
 ## 0.99.565
 
 **A window keeps its picture while it is resized** (Gitea #664). Shrinking
