@@ -27,10 +27,22 @@ opened the Browser. Each goes through the desktop now (`dt_changed`,
 `dt_launch`, `dt_offers`, shared code), and `tools/hostaudit.py` allows
 none. Found by Boxer's suite.
 
-**A desktop with no picture protocol tells its apps so** (Gitea #662). An
-unheld desktop on a kitty terminal told its apps' processes they could
-place pixels, which only a held display carries; they are told `none` and
-draw cells.
+**Three things the owner saw since apps moved into their own processes.**
+A window whose app works out its own size (Terminal, Image Viewer) opened
+at an odd size in a small gap: it was placed for the registered size, then
+grown where it stood and cut off at the screen's edge. It is placed again
+at its own size. A window moved whole -- the Browser's, a film's -- lost
+its picture and showed the desktop through it until something drew it
+again: an app's picture is placed again whenever its window's pane moves.
+And Task Manager's This Desktop listed only itself: it walks the tree from
+the desktop's process now, not its own.
+
+**A picture that cannot fall back to cells asks whether it reaches a
+display** (Gitea #662). Outside hold an app's picture by descriptor reaches
+no display, and Video drew nowhere on an unheld kitty terminal.
+`dt_imgreach` says so in an app's own process; `dt_imgpix` and `dt_imggfx`
+keep the terminal's answer everywhere, since `img draw` falls back to cells
+by itself and the pointer's pixel and icons over the cells need it.
 
 **Follow-ups to the hosted runtime** (Gitea #661): a key held for an app
 on a busy desktop reads the app's connection before it is judged late; an
