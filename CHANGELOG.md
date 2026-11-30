@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.99.567
+
+**A window's picture no longer blinks while it is resized** (Gitea #664).
+Each step of a resize made the window's picture a new image and deleted
+the old one in the same step, and Blit paints nothing for a new image until
+its first frame arrives: the Browser's page, a game's screen and the like
+flashed empty, or showed the wallpaper through, on every step. A picture
+keeps its image through a resize now; Blit shows the last frame scaled to
+the new size until the app's frame at that size comes (Blit 0.3.144 pins
+this in its own gate).
+
 ## 0.99.566
 
 **A Control Panel pane's edit dialog is never blank** (Gitea #665). Web
