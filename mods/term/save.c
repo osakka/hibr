@@ -110,7 +110,7 @@ void tm_wcells(FILE *f, const tm_cell *c, long n)
 		v[3] = c[i].attr;
 		v[4] = c[i].x;
 		v[5] = c[i].link;
-		v[6] = c[i].w;
+		v[6] = c[i].w | (unsigned)c[i].face << 8;
 		fwrite(v, sizeof v, 1, f);
 	}
 }
@@ -132,6 +132,7 @@ int tm_rcells(FILE *f, tm_cell *c, long n)
 		c[i].x = v[4];
 		c[i].link = v[5];
 		c[i].w = (unsigned char)v[6];
+		c[i].face = (unsigned char)(v[6] >> 8);
 	}
 	return 1;
 }

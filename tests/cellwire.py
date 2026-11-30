@@ -121,6 +121,15 @@ opens = [t.raw.count(b"\x1b]8;;https://example.org/%d\x07" % k)
 check("the link reaches the terminal from both sides, frame by frame",
       sum(opens) >= 42 and all(n % 2 == 0 for n in opens), str(opens))
 
+# A face, a different one each frame (Gitea #660): it rides in the record's
+# attribute field, and a shot writes it as the FNT and SGR 11 a terminal
+# would need, so the two sides differ if it is lost on the way.
+out, log, t = run("big", "F", env={"CW_FACE": "1"})
+fa = open(out + ".A1", "rb").read() if os.path.exists(out + ".A1") else b""
+check("a face drawn in the app's process arrives as drawn",
+      same(out, 1) and same(out, 21) and same(out, "R") and b" D\x1b[11m" in fa,
+      log)
+
 # A window over the hosted one, its shadow on it.
 out, log, t = run("big", "F", case="overlap")
 check("a window over a hosted one, and its shadow, are as in-process",
@@ -287,4 +296,4 @@ check("a pass reads at most CN_CWPASS and leaves the rest for the next",
       len(by) >= 3 and max(by) <= 262144 + 4096 and
       sum(x[0] for x in tk) == 8001, log)
 
-report(58)
+report(59)

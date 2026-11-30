@@ -21,6 +21,9 @@ const dp_api *tm_dp;
    single search of the module path rather than one a frame. */
 const dps_api *tm_dps;
 int tm_dpsask;
+/* The face a run is drawn in goes through "dpface" (Gitea #660), asked for
+   the same way and as seldom. */
+const dpc_api *tm_dpc;
 
 /* Look a terminal up by id, complaining if there is none. */
 tm_t *tm_arg(const char *sub, const char *t)
@@ -385,8 +388,9 @@ void tm_cname(str *o, unsigned v)
 
 /* A row as cells, one line each: column, foreground, background, the
    attributes as letters (b d i u k r s h: bold, dim, italic, underline,
-   blink, reverse, strike, hidden, or - for none), then the text. What a
-   test compares against a reference terminal's own attribute dump. */
+   blink, reverse, strike, hidden, then f and the number of a face other
+   than the primary, or - for none), then the text. What a test compares
+   against a reference terminal's own attribute dump. */
 void tm_cells(tm_t *m, int r, str *o)
 {
 	static const char al[] = "bdiukrs";
@@ -411,6 +415,11 @@ void tm_cells(tm_t *m, int r, str *o)
 			}
 		if (k->attr & TM_HIDE) {
 			s_ch(o, 'h');
+			any = 1;
+		}
+		if (k->face) {
+			s_ch(o, 'f');
+			s_num(o, (long)k->face);
 			any = 1;
 		}
 		if (!any)
@@ -619,6 +628,8 @@ int m_term(sh *s, int ac, char **av)
 			tm_dpsask = 1;
 			tm_dps = (const dps_api *)hibr_require(s, "scroll",
 							       DPS_API_VER);
+			tm_dpc = (const dpc_api *)hibr_require(s, "dpface",
+							       DPC_API_VER);
 		}
 		if (ac < 5) {
 			lg(HIBR_LERR,

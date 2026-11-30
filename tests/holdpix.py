@@ -919,6 +919,67 @@ check("a display that said nothing is sent what it always was, not taken for a n
       "two unknown" in said and BLITFONT.search(r2) is not None, said)
 
 
+# Faces through hold (Blit ADR 0243, Gitea #660). The held program asks
+# whether its terminal selects faces, and hold's emulator passes the question
+# on to the displays, as it does the device attributes; a display whose
+# terminal said Fnt is sent the FNT bindings and the SGR 1x the program's
+# cells need, and one whose terminal did not is sent neither and draws the
+# same text in its primary.
+def faceheld():
+    nm = name()
+    prog = os.path.join(D, "face%s.hibr" % nm)
+    answer = os.path.join(D, "faces%s" % nm)
+    open(prog, "w").write(
+        load("console") + "console open\n"
+        + "i=0\nfl=\nwhile [ $i -lt %d ]; do\n" % (100 * SLOW)
+        + "  fl := console faces\n  [ -n \"$fl\" ] && break\n"
+        + "  console key 100 > /dev/null\n  i=$((i + 1))\ndone\n"
+        + 'printf "%s\\n" "$fl" > ' + answer + "\n"
+        + "console pen '#ffffff' '#000000'\nconsole put 1 1 'PLAIN'\n"
+        + "console face 2\nconsole put 2 2 'FACED'\nconsole flush\n"
+        + "i=0\nwhile [ $i -lt %d ]; do console key 1000 > /dev/null; " % (14 * SLOW)
+        + "i=$((i + 1)); done\nconsole close\n")
+    one = os.path.join(D, "fone%s.hibr" % nm)
+    two = os.path.join(D, "ftwo%s.hibr" % nm)
+    open(one, "w").write(load("hold") + 'hold new -d %s "$HIBR" %s\n' % (nm, prog)
+                         + "sleep 0.8\nhold attach -m -n one %s 0 0\n" % nm)
+    open(two, "w").write(load("hold") + "hold attach -m -n two %s 0 0\n" % nm)
+    t1 = Term(one, rows=24, cols=60, settle=1.0, env={"TMPDIR": D},
+              caps=["rgb", "fnt=1:hack,2:ibm-3270"])
+    for _ in range(int(40 * SLOW)):
+        t1.collect(0.25)
+        if os.path.exists(answer) and "FACED" in t1.screen().text():
+            break
+    t2 = Term(two, rows=24, cols=60, settle=1.0, env={"TMPDIR": D}, caps=["rgb"])
+    for _ in range(int(24 * SLOW)):
+        t2.collect(0.25)
+        t1.collect(0.05)
+        if "FACED" in t2.screen().text():
+            break
+    t2.collect(0.5)
+    said = open(answer).read().strip() if os.path.exists(answer) else ""
+    r1, r2 = bytes(t1.raw), bytes(t2.raw)
+    s1, s2 = t1.screen(), t2.screen()
+    kill(nm)
+    t2.close()
+    t1.close()
+    return said, r1, r2, s1, s2
+
+
+said, r1, r2, s1, s2 = faceheld()
+check("a held program learns its display's faces through hold: %r" % said,
+      said.splitlines() == ["1 hack", "2 ibm-3270"])
+fat = s1.find("FACED")
+check("a display that said Fnt is sent the binding and the face: %r" % s1.fnt,
+      fat is not None and 2 in [n for _, n in s1.fnt] and
+      s1.f[fat[0]][fat[1]:fat[1] + 5] == [2] * 5 and
+      s1.f[fat[0] - 1][fat[1] - 1:fat[1] + 4] == [0] * 5, (fat, r1[-400:]))
+check("and one that did not gets neither, the same text in its primary",
+      s2.find("FACED") is not None and not s2.fnt and
+      not re.search(rb"\x1b\[\d;\d+ D", r2) and
+      not re.search(rb"\x1b\[1[0-9]m", r2), r2[-400:])
+
+
 # `hold attach` says why it came back, so nothing has to guess from a `hold
 # list` that may answer late (0.99.402 and 0.99.448's gates, under load).
 def whyheld(end):
@@ -2260,4 +2321,4 @@ check("a window zoomed through a smaller mode and back, un-zoomed, is where it "
       and rgeom(z3, "Wide") == rwas("Wide"), rshow(z1) + "\n" + rshow(z2) + "\n" + rshow(z3))
 
 shutil.rmtree(D, True)
-report(121)
+report(124)

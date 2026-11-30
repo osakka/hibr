@@ -187,6 +187,21 @@ What it implements, by group:
   (58, 59) is kept per cell for a relay -- `tm_api` version 13's `ulat` --
   and `hold` sends it on; a window does not draw it.
 
+## Faces
+
+FNT, `CSI slot;number SP D` (Blit ADR 0243, Gitea #660), binds one of nine
+slots to a face's number, SGR 11 to 19 selects a bound slot and SGR 10 the
+primary. A cell keeps the face, never the slot (`tm_cell.face`), so a slot
+bound again later changes nothing drawn; an unbound slot changes nothing;
+SGR 0 is the primary again; DECSC and DECRC keep the face with the pen; RIS
+and DECSTR unbind every slot. `term draw` gives each run's face to the
+display through `"dpface"`, and a relay reads it with `faceat` (interface
+16). A save keeps each cell's face in the width word's second byte, which
+an older reader masks away. Asked `Fnt` or `Fnts` by XTGETTCAP, a relay
+passes the question on, as it does the device attributes, since only the
+real terminal knows; a terminal window answers no. `term cells` shows a
+face as `f` and its number. `tests/219-fnt.t`.
+
 ## Scroll hints
 
 Since 0.99.323 (Gitea #353), each `term draw` first tells the display how

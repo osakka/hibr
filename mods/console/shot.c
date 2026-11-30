@@ -156,8 +156,15 @@ int cn_shot(const char *path, const char *fmt, int r0, int c0, int h, int w)
 				continue;
 			}
 			if (ansi && (!p || p->fg != k->fg || p->bg != k->bg ||
-				     p->attr != k->attr || p->ul != k->ul))
+				     p->attr != k->attr || p->ul != k->ul ||
+				     p->face != k->face)) {
 				cn_sgr(&b, k->fg, k->bg, k->attr, k->ul);
+				if (k->face) {
+					s_cat(&b, "\033[1;");
+					s_num(&b, (long)k->face);
+					s_cat(&b, " D\033[11m");
+				}
+			}
 			if (html && (!p || p->fg != k->fg || p->bg != k->bg ||
 				     p->attr != k->attr)) {
 				if (p)

@@ -140,7 +140,7 @@ void tm_draw(tm_t *t, const dp_api *dp, int row, int col, int h, int w,
 {
 	int r, c, n, cr, cc;
 	long ar;
-	unsigned fg, bg, at, lk;
+	unsigned fg, bg, at, lk, fc;
 	const tm_cell *k;
 	str run, bar;
 
@@ -167,6 +167,7 @@ void tm_draw(tm_t *t, const dp_api *dp, int row, int col, int h, int w,
 			fg = k->fg;
 			bg = k->bg;
 			lk = k->link;
+			fc = k->face;
 			at = tm_cellattr(t, k, curon, ar, r, c);
 			run.n = 0;
 			if (run.p)
@@ -177,7 +178,7 @@ void tm_draw(tm_t *t, const dp_api *dp, int row, int col, int h, int w,
 				if (!k || !k->w)
 					break;
 				if (k->fg != fg || k->bg != bg || k->link != lk ||
-				    tm_cellattr(t, k, curon, ar, r, c) != at)
+				    k->face != fc || tm_cellattr(t, k, curon, ar, r, c) != at)
 					break;
 				if (k->attr & TM_HIDE) {
 					s_ch(&run, ' ');
@@ -191,6 +192,8 @@ void tm_draw(tm_t *t, const dp_api *dp, int row, int col, int h, int w,
 			if (run.n) {
 				dp->pen(tm_paint(t, fg, 0), tm_paint(t, bg, 1),
 					at);
+				if (tm_dpc)
+					tm_dpc->face(fc);
 				if (dp->link)
 					dp->link(lk && (int)lk <= t->lkn ?
 						 t->lk[lk - 1] : 0);

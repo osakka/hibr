@@ -1,0 +1,43 @@
+0
+-- bound, selected, back to the primary, and reset by SGR 0
+0	f3	A
+1	f4	B
+2	-	C
+3	f3	D
+4	-	E
+5	-	 
+-- binding a slot again changes no cell already drawn
+0	f3	A
+1	f5	B
+2	-	 
+3	-	 
+4	-	 
+5	-	 
+-- an unbound slot changes nothing; a binding short of a number or out of range binds nothing
+0	f3	A
+1	f3	B
+2	f3	C
+3	-	D
+4	f3	E
+5	-	 
+-- DECSC and DECRC keep the face with the pen
+0	-	A
+1	-	 
+2	f3	B
+3	-	 
+4	-	 
+5	-	 
+-- RIS unbinds every slot
+0	-	A
+1	-	 
+2	-	 
+3	-	 
+4	-	 
+5	-	 
+-- and so does DECSTR
+0	-	A
+1	-	 
+2	-	 
+3	-	 
+4	-	 
+5	-	 

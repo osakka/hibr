@@ -3,6 +3,7 @@
 #include "tm.h"
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 extern const py_api *tm_pty;
@@ -259,6 +260,7 @@ void tm_decsc(tm_t *t)
 	s->bg = t->bg;
 	s->attr = t->attr;
 	s->ul = t->ul;
+	s->face = t->face;
 	s->g[0] = t->gset[0];
 	s->g[1] = t->gset[1];
 	s->gl = t->gl;
@@ -274,6 +276,7 @@ void tm_decrc(tm_t *t)
 		t->bg = t->dbg;
 		t->attr = 0;
 		t->ul = DP_DEFAULT;
+		t->face = 0;
 		t->om = 0;
 		t->gset[0] = t->gset[1] = 'B';
 		t->gl = 0;
@@ -285,6 +288,7 @@ void tm_decrc(tm_t *t)
 	t->bg = s->bg;
 	t->attr = s->attr;
 	t->ul = s->ul;
+	t->face = s->face;
 	t->gset[0] = s->g[0];
 	t->gset[1] = s->g[1];
 	t->gl = s->gl;
@@ -355,6 +359,7 @@ void tm_sgr(tm_t *t)
 		t->bg = t->dbg;
 		t->attr = 0;
 		t->ul = DP_DEFAULT;
+		t->face = 0;
 		return;
 	}
 	for (i = 0; i < t->pn; i++) {
@@ -367,7 +372,9 @@ void tm_sgr(tm_t *t)
 			t->bg = t->dbg;
 			t->attr = 0;
 			t->ul = DP_DEFAULT;
+			t->face = 0;
 			break;
+		case 10: t->face = 0; break;
 		case 1: t->attr |= DP_BOLD; break;
 		case 2: t->attr |= DP_DIM; break;
 		case 3: t->attr |= DP_ITAL; break;
@@ -425,7 +432,9 @@ void tm_sgr(tm_t *t)
 		case 58: t->ul = tm_colour(t, &i); break;
 		case 59: t->ul = DP_DEFAULT; break;
 		default:
-			if (v >= 30 && v <= 37)
+			if (v >= 11 && v <= 19 && t->fnt[v - 10])
+				t->face = t->fnt[v - 10];
+			else if (v >= 30 && v <= 37)
 				t->fg = DP_PAL | (unsigned)(v - 30);
 			else if (v >= 40 && v <= 47)
 				t->bg = DP_PAL | (unsigned)(v - 40);
@@ -645,6 +654,8 @@ void tm_reset(tm_t *t, int hard)
 	t->attr = 0;
 	t->ul = DP_DEFAULT;
 	t->link = 0;
+	t->face = 0;
+	memset(t->fnt, 0, sizeof t->fnt);
 	t->top = 0;
 	t->bot = t->rows - 1;
 	t->autowrap = 1;
@@ -753,6 +764,19 @@ void tm_dcsend(tm_t *t)
 		tm_sixelend(t);
 	} else if (t->ofin == 'q' && !strcmp(in, "$")) {
 		tm_decrqss(t);
+	} else if (t->ofin == 'q' && !strcmp(in, "+") && t->relayed &&
+		   t->os.p && (!strcasecmp(t->os.p, "466e74") ||
+			       !strcasecmp(t->os.p, "466e7473"))) {
+		/* Whether the terminal selects faces, and which, is the real
+		   terminal's to say (Gitea #660): passed on, as the device
+		   attributes are, since this grid keeps what a program selects
+		   and hold sends it to the displays that said they can. */
+		s_init(&r);
+		s_cat(&r, "\033P+q");
+		s_cat(&r, t->os.p);
+		s_cat(&r, "\033\\");
+		tm_pass(t, r.p, r.n);
+		s_free(&r);
 	} else if (t->ofin == 'q' && !strcmp(in, "+")) {
 		s_init(&r);
 		s_cat(&r, "\033P0+r");
@@ -902,6 +926,13 @@ void tm_csiin(tm_t *t, int f, const char *in)
 			t->cshape = TM_UNDER;
 		else
 			t->cshape = TM_BAR;
+	} else if (!strcmp(in, " ") && f == 'D') {
+		/* FNT (Blit ADR 0243): slot 1 to 9 bound to a face's number,
+		   both parameters given; anything else leaves it unbound. */
+		long n = tm_par(t, 1, 0);
+
+		if (t->pn >= 2 && a >= 1 && a <= 9)
+			t->fnt[a] = n >= 1 && n <= 255 ? (unsigned char)n : 0;
 	} else if (!strcmp(in, "!") && f == 'p') {
 		tm_reset(t, 0);
 	} else if (!strcmp(in, "$") && f == 'p') {

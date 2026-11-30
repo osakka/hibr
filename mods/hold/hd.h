@@ -188,6 +188,12 @@ enum {
 	/* From a client: its Blit imports dmabufs, and the formats it takes.
 	   Text, the hello's list; nothing is sent where it does not. */
 	HD_DMABUF = 'M',
+	/* From a client: its terminal selects faces (XTGETTCAP Fnt, Blit ADR
+	   0243, Gitea #660), and the faces it listed, `NUMBER:ID,...` as text,
+	   empty when it listed none. Sent only where it said Fnt; a display
+	   that never sends it is sent no face, and a server that does not know
+	   it ignores it. */
+	HD_FNTS = 'Z',
 	/* Whether every display that can show a picture imports dmabufs, "1
 	   <formats>" or "0": what a producer asks before saying dmabuf=1. */
 	HD_DMAQ = 'V',
@@ -345,7 +351,7 @@ int hd_focusin(const char *p, size_t n);
 /* A cell as a client was last sent it. w is its width, 0 for the second
    half of a wide glyph, which is what lets a replayed rectangle copy send
    again only the cells it cut a wide glyph at (Gitea #337). */
-struct hd_cell { unsigned cp, fg, bg, attr, link, ul; unsigned char w; };
+struct hd_cell { unsigned cp, fg, bg, attr, link, ul; unsigned char w, face; };
 
 /* A run of blank cells inside a row this long or longer goes out as one
    erase of characters (ECH) rather than a space each; and a gap of
@@ -464,6 +470,13 @@ struct hd_cli {
 	   again until the program asks again. inseq says how recently it sent
 	   input: the lock goes to the display somebody is using. */
 	int lockok, plock, lockgen;
+	/* Whether this display's terminal selects faces (HD_FNTS), the faces
+	   it listed -- malloc'd, 0 for none -- and the slots bound on it: a
+	   face it did not list, or any face to one that did not say, goes as
+	   the primary. */
+	int fnt;
+	char *fnts;
+	gx_faces fs;
 	/* Whether this display's terminal edits a picture in place (HD_EDIT). */
 	int editok;
 	/* Whether this display's client has Blit's frame socket open, and

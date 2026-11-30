@@ -157,6 +157,8 @@ and the flush cost shown live. Run it and press things.
 | `console pane name` | its row, column, height and width |
 | `console pane raise\|lower\|drop name` | restack a pane, or forget it |
 | `console pane origin name row col` | where the pane's own coordinates start inside it, kept until changed: `origin w 0 1` makes column 1 the pane's first, so a window with no border has its content on its edge |
+| `console faces` | the faces the terminal said it has, `NUMBER ID` a line (`1 hack`, `2 ibm-3270`) -- nothing when it did not say it selects faces, which is every terminal but Blit (Gitea #660) |
+| `console face [n]` | the face later writes are drawn in, a number from `console faces`, `0` for the terminal's primary; with none, the face in force. See [Faces](#faces) |
 | `console pane top name [on\|off]` | put a pane above everything: its cells are written only through it |
 | `console pane list` | every pane, bottom to top |
 | `console pane clear` | forget every pane |
@@ -201,6 +203,33 @@ blink reverse strike`, and any number of them may follow the two colours.
 
 The pen applies to everything written after it, and the flush emits one SGR
 sequence before each run that needs a different one, not one per character.
+
+## Faces
+
+A terminal that selects faces -- Blit, which says `Fnt` when asked by
+XTGETTCAP (Blit ADR 0243) -- lists them, and a cell can be drawn in any of
+them:
+
+<!-- not run: needs a terminal that selects faces -->
+```sh
+console faces                   # 1 hack, 2 ibm-3270, ...
+console pen white blue
+console face 2                  # after the pen, which puts it back to 0
+console put 3 4 'in IBM 3270'
+console face 0                  # the primary again
+```
+
+The face is part of the pen: `console pen` puts it back to the primary, as
+it does the line colour, so it is set after the pen. The flush binds one of
+the terminal's nine slots to each face in use with FNT (`CSI slot;number SP
+D`), the least recently used when all nine are taken, and selects it with
+SGR 11 to 19, SGR 10 back to the primary. A cell keeps the face it was drawn
+in, so binding a slot again changes nothing already on the screen. A terminal
+that did not say `Fnt` is sent no FNT and no SGR 1x at all, and a face it did
+not list is drawn in its primary, so a program needs no branch of its own
+for either. A program in a terminal window and one inside `hold` keep their
+faces too: the emulator keeps each cell's, and hold sends it to each display
+that said it selects faces, and to no other.
 
 ## Keys
 

@@ -353,6 +353,20 @@ reports (1004, `"terminal"` version 14, Gitea #485) are turned on and off
 there as the program asks, so a held program hears when the terminal it is
 shown on gains or loses the focus.
 
+## Faces
+
+A display whose terminal says `Fnt` (Blit ADR 0243, Gitea #660) sends the
+faces it listed with `HD_FNTS` when it attaches, and on a renew, since it
+asks again then. Its renderer reads each cell's face from the emulator
+(`faceat`) and sends it with gfxask's `gx_faceto`: a slot bound with FNT for
+it in that display's own table (`hd_cli.fs`), forgotten on a clear and on a
+renew, and SGR 1x. A face that display did not list, and any face to a
+display that never said `Fnt`, goes as the primary, so the same session
+draws on Blit in its faces and anywhere else as it always did. A held
+program learns its faces because the emulator passes `Fnt` and `Fnts` on to
+the displays, and a display's yes is kept over another's no.
+`tests/holdpix.py` checks a display of each kind.
+
 ## Synchronized output
 
 Every frame a client is sent is one synchronized update (mode 2026, Gitea

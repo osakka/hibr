@@ -220,6 +220,7 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 	    !hd_send(s, multi ? HD_MATTACH : HD_ATTACH, pay.p, pay.n)) {
 		s_free(&pay);
 		s_free(&early);
+		gx_tcfree(&tc);
 		close(s);
 		lg(HIBR_LERR, "hold: %s: the session did not answer", name);
 		return 1;
@@ -228,6 +229,7 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 	if ((fl & (HD_AT_CARRY | HD_AT_RESUME)) &&
 	    !hd_send(s, HD_CARRY, (const char *)cv, sizeof cv)) {
 		s_free(&early);
+		gx_tcfree(&tc);
 		close(s);
 		lg(HIBR_LERR, "hold: %s: the session did not answer", name);
 		return 1;
@@ -284,6 +286,10 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 	if (tc.rep == 1)
 		hd_send(s, HD_REP, (const char *)&one, sizeof one);
 	hd_send(s, HD_DEPTH, (const char *)&depth, sizeof depth);
+	if (tc.fnt == 1)
+		hd_send(s, HD_FNTS, tc.fnts ? tc.fnts : "",
+			tc.fnts ? strlen(tc.fnts) : 0);
+	gx_tcfree(&tc);
 	hd_sizepx(px);
 	hd_send(s, HD_SIZE, (const char *)px, 4 * sizeof(int));
 	if (early.n)

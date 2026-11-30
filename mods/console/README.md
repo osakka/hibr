@@ -331,6 +331,26 @@ clear` takes every picture with it, each deleted on the terminal in the
 same frame (0.99.346): a picture below the cells would otherwise show
 through every cell the clear left at the terminal's own background.
 
+## Faces
+
+A terminal that selects faces (Blit ADR 0243, Gitea #660) says `Fnt` and
+lists them as `Fnts` when asked by XTGETTCAP, with the rest of gfxask's
+questions; the list is kept in `cn_tc` (`gx_tcap.fnts`, owned by the
+console, replaced only by a different one). Each cell keeps the face it was
+drawn in, `cn_cell.face`, a number from that list, 0 for the primary; the
+pen's is `cn_pface`, which `cn_pen` puts back to 0 as it does the line
+colour, and `console face` and the `"dpface"` interface set. The flush
+brings the terminal's face to each cell's after its pen (`cn_pento`,
+`gx_faceto`): a slot bound with FNT when none holds that face, the least
+recently used of the nine when all are taken, then SGR 1x, and SGR 10 for
+the primary. The reset form of the pen puts the face back to the primary on
+the terminal, so it does in `cn_lface` too. A terminal that did not say
+`Fnt` is sent no face at all, and a face it did not list goes as the
+primary. The bindings are forgotten whenever the terminal's state is
+(`cn_inval`). Through the cells channel a run's face rides in its attribute
+field's top byte (`CN_CWFACE`). `tests/console.py` checks both kinds of
+terminal.
+
 ## Pictures over the cells
 
 The `"dpover"` interface (`DPO_API_VER` 2, `mods/display.h`) places an RGBA

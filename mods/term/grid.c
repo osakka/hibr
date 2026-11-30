@@ -34,6 +34,7 @@ void tm_blank(tm_t *t, tm_cell *c)
 	c->x = 0;
 	c->link = 0;
 	c->w = 1;
+	c->face = 0;
 }
 
 /* The cell at a position, or null if it is off the screen. */
@@ -687,6 +688,7 @@ void tm_glyph(tm_t *t, unsigned cp)
 	c->x = 0;
 	c->link = t->link;
 	c->w = (unsigned char)w;
+	c->face = t->face;
 	if (w == 2 && t->cc + 1 < t->cols) {
 		c = tm_at(t, t->cr, t->cc + 1);
 		c->cp = 0;
@@ -697,6 +699,7 @@ void tm_glyph(tm_t *t, unsigned cp)
 		c->x = 0;
 		c->link = t->link;
 		c->w = 0;
+		c->face = t->face;
 	}
 	if (t->cc + w >= t->cols) {
 		t->cc = t->cols - 1;

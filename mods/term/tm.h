@@ -31,6 +31,10 @@ struct tm_cell {
 	unsigned x;
 	unsigned link;
 	unsigned char w;
+	/* The face it was drawn in, as the program selected it with FNT and
+	   SGR 1x (Blit ADR 0243, Gitea #660): the number, never the slot, so
+	   a slot bound again later changes no cell. 0 for the primary. */
+	unsigned char face;
 };
 
 struct tm_line {
@@ -44,6 +48,7 @@ struct tm_save {
 	int set, r, c, wrap, om, gl;
 	unsigned fg, bg, attr, ul;
 	unsigned char g[2];
+	unsigned char face;
 };
 
 /* Paul Williams' DEC parser states: ground, escape and its intermediates,
@@ -114,6 +119,10 @@ struct tm_t {
 	int top, bot;
 	unsigned fg, bg, attr, ul;
 	unsigned dfg, dbg, dattr;
+	/* The pen's face, and what each of FNT's slots is bound to -- ten
+	   because its slots are 1 to 9, 0 unused; a number above 255 leaves
+	   the slot unbound, as does one the terminal does not have. */
+	unsigned char face, fnt[10];
 	int vis, wrapnext, autowrap, inalt, done;
 	/* Up by one every time the program has been fed anything, so a
 	   window manager can ask whether there is any reason to draw this
@@ -304,5 +313,7 @@ void tm_ptrosc(tm_t *t, const char *p);
 unsigned tm_api_linkat(int id, int r, int c);
 const char *tm_api_linkuri(int id, unsigned link);
 const tm_api *tm_apiget(void);
+
+extern const dpc_api *tm_dpc;
 
 #endif

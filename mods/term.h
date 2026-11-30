@@ -12,7 +12,7 @@
    anything reordered or removed breaks every module already using it. */
 
 #ifndef TM_API_VER
-#define TM_API_VER 15u
+#define TM_API_VER 16u
 #endif
 
 /* DECSCUSR's six shapes collapse to three: blinking is never drawn as
@@ -160,6 +160,11 @@ struct tm_api {
 	   -- so a relay gives the lock to the display showing that window
 	   rather than to whichever spoke last. 1 with *r and *c, 0 with none. */
 	int (*plockat)(int id, int *r, int *c);
+	/* Version 16: the face a cell was drawn in (Blit ADR 0243, Gitea
+	   #660), the number the program bound with FNT, 0 for the primary or
+	   no such cell -- for a relay to send to a display that selects
+	   faces. */
+	unsigned (*faceat)(int id, int r, int c);
 };
 
 #endif

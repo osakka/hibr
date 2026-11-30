@@ -7,7 +7,7 @@
 /* Is a cell one that a stored line can leave off its end? */
 int tm_plain(const tm_cell *k)
 {
-	return k->cp == ' ' && k->bg == DP_DEFAULT && !k->attr && k->w == 1 &&
+	return k->cp == ' ' && k->bg == DP_DEFAULT && !k->attr && !k->face && k->w == 1 &&
 	       !k->x;
 }
 

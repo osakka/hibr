@@ -102,10 +102,18 @@ void hd_cstale(struct hd_cli *cn)
 
 /* From the pen the client's terminal has to this one, through gfxask's
    gx_sgrto; have says whether the client's pen is known at all. */
-void hd_sgrto(str *b, unsigned fg, unsigned bg, unsigned at, unsigned ul,
-	      int have, unsigned lfg, unsigned lbg, unsigned lat, unsigned lul)
+int hd_sgrto(str *b, unsigned fg, unsigned bg, unsigned at, unsigned ul,
+	     int have, unsigned lfg, unsigned lbg, unsigned lat, unsigned lul)
 {
-	gx_sgrto(b, fg, bg, at, ul, have, lfg, lbg, lat, lul, hd_cdep);
+	return gx_sgrto(b, fg, bg, at, ul, have, lfg, lbg, lat, lul, hd_cdep);
+}
+
+/* The face a cell goes to this client in (Gitea #660): its own, where the
+   client's terminal said it selects faces and listed that one, else the
+   primary. */
+unsigned hd_facefor(const struct hd_cli *cn, unsigned fc)
+{
+	return fc && cn->fnt == 1 && gx_facein(cn->fnts, fc) ? fc : 0;
 }
 
 /* One of the program's rectangle copies, replayed on a client whose
@@ -737,7 +745,7 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 {
 	int r, c, lr, lc, have, cr, cc, cvis, clear, wipe = 0;
 	unsigned cp, fg, bg, at, pa, w, lfg = 0, lbg = 0, lat = 0, lk, llk = 0;
-	unsigned ul, lul = DP_DEFAULT;
+	unsigned ul, lul = DP_DEFAULT, fc, lfc = 0, lface = 0;
 	const char *uri;
 	struct hd_cell *f;
 	size_t n, i;
@@ -772,7 +780,9 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 			cn->front[i].w = 1;
 		}
 		s_cat(out, "\033[0m\033[H\033[2J");
+		gx_facereset(&cn->fs);
 	}
+	cn->fs.on = cn->fnt == 1;
 	/* The program's copies since this client was last sent one, for a
 	   terminal that copies: replayed before the diff, which then sends
 	   what they did not put right. A full repaint needs none of them. */
@@ -797,9 +807,11 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 				continue;
 			lk = hd_tm->linkat(tid, cn->row + r, cn->col + c);
 			ul = hd_tm->ulat(tid, cn->row + r, cn->col + c);
+			fc = hd_tm->faceat(tid, cn->row + r, cn->col + c);
 			f = &cn->front[(size_t)r * cn->cols + c];
 			if (f->cp == cp && f->fg == fg && f->bg == bg &&
-			    f->attr == at && f->link == lk && f->ul == ul)
+			    f->attr == at && f->link == lk && f->ul == ul &&
+			    f->face == fc)
 				continue;
 			pa = cn->blit == 2 ? at & ~(DP_FRAME | DP_SHADOW | DP_ICON) : at;
 			/* A run of blank cells in one pen as one erase (Gitea
@@ -820,6 +832,8 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 				       f2 == fg && b2 == bg && a2 == at &&
 				       hd_tm->ulat(tid, cn->row + r,
 						   cn->col + c + k) == ul &&
+				       hd_tm->faceat(tid, cn->row + r,
+						     cn->col + c + k) == fc &&
 				       !hd_tm->linkat(tid, cn->row + r,
 						      cn->col + c + k))
 					k++;
@@ -830,8 +844,9 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 					hd_mvto(out, lr, lc, r, c, cn->cols);
 					if (!have || fg != lfg || bg != lbg ||
 					    pa != lat || ul != lul) {
-						hd_sgrto(out, fg, bg, pa, ul, have,
-							 lfg, lbg, lat, lul);
+						if (hd_sgrto(out, fg, bg, pa, ul, have,
+							     lfg, lbg, lat, lul))
+							lface = 0;
 						lfg = fg;
 						lbg = bg;
 						lat = pa;
@@ -856,6 +871,7 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 						g2->ul = ul;
 						g2->link = 0;
 						g2->w = 1;
+						g2->face = (unsigned char)fc;
 					}
 					lr = r;
 					lc = c;
@@ -883,7 +899,9 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 					     hd_tm->ulat(tid, cn->row + r,
 							 cn->col + i2) == lul &&
 					     hd_tm->linkat(tid, cn->row + r,
-							   cn->col + i2) == llk;
+							   cn->col + i2) == llk &&
+					     hd_tm->faceat(tid, cn->row + r,
+							   cn->col + i2) == lfc;
 				if (ok && (size_t)g <= mv.n) {
 					for (i2 = lc; i2 < c; i2++) {
 						hd_tm->at(tid, cn->row + r,
@@ -898,14 +916,17 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 			}
 			if (!have || fg != lfg || bg != lbg || pa != lat ||
 			    ul != lul) {
-				hd_sgrto(out, fg, bg, pa, ul, have, lfg, lbg, lat,
-					 lul);
+				if (hd_sgrto(out, fg, bg, pa, ul, have, lfg, lbg,
+					     lat, lul))
+					lface = 0;
 				lfg = fg;
 				lbg = bg;
 				lat = pa;
 				lul = ul;
 				have = 1;
 			}
+			gx_faceto(out, &cn->fs, hd_facefor(cn, fc), &lface);
+			lfc = fc;
 			if (lk != llk) {
 				uri = lk ? hd_tm->linkuri(tid, lk) : 0;
 				s_cat(out, "\033]8;;");
@@ -923,6 +944,7 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 			f->ul = ul;
 			f->link = lk;
 			f->w = (unsigned char)w;
+			f->face = (unsigned char)fc;
 			/* The continuation half is never itself read from
 			   tm_api (w is 0 there, skipped above) so it is never
 			   otherwise kept in step -- left stale, a wide glyph
@@ -953,7 +975,9 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 				       hd_tm->ulat(tid, cn->row + r,
 						   cn->col + c + 1 + k) == ul &&
 				       hd_tm->linkat(tid, cn->row + r,
-						     cn->col + c + 1 + k) == lk)
+						     cn->col + c + 1 + k) == lk &&
+				       hd_tm->faceat(tid, cn->row + r,
+						     cn->col + c + 1 + k) == fc)
 					k++;
 				s_init(&rp);
 				if (k > 0)

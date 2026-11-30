@@ -122,6 +122,7 @@ void hd_cdrop(vec *cls, int fd)
 			s_free(&cn->ptrsh);
 			s_free(&cn->dmafmt);
 			s_free(&cn->glrep);
+			free(cn->fnts);
 			free(cn);
 			cls->p[i] = cls->p[--cls->n];
 			return;
@@ -1583,6 +1584,24 @@ void hd_loop(sh *s, const char *path, int l, int m, int id, int tid,
 				s_ch(&in, 0);
 				if (!hd_inputans(&cls, fd, in.p))
 					hd_f3ans(fd, in.p);
+			} else if (t == HD_FNTS) {
+				struct hd_cli *cn = hd_cfind(&cls, fd);
+
+				if (cn) {
+					cn->fnt = 1;
+					free(cn->fnts);
+					cn->fnts = 0;
+					if (in.n) {
+						cn->fnts = xm(in.n + 1);
+						memcpy(cn->fnts, in.p, in.n);
+						cn->fnts[in.n] = 0;
+					}
+					gx_facereset(&cn->fs);
+					hd_cstale(cn);
+					hd_poke(m);
+					lg(HIBR_LDBG, "hold: a display selects faces: %s",
+					   cn->fnts ? cn->fnts : "none listed");
+				}
 			} else if (t == HD_DMABUF) {
 				struct hd_cli *cn = hd_cfind(&cls, fd);
 
@@ -1989,6 +2008,10 @@ void hd_crenew(struct hd_cli *cn)
 	cn->editok = 0;
 	cn->fdok = 0;
 	cn->dma = 0;
+	cn->fnt = 0;
+	free(cn->fnts);
+	cn->fnts = 0;
+	gx_facereset(&cn->fs);
 	s_free(&cn->dmafmt);
 	s_init(&cn->dmafmt);
 	s_free(&cn->glrep);

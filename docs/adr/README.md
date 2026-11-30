@@ -74,6 +74,7 @@ downside is usually a decision nobody had to make.
 | [0062](0062-the-catalogue-has-a-native-half.md) | The catalogue has a native half, the `pkg` module | proposed |
 | [0063](0063-a-declared-variable-is-set.md) | A declared variable is set | accepted |
 | [0064](0064-glyph-sets-reach-each-displays-blit.md) | Glyph sets reach each display's Blit through that display | accepted |
+| [0065](0065-a-cell-keeps-its-face.md) | A cell keeps its face, and the pen's face travels beside the display | accepted |
 
 ---
 

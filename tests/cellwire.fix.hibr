@@ -23,7 +23,8 @@ declare -f clock_draw | grep -q CW_T || { echo "cellwire: clock not rewritten" >
 # Rows no run can shorten: no two cells alike along a row, none in the same
 # place in two of the four. The big window draws all 22 of them a frame, in
 # two pens, its first row in its own translucency when CW_TS is set (as the
-# Terminal does), one cell of it a link when CW_LINK is.
+# Terminal does), one cell of it a link when CW_LINK is, and a word in a
+# face of its own when CW_FACE is (Gitea #660).
 BIG_C=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
 BIG_L=()
 for ((k = 0; k < 4; k++)); do
@@ -56,6 +57,11 @@ fn big_draw(int id, int h, int w, int row, int col) {
 		console pen "$DT_INFO" "$DT_FACE" underline
 		console put -p "w$id" 2 3 "link 漢字 e"$'́'
 		console link -
+	fi
+	if [ -n "${CW_FACE-}" ]; then
+		console pen "$DT_INK" "$DT_FACE"
+		console face $((2 + BIG_N % 2))
+		console put -p "w$id" 4 5 "faced $BIG_N"
 	fi
 }
 
