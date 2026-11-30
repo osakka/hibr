@@ -218,6 +218,21 @@ typedef struct dpo_api {
 	void (*cellpx)(sh *s, int *w, int *h);
 } dpo_api;
 
+/* A fifth, under the name "dpface" (Gitea #660, Blit ADR 0243): the face
+   later writes are drawn in, a number the terminal listed for one of its
+   fonts and 0 for its primary, as the pen's colours are carried. The pen
+   puts it back to the primary, so it is set after the pen. A display whose
+   terminal does not select faces draws every cell in its primary, and one
+   that does draws a face it did not list in its primary too. Beside
+   "display", so that one does not change version. */
+#ifndef DPC_API_VER
+#define DPC_API_VER 1u
+#endif
+
+typedef struct dpc_api {
+	void (*face)(unsigned f);
+} dpc_api;
+
 /* A third, under the name "dpframes" (Gitea #486, Blit ADR 0223): a
    window's picture whose frames arrive by descriptor from another program
    -- a dmabuf, or a sealed memfd of RGB -- and are passed on to Blit

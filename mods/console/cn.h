@@ -93,6 +93,9 @@ struct cn_cell {
 	unsigned ul;
 	unsigned link;
 	unsigned char w, cont;
+	/* The face it is drawn in, a number the terminal listed (Blit ADR
+	   0243, Gitea #660), 0 for its primary. */
+	unsigned char face;
 };
 
 struct cn_grid {
@@ -377,7 +380,15 @@ extern int cn_rep;
 extern gx_tcap cn_tc;
 int cn_depth(void);
 void cn_forcedep(int v);
-void cn_gottcap(const gx_tcap *tc);
+void cn_gottcap(gx_tcap *tc);
+/* Faces (Gitea #660): the pen's, which every write lays and cn_pen puts
+   back to the primary as it does the line colour; the slots bound on the
+   terminal, and the face it has in force -- each forgotten whenever the
+   terminal's state is. A face is only ever sent to a terminal that said
+   Fnt, and only one it listed. */
+extern unsigned cn_pface, cn_lface;
+extern gx_faces cn_fs;
+void cn_face(unsigned f);
 #ifndef CN_ECHMIN
 #define CN_ECHMIN 8
 #endif
@@ -463,6 +474,9 @@ void cn_transget(unsigned *fb, unsigned *mat);
 #define CN_CWLKB 65536
 #define CN_CWLINKS 1024
 #define CN_CWTS 7
+/* Where a run's face rides in its attribute field: above every bit an
+   attribute uses, so a record from before faces reads as the primary. */
+#define CN_CWFACE 24
 /* The most bytes of RGBA a picture over an app's cells (`a`) may carry: an
    icon's few cells -- 128 by 128 pixels -- and nothing bigger ever takes
    the cells channel. */

@@ -499,7 +499,7 @@ int m_console(sh *s, int ac, char **av)
 	if (ac < 2) {
 		lg(HIBR_LERR, "usage: console open|close|size|clear|pen|put|"
 			      "fill|line|cursor|flush|shot|key|watch|unwatch|watching|pane|hit|mouse|"
-			      "pixels|pointer|sent|colours");
+			      "pixels|pointer|sent|colours|face|faces");
 		return 2;
 	}
 	if (!strcmp(sub, "open"))
@@ -822,6 +822,45 @@ int m_console(sh *s, int ac, char **av)
 	   "none 0 0". A script chooses how to draw with this -- the desktop's
 	   Images setting does -- rather than each app guessing from $TERM for
 	   itself. */
+	/* The face later writes are drawn in (Gitea #660): a number from
+	   `console faces`, 0 for the terminal's primary; with none, the one in
+	   force. `console pen` puts it back to the primary. */
+	if (!strcmp(sub, "face")) {
+		str o;
+
+		if (ac > 2) {
+			if (!cn_isint(av[2]) || atoi(av[2]) < 0 ||
+			    atoi(av[2]) > 255) {
+				lg(HIBR_LERR, "console face: %s: not a face number",
+				   av[2]);
+				return HIBR_FAIL;
+			}
+			cn_face((unsigned)atoi(av[2]));
+			return HIBR_OK;
+		}
+		s_init(&o);
+		s_num(&o, (long)cn_pface);
+		hibr_ret(s, o.p);
+		if (!s->bind)
+			printf("%s\n", o.p);
+		s_free(&o);
+		return HIBR_OK;
+	}
+	/* The faces the terminal said it has, `NUMBER ID` a line, and nothing
+	   when it said it selects none or did not say. */
+	if (!strcmp(sub, "faces")) {
+		str o;
+		const char *q = cn_tc.fnt == 1 && cn_tc.fnts ? cn_tc.fnts : "";
+
+		s_init(&o);
+		for (; *q; q++)
+			s_ch(&o, *q == ':' ? ' ' : *q == ',' ? '\n' : *q);
+		hibr_ret(s, o.p ? o.p : "");
+		if (!s->bind && o.n)
+			printf("%s\n", o.p);
+		s_free(&o);
+		return HIBR_OK;
+	}
 	if (!strcmp(sub, "gfx")) {
 		int w = 0, h = 0, k;
 		str o;
@@ -1934,6 +1973,7 @@ static const dp_api console_api = {
 };
 
 static const dps_api console_scroll = { cn_vscroll };
+static const dpc_api console_face = { cn_face };
 static const dpo_api console_over = { cn_over, cn_overpx };
 static const dpf_api console_frames = { cn_dcan, cn_dplace, cn_dframe,
 					cn_ddrop, cn_danswers, cn_fdhook,
@@ -1949,6 +1989,7 @@ int cn_ini(sh *s)
 
 	if (r == HIBR_OK) {
 		hibr_provide(s, "scroll", DPS_API_VER, (void *)&console_scroll);
+		hibr_provide(s, "dpface", DPC_API_VER, (void *)&console_face);
 		hibr_provide(s, "dpover", DPO_API_VER, (void *)&console_over);
 		hibr_provide(s, "dpframes", DPF_API_VER,
 			     (void *)&console_frames);
@@ -1972,6 +2013,7 @@ void cn_fini(sh *s)
 	cn_watchfree();
 	hibr_unprovide(s, "dpframes");
 	hibr_unprovide(s, "dpover");
+	hibr_unprovide(s, "dpface");
 	hibr_unprovide(s, "scroll");
 	hibr_unprovide(s, "display");
 }

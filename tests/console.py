@@ -1114,6 +1114,63 @@ check("one that repeats a character is sent a run as a count",
 check("and the run is drawn whole, where it was",
       sc.row(5) == "  " + "─" * 16 and sc.row(3) == "  HUE", (sc.row(3), sc.row(5)))
 
+# Faces (Blit ADR 0243, Gitea #660). A terminal that says Fnt and lists its
+# faces has a cell drawn in one of them bound to a slot with FNT and selected
+# with SGR 1x; `console pen` puts the face back to the primary, a face the
+# terminal did not list is drawn in its primary, and an idle flush after it
+# sends nothing. A terminal that did not say Fnt is sent no FNT and no SGR
+# 1x at all.
+FACE = ("console open\nconsole flush\n"
+        "i=0\nwhile [ $i -lt 6 ]; do console key 100 > /dev/null; i=$((i + 1)); done\n"
+        "fl := console faces\nf0 := console face\n"
+        "console pen '#ff0000' default\nconsole face 2\nf1 := console face\n"
+        "console put 3 2 'ABC'\n"
+        "console pen '#ff0000' default\nconsole put 4 2 'DEF'\n"
+        "console face 7\nconsole put 5 2 'GHI'\n"
+        "console face 1\nconsole put 6 2 'JK'\nconsole face 2\nconsole put 6 4 'LM'\n"
+        "console flush\nn := console flush\n"
+        "printf '%s|%s|%s|%s\\n' \"${fl//$'\\n'/;}\" \"$f0\" \"$f1\" \"$n\" > OUT\n"
+        "console close\n")
+
+
+def facerun(caps):
+    path = sx.scratch("console-face.hibr")
+    out = path + ".out"
+    open(path, "w").write("mod load %s\n%s" % (MOD, FACE.replace("OUT", out)))
+    t = Term(path, caps=caps, settle=0.4)
+    t.collect(2.0)
+    t.close()
+    os.unlink(path)
+    got = open(out).read().strip() if os.path.exists(out) else ""
+    if os.path.exists(out):
+        os.unlink(out)
+    return got, t.raw, t.screen()
+
+
+got, raw, sc = facerun(["rgb", "fnt=1:hack,2:ibm-3270"])
+check("a terminal's faces are listed as it said them: " + got,
+      got.split("|")[0] == "1 hack;2 ibm-3270")
+check("the pen's face is the primary until set, then the one set: " + got,
+      got.split("|")[1:3] == ["0", "2"])
+check("a cell drawn in a face is bound with FNT and selected: %r" % sc.fnt,
+      (2 in [n for _, n in sc.fnt]) and sc.f[3][2:5] == [2, 2, 2] and
+      sc.row(3) == "  ABC", (sc.f[3][:6], raw[-400:]))
+check("the pen puts the face back, and one not listed is the primary",
+      sc.f[4][2:5] == [0, 0, 0] and sc.f[5][2:5] == [0, 0, 0] and
+      sc.row(5) == "  GHI" and (7 not in [n for _, n in sc.fnt]),
+      (sc.f[4][:6], sc.f[5][:6]))
+check("two faces side by side each take their own slot",
+      sc.f[6][2:6] == [1, 1, 2, 2] and sc.row(6) == "  JKLM", sc.f[6][:7])
+check("and a flush with nothing new sends nothing: " + got,
+      got.split("|")[3:] == ["0"])
+got, raw, sc = facerun(["rgb"])
+check("a terminal that did not say Fnt lists no faces: " + got,
+      got.split("|")[0] == "")
+check("and is sent no FNT and no SGR 1x, the text drawn as ever",
+      not re.search(rb"\x1b\[\d;\d+ D", raw) and
+      not re.search(rb"\x1b\[1[0-9]m", raw) and
+      sc.row(3) == "  ABC" and not sc.fnt, raw[-300:])
+
 # A child forked while the console is open inherits the terminal's
 # descriptor, and must not read from it: `console key` there waits on what it
 # watches and the time, and the key typed meanwhile is the parent's. Before
@@ -1170,4 +1227,4 @@ for x in FKS:
     if os.path.exists(x):
         os.unlink(x)
 
-report(len(WANT) + len(MWANT) + 139)
+report(len(WANT) + len(MWANT) + 147)

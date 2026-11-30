@@ -191,7 +191,7 @@ static int cw_regrant;
 typedef struct cw_op {
 	char kind;
 	int row, col, n;
-	unsigned fg, bg, at, ul, lk;
+	unsigned fg, bg, at, ul, lk, face;
 	size_t off;
 	unsigned slot;
 	int pw, iw, ih;
@@ -1068,6 +1068,7 @@ long cw_diff(cw_av *v, str *o)
 			       !cw_same(&b[c], &f[c]) && b[c].fg == b[c0].fg &&
 			       b[c].bg == b[c0].bg && b[c].attr == b[c0].attr &&
 			       b[c].ul == b[c0].ul && b[c].link == b[c0].link &&
+			       b[c].face == b[c0].face &&
 			       c + b[c].w <= v->w && t.n < CN_CWLINE - 128) {
 				cw_glyph(&t, &b[c]);
 				cw_cellcopy(&f[c], &b[c]);
@@ -1092,7 +1093,8 @@ long cw_diff(cw_av *v, str *o)
 			s_ch(o, ' ');
 			cw_hex(o, b[c0].bg);
 			s_ch(o, ' ');
-			cw_hex(o, b[c0].attr & ~CN_SHADOWED);
+			cw_hex(o, (b[c0].attr & ~CN_SHADOWED) |
+				      (unsigned)b[c0].face << CN_CWFACE);
 			s_ch(o, ' ');
 			cw_hex(o, b[c0].ul);
 			s_ch(o, ' ');
@@ -1864,6 +1866,7 @@ void cw_apply(cw_conn *k, cw_view *v, cw_op *ops, size_t n, const char *base)
 			x->attr = o->at;
 			x->ul = o->ul;
 			x->link = o->lk;
+			x->face = (unsigned char)o->face;
 			if (w == 2) {
 				cn_cellset(x + 1, 0, 0, 0);
 				x[1] = *x;
@@ -2217,7 +2220,8 @@ int cw_take(cw_conn *k)
 		}
 		o->fg = (unsigned)f[2];
 		o->bg = (unsigned)f[3];
-		o->at = (unsigned)f[4] & ~CN_SHADOWED;
+		o->at = (unsigned)f[4] & ~CN_SHADOWED & ~(255u << CN_CWFACE);
+		o->face = (unsigned)(f[4] >> CN_CWFACE) & 255u;
 		o->ul = (unsigned)f[5];
 		o->lk = f[6] ? k->lk[f[6]] : 0;
 		o->n = (int)f[7];
@@ -2339,7 +2343,8 @@ int cw_show(const char *nm, int all)
 	cw_view *v = cw_vfind(nm);
 	cn_pane *p = 0;
 	int r, c, c0, c1, br, bc, ph, pw, row, g, was, tsid = 0, tsnow;
-	unsigned sfg = cn_fg, sbg = cn_bg, sat = cn_penat, sul = cn_ul;
+	unsigned sfg = cn_fg, sbg = cn_bg, sat = cn_penat, sul = cn_ul,
+		 sfc = cn_pface;
 	unsigned slk = cn_plink, skf = cn_kfb, tfb, tmat;
 	int tpct;
 	const cn_pane *wp = cn_wpane;
@@ -2422,6 +2427,7 @@ int cw_show(const char *nm, int all)
 			cn_penat = k->attr & ~(CN_KEPT | CN_TSMASK);
 			cn_ul = k->ul;
 			cn_plink = k->link;
+			cn_pface = k->face;
 			cn_putg(row, bc + v->c + c, k->cp, k->ext,
 				k->ext ? strlen(k->ext) : 0, k->w, g);
 		}
@@ -2435,6 +2441,7 @@ int cw_show(const char *nm, int all)
 	cn_bg = sbg;
 	cn_penat = sat;
 	cn_ul = sul;
+	cn_pface = sfc;
 	cn_plink = slk;
 	cn_kfb = skf;
 	cn_wpane = wp;

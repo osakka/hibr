@@ -299,6 +299,8 @@ void cn_inval(void)
 		cn_front.c[i].cp = 0xFFFFFFFFu;
 	cn_lset = 0;
 	cn_lvis = -1;
+	gx_facereset(&cn_fs);
+	cn_lface = 0;
 }
 
 /* Make both grids match the terminal, after a resize or at open. */
@@ -380,6 +382,17 @@ void cn_pen(unsigned fg, unsigned bg, unsigned attr)
 	cn_penat = attr | cn_iconat;
 	cn_ul = DP_DEFAULT;
 	cn_kfb = DP_DEFAULT;
+	cn_pface = 0;
+}
+
+unsigned cn_pface, cn_lface;
+gx_faces cn_fs;
+
+/* Set the pen's face, after cn_pen: a number the terminal listed, 0 for its
+   primary. A face it does not have is drawn in the primary at the flush. */
+void cn_face(unsigned f)
+{
+	cn_pface = f > 255 ? 0 : f;
 }
 
 /* The pen's line colour, after cn_pen, which puts it back to the default:
@@ -431,6 +444,7 @@ void cn_clear(void)
 		cn_back.c[i].attr = cn_penat;
 		cn_back.c[i].ul = cn_ul;
 		cn_back.c[i].link = 0;
+		cn_back.c[i].face = (unsigned char)cn_pface;
 	}
 }
 
@@ -1009,6 +1023,7 @@ void cn_cellext(cn_cell *c, const char *t, size_t n)
 		pg_c->attr = cn_penat | pg_k | cn_hlts;                        \
 		pg_c->ul = cn_ul;                                              \
 		pg_c->link = cn_plink;                                         \
+		pg_c->face = (unsigned char)cn_pface;                          \
 		if ((W) == 2) {                                                \
 			cn_tbelow((R), (C) + 1, pg_c[1].bg);               \
 			cn_cellset(pg_c + 1, 0, 0, 0);                         \
@@ -1019,6 +1034,7 @@ void cn_cellext(cn_cell *c, const char *t, size_t n)
 			pg_c[1].attr = pg_c->attr;                             \
 			pg_c[1].ul = cn_ul;                                    \
 			pg_c[1].link = cn_plink;                               \
+			pg_c[1].face = pg_c->face;                             \
 		}                                                              \
 	} while (0)
 #endif
@@ -1130,9 +1146,9 @@ void cn_sgr(str *b, unsigned fg, unsigned bg, unsigned at, unsigned ul)
 /* The escape that moves the terminal's pen from what it is to this one,
    through gfxask's gx_sgrto: only the colour that changed when the
    attributes are the same. */
-void cn_sgrto(str *b, unsigned fg, unsigned bg, unsigned at, unsigned ul)
+int cn_sgrto(str *b, unsigned fg, unsigned bg, unsigned at, unsigned ul)
 {
-	gx_sgrto(b, fg, bg, at, ul, cn_lset, cn_lfg, cn_lbg, cn_lat, cn_lul,
+	return gx_sgrto(b, fg, bg, at, ul, cn_lset, cn_lfg, cn_lbg, cn_lat, cn_lul,
 		 cn_depth());
 }
 
@@ -1163,7 +1179,8 @@ int cn_same(const cn_cell *a, const cn_cell *b)
 {
 	if (a->cp != b->cp || a->fg != b->fg || a->bg != b->bg || a->ul != b->ul ||
 	    (a->attr & ~CN_FILLED) != (b->attr & ~CN_FILLED) ||
-	    a->w != b->w || a->cont != b->cont || a->link != b->link)
+	    a->w != b->w || a->cont != b->cont || a->link != b->link ||
+	    a->face != b->face)
 		return 0;
 	if (!a->ext && !b->ext)
 		return 1;
@@ -1189,13 +1206,27 @@ int cn_near(int r, int c)
 long long cn_sent;
 int cn_bce;
 int cn_rep = -1;
-gx_tcap cn_tc = { -1, -1, -1, -1, -1 };
+gx_tcap cn_tc = { -1, -1, -1, -1, -1, -1, 0 };
 static int cn_dep;
 
 /* What the terminal answered by XTGETTCAP, kept, and the colour depth
    worked out again from it. */
-void cn_gottcap(const gx_tcap *tc)
+void cn_gottcap(gx_tcap *tc)
 {
+	/* A yes to faces is kept once heard: inside hold every display
+	   answers a question passed on to them, and one that does not select
+	   faces must not take them from one that does -- hold sends a face to
+	   no display that did not say it. A list replaces the one before, and
+	   the slots bound for it go with it. */
+	if (tc->fnt == 1 || (tc->fnt == 0 && cn_tc.fnt != 1))
+		cn_tc.fnt = tc->fnt;
+	if (tc->fnts && (!cn_tc.fnts || strcmp(cn_tc.fnts, tc->fnts))) {
+		free(cn_tc.fnts);
+		cn_tc.fnts = tc->fnts;
+		tc->fnts = 0;
+		lg(HIBR_LDBG, "console: the terminal's faces are %s", cn_tc.fnts);
+		cn_inval();
+	}
 	if (tc->bce >= 0)
 		cn_bce = tc->bce;
 	if (tc->rep >= 0)
@@ -1386,6 +1417,29 @@ unsigned cn_olat(int r, int c)
 	return 0;
 }
 
+/* Bring the terminal's pen to a cell's, and its face too unless only an
+   erase follows, which draws in no face. The reset form of the pen puts the
+   face back to the primary on the terminal, so it is put back here too. */
+void cn_pento(str *b, const cn_cell *e, int face)
+{
+	unsigned f;
+
+	if (!cn_lset || e->fg != cn_lfg || e->bg != cn_lbg || e->ul != cn_lul ||
+	    (e->attr & ~CN_FILLED) != cn_lat) {
+		if (cn_sgrto(b, e->fg, e->bg, e->attr & ~CN_FILLED, e->ul))
+			cn_lface = 0;
+		cn_lfg = e->fg;
+		cn_lbg = e->bg;
+		cn_lat = e->attr & ~CN_FILLED;
+		cn_lul = e->ul;
+		cn_lset = 1;
+	}
+	if (!face)
+		return;
+	f = e->face && cn_fs.on && gx_facein(cn_tc.fnts, e->face) ? e->face : 0;
+	gx_faceto(b, &cn_fs, f, &cn_lface);
+}
+
 /* Send only the cells that changed, and return how many bytes that took. */
 long cn_flush(void)
 {
@@ -1423,6 +1477,7 @@ long cn_flush(void)
 	cn_translucent(0, DP_DEFAULT);
 	cn_iconpen(0);
 	cn_tfr++;
+	cn_fs.on = cn_tc.fnt == 1;
 	/* A picture whose cells have been drawn through since it was placed is
 	   gone: dropping it here, before the diff, is what makes those cells
 	   paint again. */
@@ -1505,6 +1560,7 @@ long cn_flush(void)
 					oc.w = 1;
 					oc.cont = 0;
 					oc.link = 0;
+					oc.face = 0;
 					if (g) {
 						oc.fg = cn_olay.fg;
 						oc.bg = DP_DEFAULT;
@@ -1545,17 +1601,7 @@ long cn_flush(void)
 				end = c + k == cn_back.cols;
 				if ((end && k >= 2) || k >= CN_ECHMIN) {
 					cn_goto(&b, r, c, cr, cc);
-					if (!cn_lset || bk->fg != cn_lfg ||
-					    bk->bg != cn_lbg || bk->ul != cn_lul ||
-					    (bk->attr & ~CN_FILLED) != cn_lat) {
-						cn_sgrto(&b, bk->fg, bk->bg,
-							 bk->attr & ~CN_FILLED, bk->ul);
-						cn_lfg = bk->fg;
-						cn_lbg = bk->bg;
-						cn_lat = bk->attr & ~CN_FILLED;
-						cn_lul = bk->ul;
-						cn_lset = 1;
-					}
+					cn_pento(&b, bk, 0);
 					if (cn_llink) {
 						s_cat(&b, "\033]8;;\a");
 						cn_llink = 0;
@@ -1573,6 +1619,7 @@ long cn_flush(void)
 						ft[i2].link = 0;
 						ft[i2].w = 1;
 						ft[i2].cont = 0;
+						ft[i2].face = bk[i2].face;
 					}
 					cr = r;
 					cc = c;
@@ -1581,17 +1628,7 @@ long cn_flush(void)
 				}
 			}
 			cn_goto(&b, r, c, cr, cc);
-			if (!cn_lset || e->fg != cn_lfg ||
-			    e->bg != cn_lbg || e->ul != cn_lul ||
-			    (e->attr & ~CN_FILLED) != cn_lat) {
-				cn_sgrto(&b, e->fg, e->bg, e->attr & ~CN_FILLED,
-					 e->ul);
-				cn_lfg = e->fg;
-				cn_lbg = e->bg;
-				cn_lat = e->attr & ~CN_FILLED;
-				cn_lul = e->ul;
-				cn_lset = 1;
-			}
+			cn_pento(&b, e, 1);
 			if (e->link != cn_llink) {
 				s_cat(&b, "\033]8;;");
 				if (e->link && (int)e->link <= cn_lkn)
@@ -1613,6 +1650,7 @@ long cn_flush(void)
 			ft->link = e->link;
 			ft->w = e->w;
 			ft->cont = e->cont;
+			ft->face = e->face;
 			if (e->w == 2 && c + 1 < cn_back.cols) {
 				cn_cell *b2 = bk + 1, *f2 = ft + 1;
 				cn_cellset(f2, b2->cp, 0, 0);
@@ -1623,6 +1661,7 @@ long cn_flush(void)
 				f2->attr = b2->attr;
 				f2->ul = b2->ul;
 				f2->link = b2->link;
+				f2->face = b2->face;
 			}
 			/* The same glyph in the same pen right after it, on a
 			   terminal that repeats one (REP, Gitea #353): the count
@@ -1640,7 +1679,7 @@ long cn_flush(void)
 					if (n2->cp != e->cp || n2->ext || n2->w > 1 ||
 					    n2->cont || n2->fg != e->fg ||
 					    n2->bg != e->bg || n2->link != e->link ||
-					    n2->ul != e->ul ||
+					    n2->ul != e->ul || n2->face != e->face ||
 					    (n2->attr & ~CN_FILLED) !=
 						    (e->attr & ~CN_FILLED) ||
 					    (cn_imgn() && cn_imgat(r, c + 1 + k)))
@@ -1661,6 +1700,7 @@ long cn_flush(void)
 						ft[i2].link = bk[i2].link;
 						ft[i2].w = bk[i2].w;
 						ft[i2].cont = 0;
+						ft[i2].face = bk[i2].face;
 					}
 					cc = c + 1 + k;
 					c += k;

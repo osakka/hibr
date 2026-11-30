@@ -361,11 +361,20 @@ class Screen:
         # order they were sent in, which `apc` cannot say once a clear lands
         # between a display's wipe and its first picture.
         self.apcall = []
+        # Faces (Blit ADR 0243, Gitea #660): what each of FNT's slots is
+        # bound to, the face in force, and every FNT binding seen since the
+        # start, as (slot, number) in order -- through any clear, since a
+        # clear unbinds nothing. A cell's face is in `f`, beside its pen,
+        # so a check comparing pens is untouched by one.
+        self.slots = {}
+        self.face = 0
+        self.fnt = []
         self.clear()
 
     def clear(self):
         self.g = [[" "] * self.cols for _ in range(self.rows)]
         self.p = [[""] * self.cols for _ in range(self.rows)]
+        self.f = [[0] * self.cols for _ in range(self.rows)]
         self.r = self.c = 0
         self.pen = ""
         self.pst = None
@@ -408,6 +417,16 @@ class Screen:
                 if j >= n:
                     break
                 seq, fin = t[i + 2:j], t[j]
+                # FNT, CSI slot ; number SP D: a slot bound to a face. An
+                # unbound slot changes nothing when selected.
+                if fin == "D" and seq.endswith(" "):
+                    a = seq[:-1].split(";")
+                    if len(a) == 2 and a[0].isdigit() and a[1].isdigit() \
+                            and 1 <= int(a[0]) <= 9:
+                        self.slots[int(a[0])] = int(a[1])
+                        self.fnt.append((int(a[0]), int(a[1])))
+                    i = j + 1
+                    continue
                 if fin == "v" and seq.endswith("$"):
                     self.deccra(seq[:-1])
                     i = j + 1
@@ -441,6 +460,7 @@ class Screen:
                                 0 <= self.c < self.cols:
                             self.g[self.r][self.c] = self.last
                             self.p[self.r][self.c] = self.pen
+                            self.f[self.r][self.c] = self.face
                         self.c += 1
                 elif fin in "KX" and (seq.isdigit() or not seq):
                     if fin == "K" and seq not in ("", "0"):
@@ -452,6 +472,7 @@ class Screen:
                         for x in range(self.c, min(self.cols, self.c + k)):
                             self.g[self.r][x] = " "
                             self.p[self.r][x] = self.pen
+                            self.f[self.r][x] = self.face
                 elif fin == "J" and seq in ("2", "3"):
                     pen = self.pen
                     self.clear()
@@ -461,6 +482,13 @@ class Screen:
                         self.p = [[m.group(0) if m else ""] * self.cols
                                   for _ in range(self.rows)]
                 elif fin == "m":
+                    for x in (seq.split(";") if seq else [""]):
+                        x = x.split(":")[0]
+                        if x in ("", "0", "10"):
+                            self.face = 0
+                        elif x in ("11", "12", "13", "14", "15", "16", "17",
+                                   "18", "19"):
+                            self.face = self.slots.get(int(x) - 10, self.face)
                     self.pen = self.sgr(seq)
                 i = j + 1
                 continue
@@ -544,6 +572,7 @@ class Screen:
             if 0 <= self.r < self.rows and 0 <= self.c < self.cols:
                 self.g[self.r][self.c] = ch
                 self.p[self.r][self.c] = self.pen
+                self.f[self.r][self.c] = self.face
                 self.lastrc = (self.r, self.c)
                 # A wide character covers the next cell too, as it does on
                 # a real terminal -- whatever was there is gone, and a
@@ -574,9 +603,11 @@ class Screen:
         w = min(w, self.cols - dc)
         g = [self.g[r0 + i][c0:c0 + w] for i in range(h)]
         p = [self.p[r0 + i][c0:c0 + w] for i in range(h)]
+        f = [self.f[r0 + i][c0:c0 + w] for i in range(h)]
         for i in range(h):
             self.g[dr + i][dc:dc + w] = g[i]
             self.p[dr + i][dc:dc + w] = p[i]
+            self.f[dr + i][dc:dc + w] = f[i]
         self.copies += 1
 
     def sgr(self, seq):
@@ -597,6 +628,10 @@ class Screen:
             if x in ("", "0"):
                 st["at"], st["fg"], st["bg"] = [], None, None
                 st["fr"], st["ul"], st["sh"] = None, None, None
+            elif x in ("10", "11", "12", "13", "14", "15", "16", "17", "18",
+                       "19"):
+                # A face, kept beside the pen (feed), never in it.
+                pass
             elif x == "51" or x.startswith("51:"):
                 # Framing, Blit's SGR 51 and its kind (ADR 0210).
                 st["fr"] = "51" if x in ("51", "51:1") else x
@@ -1135,7 +1170,9 @@ class Term:
                 continue
             # XTGETTCAP (Gitea #353): "bce" a terminal whose erase paints the
             # pen's background, "rep" one that repeats a character, "rgb" one
-            # that takes 24-bit colour, "colors=N" how many it has. A Term
+            # that takes 24-bit colour, "colors=N" how many it has. "fnt"
+            # one that selects faces (Blit ADR 0243), and "fnt=LIST" one that
+            # also lists them, `1:hack,2:ibm-3270` as Blit says it. A Term
             # with caps answers the rest no; one without says nothing.
             if m.group("tcap") is not None:
                 if self.caps is None:
@@ -1144,6 +1181,14 @@ class Term:
                 want = {"bce": "bce", "rep": "rep", "RGB": "rgb", "Tc": "rgb"}
                 if nm in want and want[nm] in self.caps:
                     os.write(self.fd, b"\x1bP1+r" + m.group("tcap") + b"\x1b\\")
+                elif nm == "Fnt" and any(c == "fnt" or c.startswith("fnt=")
+                                         for c in self.caps):
+                    os.write(self.fd, b"\x1bP1+r" + m.group("tcap") + b"\x1b\\")
+                elif nm == "Fnts" and any(c.startswith("fnt=")
+                                          for c in self.caps):
+                    v = [c[4:] for c in self.caps if c.startswith("fnt=")][0]
+                    os.write(self.fd, b"\x1bP1+r" + m.group("tcap") + b"="
+                             + v.encode().hex().encode() + b"\x1b\\")
                 elif nm == "colors" and any(c.startswith("colors=")
                                             for c in self.caps):
                     v = [c[7:] for c in self.caps if c.startswith("colors=")][0]
