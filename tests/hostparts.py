@@ -83,6 +83,7 @@ tbun_claim() {
 }
 ''')
 open(BPANE, "w").write(r'''command -v cp_pane > /dev/null && cp_pane tbunp "Bundle Pane" "+"
+
 TBP_ON=0
 TBP_N=0
 TBP_V=a
@@ -181,6 +182,17 @@ fn shpd_draw(int id, int h, int w, int row, int col) {
 	console put -p "w$id" 1 1 "${SHPD[$id]:-EMPTY}"
 }
 ''')
+# Two bundles whose pane file also registers a dialog app, each started
+# by none of the above.
+TB3, TB3P = os.path.join(ROOT, "apps", "tb3.hibr"), os.path.join(ROOT, "control-panel", "tb3p.hibr")
+TB4, TB4P = os.path.join(ROOT, "apps", "tb4.hibr"), os.path.join(ROOT, "control-panel", "tb4p.hibr")
+for app, pane, n in ((TB3, TB3P, "tb3"), (TB4, TB4P, "tb4")):
+    open(app, "w").write('# part: control-panel/%sp.hibr\ncommand -v dt_app > /dev/null && dt_app %s "%s" 10 30\n'
+                         % (n, n, n.upper()))
+    open(pane, "w").write('command -v cp_pane > /dev/null && cp_pane %sp "%s Pane" "+"\n'
+                          'command -v dt_app > /dev/null && dt_app %sd "%s Dialog" 6 30 "" "" fixed hidden\n'
+                          'fn %sp_draw(int id, int h, int w, int bx) { console put -p "w$id" 1 "$bx" "%s"; }\n'
+                          % (n, n.upper(), n, n.upper(), n, n))
 # Another's: a pane and an item no bundle declares, and a pane that holds
 # its process a quarter of a second each time it draws, and TICKS of its
 # processor time on a click -- counted on the processor, since that is how
@@ -232,7 +244,7 @@ dt_close
 # then every installable read, as the desktop reads one -- each bundle's app
 # before its parts, whose headers say whose they are.
 HOSTED = "\n".join("dt_regload %s" % f for f in (
-    PANEL, MOUSE, APP, BPANE, BBAR, OPANE, OBAR, SPANE, DATETIME, TERM, APP2, SHP))
+    PANEL, MOUSE, APP, BPANE, BBAR, OPANE, OBAR, SPANE, DATETIME, TERM, APP2, SHP, TB3, TB3P, TB4, TB4P))
 
 
 def session(name, body, env=None):
@@ -403,6 +415,25 @@ check("a bundle's bar item, read, starts its app's process by itself, which "
               '[ "${DT_RTC[${DT_RVPC[tbunp]}]-}" = tbun ]'),
       (result(t, 'echo "${DT_RVPC[tbunp]-} ${DT_RVB[tbunb]-} ${DT_RTC[${DT_RVPC[tbunp]-0}]-}"'), log(t)[-1500:]))
 bpid = result(t, 'echo "${DT_RTCPID[${DT_RVPC[tbunp]}]-}"')
+# A part that registers an app of its own -- the Browser's pane and its
+# typing dialog -- is its bundle's, whichever is reached first while
+# nothing of the bundle runs: a call on the part's file (the panel opening
+# its pane), or the part's app's window. Each starts the bundle's app, as
+# the bundle, never the part's app in a process that has the part and not
+# the bundle (Gitea #672). One bundle for each, so neither finds the other
+# already up.
+def startedfor(t):
+    return result(t, 'for l in "${!DT_RTLAUNCH[@]}"; do printf "%s " "${DT_RTLAUNCH[$l]}"; done; '
+                     'for c in "${!DT_RTC[@]}"; do printf "%s " "${DT_RTC[$c]}"; done').split()
+do(t, 'dt_rvlazy %s' % TB3P)
+time.sleep(0.5)
+check("a call on a bundle's part that registers an app starts the bundle's "
+      "app, not the part's (Gitea #672)",
+      "tb3" in startedfor(t) and "tb3d" not in startedfor(t), (startedfor(t), log(t)[-800:]))
+do(t, 'dt_rthost tb4d')
+time.sleep(0.5)
+check("and that app's window starts its bundle's app too",
+      "tb4" in startedfor(t) and "tb4d" not in startedfor(t), (startedfor(t), log(t)[-800:]))
 # The second bundle, which has the shared part too: it stays the first's.
 do(t, "dt_rthost tbun2")
 check("a part two bundles declare stays the first process's while it runs, "
@@ -756,7 +787,7 @@ check("after Restart Desktop a bar item whose process was kept is back on "
       onscreen(t, "B:", 15) and "app process" in log(t) and " (tbun) kept" in log(t),
       (hooks0, said()[-6:], t.screen().text()[:240], log(t)[-1500:]))
 t.close()
-for f in (APP, APP2, SHP, BPANE, BBAR, OPANE, OBAR, SPANE, TERM, SAID, t.mark, SAID + ".pend",
+for f in (APP, APP2, SHP, BPANE, BBAR, OPANE, OBAR, SPANE, TERM, TB3, TB3P, TB4, TB4P, SAID, t.mark, SAID + ".pend",
           scratch("hostparts-hosted.hibr")):
     if os.path.exists(f):
         os.unlink(f)
@@ -916,4 +947,4 @@ except OSError:
     pass
 import shutil
 shutil.rmtree(CONF, ignore_errors=True)
-report(50)
+report(52)

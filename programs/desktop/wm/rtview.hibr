@@ -81,6 +81,13 @@ fn dt_rthost(app) {
 	local src=${DT_APPS["$app"]["src"]-} t c
 
 	[ -n "$src" ] || { dt_log "app runtime: $app has no file to start"; return 1; }
+	# An app another app's file declares a part (a pane's dialog) is that
+	# app's process: a bundle is one process, started by its host.
+	local h
+	if h := dt_rvpartof "$src" && [[ $h != */* ]] && [ "$h" != "$app" ]; then
+		dt_rthost "$h" && ret -k
+		return
+	fi
 	# One already on its way or up is not started again: two processes of
 	# one app would each claim its windows (as dt_rthostf). Answered with
 	# the launch it has.
@@ -1345,7 +1352,11 @@ fn dt_rvlazy(own, f = "", ...args) {
 	local a= c x now=$EPOCHSECONDS
 
 	if [[ $own == */* ]]; then
-		a := dt_rvsrcapp "$own" || a := dt_rvpartof "$own" || a=
+		# Whose part it is before whose file it is: a part that registers
+		# an app of its own (the Browser's pane and its typing dialog) is
+		# still its bundle's, and its own app started first split the
+		# bundle in two.
+		a := dt_rvpartof "$own" || a := dt_rvsrcapp "$own" || a=
 		# A file whose process is another file's (a part, or a member
 		# `# needs:` joins): that file's process, as its own.
 		if [[ $a == */* ]]; then
