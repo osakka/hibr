@@ -377,8 +377,9 @@ for f in (CLOSER, HANGER, t.cmdmark, SAID + ".pend", SAID + ".closed", SAID + ".
 # app changes goes through the desktop (ADR 0050, Gitea #653's guard for
 # fam-apply's fix): a kept setting set with dt_set, a window moved with
 # dt_move and resized with dt_resize, each read back in the same callback
-# as it now stands, with no refusal; and a bare write to the kept setting
-# or to DT refused, the log naming the file and line that wrote it.
+# as it now stands, with no refusal; a bare write to a setting the app's
+# own file keeps is the app's to make and is kept (Gitea #671); and a bare
+# write to DT refused, the log naming the file and line that wrote it.
 SETR = scratch("hosted-setrapp.hibr")
 SETRSRC = r"""command -v dt_app > /dev/null && dt_app setr "Setr" 6 30
 ST_VAL="${ST_VAL-one}"
@@ -417,7 +418,6 @@ open(SETR, "w").write(SETRSRC)
 SL = SETRSRC.split("\n")
 BARELN = SL.index("\t\tST_VAL=bare") + 1
 ROWLN = SL.index('\t\tDT[$id]["row"]=5') + 1
-expect(r"%s:%d: ST_VAL: the desktop's, read only in an app's own process" % (re.escape(SETR), BARELN))
 expect(r"%s:%d: DT: the desktop's, read only in an app's own process" % (re.escape(SETR), ROWLN))
 if os.path.exists(SAID + ".setr"):
     os.unlink(SAID + ".setr")
@@ -436,8 +436,8 @@ check("an app's dt_set of a kept setting is read back at once in its own process
       said[:2] == ["set 0 two", "set 0 one"], (said, log(t)[-600:]))
 check("and its dt_move and dt_resize of its window likewise",
       said[2:4] == ["move 0 9 40", "resize 0 8 33"], (said, log(t)[-600:]))
-check("a bare write to the kept setting is refused, the log naming its file and line",
-      said[4:5] == ["bare 1 one"] and "%s:%d: ST_VAL: the desktop's, read only" % (SETR, BARELN) in log(t),
+check("a bare write to a setting its own file keeps is kept, unrefused",
+      said[4:5] == ["bare 0 bare"] and "%s:%d: ST_VAL:" % (SETR, BARELN) not in log(t),
       (said, log(t)[-600:]))
 check("and so is a bare write to DT, the window left where dt_move put it",
       said[5:6] == ["barerow 1 9"] and "%s:%d: DT: the desktop's, read only" % (SETR, ROWLN) in log(t),
