@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.99.568
+
+**`listen` serves TLS** (`listen -s CERT KEY`). Each connection's handshake
+is made by a relay process, as `/dev/tls` does for a client, and the handler
+reads and writes plain text, so one handler serves either. The certificate
+and key are checked before anything is served, with libssl's reason when
+they do not load or match, and read again for each connection, so a renewed
+certificate needs no restart. A client that is not TLS, or does not trust
+the certificate, costs one relay; one that says nothing is dropped after ten
+seconds. Modules have `hibr_tlsserve` beside `hibr_tlswrap`.
+
+**`listen` binds one address** when given `ADDR:PORT` or `[V6ADDR]:PORT`
+(numeric), so a server meant for loopback binds 127.0.0.1 alone. A bare
+port binds every IPv4 address, as before.
+
+**A trapped signal reaches a script waiting in `read` or `listen`.** `read`
+on a pipe restarted when a signal interrupted it, so the trap waited until
+the read returned, and a signal caught during a script's last command never
+ran its trap at all: a server waiting on its input could not be stopped.
+The trap now runs inside the wait and `read` reads on unless the trap ended
+the shell, which is what bash does; `listen` runs pending traps between
+connections and while it waits, and a trap that exits ends it with its own
+status.
+
+The core is 5.6 kB larger, nearly all of it the TLS server. These are what
+the catalogue's new `mcp` command, an MCP server for scripts, is built on.
+
 ## 0.99.567
 
 **A setting an app's pane changes is saved** (Gitea #671). The Browser's
