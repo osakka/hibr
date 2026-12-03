@@ -1,0 +1,9 @@
+0
+127.0.0.1:PORT binds
+[::1]:PORT binds
+a name is refused
+a bare port still binds
+trapped
+a trap ends listen with its status: 3
+noted
+and one that does not exit leaves it serving: 0

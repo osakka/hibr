@@ -362,19 +362,31 @@ int net_dial(const char *host, const char *port, int udp)
 	return fd_high(fd);
 }
 
-/* Open a listening socket on a service. */
-int net_bind(const char *port, int udp)
+/* Open a listening socket on a service: PORT on every IPv4 address, or ADDR:PORT and [V6ADDR]:PORT on that one. */
+int net_bind(const char *spec, int udp)
 {
 	struct addrinfo hint, *res, *a;
 	int fd = -1, on = 1, rc;
+	const char *port = spec, *c = strrchr(spec, ':');
+	str host;
 
+	s_init(&host);
 	memset(&hint, 0, sizeof hint);
 	hint.ai_family = AF_INET;
+	if (c) {
+		port = c + 1;
+		if (*spec == '[' && c > spec && c[-1] == ']')
+			s_add(&host, spec + 1, c - spec - 2);
+		else
+			s_add(&host, spec, c - spec);
+		hint.ai_family = AF_UNSPEC;
+	}
 	hint.ai_socktype = udp ? SOCK_DGRAM : SOCK_STREAM;
-	hint.ai_flags = AI_PASSIVE;
-	rc = getaddrinfo(0, port, &hint, &res);
+	hint.ai_flags = AI_PASSIVE | (host.n ? AI_NUMERICHOST : 0);
+	rc = getaddrinfo(host.n ? host.p : 0, port, &hint, &res);
+	s_free(&host);
 	if (rc) {
-		lg(HIBR_LERR, "port %s: %s", port, gai_strerror(rc));
+		lg(HIBR_LERR, "listen on %s: %s", spec, gai_strerror(rc));
 		return -1;
 	}
 	for (a = res; a; a = a->ai_next) {
@@ -1434,6 +1446,8 @@ int b_listen(sh *s, int ac, char **av)
 		sl = sizeof ss;
 		cfd = accept(lfd, (struct sockaddr *)&ss, &sl);
 		if (cfd < 0) {
+			if (errno == EINTR && tr_pending())
+				tr_run(s);
 			if (s->quit)
 				break;
 			if (errno == EINTR || errno == ECONNABORTED ||
@@ -1520,7 +1534,7 @@ int b_listen(sh *s, int ac, char **av)
 	}
 	close(lfd);
 	lg(HIBR_LDBG, "served %d connection(s)", served);
-	return HIBR_OK;
+	return s->quit ? s->st : HIBR_OK;
 }
 
 /* Read a descriptor argument: digits and nothing else, or a refusal that names it. */

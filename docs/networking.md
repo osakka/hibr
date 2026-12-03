@@ -43,7 +43,7 @@ hibr: connect /nosuchsock: No such file or directory
 | `send -c fd` | forget what `-p` kept for fd |
 | `recv [-a\|-p\|-n bytes] fd [var]` | read one line, or from a datagram socket one datagram; `-a` everything to end of stream, `-n` exactly that many bytes, `-p` only what is waiting now, as it came, newlines included, never waiting. Into `var`, `REPLY` by default |
 | `accept [-t secs] listenfd [var]` | wait for one connection; sets `$var` (default `FD`) and `$REMOTE`. `-t` waits at most that long and fails if none came; `-t 0` only looks |
-| `listen [-f] [-n count] port handler` | serve; `-f` forks per connection, `-n` stops after that many |
+| `listen [-f] [-n count] [-s cert key] port handler` | serve; `-f` forks per connection, `-n` stops after that many, `-s` serves TLS; `port` may be `ADDR:PORT` or `[V6ADDR]:PORT` to bind one address |
 | `listen -b [-u] port [var]` | bind only, and hand back the descriptor; `-u` binds UDP |
 
 A port that is a path -- anything with a `/` in it -- is a Unix domain
