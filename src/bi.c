@@ -893,6 +893,26 @@ void bi_rdadd(str *b, const char *p, size_t n, int delim)
    rest away, and `read -N 12` then waited for a datagram that never came.
    What follows the delimiter or the count in one datagram is lost, as it
    is in bash, which reads such a socket in blocks too. */
+/* The shell a read is for, so a wait can ask whether a trapped signal should end it. */
+sh *bi_rdsh;
+
+/* A read interrupted by a trapped signal runs the trap there, as bash does, and reads on unless the trap ended the shell: then 1, with *tout 2. */
+int bi_rdintr(int *tout)
+{
+	sh *s = bi_rdsh;
+
+	if (!s || !tr_waitsig(s))
+		return 0;
+	lg(HIBR_LDBG, "read: a trapped signal; its trap runs inside the wait");
+	tr_run(s);
+	bi_rdsh = s;
+	if (!s->quit && !s->stop)
+		return 0;
+	if (tout)
+		*tout = 2;
+	return 1;
+}
+
 long bi_rddelim(int fd, int delim, int want, int exact, str *b, long long dl,
 		int *tout)
 {
@@ -919,8 +939,11 @@ long bi_rddelim(int fd, int delim, int want, int exact, str *b, long long dl,
 				}
 			}
 			n = read(fd, &c, 1);
-			if (n < 0 && errno == EINTR)
+			if (n < 0 && errno == EINTR) {
+				if (bi_rdintr(tout))
+					return -1;
 				continue;
+			}
 			if (n != 1)
 				break;
 			if (!exact && (unsigned char)c == (unsigned char)delim &&
@@ -1017,6 +1040,8 @@ long bi_rddgram(int fd, int delim, int want, int exact, str *b, long long dl,
 		n = read(fd, buf, cap);
 		if (n < 0 && errno == EINTR) {
 			free(buf);
+			if (bi_rdintr(tout))
+				return -1;
 			continue;
 		}
 		if (n <= 0) {
@@ -1211,6 +1236,7 @@ int b_read(sh *s, int ac, char **av)
 	int delim = '\n', eof = 0, rdy, tout = 0, rv, rr = 0;
 	long long dl = 0;
 	const char *arr = 0, *prompt = 0, *mp;
+	sh *ordsh;
 	char *ov;
 	str m;
 	double tmo = -1;
@@ -1344,6 +1370,8 @@ int b_read(sh *s, int ac, char **av)
 	}
 	s_init(&b);
 	mp = 0;
+	ordsh = bi_rdsh;
+	bi_rdsh = s;
 	if (tout) {
 		n = -1;
 	} else if (cnt && !want) {
@@ -1360,8 +1388,9 @@ int b_read(sh *s, int ac, char **av)
 	}
 	if (silent)
 		tcsetattr(fd, TCSADRAIN, &sv);
+	bi_rdsh = ordsh;
 	eof = n <= 0;
-	rv = tout ? 142 : eof ? HIBR_FAIL : HIBR_OK;
+	rv = tout == 2 ? s->st : tout ? 142 : eof ? HIBR_FAIL : HIBR_OK;
 	if (tout)
 		lg(HIBR_LDBG, "read timed out after %g s with %zu bytes taken", tmo, b.n);
 	if (exact && arr) {

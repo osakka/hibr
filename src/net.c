@@ -1443,6 +1443,11 @@ int b_listen(sh *s, int ac, char **av)
 	}
 	lg(HIBR_LINF, "serving port %s with %s", av[i], av[i + 1]);
 	for (;;) {
+		if (tr_pending()) {
+			tr_run(s);
+			if (s->quit)
+				break;
+		}
 		sl = sizeof ss;
 		cfd = accept(lfd, (struct sockaddr *)&ss, &sl);
 		if (cfd < 0) {

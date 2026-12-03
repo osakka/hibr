@@ -283,8 +283,11 @@ void tr_nojobs(sh *s)
 /* Run the exit trap, if one is set, then write the counts of the diagnostics this process collapsed. */
 void tr_exit(sh *s)
 {
-	char *cmd = s->trap ? s->trap[0] : 0;
+	char *cmd;
 
+	if (tr_pending())
+		tr_run(s);
+	cmd = s->trap ? s->trap[0] : 0;
 	if (cmd) {
 		s->trap[0] = 0;
 		if (*cmd) {
