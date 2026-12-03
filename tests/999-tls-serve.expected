@@ -1,0 +1,7 @@
+0
+no such certificate: refused at once, status 1
+a key of another certificate: refused at once, status 1
+hibr to hibr: [GET /one HTTP/1.1] from a handler that saw plain text
+a client trusting another CA: refused
+plain text to the TLS port: no answer
+and it still serves: [GET /two HTTP/1.1]

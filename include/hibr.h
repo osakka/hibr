@@ -379,6 +379,8 @@ const char *hibr_jws(const char *p);
 const char *hibr_jstr(const char *p, str *o);
 int hibr_tlswrap(int sock, const char *host, int noverify, pid_t *pid,
 		 const char **why);
+int hibr_tlsserve(int sock, const char *cert, const char *key,
+		  const char **why);
 void s_fmt(str *s, const char *f, ...);
 void v_add(vec *v, void *x);
 void v_free(vec *v);

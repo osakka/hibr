@@ -27,6 +27,9 @@
 #define TLS_NAME_HOST 0
 #define TLS_VERIFY_PEER 1
 #define TLS_X509_OK 0
+#ifndef HIBR_TLSHS
+#define HIBR_TLSHS 10
+#endif
 
 struct tlsapi {
 	void *(*meth)(void);
@@ -47,6 +50,12 @@ struct tlsapi {
 	int (*shutdown)(void *);
 	unsigned long (*err_get)(void);
 	const char *(*err_str)(unsigned long);
+	void *(*smeth)(void);
+	int (*usecert)(void *, const char *);
+	int (*usekey)(void *, const char *, int);
+	int (*checkkey)(const void *);
+	int (*accept)(void *);
+	void (*ctx_free)(void *);
 };
 
 struct tlsapi tls;
@@ -574,14 +583,148 @@ int net_insecure(void)
 	return p && *p && strcmp(p, "0");
 }
 
+/* Bind the calls a TLS server needs, apart from the client's, so a library missing one never stops client TLS. */
+int tls_loadsrv(void)
+{
+	if (tls_load() != HIBR_OK)
+		return HIBR_FAIL;
+	if (!tls.smeth) {
+		tls.smeth = dlsym(tls_lib, "TLS_server_method");
+		tls.usecert = dlsym(tls_lib, "SSL_CTX_use_certificate_chain_file");
+		tls.usekey = dlsym(tls_lib, "SSL_CTX_use_PrivateKey_file");
+		tls.checkkey = dlsym(tls_lib, "SSL_CTX_check_private_key");
+		tls.accept = dlsym(tls_lib, "SSL_accept");
+		tls.ctx_free = dlsym(tls_lib, "SSL_CTX_free");
+	}
+	if (!tls.smeth || !tls.usecert || !tls.usekey || !tls.checkkey ||
+	    !tls.accept || !tls.ctx_free) {
+		lg(HIBR_LERR, "libssl lacks what a TLS server needs");
+		return HIBR_FAIL;
+	}
+	return HIBR_OK;
+}
+
+/* Why the last server context could not be made, in libssl's words where it has some. */
+str tls_srvwhy;
+
+/* A server context holding a certificate chain and its key, or 0 with *why set. */
+void *tls_srvctx(const char *cert, const char *key, const char **why)
+{
+	void *ctx = tls.ctx_new(tls.smeth());
+	const char *what = 0, *lib;
+
+	if (!ctx) {
+		*why = "cannot make a TLS context";
+		return 0;
+	}
+	if (access(cert, R_OK) || access(key, R_OK)) {
+		s_free(&tls_srvwhy);
+		s_fmt(&tls_srvwhy, "%s: %s", access(cert, R_OK) ? cert : key,
+		      strerror(errno));
+		*why = tls_srvwhy.p;
+		tls.ctx_free(ctx);
+		return 0;
+	}
+	if (tls.usecert(ctx, cert) != 1)
+		what = "the certificate cannot be used";
+	else if (tls.usekey(ctx, key, 1) != 1)
+		what = "the key cannot be used";
+	else if (tls.checkkey(ctx) != 1)
+		what = "the key does not match the certificate";
+	else
+		return ctx;
+	lib = tls.err_str && tls.err_get ? tls.err_str(tls.err_get()) : 0;
+	s_free(&tls_srvwhy);
+	s_fmt(&tls_srvwhy, lib && *lib ? "%s: %s" : "%s", what, lib);
+	*why = tls_srvwhy.p;
+	tls.ctx_free(ctx);
+	return 0;
+}
+
+/* Pump plaintext between a socket pair and an established TLS connection, draining all libssl holds after each read (a kept connection stranded a record's tail, #223), then end the relay. */
+void tls_pump(int plain, int sock, void *ssl)
+{
+	struct pollfd pf[2];
+	char *buf;
+	long n;
+
+	buf = xm(HIBR_IOCH);
+	for (;;) {
+		pf[0].fd = plain;
+		pf[0].events = POLLIN;
+		pf[1].fd = sock;
+		pf[1].events = POLLIN;
+		if (poll(pf, 2, -1) < 0) {
+			if (errno == EINTR)
+				continue;
+			break;
+		}
+		if (pf[0].revents & (POLLIN | POLLHUP | POLLERR)) {
+			n = read(plain, buf, HIBR_IOCH);
+			if (n < 0 && errno == EINTR)
+				continue;
+			if (n <= 0)
+				break;
+			if (tls.write(ssl, buf, (int)n) <= 0)
+				break;
+		}
+		if (pf[1].revents & (POLLIN | POLLHUP | POLLERR)) {
+			for (;;) {
+				n = tls.read(ssl, buf, HIBR_IOCH);
+				if (n <= 0)
+					goto done;
+				if (hibr_wrall(plain, buf, (size_t)n) != n)
+					goto done;
+				if (tls.pending && tls.pending(ssl) > 0)
+					continue;
+				if (tls.haspending && tls.haspending(ssl))
+					continue;
+				break;
+			}
+		}
+	}
+done:
+	free(buf);
+	tls.shutdown(ssl);
+	_exit(0);
+}
+
+/* The server end of a relay: accept the handshake within HIBR_TLSHS seconds, then pump. */
+void tls_srelay(int plain, int sock, const char *cert, const char *key)
+{
+	struct timeval tv;
+	const char *why = 0;
+	void *ctx, *ssl;
+
+	relay_detach(plain, sock);
+	ctx = tls_srvctx(cert, key, &why);
+	if (!ctx) {
+		lg(HIBR_LERR, "tls server: %s", why);
+		_exit(1);
+	}
+	ssl = tls.new(ctx);
+	tls.set_fd(ssl, sock);
+	tv.tv_sec = HIBR_TLSHS;
+	tv.tv_usec = 0;
+	setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+	setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+	if (tls.accept(ssl) != 1) {
+		why = tls.err_str && tls.err_get ? tls.err_str(tls.err_get()) : 0;
+		lg(HIBR_LDBG, "tls server handshake failed: %s",
+		   why && *why ? why : "handshake error");
+		_exit(1);
+	}
+	tv.tv_sec = 0;
+	setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+	setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+	tls_pump(plain, sock, ssl);
+}
+
 /* Pump plaintext between a socket pair and a TLS connection. */
 void tls_relay(int plain, int sock, const char *host)
 {
 	const char *ca = net_cafile();
 	void *ctx, *ssl;
-	struct pollfd pf[2];
-	char *buf;
-	long n;
 
 	relay_detach(plain, sock);
 	ctx = tls.ctx_new(tls.meth());
@@ -626,75 +769,7 @@ void tls_relay(int plain, int sock, const char *host)
 		lg(HIBR_LERR, "tls certificate for %s not trusted", host);
 		_exit(1);
 	}
-	buf = xm(HIBR_IOCH);
-	for (;;) {
-		pf[0].fd = plain;
-		pf[0].events = POLLIN;
-		pf[1].fd = sock;
-		pf[1].events = POLLIN;
-		if (poll(pf, 2, -1) < 0) {
-			if (errno == EINTR)
-				continue;
-			break;
-		}
-		if (pf[0].revents & (POLLIN | POLLHUP | POLLERR)) {
-			n = read(plain, buf, HIBR_IOCH);
-			if (n < 0 && errno == EINTR)
-				continue;
-			if (n <= 0)
-				break;
-			if (tls.write(ssl, buf, (int)n) <= 0)
-				break;
-		}
-		if (pf[1].revents & (POLLIN | POLLHUP | POLLERR)) {
-			/* Drain what the library already holds, rather than
-			   one read of it. A TLS record carries up to 16 kB
-			   of plaintext and SSL_read answers at most what it
-			   was asked for, so the remainder sits in OpenSSL's
-			   own buffer -- where select on the socket can never
-			   see it, because the bytes have already arrived.
-			   A peer that closes hides this: the next select
-			   fires on the end of file and the buffer drains by
-			   luck. A **kept** connection does not, and nothing
-			   wakes this loop again: the tail is stranded for
-			   ever. That is what left `dav get` waiting its
-			   whole 30-second receive timeout for the last 1386
-			   bytes of an 87 kB index, and reporting it as a
-			   server that did not answer (Gitea #223). It is
-			   size-dependent only in that the last record has to
-			   leave a remainder, which is why a 60 kB file and a
-			   264 kB file both arrived and this one never did.
-			   SSL_pending is bound optionally, like the error
-			   strings: without it this is the single read it
-			   always was, and a library that old has other
-			   problems. */
-			for (;;) {
-				n = tls.read(ssl, buf, HIBR_IOCH);
-				if (n <= 0)
-					goto done;
-				if (hibr_wrall(plain, buf, (size_t)n) != n)
-					goto done;
-				/* Two buffers, not one: SSL_pending counts
-				   plaintext already decrypted, and
-				   SSL_has_pending also counts bytes read
-				   from the socket and not yet made into a
-				   record. Either leaves data select on the
-				   socket can never report, so both have to
-				   be drained -- the first is what stranded
-				   1386 bytes of a real reply, the second is
-				   the same trap one layer down. */
-				if (tls.pending && tls.pending(ssl) > 0)
-					continue;
-				if (tls.haspending && tls.haspending(ssl))
-					continue;
-				break;
-			}
-		}
-	}
-done:
-	free(buf);
-	tls.shutdown(ssl);
-	_exit(0);
+	tls_pump(plain, sock, ssl);
 }
 
 /* Give the shell a plain descriptor backed by a TLS relay process. */
@@ -789,6 +864,81 @@ fail:
 	close(sock);
 	*why = "this hibr was built without TLS";
 	return -1;
+#endif
+}
+
+/* Serve TLS on an accepted socket through a relay that belongs to init: the plain descriptor to use in its place, or -1 with *why set, the socket closed either way. */
+int hibr_tlsserve(int sock, const char *cert, const char *key, const char **why)
+{
+#ifdef HIBR_TLS
+	int sp[2];
+	pid_t p;
+
+	if (tls_loadsrv() != HIBR_OK) {
+		*why = "TLS serving is not available: libssl could not be loaded";
+		close(sock);
+		return -1;
+	}
+	if (socketpair(AF_UNIX, SOCK_STREAM, 0, sp) < 0) {
+		*why = "socketpair failed";
+		close(sock);
+		return -1;
+	}
+	fflush(0);
+	p = fork();
+	if (p < 0) {
+		*why = "fork failed";
+		close(sp[0]);
+		close(sp[1]);
+		close(sock);
+		return -1;
+	}
+	if (p == 0) {
+		close(sp[0]);
+		p = fork();
+		if (p < 0)
+			_exit(1);
+		if (p)
+			_exit(0);
+		fcntl(sock, F_SETFL, fcntl(sock, F_GETFL) & ~O_NONBLOCK);
+		tls_srelay(sp[1], sock, cert, key);
+		_exit(0);
+	}
+	close(sp[1]);
+	close(sock);
+	while (waitpid(p, 0, 0) < 0 && errno == EINTR)
+		;
+	return fd_high(sp[0]);
+#else
+	(void)cert;
+	(void)key;
+	close(sock);
+	*why = "this hibr was built without TLS";
+	return -1;
+#endif
+}
+
+/* Check once, before serving, that a certificate and key load and match. */
+int net_srvcheck(const char *cert, const char *key)
+{
+#ifdef HIBR_TLS
+	const char *why = 0;
+	void *ctx;
+
+	if (tls_loadsrv() != HIBR_OK)
+		return HIBR_FAIL;
+	ctx = tls_srvctx(cert, key, &why);
+	if (!ctx) {
+		lg(HIBR_LERR, "listen: %s (%s, %s)", why, cert, key);
+		return HIBR_FAIL;
+	}
+	tls.ctx_free(ctx);
+	return HIBR_OK;
+#else
+	(void)cert;
+	(void)key;
+	lg(HIBR_LERR, "listen: this hibr was built without TLS");
+	return HIBR_FAIL;
 #endif
 }
 
@@ -1227,7 +1377,8 @@ int b_listen(sh *s, int ac, char **av)
 	socklen_t sl;
 	int i = 1, forky = 0, udp = 0, lim = 0, bnd = 0, lfd, cfd, served = 0;
 	int o0, o1;
-	char *peer;
+	char *peer, *cert = 0, *key = 0;
+	const char *why;
 	str cmd;
 	pid_t pid;
 
@@ -1246,20 +1397,29 @@ int b_listen(sh *s, int ac, char **av)
 			udp = 1;
 		else if (!strcmp(av[i], "-n") && i + 1 < ac)
 			lim = atoi(av[++i]);
-		else {
+		else if (!strcmp(av[i], "-s") && i + 2 < ac) {
+			cert = av[++i];
+			key = av[++i];
+		} else {
 			lg(HIBR_LERR, "listen: %s: unknown option", av[i]);
 			return 2;
 		}
 	}
-	if (bnd && (forky || lim)) {
-		lg(HIBR_LERR, "listen: -b only binds, so -f and -n mean nothing");
+	if (bnd && (forky || lim || cert)) {
+		lg(HIBR_LERR, "listen: -b only binds, so -f, -n and -s mean nothing");
+		return 2;
+	}
+	if (cert && udp) {
+		lg(HIBR_LERR, "listen: -s serves TLS over a stream, not -u");
 		return 2;
 	}
 	if (ac - i < (bnd ? 1 : 2)) {
 		lg(HIBR_LERR, bnd ? "usage: listen -b port [var]"
-				  : "usage: listen [-f] [-n count] port handler");
+				  : "usage: listen [-f] [-n count] [-s cert key] port handler");
 		return 2;
 	}
+	if (cert && net_srvcheck(cert, key) != HIBR_OK)
+		return HIBR_FAIL;
 	lfd = strchr(av[i], '/') ? net_bindunix(av[i]) : net_bind(av[i], udp);
 	if (lfd < 0)
 		return HIBR_FAIL;
@@ -1284,6 +1444,14 @@ int b_listen(sh *s, int ac, char **av)
 			return HIBR_FAIL;
 		}
 		peer = net_who(cfd, (struct sockaddr *)&ss, sl);
+		if (cert) {
+			cfd = hibr_tlsserve(cfd, cert, key, &why);
+			if (cfd < 0) {
+				lg(HIBR_LERR, "listen: %s", why);
+				free(peer);
+				continue;
+			}
+		}
 		hibr_set(s, "REMOTE", peer, 0);
 		s_init(&cmd);
 		s_cat(&cmd, av[i + 1]);

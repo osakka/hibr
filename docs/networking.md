@@ -207,6 +207,28 @@ must fail. If anything fails once a change has been made it ends the shell
 rather than carry on half dropped. See
 [0016](adr/0016-privileges-are-dropped-never-gained.md).
 
+**Serving TLS.** `listen -s cert key` does for a server what `/dev/tls` does
+for a client: each connection's handshake is made by a relay process, and the
+handler reads and writes plain text on its standard input and output, so the
+same handler serves either. `cert` is a PEM certificate chain and `key` its
+key; both are loaded and matched before the first connection is accepted, so
+a wrong path or a key of another certificate fails the `listen` at once, with
+libssl's reason, and each connection reads them again, so a certificate
+renewed on disk is served from the next connection with no restart. A client
+that does not speak TLS, or does not trust the certificate, costs one relay
+and is gone; one that connects and says nothing is dropped after ten
+seconds. No client certificate is asked for.
+
+<!-- not run: serves until stopped -->
+```sh
+fn hello(peer) {
+	local line
+	read -r line
+	printf 'HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nhi\n'
+}
+listen -f -s /etc/ssl/site/cert.pem /etc/ssl/site/key.pem 8443 hello
+```
+
 The other shape, when the parent may stay root, is `listen -f`: it forks before
 running the handler, so the handler drops and each connection is served
 unprivileged while the parent keeps accepting.
