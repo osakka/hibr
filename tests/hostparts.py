@@ -192,7 +192,8 @@ for app, pane, n in ((TB3, TB3P, "tb3"), (TB4, TB4P, "tb4")):
     open(pane, "w").write('command -v cp_pane > /dev/null && cp_pane %sp "%s Pane" "+"\n'
                           'command -v dt_app > /dev/null && dt_app %sd "%s Dialog" 6 30 "" "" fixed hidden\n'
                           'fn %sp_draw(int id, int h, int w, int bx) { console put -p "w$id" 1 "$bx" "%s"; }\n'
-                          % (n, n.upper(), n, n.upper(), n, n))
+                          'fn %sd_menus() { dt_menu "File"; dt_item "Close" dt_close; }\n'
+                          % (n, n.upper(), n, n.upper(), n, n, n))
 # A bundle the generated table (mirrors.hibr) already knows, as a catalogue
 # app is: its pane keeps a setting the table does not list -- one the app
 # added after the table was made, as the Browser's BW_IMAGES (Gitea #673).
@@ -445,6 +446,12 @@ do(t, 'dt_rthost tb4d')
 time.sleep(0.5)
 check("and that app's window starts its bundle's app too",
       "tb4" in startedfor(t) and "tb4d" not in startedfor(t), (startedfor(t), log(t)[-800:]))
+do(t, 'dt_new "TB4 Dialog" 6 30 4 2 tb4d')
+check("and the menus its process sends for that window are taken, not refused as "
+      "another file's: the bundle's part registered it",
+      waitfor(t, '[ -n "${DT_RVMTEXT["menus:tb4d"]+x}" ]')
+      and "sent menus of tb4d, which its file does not register" not in log(t),
+      (result(t, 'echo "${!DT_RVMTEXT[@]}"'), log(t)[-800:]))
 # A setting a bundle's part keeps, changed in the desktop, reaches the
 # bundle's process though the generated table never listed it (Gitea #673):
 # kept, saved, and then read back stale was every Browser toggle after the
@@ -971,4 +978,4 @@ except OSError:
     pass
 import shutil
 shutil.rmtree(CONF, ignore_errors=True)
-report(53)
+report(54)

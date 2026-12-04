@@ -1518,7 +1518,10 @@ fn dt_rvpush_in(int c, verb, ap = "", j = "") {
 		# chosen is run there.
 		ap=$who
 	elif [ -z "$ap" ] || [ -z "${DT_APPS["$ap"]["src"]-}" ] ||
-		[ "${DT_APPS["$ap"]["src"]}" != "${DT_APPS["$who"]["src"]-}" ]; then
+		! dt_rvmine "$who" "${DT_APPS["$ap"]["src"]}"; then
+		# An app a part of its registers -- the Browser's Web App box --
+		# is its own as much as its entry's (dt_rvmine, Gitea #672):
+		# compared with the entry file alone, its menus were refused.
 		dt_log "app runtime: $who sent $verb of ${ap:-nothing}, which its file does not register; refused"
 		return 0
 	fi
