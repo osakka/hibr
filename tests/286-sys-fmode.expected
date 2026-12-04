@@ -1,0 +1,19 @@
+0
+700
+640
+600
+4755
+444 444
+bound [444]
+hibr: fmode: 9: an octal mode from 0 to 7777
+not octal: 1
+hibr: fmode: 17777: an octal mode from 0 to 7777
+too big: 1
+missing: 1
+missing to read: 1
+hibr: usage: fmode FILE | fmode -s MODE FILE...
+no file: 2
+a plan loads no sys: 1
+under a plan the mode stays 444
+the group's leader: 137
+and the child it hid went with it
