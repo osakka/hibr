@@ -2413,7 +2413,8 @@ int ex_chk(sh *s, int st, int tested)
 {
 	if (st && !tested && !s->stop)
 		tr_err(s, st);
-	if (!st || !s->errx || tested || s->stop || s->intry || s->quit)
+	if (!st || !s->errx || tested || s->stop || s->intry || s->quit ||
+	    s->ret)
 		return st;
 	if (s->errx == 1)
 		lg(HIBR_LERR, "errexit: command failed with status %d", st);

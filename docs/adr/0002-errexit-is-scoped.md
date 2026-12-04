@@ -29,6 +29,17 @@ status once; each child used to print the errexit line again. And **`!`
 never trips errexit**, as POSIX says: an inverted status is a test the
 script wrote on purpose.
 
+**A function's `return N` is its answer, not a failure** (0.99.572). A
+statement that ends a scope with a status -- `exit`, `return`, `ret` --
+hands the status to whoever started that scope, and only there is it
+judged: `f() { return 1; }; if f; then` tests `f`, and an untested `f`
+still stops the script. Until 0.99.572 the `return` itself was judged,
+untested, inside the body, so no function could answer no under `set -e`
+-- `if f`, `f || x` and `f && x` all ended the script, where bash and dash
+go on. A command that fails inside the body is still caught, which is
+this decision; the `ERR` trap follows the same rule
+(`tests/998-errexit-return.t`).
+
 ## Consequences
 
 `set -e` means what it appears to mean, and a function called from inside `if`

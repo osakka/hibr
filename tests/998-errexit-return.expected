@@ -1,0 +1,14 @@
+0
+if: 2
+after-if
+or: 2
+after-and
+not: fine
+nested: 3
+ret: value
+hibr: errexit: command failed with status 2
+untested status 2
+hibr: errexit: command failed with status 1
+body status 1
+hibr: errexit: command failed with status 4
+inner status 4
