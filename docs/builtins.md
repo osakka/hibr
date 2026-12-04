@@ -498,6 +498,7 @@ inside a function or a `try` it returns 2 —
 | `mermaid parse\|render [-a] [-w n] [-t text \| file]` | **[module]** Mermaid diagrams as cells: flowcharts, sequences, pies — see [mods/mermaid](../mods/mermaid/README.md) |
 | `pdf open\|close\|pages\|size\|title\|view\|zoom\|text\|find\|link\|outline ...` | **[module]** PDF documents through Poppler, loaded at run time: pages as a picture, their text, links and outline — see [mods/pdf](../mods/pdf/README.md) |
 | `csv read\|split\|line\|open\|row\|close ...` | **[module]** CSV as RFC 4180 says, read whole into a map or a row at a time |
+| `bytes len\|hex\|b64 TEXT`, `bytes len\|hex\|b64 -f FILE`, `bytes unhex\|unb64 [-o FILE] TEXT`, `bytes rand N` | **[module]** text as bytes rather than characters: a length in bytes (`${#x}` counts characters), hex, base64 both ways, and N random bytes as hex. `-f -` reads standard input. A decoder binds its bytes with `:=`, refuses bytes holding a NUL (which a variable cannot), writes them raw when not bound, and writes them to a file with `-o` (refused under `--plan`). Every answer fills the result slot |
 | `db create\|open\|insert\|import\|query\|count\|sum\|min\|max\|avg\|set\|update\|delete\|compact ...` | **[module]** a small column store: typed columns in one file, filters and aggregates over zone maps — see [mods/db](../mods/db/README.md) |
 | `lines show\|grep\|count\|edit ...` | **[module]** files by line: slices, tree search and exact multi-line edits |
 | `inspect functions\|calls\|refs\|vars\|check [-j] FILE ...` | **[module]** what a script defines, calls, names and reads, as records with their exact place in the source, from the parser's own view and without running anything -- see [Source inspection](inspect.md) |
@@ -511,7 +512,7 @@ inside a function or a `try` it returns 2 —
 | `darwin cpu\|mem` | **[module]** macOS only: processor and memory figures from the system itself, with no program started |
 | `lang load\|add\|get\|plural\|has\|info\|keys\|off ...` | **[module]** translation catalogues, with CLDR plural rules; `add` puts an app's own beside the one loaded |
 | `uni vis\|shape\|width\|class\|levels\|version ...` | **[module]** Unicode for a cell grid: bidirectional text, Arabic shaping and widths, from one UCD version |
-| `drop user[:group]`, `epoch`, `sleepms ms`, `state`, `upper word…` | **[module]** the `sys` module: give up root for good, seconds since the epoch, a sleep in milliseconds, the shell's own state, and the reference module's example builtin |
+| `drop user[:group]`, `epoch`, `fmode file`, `fmode -s mode file…`, `setpgrp`, `sleepms ms`, `state`, `upper word…` | **[module]** the `sys` module: give up root for good, seconds since the epoch, a file's permission bits in octal (read as `stat -c %a` gives them, following a link, or set from an octal mode -- no symbolic modes), make the calling process lead a process group of its own (first thing in a `( … ) &` job, so `kill -- -$!` ends the job and everything it started; its parent still `wait`s for it), a sleep in milliseconds, the shell's own state, and the reference module's example builtin |
 | `msum mapvar`, `oops [message]` | **[module]** the `http` module's examples beside its `/dev/http/` scheme: sum a map's values, fail with a message |
 
 A module adds builtins, and it can add a *protocol*: register a scheme and

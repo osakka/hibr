@@ -1,0 +1,40 @@
+0
+eDrDqcO8
+6
+2 characters, 5 bytes
+c3a9
+
+
+0
+2d66
+5
+610062ff0a
+YQBi/wo=
+6869
+base64 round-trips a NUL
+hex round-trips a NUL
+x:éü
+x:éü
+hi
+bound [aGk=]
+hibr: bytes unhex: the bytes hold a NUL, which a variable cannot; give -o FILE
+a NUL refused: 1 []
+hibr: bytes unb64: not base64
+not base64: 1
+hibr: bytes unhex: an odd number of digits
+odd: 1
+hibr: bytes unhex: not a hex digit at 0
+not hex: 1
+hibr: bytes rand: 0: a count from 1 to 65536
+rand 0: 1
+hibr: bytes rand: 65537: a count from 1 to 65536
+rand too many: 1
+hibr: bytes rand: x: a count from 1 to 65536
+rand x: 1
+rand 16 is 32 hex digits
+two draws differ
+hibr: usage: bytes len|hex|unhex|b64|unb64|rand ...
+unknown verb: 2
+hibr: usage: bytes len TEXT | bytes len -f FILE
+no input: 2
+missing file: 1

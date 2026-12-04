@@ -51,7 +51,8 @@ MODS = $(B)/mods/sys.so $(B)/mods/http.so $(B)/mods/ls.so $(B)/mods/prompt.so \
        $(B)/mods/vw.so $(B)/mods/archive.so $(B)/mods/mermaid.so \
        $(B)/mods/pdf.so $(B)/mods/fetch.so $(B)/mods/copy.so \
        $(B)/mods/proctab.so $(B)/mods/contain.so $(B)/mods/frames.so $(B)/mods/inspect.so \
-       $(B)/mods/dirwatch.so $(B)/mods/dbus.so $(B)/mods/varwatch.so $(B)/mods/zygote.so
+       $(B)/mods/dirwatch.so $(B)/mods/dbus.so $(B)/mods/varwatch.so $(B)/mods/zygote.so \
+       $(B)/mods/bytes.so
 
 # darwin.c reaches Mach headers (mach/mach.h and kin) that only exist on
 # Darwin at all, so it is not in MODS above and never built, or even asked
@@ -233,6 +234,9 @@ $(B)/mods/hcal.so: mods/hcal/hcal.c mods/jsondir.c mods/jsondir.h include/hibr.h
 
 $(B)/mods/salat.so: mods/salat/salat.c mods/jsondir.c mods/jsondir.h include/hibr.h | $(B)/mods
 	$(CC) $(CFLAGS) -DHIBR_SHAREDIR=\"$(SHAREDIR)\" $(SOFLAGS) -o $@ mods/salat/salat.c mods/jsondir.c -lm
+
+$(B)/mods/bytes.so: mods/bytes.c mods/b64.c mods/b64.h include/hibr.h | $(B)/mods
+	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ mods/bytes.c mods/b64.c
 
 $(B)/mods/vw.so: mods/vw/vw.c mods/b64.c mods/b64.h include/hibr.h | $(B)/mods
 	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ mods/vw/vw.c mods/b64.c $(DLLIB)

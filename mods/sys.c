@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -208,9 +209,73 @@ int sy_drop(sh *s, int ac, char **av)
 	return HIBR_OK;
 }
 
+void pl_note(sh *s, const char *f, ...);
+
+/* fmode FILE: a file's permission bits in octal, as stat -c %a; fmode -s MODE FILE...: set them, octal only. */
+int sy_fmode(sh *s, int ac, char **av)
+{
+	struct stat st;
+	char *e;
+	long m;
+	int i, r = HIBR_OK;
+	str v;
+
+	if (ac == 2 && strcmp(av[1], "-s")) {
+		if (stat(av[1], &st) < 0) {
+			lg(HIBR_LERR, "fmode: %s: %s", av[1], strerror(errno));
+			return HIBR_FAIL;
+		}
+		s_init(&v);
+		s_fmt(&v, "%o", (unsigned)(st.st_mode & 07777));
+		hibr_ret(s, v.p);
+		if (!s->bind)
+			printf("%s\n", v.p);
+		s_free(&v);
+		return HIBR_OK;
+	}
+	if (ac < 4 || strcmp(av[1], "-s")) {
+		lg(HIBR_LERR, "usage: fmode FILE | fmode -s MODE FILE...");
+		return 2;
+	}
+	errno = 0;
+	m = strtol(av[2], &e, 8);
+	if (errno || e == av[2] || *e || m < 0 || m > 07777) {
+		lg(HIBR_LERR, "fmode: %s: an octal mode from 0 to 7777", av[2]);
+		return HIBR_FAIL;
+	}
+	for (i = 3; i < ac; i++) {
+		if (s->sopt & O_PLAN) {
+			pl_note(s, "would change the mode of %s", av[i]);
+			r = HIBR_FAIL;
+		} else if (chmod(av[i], (mode_t)m) < 0) {
+			lg(HIBR_LERR, "fmode: %s: %s", av[i], strerror(errno));
+			r = HIBR_FAIL;
+		}
+	}
+	return r;
+}
+
+/* setpgrp: the calling process leads a process group of its own, so kill -- -PID reaches it and all it starts; its parent still waits for it as before. */
+int sy_setpgrp(sh *s, int ac, char **av)
+{
+	(void)s;
+	(void)av;
+	if (ac != 1) {
+		lg(HIBR_LERR, "usage: setpgrp");
+		return 2;
+	}
+	if (setpgid(0, 0) < 0) {
+		lg(HIBR_LERR, "setpgrp: %s", strerror(errno));
+		return HIBR_FAIL;
+	}
+	return HIBR_OK;
+}
+
 const hibr_bi sys_bi[] = {
 	{ "drop", sy_drop, "give up root for a user" },
 	{ "epoch", m_epoch, "seconds since the epoch" },
+	{ "fmode", sy_fmode, "read or set a file's permission bits, in octal" },
+	{ "setpgrp", sy_setpgrp, "lead a process group of its own" },
 	{ "sleepms", m_sleepms, "sleep for milliseconds" },
 	{ "state", m_state, "report shell state" },
 	{ "upper", m_upper, "write arguments in upper case" },
@@ -232,6 +297,6 @@ void sys_fin(sh *s)
 	(void)s;
 }
 
-HIBR_MODULE("sys", "1.0", "drop, epoch, sleepms, state, upper", sys_bi,
+HIBR_MODULE("sys", "1.0", "drop, epoch, fmode, setpgrp, sleepms, state, upper", sys_bi,
 	   sys_ini,
 	   sys_fin);

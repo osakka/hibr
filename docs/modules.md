@@ -97,7 +97,7 @@ MODULE    VERSION  STATE      OFFERS     DESCRIPTION
 cat       1.0      available  highlight  cat that is plain in a pipe and usefu…
 console   1.0      available  display    a text display: cells, panes and deco…
 ...
-sys       1.0      loaded                drop, epoch, sleepms, state, upper
+sys       1.0      loaded                drop, epoch, fmode, setpgrp, sleepms,…
 ...
 ```
 
@@ -116,7 +116,7 @@ done
 
 ```output
 console available offers=display builtins=console
-sys loaded offers=- builtins=drop, epoch, sleepms, state, upper
+sys loaded offers=- builtins=drop, epoch, fmode, setpgrp, sleepms, state, upper
 ```
 
 It reads each candidate's descriptor and closes it again; nothing is
