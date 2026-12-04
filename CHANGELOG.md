@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.99.572
+
+**Under `set -e`, a function's `return` is its answer, not a failure.**
+`f() { return 1; }; if f; then` ended the script: the `return` was judged,
+untested, inside the function's body, so no function could answer no --
+`if f`, `f || x` and `f && x` all stopped a `set -e` script, where bash and
+dash go on. A statement that ends a scope with a status (`exit`, `return`,
+`ret`) now hands it to whoever called, and only there is it judged: an
+untested `f` that returns non-zero still stops the script, and a command
+that fails inside the body is still caught (ADR 0002). The `ERR` trap
+already followed this rule.
+
+**`fetch` never sends a timed-out request again.** A request on a kept
+connection that timed out with no reply was sent a second time by the
+retry meant for a connection the server had closed while it was idle --
+though the server might be acting on it. An MCP tool call could run twice.
+
+**A kept HTTPS connection belongs to the CA file it was trusted with.** A
+connection opened with one `HIBR_TLS_CAFILE` was handed to a later request
+to the same server that named another or none.
+
 ## 0.99.571
 
 **A bundle's dialog keeps its Edit menu in step with its field** (Gitea
