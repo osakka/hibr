@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.99.570
+
+**`bytes`: text as bytes** (Gitea #641). `bytes len` counts bytes where
+`${#x}` counts characters; `hex` and `unhex`, `b64` and `unb64`, and
+`bytes rand N` (N bytes from `/dev/urandom`, as hex) do in the process what
+scripts ran `wc -c`, `od`, `base64` and `tr` for -- and failed without on a
+machine that lacked one. Each takes its text as an argument or a file with
+`-f FILE` (`-` for standard input). A decoder refuses to bind bytes holding
+a NUL, which a variable cannot hold, and writes them to a file with
+`-o FILE` instead.
+
+**`sys fmode` and `sys setpgrp`.** `fmode FILE` prints a file's permission
+bits in octal, as `stat -c %a` does, and `fmode -s MODE FILE...` sets them.
+`setpgrp` puts the shell in a process group of its own, so a background job
+and everything it starts can be ended together with `kill -- -PID`.
+
 ## 0.99.569
 
 **A catalogue app's Control Panel pane reaches the app again** (Gitea #672,
