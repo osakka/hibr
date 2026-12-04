@@ -173,6 +173,12 @@ try:
     out, err, took = hb('fetch -t 1 "%s/stall?s=6"; echo "rc $?"' % a)
     check("a server that sends nothing for the timeout is given up on",
           "rc 1" in out and "sent nothing for 1 seconds" in err and took < 4, (out, err, took))
+    C = serve()
+    c = "http://127.0.0.1:%d" % C
+    out, err, _ = hb('fetch %s/text > /dev/null; fetch -t 1 "%s/stall?s=3"; echo "rc $?"; '
+                     'fetch %s/count' % (c, c, c))
+    check("a request on a kept connection that times out is never sent again: the server may be acting on it",
+          out.startswith("rc 1\n3 "), out + err)
     out, err, _ = hb("fetch http://127.0.0.1:1/x; echo \"rc $?\"")
     check("an address nothing listens on says so", "rc 1" in out and "cannot reach" in err,
           out + err)
@@ -187,6 +193,10 @@ try:
     check("https checks the certificate, and -k takes one nobody vouched for",
           out.startswith("rc 1") and out.endswith("hello\n") and "certificate" in err,
           out + err)
+    out, err, _ = hb('fn t() { local -x HIBR_TLS_CAFILE=%s; fetch https://localhost:%d/text; echo "rc $?"; }\n'
+                     't; fetch https://localhost:%d/text; echo "rc $?"' % (os.path.join(D, "c.pem"), S, S))
+    check("a connection kept for one CA file is not handed to a request made without it",
+          out.startswith("hello\nrc 0\n") and out.endswith("rc 1\n"), out + err)
 
     # The C interface, as a module asks for it: streamed, then cancelled.
     so = os.path.join(D, "fqtest.so")
@@ -247,4 +257,4 @@ finally:
         p.wait()
     shutil.rmtree(D, True)
 
-report(28)
+report(30)

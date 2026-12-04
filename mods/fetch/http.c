@@ -677,13 +677,15 @@ ft_conn *ft_connget(ft_job *j, const ft_url *u, int noverify, int *viaproxy)
 	ft_conn *c = 0;
 	ft_url px;
 	int sock, haspx;
+	const char *ca;
 
 	memset(&px, 0, sizeof px);
 	haspx = ft_proxy(u, &px);
 	*viaproxy = haspx && !u->tls;
 	s_init(&key);
-	s_fmt(&key, "%d %s %s %c", u->tls, u->host.p, u->port.p,
-	      noverify ? 'k' : 'v');
+	ca = getenv("HIBR_TLS_CAFILE");
+	s_fmt(&key, "%d %s %s %c %s", u->tls, u->host.p, u->port.p,
+	      noverify ? 'k' : 'v', u->tls && ca && *ca ? ca : "-");
 	if (haspx)
 		s_fmt(&key, " via %s:%s", px.host.p, px.port.p);
 	for (i = 0; i < ft_conns.n; i++) {
@@ -916,8 +918,9 @@ int ft_coding(ft_res *rs)
 }
 
 /* Do a request: connect or reuse, log in as the server asks, follow
-   redirects, retry once on a kept connection that turned out dead. 0 when
-   a reply came, -1 when none did; rs->err says why. */
+   redirects, retry once on a kept connection that turned out dead -- never
+   one that timed out, which the server may still be acting on. 0 when a
+   reply came, -1 when none did; rs->err says why. */
 int ft_do(const ft_req *rq, ft_res *rs)
 {
 	ft_job j;
@@ -1075,7 +1078,8 @@ lost:
 				c->relay = 0;
 			}
 			ft_conndrop(c);
-			if (!got && reused && !retried && !j.cancelled) {
+			if (!got && reused && !retried && !j.cancelled &&
+			    !timedout) {
 				retried = 1;
 				ft_urlfree(&u);
 				continue;

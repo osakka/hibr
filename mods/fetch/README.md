@@ -61,10 +61,14 @@ level, as it does any variable a module sets for it.
 
 ## What it does on the wire
 
-- **Connections** are kept per scheme, host and port for the life of the
-  process, and one that the server has closed meanwhile is opened again
-  and the request sent once more. Four requests to one server from one
-  shell are one connection.
+- **Connections** are kept per scheme, host and port -- and, for HTTPS,
+  the `HIBR_TLS_CAFILE` in force, so a connection trusted through one
+  authority is never handed to a request that names another or none --
+  for the life of the process. One that the server closed while it was
+  kept is opened again and the request sent once more, which is safe
+  because nothing came back on it; a request that **timed out** is never
+  sent again, since the server may be acting on it. Four requests to one
+  server from one shell are one connection.
 - **Bodies** arrive with a length, chunked, or ended by the connection
   closing. One larger than 256 MB is refused when it is being kept in
   memory; written to a file or handed to a module's `ondata` it has no
