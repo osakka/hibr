@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.99.573
+
+**A large body sent over HTTPS no longer stops part-way.** `fetch post`,
+`dav put` and anything else sending through the TLS relay could stop after
+a few kilobytes and time out, at sizes and moments that varied: the relay
+waited on a blocking read whenever the server sent a TLS record with no
+data in it (a TLS 1.3 session ticket) while the body was still going, and
+the server was waiting for the rest of the body. It showed as damaged
+non-ASCII text reaching the forge; ASCII bodies failed the same way. The
+relay no longer blocks, and a call that only wants the socket again is a
+pause, not an end.
+
+**`${10}` and above are positional parameters.** A name of two or more
+digits was looked up as a variable, so `${10}`, `${11:-x}` and `${#10}`
+read as unset everywhere -- at top level and in every function.
+
 ## 0.99.572
 
 **Under `set -e`, a function's `return` is its answer, not a failure.**
