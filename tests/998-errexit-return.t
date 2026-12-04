@@ -10,3 +10,7 @@ H=${SH:-hibr}
 "$H" -c 'set -e; f() { return 2; }; f; echo "untested: not reached"'; echo "untested status $?"
 "$H" -c 'set -e; f() { false; echo "body: not reached"; }; f || echo "body: not reached either"'; echo "body status $?"
 "$H" -c 'set -e; g() { return 4; }; f() { g; echo "inner: not reached"; }; f || echo no'; echo "inner status $?"
+"$H" -c 'trap "echo ERR" ERR; f() { return 2; }; f || :; echo "err-tested: no trap"'
+"$H" -c 'trap "echo ERR" ERR; f() { return 2; }; f; echo "err-untested: trap once"'
+"$H" -c 'trap "echo ERR" ERR; f() { return 2; }; if f; then :; fi; echo "err-if: no trap"'
+"$H" -c 'trap "echo ERR" ERR; f() { false; }; f || :; echo "err-body: trap for the body"'

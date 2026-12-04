@@ -12,3 +12,9 @@ hibr: errexit: command failed with status 1
 body status 1
 hibr: errexit: command failed with status 4
 inner status 4
+err-tested: no trap
+ERR
+err-untested: trap once
+err-if: no trap
+ERR
+err-body: trap for the body

@@ -646,6 +646,9 @@ reach into the bodies of functions that pipeline calls, and there is no
 [0002](adr/0002-errexit-is-scoped.md). A pipeline stage, a `( )` and a
 background job each keep errexit, as bash's do, so `{ false; echo X; } |
 cat` stops at `false`; only `$( )` drops it, unless `inherit_errexit` is on.
+A function's own `return N` is its answer rather than a failure, so
+`if f`, `f || x` and `f && x` test it as in bash, and an untested `f`
+that returns non-zero stops the script.
 `!` never trips it, as POSIX says.
 
 ## Strict expansion
