@@ -330,7 +330,8 @@ fn dt_rtwants(int c, name) {
 declare -gA DT_RTWANTOF DT_RTWANTSET
 DT_RTWANTN=0
 fn dt_rtwantlist(int c) {
-	local f=${DT_RTCFILE["$c"]-} x a m p out= mine
+	local f=${DT_RTCFILE["$c"]-} x a m p out=
+	local -a mine
 
 	if [ "$DT_RTWANTN" != "${#DT_SHARED[@]}" ]; then
 		DT_RTWANTOF=()
@@ -342,12 +343,12 @@ fn dt_rtwantlist(int c) {
 		# A bundle is one process: what any of its members reads is its
 		# process's to be sent, as its own file's is (a pane that keeps
 		# a setting its app's file does not name).
-		mine=$f
+		mine=("$f")
 		if [ -n "$f" ] && [ -n "${DT_RTCSRC["$c"]-}" ] && p := dt_rtpartfiles "${DT_RTCSRC["$c"]}"; then
 			while IFS= read -r m; do
 				[ -n "$m" ] || continue
 				m := dt_rtkindrel "$m"
-				mine+=$'\n'$m
+				[ "$m" = "$f" ] || mine+=("$m")
 			done <<< "$p"
 		fi
 		for x in "${!DT_SHARED[@]}"; do
@@ -357,7 +358,7 @@ fn dt_rtwantlist(int c) {
 			elif [ -z "$f" ]; then
 				[ -z "${DT_SHARED["$x"]-}" ] || continue
 			else
-				dt_rtaudhas "$a" "$mine" || continue
+				dt_rtaudhas "$a" "${mine[@]}" || continue
 			fi
 			out+=${out:+$'\t'}$x
 			DT_RTWANTSET["-$f $x"]=1
@@ -368,13 +369,14 @@ fn dt_rtwantlist(int c) {
 }
 
 # Whether a reader list a (DT_RTAUD's, space-separated, its paths may hold
-# spaces) names any of the files in mine, one a line.
-fn dt_rtaudhas(a, mine) {
+# spaces) names any of the files given after it. Asked once per shared name
+# per file, so it reads nothing and forks nothing.
+fn dt_rtaudhas(a, ...mine) {
 	local m
 
-	while IFS= read -r m; do
-		[ -n "$m" ] && [[ " $a " == *" $m "* ]] && return 0
-	done <<< "$mine"
+	for m in "${mine[@]}"; do
+		[[ " $a " == *" $m "* ]] && return 0
+	done
 	return 1
 }
 
