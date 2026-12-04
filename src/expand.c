@@ -111,6 +111,14 @@ const char *xval(sh *s, const char *k)
 			int i = k[0] - '0';
 			return i >= 1 && i <= s->ac ? s->av[i - 1] : 0;
 		}
+	} else if (isdigit((unsigned char)k[0])) {
+		const char *e = k;
+		long i = 0;
+
+		while (isdigit((unsigned char)*e) && i <= s->ac)
+			i = i * 10 + (*e++ - '0');
+		if (!*e || isdigit((unsigned char)*e))
+			return i >= 1 && i <= s->ac ? s->av[i - 1] : 0;
 	}
 	{
 		const char *r = hibr_get(s, k);
