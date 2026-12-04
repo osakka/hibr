@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.99.569
+
+**A catalogue app's Control Panel pane reaches the app again** (Gitea #672,
+#673). The Browser's pane said the Browser was not loaded and its toggles
+did nothing; once that was fixed, Images and GPU stuck after the first
+press. Two causes. The pane's file also registers the pane's typing dialog,
+and the desktop started that dialog from the pane's file -- a process with
+the pane and not its bundle. And a setting a catalogue app added after the
+desktop's own table of readers was made was saved and never sent back to the
+app's process. A part that registers an app now starts as its bundle, and a
+process is sent what any file of its bundle keeps or reads, worked out once
+per file in the process (the first version read a list per shared name, and
+held the desktop 300-460 ms; the gate caught it).
+
 ## 0.99.568
 
 **`listen` serves TLS** (`listen -s CERT KEY`). Each connection's handshake
