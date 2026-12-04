@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.99.571
+
+**A bundle's dialog keeps its Edit menu in step with its field** (Gitea
+#672). A bundle's part runs in the bundle's process, and the desktop took
+menus only from the file that registered an app -- so the empty menus a
+dialog with a text field sends, which say whether Copy, Cut and Paste
+apply, were refused as another file's whenever that dialog belonged to a
+bundle's part: the Browser's Web App and field dialogs among them, which
+then went by the desktop's guess. It asks whether the process sending is
+the one that file's app runs in.
+
 ## 0.99.570
 
 **`bytes`: text as bytes** (Gitea #641). `bytes len` counts bytes where
