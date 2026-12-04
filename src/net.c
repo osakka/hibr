@@ -47,6 +47,7 @@ struct tlsapi {
 	int (*pending)(const void *);
 	int (*haspending)(const void *);
 	int (*write)(void *, const void *, int);
+	int (*geterr)(const void *, int);
 	int (*shutdown)(void *);
 	unsigned long (*err_get)(void);
 	const char *(*err_str)(unsigned long);
@@ -129,6 +130,7 @@ int tls_load(void)
 	tls.pending = dlsym(tls_lib, "SSL_pending");
 	tls.haspending = dlsym(tls_lib, "SSL_has_pending");
 	tls.write = tls_sym(tls_lib, "SSL_write", &bad);
+	tls.geterr = tls_sym(tls_lib, "SSL_get_error", &bad);
 	tls.shutdown = tls_sym(tls_lib, "SSL_shutdown", &bad);
 	/* Optional, like the error strings. It has been in libssl since long
 	   before any version this can load; a library without it cannot
@@ -653,14 +655,37 @@ void *tls_srvctx(const char *cert, const char *key, const char **why)
 	return 0;
 }
 
-/* Pump plaintext between a socket pair and an established TLS connection, draining all libssl holds after each read (a kept connection stranded a record's tail, #223), then end the relay. */
+/* Whether a TLS call that answered r <= 0 only wants the socket again (SSL_ERROR_WANT_READ or _WRITE): the event it waited on was a record carrying no data, or the send buffer was full -- not an end. */
+int tls_again(void *ssl, int r)
+{
+	int e = tls.geterr(ssl, r);
+
+	return e == 2 || e == 3;
+}
+
+/* Wait until the socket is ready for what a TLS call asked; 0 on an error that is not a signal. */
+int tls_wait(int sock, void *ssl, int r)
+{
+	struct pollfd p;
+
+	p.fd = sock;
+	p.events = tls.geterr(ssl, r) == 3 ? POLLOUT : POLLIN;
+	while (poll(&p, 1, -1) < 0)
+		if (errno != EINTR)
+			return 0;
+	return 1;
+}
+
+/* Pump plaintext between a socket pair and an established TLS connection, draining all libssl holds after each read (a kept connection stranded a record's tail, #223), then end the relay. The socket does not block: a readable socket may hold only a record with no data -- a TLS 1.3 session ticket arriving while a body is sent -- and a blocking SSL_read then waited for data nobody was sending, so the body stopped mid-way. */
 void tls_pump(int plain, int sock, void *ssl)
 {
 	struct pollfd pf[2];
 	char *buf;
-	long n;
+	long n, off;
+	int r;
 
 	buf = xm(HIBR_IOCH);
+	fcntl(sock, F_SETFL, fcntl(sock, F_GETFL) | O_NONBLOCK);
 	for (;;) {
 		pf[0].fd = plain;
 		pf[0].events = POLLIN;
@@ -677,14 +702,25 @@ void tls_pump(int plain, int sock, void *ssl)
 				continue;
 			if (n <= 0)
 				break;
-			if (tls.write(ssl, buf, (int)n) <= 0)
-				break;
+			for (off = 0; off < n;) {
+				r = tls.write(ssl, buf + off, (int)(n - off));
+				if (r > 0) {
+					off += r;
+					continue;
+				}
+				if (!tls_again(ssl, r) || !tls_wait(sock, ssl, r))
+					goto done;
+			}
 		}
 		if (pf[1].revents & (POLLIN | POLLHUP | POLLERR)) {
 			for (;;) {
-				n = tls.read(ssl, buf, HIBR_IOCH);
-				if (n <= 0)
+				r = tls.read(ssl, buf, HIBR_IOCH);
+				if (r <= 0) {
+					if (tls_again(ssl, r))
+						break;
 					goto done;
+				}
+				n = r;
 				if (hibr_wrall(plain, buf, (size_t)n) != n)
 					goto done;
 				if (tls.pending && tls.pending(ssl) > 0)

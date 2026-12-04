@@ -197,6 +197,19 @@ try:
                      't; fetch https://localhost:%d/text; echo "rc $?"' % (os.path.join(D, "c.pem"), S, S))
     check("a connection kept for one CA file is not handed to a request made without it",
           out.startswith("hello\nrc 0\n") and out.endswith("rc 1\n"), out + err)
+    body = os.path.join(D, "tlsbody")
+    blob = ("é—日本✓xyz" * 16000 + "abcdefgh" * 34000).encode()
+    open(body, "wb").write(blob)
+    sums = []
+    for _ in range(3):
+        out, err, _ = hb('r := fetch post -k https://localhost:%d/echo -f %s; '
+                         'json parse e "${r["body"]}"; printf "%%s" "${e["body"]}" > %s.got; echo "rc $?"'
+                         % (S, body, body))
+        got = open(body + ".got", "rb").read() if os.path.exists(body + ".got") else b""
+        sums.append(got.decode("utf-8", "replace").encode("latin-1", "replace") == blob or
+                    got == blob.decode("latin-1").encode("utf-8"))
+    check("a 544 kB body over TLS arrives whole, three times: a record with no data (a session ticket) no longer stops the send",
+          all(sums), (sums, err[-300:]))
 
     # The C interface, as a module asks for it: streamed, then cancelled.
     so = os.path.join(D, "fqtest.so")
@@ -257,4 +270,4 @@ finally:
         p.wait()
     shutil.rmtree(D, True)
 
-report(30)
+report(31)
