@@ -58,7 +58,7 @@ declare -gA DT_RTLINE
 DT_RTWATCH=
 # The file each connection's launch named, as the kind folder sees it: who
 # it is sent what (dt_rtwants).
-declare -gA DT_RTCFILE
+declare -gA DT_RTCFILE DT_RTCSRC
 # The zygote (ADR 0050): the one prepared host every app process is forked
 # from, its process and the desktop's end of its channel, and whether it has
 # said it speaks this desktop's protocol and version. App processes are its
@@ -330,7 +330,7 @@ fn dt_rtwants(int c, name) {
 declare -gA DT_RTWANTOF DT_RTWANTSET
 DT_RTWANTN=0
 fn dt_rtwantlist(int c) {
-	local f=${DT_RTCFILE["$c"]-} x a out=
+	local f=${DT_RTCFILE["$c"]-} x a m p out= mine
 
 	if [ "$DT_RTWANTN" != "${#DT_SHARED[@]}" ]; then
 		DT_RTWANTOF=()
@@ -339,6 +339,17 @@ fn dt_rtwantlist(int c) {
 	fi
 	[ -n "$f" ] && [ -n "${DT_RTKNOWN["$f"]+x}" ] || f=
 	if [ -z "${DT_RTWANTOF["-$f"]+x}" ]; then
+		# A bundle is one process: what any of its members reads is its
+		# process's to be sent, as its own file's is (a pane that keeps
+		# a setting its app's file does not name).
+		mine=$f
+		if [ -n "$f" ] && [ -n "${DT_RTCSRC["$c"]-}" ] && p := dt_rtpartfiles "${DT_RTCSRC["$c"]}"; then
+			while IFS= read -r m; do
+				[ -n "$m" ] || continue
+				m := dt_rtkindrel "$m"
+				mine+=$'\n'$m
+			done <<< "$p"
+		fi
 		for x in "${!DT_SHARED[@]}"; do
 			a=${DT_RTAUD["$x"]-}
 			if [ "$a" = "*" ]; then
@@ -346,7 +357,7 @@ fn dt_rtwantlist(int c) {
 			elif [ -z "$f" ]; then
 				[ -z "${DT_SHARED["$x"]-}" ] || continue
 			else
-				case " $a " in *" $f "*) ;; *) continue ;; esac
+				dt_rtaudhas "$a" "$mine" || continue
 			fi
 			out+=${out:+$'\t'}$x
 			DT_RTWANTSET["-$f $x"]=1
@@ -354,6 +365,17 @@ fn dt_rtwantlist(int c) {
 		DT_RTWANTOF["-$f"]=$out
 	fi
 	ret "${DT_RTWANTOF["-$f"]}"
+}
+
+# Whether a reader list a (DT_RTAUD's, space-separated, its paths may hold
+# spaces) names any of the files in mine, one a line.
+fn dt_rtaudhas(a, mine) {
+	local m
+
+	while IFS= read -r m; do
+		[ -n "$m" ] && [[ " $a " == *" $m "* ]] && return 0
+	done <<< "$mine"
+	return 1
 }
 
 # The pass: what the variable table says changed since the last one, sent to
@@ -961,7 +983,7 @@ fn dt_rtdrop(int c, why = "") {
 	# stamp the desktop after the exec takes over.
 	[ -z "${DT_RTCSTAMP["$c"]-}" ] || [ -n "${DT_RSKEEPC["$c"]+x}" ] || command rm -f -- "${DT_RTCSTAMP["$c"]}"
 	unset DT_RTCSTAMP["$c"]
-	unset DT_RTC["$c"] DT_RTBUF["$c"] DT_RTMORE["$c"] DT_RTPEND["$c"] DT_RTCTOK["$c"] DT_RTCFILE["$c"] DT_RTCAPPS["$c"] DT_RVWITH["$c"]
+	unset DT_RTC["$c"] DT_RTBUF["$c"] DT_RTMORE["$c"] DT_RTPEND["$c"] DT_RTCTOK["$c"] DT_RTCFILE["$c"] DT_RTCSRC["$c"] DT_RTCAPPS["$c"] DT_RVWITH["$c"]
 	unset DT_RTPENDB["$c"] DT_RTPENDT["$c"] DT_RTCPID["$c"]
 	# Gone first, so nothing below says anything more to it: then its
 	# cells channel and its windows.
@@ -1266,6 +1288,7 @@ fn dt_rtmsg(int c, line) {
 		DT_RTCSTAMP["$c"]=${DT_RTLSTAMP["$x"]-}
 		unset DT_RTLSTAMP["$x"] DT_RTLKEPT["$x"]
 		DT_RTCFILE["$c"]=
+		DT_RTCSRC["$c"]=${DT_RTLFILE["$x"]-}
 		[ -z "${DT_RTLFILE["$x"]-}" ] || DT_RTCFILE["$c"] := dt_rtkindrel "${DT_RTLFILE["$x"]}"
 		unset DT_RTLAUNCH["$x"] DT_RTLFILE["$x"] DT_RTLTIME["$x"] DT_RTLPID["$x"]
 		[ "${a[3]-}" = "$who" ] ||

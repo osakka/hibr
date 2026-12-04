@@ -397,7 +397,7 @@ fn dt_regmakes(file) {
 # installable's to call into. An installable it would register (DT_REGINST)
 # is not made: a library shared by two would make it twice, each theirs.
 fn dt_regread(file, as = "") {
-	local i j n st=0 k who=${as:-$file}
+	local i j n st=0 k rel who=${as:-$file}
 	local -a w
 
 	dt_regrec "$file" || return 1
@@ -427,6 +427,19 @@ fn dt_regread(file, as = "") {
 			w+=("${DT_REGREC["regs"][$i][$j]}")
 		done
 		if [ "$n" = dt_keep ]; then
+			# The file reads what it keeps, whatever the generated table
+			# (mirrors.hibr) knew when it was made: a setting an app
+			# added since was saved and never sent back to its process.
+			if [ -z "$as" ]; then
+				rel := dt_rtkindrel "$file"
+				for k in "${w[@]}"; do
+					[ "${DT_RTAUD["$k"]-}" != "*" ] || continue
+					[[ " ${DT_RTAUD["$k"]-} " == *" $rel "* ]] && continue
+					DT_RTAUD["$k"]="${DT_RTAUD["$k"]-}${DT_RTAUD["$k"]:+ }$rel"
+					DT_RTWANTOF=()
+					DT_RTWANTSET=()
+				done
+			fi
 			for k in "${w[@]}"; do
 				[ -z "${!k+x}" ] || continue
 				if [ -n "${DT_REGREC["defs"]["$k"]+x}" ]; then

@@ -193,6 +193,17 @@ for app, pane, n in ((TB3, TB3P, "tb3"), (TB4, TB4P, "tb4")):
                           'command -v dt_app > /dev/null && dt_app %sd "%s Dialog" 6 30 "" "" fixed hidden\n'
                           'fn %sp_draw(int id, int h, int w, int bx) { console put -p "w$id" 1 "$bx" "%s"; }\n'
                           % (n, n.upper(), n, n.upper(), n, n))
+# A bundle the generated table (mirrors.hibr) already knows, as a catalogue
+# app is: its pane keeps a setting the table does not list -- one the app
+# added after the table was made, as the Browser's BW_IMAGES (Gitea #673).
+TB5, TB5P = os.path.join(ROOT, "apps", "tb5.hibr"), os.path.join(ROOT, "control-panel", "tb5p.hibr")
+open(TB5, "w").write('# part: control-panel/tb5p.hibr\ncommand -v dt_app > /dev/null && dt_app tb5 "TB5" 10 30\n')
+open(TB5P, "w").write(r'''command -v cp_pane > /dev/null && cp_pane tb5p "TB5 Pane" "+"
+TB5_V="${TB5_V-a}"
+command -v dt_keep > /dev/null && dt_keep TB5_V
+fn tb5p_draw(int id, int h, int w, int bx) { console put -p "w$id" 1 "$bx" "tb5"; }
+fn tb5p_say() { printf 'tb5 %%s %%s\n' "$$" "$TB5_V" >> %s; }
+''' % SAID)
 # Another's: a pane and an item no bundle declares, and a pane that holds
 # its process a quarter of a second each time it draws, and TICKS of its
 # processor time on a click -- counted on the processor, since that is how
@@ -243,8 +254,8 @@ dt_close
 # The session: the panel first, the platform's, which dt_regload sources;
 # then every installable read, as the desktop reads one -- each bundle's app
 # before its parts, whose headers say whose they are.
-HOSTED = "\n".join("dt_regload %s" % f for f in (
-    PANEL, MOUSE, APP, BPANE, BBAR, OPANE, OBAR, SPANE, DATETIME, TERM, APP2, SHP, TB3, TB3P, TB4, TB4P))
+HOSTED = 'DT_RTKNOWN["apps/tb5.hibr"]=1\n' + "\n".join("dt_regload %s" % f for f in (
+    PANEL, MOUSE, APP, BPANE, BBAR, OPANE, OBAR, SPANE, DATETIME, TERM, APP2, SHP, TB3, TB3P, TB4, TB4P, TB5, TB5P))
 
 
 def session(name, body, env=None):
@@ -434,6 +445,19 @@ do(t, 'dt_rthost tb4d')
 time.sleep(0.5)
 check("and that app's window starts its bundle's app too",
       "tb4" in startedfor(t) and "tb4d" not in startedfor(t), (startedfor(t), log(t)[-800:]))
+# A setting a bundle's part keeps, changed in the desktop, reaches the
+# bundle's process though the generated table never listed it (Gitea #673):
+# kept, saved, and then read back stale was every Browser toggle after the
+# first.
+do(t, 'dt_rthost tb5')
+waitfor(t, '[ -n "$(for c in "${!DT_RTC[@]}"; do [ "${DT_RTC[$c]}" = tb5 ] && echo y; done)" ]')
+do(t, 'TB5_V=changed')
+time.sleep(0.5)
+do(t, 'for c in "${!DT_RTC[@]}"; do [ "${DT_RTC[$c]}" = tb5 ] && dt_rttell "${DT_RTCTOK[$c]}" tb5p_say; done; :')
+check("a setting a bundle's part keeps, changed in the desktop, reaches the "
+      "bundle's process though the generated table never listed it (Gitea #673)",
+      penwait(lambda: any(l.startswith("tb5 ") and l.endswith(" changed") for l in said())),
+      ([l for l in said() if l.startswith("tb5 ")], log(t)[-800:]))
 # The second bundle, which has the shared part too: it stays the first's.
 do(t, "dt_rthost tbun2")
 check("a part two bundles declare stays the first process's while it runs, "
@@ -787,7 +811,7 @@ check("after Restart Desktop a bar item whose process was kept is back on "
       onscreen(t, "B:", 15) and "app process" in log(t) and " (tbun) kept" in log(t),
       (hooks0, said()[-6:], t.screen().text()[:240], log(t)[-1500:]))
 t.close()
-for f in (APP, APP2, SHP, BPANE, BBAR, OPANE, OBAR, SPANE, TERM, TB3, TB3P, TB4, TB4P, SAID, t.mark, SAID + ".pend",
+for f in (APP, APP2, SHP, BPANE, BBAR, OPANE, OBAR, SPANE, TERM, TB3, TB3P, TB4, TB4P, TB5, TB5P, SAID, t.mark, SAID + ".pend",
           scratch("hostparts-hosted.hibr")):
     if os.path.exists(f):
         os.unlink(f)
@@ -947,4 +971,4 @@ except OSError:
     pass
 import shutil
 shutil.rmtree(CONF, ignore_errors=True)
-report(52)
+report(53)
