@@ -286,6 +286,18 @@ for name, size in (("larger", "2 30 100"), ("smaller", "2 10 40")):
 tk, log = guard([GOOD, b"w w1 1\nm 0 0 24 80 1 2\nr 22 0 0 0 0 0 0 2 ok\ne\n"])
 check("a move within the view is applied with its frame",
       tk and set(x[3] for x in tk) == {0} and sum(x[0] for x in tk) == 2, log)
+# A picture line that cannot be placed -- a negative row, the owner's Video
+# when the X primary moved (2026-12-04), or no size -- is let go and logged,
+# its frame applied: one bad picture is a missing picture, never the app's
+# whole channel cut and the app ended.
+for name, line in (("a negative row", b"p 3 -2 0 4 10"),
+                   ("no height", b"p 3 1 0 0 10"),
+                   ("a removal of no slot", b"x 0")):
+    tk, log = guard([GOOD, b"w w1 1\n" + line + b"\nr 1 0 0 0 0 0 0 2 ok\ne\n"])
+    check("a picture line with %s is let go, the connection kept and its "
+          "frame applied" % name,
+          tk and set(x[3] for x in tk) == {0} and sum(x[0] for x in tk) == 2,
+          log)
 tk, log = guard([GOOD, b"w w1 1\nm 20 0 10 80 1 2\nr 1 0 0 0 0 0 0 2 ok\ne\n"])
 check("a move past the view's edge is let go, its frame applied",
       tk and set(x[3] for x in tk) == {0} and sum(x[0] for x in tk) == 2, log)
@@ -296,4 +308,4 @@ check("a pass reads at most CN_CWPASS and leaves the rest for the next",
       len(by) >= 3 and max(by) <= 262144 + 4096 and
       sum(x[0] for x in tk) == 8001, log)
 
-report(59)
+report(62)

@@ -601,6 +601,8 @@ int cw_alpha(const char *pane, int row, int col, int h, int w,
 		return 0;
 	r = prow + row - v->row;
 	c = pcol + col;
+	if (r < 0 || c < 0)
+		return 0;
 	sum = cn_hash(rgba, n, 2166136261u);
 	for (i = 0; i < cw_pics.n; i++) {
 		cw_pic *x = cw_pics.p[i];
@@ -680,6 +682,8 @@ int cw_image(const char *pane, int row, int col, int h, int w,
 		return 0;
 	r = prow + row - v->row;
 	c = pcol + col;
+	if (r < 0 || c < 0)
+		return 0;
 	sum = cn_hash(rgb, (size_t)iw * ih * 3, 2166136261u);
 	for (i = 0; i < cw_pics.n; i++) {
 		cw_pic *x = cw_pics.p[i];
@@ -767,6 +771,8 @@ int cw_imgdma(const char *pane, int row, int col, int h, int w, unsigned sid,
 		return 0;
 	r = prow + row - v->row;
 	c = pcol + col;
+	if (r < 0 || c < 0)
+		return 0;
 	for (i = 0; i < cw_pics.n; i++)
 		if (((cw_pic *)cw_pics.p[i])->sid == sid)
 			p = cw_pics.p[i];
@@ -2118,15 +2124,15 @@ int cw_take(cw_conn *k)
 			cw_broke(k, "a field that is not a number");
 			break;
 		}
-		if (kind == 'p' && (cw_fields(&q, nl + 1, 5, "ddddd", f) != 1 ||
-				    q != nl || !f[0] || !f[3] || !f[4])) {
-			cw_broke(k, "a picture not as the record has it");
-			break;
-		}
-		if (kind == 'x' && (cw_fields(&q, nl + 1, 1, "d", f) != 1 ||
-				    q != nl || !f[0])) {
-			cw_broke(k, "a picture not as the record has it");
-			break;
+		if ((kind == 'p' && (cw_fields(&q, nl + 1, 5, "ddddd", f) != 1 ||
+				     q != nl || !f[0] || !f[3] || !f[4])) ||
+		    (kind == 'x' && (cw_fields(&q, nl + 1, 1, "d", f) != 1 ||
+				     q != nl || !f[0]))) {
+			lg(HIBR_LERR, "cells: connection %d: a picture not as "
+				      "the record has it, skipped: %.*s", k->fd,
+			   (int)(nl - ln > 60 ? 60 : nl - ln), ln);
+			done = pos;
+			continue;
 		}
 		if (kind == 'm' && (cw_fields(&q, nl + 1, 6, "dddddd", f) != 1 ||
 				    q != nl || !f[3] || f[4] > 1 || !f[5] ||
