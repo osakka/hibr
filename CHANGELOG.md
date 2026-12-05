@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.99.574
+
+**One picture an app cannot place no longer ends the app.** The desktop
+cut an app's whole drawing channel over a single picture record it could
+not read, so the app was let go and closed: the owner's Video "quit" the
+moment the display's primary screen changed. The desktop now skips such a
+record, logs its first bytes, and the app goes on; and an app's process
+never records a picture at a negative row or column, drawing cells there
+instead. What made that record is not known yet; the log line will say.
+
 ## 0.99.573
 
 **A large body sent over HTTPS no longer stops part-way.** `fetch post`,
