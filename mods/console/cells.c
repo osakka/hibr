@@ -1216,7 +1216,7 @@ long cw_flush(void)
 		if (hibr_wrall(cw_afd, o.p, o.n) < 0) {
 			int e = errno;
 
-			if ((e == EPIPE || e == ECONNRESET) && cw_deskgone()) {
+			if ((e == EPIPE || e == ECONNRESET) && cw_deskgoing()) {
 				if (!cw_gonesaid)
 					lg(HIBR_LINF, "cells: the desktop has closed down (%s); its last frame from here is not sent",
 					   cw_peer ? cw_peer : "its process has ended");
@@ -1286,6 +1286,25 @@ int cw_deskgone(void)
 	if (stat(cw_peer, &st) < 0)
 		return errno == ENOENT;
 	return st.st_dev != cw_peerdev || st.st_ino != cw_peerino;
+}
+
+/* Whether the desktop has closed down, giving one that is ending a moment
+   to finish: a killed process's sockets close before it is a zombie, so the
+   end of the channel can be seen while the process still reads as running,
+   which under load was an error logged for a desktop that was only dying.
+   Bounded at CW_GONEMS, and only asked once the channel has failed. */
+int cw_deskgoing(void)
+{
+	int i;
+
+	for (i = 0; i <= CW_GONEMS / 10; i++) {
+		if (cw_deskgone())
+			return 1;
+		if (!cw_peerpid)
+			return 0;
+		usleep(10000);
+	}
+	return 0;
 }
 
 /* Whether process pid has ended: gone, or a zombie its parent has not

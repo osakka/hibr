@@ -462,6 +462,11 @@ void cn_cellext(cn_cell *c, const char *t, size_t n);
 int cn_gband(int row);
 int cn_same(const cn_cell *a, const cn_cell *b);
 void cn_transget(unsigned *fb, unsigned *mat);
+/* How long an app waits, after its channel fails, for the desktop's process
+   to finish ending before it calls the failure an error (cw_deskgoing). */
+#ifndef CW_GONEMS
+#define CW_GONEMS 250
+#endif
 /* The cell record's bounds (ADR 0050, "The cell record"): bytes read from a
    connection a pass, the longest line, the most a run of one cell takes,
    one cell's text, a URI, the URIs live on a connection together, the link
@@ -509,6 +514,7 @@ unsigned cn_hash(const void *p, size_t n, unsigned h);
 long cw_flush(void);
 void cw_peerat(int fd);
 int cw_deskgone(void);
+int cw_deskgoing(void);
 int cw_pidgone(long pid);
 void cw_size(int *rows, int *cols);
 void cw_tsnow(int pct, unsigned fb, unsigned mat);
