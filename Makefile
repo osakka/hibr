@@ -235,8 +235,8 @@ $(B)/mods/hcal.so: mods/hcal/hcal.c mods/jsondir.c mods/jsondir.h include/hibr.h
 $(B)/mods/salat.so: mods/salat/salat.c mods/jsondir.c mods/jsondir.h include/hibr.h | $(B)/mods
 	$(CC) $(CFLAGS) -DHIBR_SHAREDIR=\"$(SHAREDIR)\" $(SOFLAGS) -o $@ mods/salat/salat.c mods/jsondir.c -lm
 
-$(B)/mods/bytes.so: mods/bytes.c mods/b64.c mods/b64.h include/hibr.h | $(B)/mods
-	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ mods/bytes.c mods/b64.c
+$(B)/mods/bytes.so: mods/bytes.c mods/b64.c mods/b64.h mods/sha256.c mods/sha256.h include/hibr.h | $(B)/mods
+	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ mods/bytes.c mods/b64.c mods/sha256.c
 
 $(B)/mods/vw.so: mods/vw/vw.c mods/b64.c mods/b64.h include/hibr.h | $(B)/mods
 	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ mods/vw/vw.c mods/b64.c $(DLLIB)
