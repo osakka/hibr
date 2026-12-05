@@ -30,7 +30,7 @@ releases).
     make TLS=0           # compile TLS out entirely
     make CC=gcc OPT=-O2  # optimised: ~20% smaller text, ~45% faster, not the default
     make check           # = tests/run.sh
-    make check-all       # = tests/all.py: every suite, side by side, ~21 min on 4 cores
+    make check-all       # = tests/all.py: every suite, side by side, ~22 min on 4 cores, two suites a core
     make install         # PREFIX=/usr/local, modules to $(PREFIX)/lib/hibr,
                          # the desktop to $(PREFIX)/share/hibr/desktop,
                          # `desktop`, `catalogue` and `vw` launchers to

@@ -1936,6 +1936,59 @@ def report(total=None):
     sys.exit(1 if FAIL else 0)
 
 
+def _prof():
+    """HIBR_TESTPROF=FILE: every outermost wait a suite asks of a Term is a
+    line in FILE -- what, seconds, whether it ran to its deadline, and the
+    suite line that asked -- so the time a gate spends waiting can be
+    ranked by call site rather than guessed (tools/testprof.py sums it)."""
+    out = os.environ.get("HIBR_TESTPROF")
+    if not out:
+        return
+    here = os.path.abspath(__file__)
+    depth = [0]
+
+    def site():
+        f = sys._getframe(2)
+        while f and os.path.abspath(f.f_code.co_filename) == here:
+            f = f.f_back
+        if not f:
+            return "?"
+        return "%s:%d %s" % (os.path.basename(f.f_code.co_filename),
+                             f.f_lineno, f.f_code.co_name)
+
+    def wrap(name, full):
+        real = getattr(Term, name)
+
+        def run(self, *a, **k):
+            depth[0] += 1
+            t = time.time()
+            try:
+                return real(self, *a, **k)
+            finally:
+                depth[0] -= 1
+                if depth[0] == 0:
+                    took = time.time() - t
+                    lim = full(a, k)
+                    ran = "full" if lim and took >= lim * 0.9 else "-"
+                    fd = os.open(out, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+                    os.write(fd, ("%s\t%.3f\t%s\t%s\n" % (name, took, ran, site())).encode())
+                    os.close(fd)
+        setattr(Term, name, run)
+
+    def arg(i, key, dflt):
+        return lambda a, k: k.get(key, a[i] if len(a) > i else dflt)
+    wrap("__init__", lambda a, k: None)
+    wrap("send", lambda a, k: None)
+    wrap("collect", arg(0, "t", 0.3))
+    wrap("until", lambda a, k: arg(1, "tries", 40)(a, k) * arg(2, "step", 0.1)(a, k))
+    wrap("until_idle", arg(0, "timeout", 5.0))
+    wrap("wait", arg(0, "timeout", 2.0))
+    wrap("quit", arg(1, "wait", 1.2))
+
+
+_prof()
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if not a:

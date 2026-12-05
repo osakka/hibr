@@ -6435,7 +6435,11 @@ t1.send(press(cp[0], cp[1]))
 sc = t1.screen()
 dpy = sc.find("Displays")
 t1.send(press(dpy[0], dpy[1]))
-sc = t1.screen()
+# The pane is drawn by the Control Panel's own process, after the frame the
+# click's marker names: wait for the thing, bounded (eight suites at once
+# read the pane before it was drawn, 2026-12-05).
+sc = t1.until(lambda s: s.find(primary) is not None and s.find(joined) is not None
+              and s.find("New Programs Open On:") is not None, tries=150)
 check("the Displays pane draws both attached displays by name",
       sc.find(primary) is not None and sc.find(joined) is not None, sc)
 prim = sc.find("Primary:")

@@ -189,7 +189,10 @@ check("an idle desktop is not listening for app processes until one is started",
       "app runtime: listening" not in log(), log()[-300:])
 
 do('dt_rtlisten; dt_rtspawn demo %s %s' % (GOOD, GOOD))
-sc = t.until("second note", tries=80, step=0.1)
+# Bounded at 30 s: an app process starting under a loaded gate (eight suites
+# at once, 2026-12-05) took more than the 8 s this once allowed, and the
+# three checks after this one read nothing then. A pass costs no more.
+sc = t.until("second note", tries=300, step=0.1)
 said = open(SAID).read() if os.path.exists(SAID) else ""
 check("an app process sourcing only the runtime says hello and is answered",
       said.startswith("ok: "), said)

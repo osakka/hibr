@@ -104,7 +104,13 @@ def main():
     # files live in its own scratch home, removed when it exits, and one
     # that appears here anyway is a leak to name rather than to let pile up.
     before = leftovers()
-    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+    # HIBR_TESTJOBS: how many suites at once, two a core by default. The
+    # suites mostly wait (a pty suite alone used 2-64% of a core), so twice
+    # the cores finished every suite in 1342 s where one a core took over
+    # 2000 (2026-12-05); the checks that failed under it waited a fixed time.
+    jobs = (int(os.environ.get("HIBR_TESTJOBS") or 0) or
+            2 * (os.cpu_count() or 2))
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
         for name, good, summary, bad, took in pool.map(one, want):
             ok = ok and good
             print("%-10s %-4s %-28s %5.0fs" % (name, "ok" if good else "FAIL",
