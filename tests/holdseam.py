@@ -431,14 +431,83 @@ sized(gp, 16, 50, {"top": [0, 0, 16, 50], "low": [16, 0, 16, 50], "side": [0, 50
 grown = sized(gr, 36, 60, {"top": [0, 0, 16, 50], "low": [16, 0, 16, 50], "side": [0, 50, 36, 60]})
 check("a grid that grows moves the display below it down and the one beside "
       "it across by as much, and nothing overlaps", grown, where())
-b1 = sized(gp, 12, 40, {"top": [0, 0, 16, 50], "low": [16, 0, 12, 40], "side": [0, 40, 36, 60]})
-b2 = sized(gr, 30, 50, {"top": [0, 0, 16, 50], "low": [16, 0, 12, 40], "side": [0, 40, 30, 50]})
+# Shrunk back in another order, side stays right of top, which is still 50
+# wide, rather than sliding over it as low narrows: it was placed beside
+# both, so it is beside whichever reaches further.
+b1 = sized(gp, 12, 40, {"top": [0, 0, 16, 50], "low": [16, 0, 12, 40], "side": [0, 50, 36, 60]})
+# Resized either side of `hold upgrade`: the arrangement is worked out from
+# where each was placed, which the new server must have been handed.
+subprocess.run([screen.HIBR, "-c", load("hold") + "hold upgrade %s" % gnm],
+               env=dict(os.environ, **genv), capture_output=True)
+b2 = sized(gr, 30, 50, {"top": [0, 0, 16, 50], "low": [16, 0, 12, 40], "side": [0, 50, 30, 50]})
 back = sized(gt, 12, 40, start)
-check("and shrunk back, in another order, each display follows at every "
-      "step and ends where it began", b1 and b2 and back == start, (b1, b2, where()))
+check("and shrunk back, in another order and across hold upgrade, each "
+      "display keeps clear at every step and ends where it began",
+      b1 and b2 and back == start, (b1, b2, where()))
 for t in (gr, gp, gt):
     t.quit(None, 0.3)
 subprocess.run([screen.HIBR, "-c", load("hold") + "hold kill %s" % gnm],
                env=dict(os.environ, **genv), capture_output=True)
+
+# Blit's four (Gitea #409): P with A under it, B right of A, and C right of
+# P over B's corner. Grown P A B C and shrunk P A B C, the old rule left B
+# seven rows below where it started -- carried down by C once wide, never
+# lifted -- and some orders laid one display over another. Every position
+# is worked out from placement now, so the sizes alone say where all are.
+gnm = "hsb-%d" % os.getpid()
+fourt = {}
+for nmd, (r, c) in (("P", (0, 0)), ("A", (17, 0)), ("B", (17, 46)), ("C", (0, 92))):
+    f = os.path.join(D, "f%s.hibr" % nmd)
+    lead = ('hold new -d %s "$HIBR" -c "sleep 120"\nsleep 0.5\n' % gnm) if nmd == "P" else ""
+    open(f, "w").write(load("hold") + lead + 'hold attach -m -n %s %s %d %d\n' % (nmd, gnm, r, c))
+    fourt[nmd] = Term(f, rows=17, cols=46, settle=1.0, cellw=8, cellh=16, env=genv, caps=[])
+    fourt[nmd].collect(0.6 * SLOW)
+
+
+def fwhere():
+    r = subprocess.run([screen.HIBR, "-c", load("hold") + "hold clients %s" % gnm],
+                       env=dict(os.environ, **genv), capture_output=True, text=True)
+    return {w[0]: [int(x) for x in w[1:5]] for w in
+            (l.split() for l in r.stdout.splitlines()) if len(w) >= 5}
+
+
+def fsized(nmd, rows, cols, want):
+    fourt[nmd].resize(rows, cols, 8, 16)
+    return wait(lambda: ([t.collect(0.05) for t in fourt.values()],
+                         fwhere())[1] == want and fwhere(), 4)
+
+
+def meets(d):
+    v = list(d.values())
+    return [(a, b) for i, a in enumerate(v) for b in v[i + 1:]
+            if a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and
+            a[1] < b[1] + b[3] and b[1] < a[1] + a[3]]
+
+
+fstart = wait(lambda: ([t.collect(0.05) for t in fourt.values()],
+                       len(fwhere()))[1] == 4 and fwhere(), 8)
+steps = [("P", 24, 64, {"P": [0, 0, 24, 64], "A": [24, 0, 17, 46], "B": [24, 46, 17, 46], "C": [0, 92, 17, 46]}),
+         ("A", 24, 64, {"P": [0, 0, 24, 64], "A": [24, 0, 24, 64], "B": [24, 64, 17, 46], "C": [0, 92, 17, 46]}),
+         ("B", 24, 64, {"P": [0, 0, 24, 64], "A": [24, 0, 24, 64], "B": [24, 64, 24, 64], "C": [0, 92, 17, 46]}),
+         ("C", 24, 64, {"P": [0, 0, 24, 64], "A": [24, 0, 24, 64], "B": [24, 64, 24, 64], "C": [0, 92, 24, 64]}),
+         ("P", 17, 46, {"P": [0, 0, 17, 46], "A": [17, 0, 24, 64], "B": [24, 64, 24, 64], "C": [0, 92, 24, 64]}),
+         ("A", 17, 46, {"P": [0, 0, 17, 46], "A": [17, 0, 17, 46], "B": [24, 46, 24, 64], "C": [0, 92, 24, 64]}),
+         ("B", 17, 46, {"P": [0, 0, 17, 46], "A": [17, 0, 17, 46], "B": [24, 46, 17, 46], "C": [0, 92, 24, 64]}),
+         ("C", 17, 46, None)]
+seen = []
+for nmd, rows, cols, want in steps:
+    got = fsized(nmd, rows, cols, want or fstart)
+    seen.append((nmd, got or fwhere()))
+check("Blit's four, placed P A B C: as they were",
+      fstart == {"P": [0, 0, 17, 46], "A": [17, 0, 17, 46], "B": [17, 46, 17, 46],
+                 "C": [0, 92, 17, 46]}, fstart)
+check("grown and shrunk back in that order, no display is ever over another "
+      "and each step is where its sizes say", all(g for _, g in seen) and
+      not any(meets(g) for _, g in seen if g), seen)
+check("and they end where they were placed, B back at 17,46", seen[-1][1] == fstart, seen)
+for t in fourt.values():
+    t.quit(None, 0.3)
+subprocess.run([screen.HIBR, "-c", load("hold") + "hold kill %s" % gnm],
+               env=dict(os.environ, **genv), capture_output=True)
 shutil.rmtree(D, True)
-report(16)
+report(19)

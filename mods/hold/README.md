@@ -169,18 +169,23 @@ has not joined yet, which is how `desktop --join` and `tests/desktop.py`
 both stack a union.
 
 A display whose grid changes size -- on Blit, a font made smaller or
-larger -- **keeps the arrangement** (`hd_ufollow`, Gitea #409). A display
-that touched its bottom edge, with columns in common, goes up or down with
-that edge; one that touched its right edge, with rows in common, goes
-across with it; and each one moved takes along whatever touched its own
-edge on that side. Every test is made against where they all were before
-the change, so two stacked displays growing one after the other move the
-display beside both once, not twice, and a sweep of font sizes and back
-ends where it began in any order. A display apart from the one that
-changed is left where a person put it, and a mirror (two at one place)
-touches no edge. Before this the grid that grew lay over the next
-display's first rows, which then showed the other display's menu bar and
-windows a second time, and a grid that shrank left rows no display shows.
+larger -- **keeps the arrangement** (`hd_ufollow`, Gitea #409). Where each
+display was placed, and how large it was then, is kept (taken again for all
+of them whenever one is attached or moved, carried across `hold upgrade`),
+and every resize works every position out from it: a display that sat on
+another's bottom edge goes under it, one on another's right edge goes right
+of it, one level with a neighbour stays level. Then, only ever down or
+right, a display now over another it was not over when placed is moved
+clear of it. So the sizes alone say where everything is, whatever order the
+displays changed size in, and the placed sizes give back the placed
+arrangement. The rule before this moved each neighbour by how far an edge
+moved, judged at each resize, which depended on that order: Blit's four
+displays grown and shrunk back left one seven rows below where it began,
+and some orders laid one display over another. A display apart from the
+rest stays where a person put it, and a mirror (two at one place) stays on
+it. Before any of this the grid that grew lay over the next display's first
+rows, which then showed the other display's menu bar and windows a second
+time, and a grid that shrank left rows no display shows.
 A moved display is repainted whole and the program is told, as `hold move`
 does (`tests/holdseam.py`).
 

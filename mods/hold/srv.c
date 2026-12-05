@@ -358,6 +358,8 @@ int hd_unorm(vec *cls)
 		cn = cls->p[i];
 		cn->row -= mr;
 		cn->col -= mc;
+		cn->prow -= mr;
+		cn->pcol -= mc;
 		free(cn->front);
 		cn->front = 0;
 		cn->imgen = 0;
@@ -413,93 +415,202 @@ int hd_focusin(const char *p, size_t n)
 	return 0;
 }
 
+/* Every display's arrangement as it is now is the one a person made: taken
+   whenever a display is attached or moved, never when one is resized. */
+void hd_place(vec *cls)
+{
+	size_t i;
+	struct hd_cli *c;
+
+	for (i = 0; i < cls->n; i++) {
+		c = cls->p[i];
+		c->prow = c->row;
+		c->pcol = c->col;
+		c->prows = c->rows;
+		c->pcols = c->cols;
+		c->placed = 1;
+	}
+}
+
+/* Whether two rectangles, row col rows cols each, share a cell. */
+int hd_rmeet(const int *a, const int *b)
+{
+	return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] &&
+	       a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+}
+
+/* Where display k goes by what it touched when placed, from where the
+   others are now (cur) at their sizes now (sz): under every display whose
+   bottom edge it sat on, right of every one whose right edge it sat on,
+   else level with the one beside or above it as it was. 1 when it moved.
+   With least, only ever down or right of where it is. */
+int hd_uanchor(size_t n, const int *P, int *cur, const int *sz, size_t k,
+	       int least)
+{
+	size_t x;
+	int r = cur[2 * k], c = cur[2 * k + 1], below = 0, right = 0;
+	int br = 0, rc = 0;
+	long ra = -1, ba = -1;
+
+	for (x = 0; x < n; x++) {
+		const int *p = P + 4 * x, *q = P + 4 * k;
+
+		if (x == k)
+			continue;
+		if (q[0] == p[0] + p[2] && q[1] < p[1] + p[3] &&
+		    p[1] < q[1] + q[3]) {
+			if (!below || cur[2 * x] + sz[2 * x] > br)
+				br = cur[2 * x] + sz[2 * x];
+			below = 1;
+			if (ba < 0 || (p[1] <= q[1] && q[1] < p[1] + p[3]))
+				if (ba < 0 || !(P[4 * ba + 1] <= q[1] &&
+						q[1] < P[4 * ba + 1] + P[4 * ba + 3]))
+					ba = (long)x;
+		}
+		if (q[1] == p[1] + p[3] && q[0] < p[0] + p[2] &&
+		    p[0] < q[0] + q[2]) {
+			if (!right || cur[2 * x + 1] + sz[2 * x + 1] > rc)
+				rc = cur[2 * x + 1] + sz[2 * x + 1];
+			right = 1;
+			if (ra < 0 || (p[0] <= q[0] && q[0] < p[0] + p[2]))
+				if (ra < 0 || !(P[4 * ra] <= q[0] &&
+						q[0] < P[4 * ra] + P[4 * ra + 2]))
+					ra = (long)x;
+		}
+	}
+	if (least) {
+		if (below && br > r)
+			r = br;
+		if (right && rc > c)
+			c = rc;
+	} else {
+		if (below)
+			r = br;
+		else if (ra >= 0)
+			r = cur[2 * ra] + P[4 * k] - P[4 * ra];
+		if (right)
+			c = rc;
+		else if (ba >= 0)
+			c = cur[2 * ba + 1] + P[4 * k + 1] - P[4 * ba + 1];
+	}
+	if (r == cur[2 * k] && c == cur[2 * k + 1])
+		return 0;
+	cur[2 * k] = r;
+	cur[2 * k + 1] = c;
+	return 1;
+}
+
 /* One display's grid changed size -- its font did, on Blit -- and the
-   arrangement is kept: a display that touched its bottom edge with columns
-   in common goes up or down with that edge, one that touched its right
-   edge with rows in common goes with that, and so on down the chain, every
-   test made against where they all were before. Without it a grid that
-   grew lay over the next display's first rows, which showed the other
-   display's menu bar and windows a second time, and one that shrank left
-   rows nobody shows (Gitea #409). A display apart from it is left where a
-   person put it, and one at the same place -- a mirror -- touches no edge.
-   How many moved, each one's own picture dropped as a move drops it. */
+   arrangement a person made is kept (Gitea #409). Every position is worked
+   out again from where each display was placed and what it touched then:
+   one that sat on another's bottom edge goes under it, one on another's
+   right edge goes right of it, one level with a neighbour stays level.
+   Then, only ever down or right, whatever now lies over another display it
+   did not lie over when placed is moved clear of it -- the later one by
+   where they were placed, along the shorter way. A display apart from
+   everything stays where it was put, and one placed at another's place, a
+   mirror, stays on it.
+
+   The arrangement this replaced moved each neighbour by how far an edge
+   moved, judged anew at each resize, so the result depended on the order
+   the displays changed size in: Blit's four displays grown and shrunk
+   again left one seven rows below where it started, over nothing, and
+   some orders laid one over another. From placement, the sizes alone say
+   where everything is: every order of every size, and every mixture of
+   old and new sizes, was swept in a model of this before it was written
+   -- no overlap that was not placed, and the placed sizes give back the
+   placed arrangement. How many moved, each one's own picture dropped as a
+   move drops it. */
 int hd_ufollow(vec *cls, struct hd_cli *cn, int orows, int ocols)
 {
-	size_t n = cls->n, i, k, a, qh = 0, qt = 0;
-	int *g, *mv, *q, eb, er, moved = 0;
+	size_t n = cls->n, i, x, y, pass;
+	int *P, *cur, *sz, moved = 0, ch = 1;
 
 	if (orows <= 0 || ocols <= 0 || (orows == cn->rows && ocols == cn->cols))
 		return 0;
-	g = xm(n * 4 * sizeof *g);
-	mv = xm(n * 3 * sizeof *mv);
-	q = xm((2 * n + 1) * 3 * sizeof *q);
+	P = xm(n * 4 * sizeof *P);
+	cur = xm(n * 2 * sizeof *cur);
+	sz = xm(n * 2 * sizeof *sz);
 	for (i = 0; i < n; i++) {
 		struct hd_cli *c = cls->p[i];
 
-		g[4 * i] = c->row;
-		g[4 * i + 1] = c->col;
-		g[4 * i + 2] = c == cn ? orows : c->rows;
-		g[4 * i + 3] = c == cn ? ocols : c->cols;
-		mv[3 * i] = c == cn ? 3 : 0;
-		mv[3 * i + 1] = mv[3 * i + 2] = 0;
-		if (c == cn) {
-			q[0] = (int)i;
-			q[1] = cn->rows - orows;
-			q[2] = cn->cols - ocols;
-			qt = 1;
+		if (!c->placed) {
+			c->prow = c->row;
+			c->pcol = c->col;
+			c->prows = c == cn ? orows : c->rows;
+			c->pcols = c == cn ? ocols : c->cols;
+			c->placed = 1;
 		}
+		P[4 * i] = c->prow;
+		P[4 * i + 1] = c->pcol;
+		P[4 * i + 2] = c->prows;
+		P[4 * i + 3] = c->pcols;
+		cur[2 * i] = c->prow;
+		cur[2 * i + 1] = c->pcol;
+		sz[2 * i] = c->rows;
+		sz[2 * i + 1] = c->cols;
 	}
-	while (qh < qt) {
-		a = (size_t)q[3 * qh];
-		eb = q[3 * qh + 1];
-		er = q[3 * qh + 2];
-		qh++;
-		for (k = 0; k < n; k++) {
-			if (k == a)
-				continue;
-			if (eb && !(mv[3 * k] & 1) &&
-			    g[4 * k] == g[4 * a] + g[4 * a + 2] &&
-			    g[4 * k + 1] < g[4 * a + 1] + g[4 * a + 3] &&
-			    g[4 * a + 1] < g[4 * k + 1] + g[4 * k + 3]) {
-				mv[3 * k] |= 1;
-				mv[3 * k + 1] = eb;
-				q[3 * qt] = (int)k;
-				q[3 * qt + 1] = eb;
-				q[3 * qt + 2] = 0;
-				qt++;
-			}
-			if (er && !(mv[3 * k] & 2) &&
-			    g[4 * k + 1] == g[4 * a + 1] + g[4 * a + 3] &&
-			    g[4 * k] < g[4 * a] + g[4 * a + 2] &&
-			    g[4 * a] < g[4 * k] + g[4 * k + 2]) {
-				mv[3 * k] |= 2;
-				mv[3 * k + 2] = er;
-				q[3 * qt] = (int)k;
-				q[3 * qt + 1] = 0;
-				q[3 * qt + 2] = er;
-				qt++;
-			}
-		}
-	}
-	for (k = 0; k < n; k++) {
-		struct hd_cli *c = cls->p[k];
+	for (pass = 0; pass < n; pass++)
+		for (i = 0; i < n; i++)
+			hd_uanchor(n, P, cur, sz, i, 0);
+	for (pass = 0; ch && pass < 4 * n * n + 8; pass++) {
+		ch = 0;
+		for (i = 0; i < n; i++)
+			ch |= hd_uanchor(n, P, cur, sz, i, 1);
+		for (x = 0; x < n; x++)
+			for (y = x + 1; y < n; y++) {
+				int a[4], b[4], dr, dc;
+				size_t lo, hi, le, ri;
 
-		if (c == cn || (!mv[3 * k + 1] && !mv[3 * k + 2]))
+				a[0] = cur[2 * x];
+				a[1] = cur[2 * x + 1];
+				a[2] = sz[2 * x];
+				a[3] = sz[2 * x + 1];
+				b[0] = cur[2 * y];
+				b[1] = cur[2 * y + 1];
+				b[2] = sz[2 * y];
+				b[3] = sz[2 * y + 1];
+				if (!hd_rmeet(a, b) || hd_rmeet(P + 4 * x, P + 4 * y))
+					continue;
+				lo = P[4 * x] + P[4 * x + 2] <= P[4 * y] ||
+				     P[4 * x] < P[4 * y] ? x : y;
+				hi = lo == x ? y : x;
+				le = P[4 * x + 1] + P[4 * x + 3] <= P[4 * y + 1] ||
+				     P[4 * x + 1] < P[4 * y + 1] ? x : y;
+				ri = le == x ? y : x;
+				dr = cur[2 * lo] + sz[2 * lo] - cur[2 * hi];
+				dc = cur[2 * le + 1] + sz[2 * le + 1] - cur[2 * ri + 1];
+				if (dr <= dc)
+					cur[2 * hi] += dr;
+				else
+					cur[2 * ri + 1] += dc;
+				ch = 1;
+			}
+	}
+	if (ch)
+		lg(HIBR_LERR, "hold: the displays' arrangement did not settle "
+			      "after %s's new size; left as it came",
+		   cn->name.p ? cn->name.p : "");
+	for (i = 0; i < n; i++) {
+		struct hd_cli *c = cls->p[i];
+		int orow = c->row, ocol = c->col;
+
+		if (cur[2 * i] == orow && cur[2 * i + 1] == ocol)
 			continue;
-		c->row += mv[3 * k + 1];
-		c->col += mv[3 * k + 2];
+		c->row = cur[2 * i];
+		c->col = cur[2 * i + 1];
 		free(c->front);
 		c->front = 0;
 		c->imgen = 0;
-		hd_ratemoved(c, g[4 * k], g[4 * k + 1]);
-		lg(HIBR_LDBG, "hold: %s follows %s's new size to %d,%d",
-		   c->name.p ? c->name.p : "", cn->name.p ? cn->name.p : "",
-		   c->row, c->col);
+		hd_ratemoved(c, orow, ocol);
+		lg(HIBR_LDBG, "hold: %s goes to %d,%d after %s's new size",
+		   c->name.p ? c->name.p : "", c->row, c->col,
+		   cn->name.p ? cn->name.p : "");
 		moved++;
 	}
-	free(g);
-	free(mv);
-	free(q);
+	free(P);
+	free(cur);
+	free(sz);
 	return moved;
 }
 
@@ -755,6 +866,7 @@ void hd_conn(int c, vec *cls, int id, int tid, int m, int *quit, int *upg)
 			}
 		}
 		v_add(cls, cn);
+		hd_place(cls);
 		/* A normalised origin moves everyone, so everyone is
 		   repainted rather than only the client that arrived. */
 		if (hd_union(cls, id, tid)) {
@@ -1138,6 +1250,7 @@ void hd_conn(int c, vec *cls, int id, int tid, int m, int *quit, int *upg)
 			}
 			cn2->row = nrow;
 			cn2->col = ncol;
+			hd_place(cls);
 			if (orow != nrow || ocol != ncol)
 				hd_ratemoved(cn2, orow, ocol);
 			free(cn2->front);
@@ -1914,6 +2027,11 @@ int hd_upgrade(sh *s, const char *path, vec *cls, int id, int tid, int m,
 		   than this has no line and is GX_UNKNOWN until it attaches
 		   again, which draws half blocks rather than black. */
 		fprintf(f, "gfx %d %d\n", cn->fd, cn->gfx);
+		/* Where it was placed, which its later resizes are worked
+		   out from (Gitea #409): its own line, as gfx's is. */
+		if (cn->placed)
+			fprintf(f, "placed %d %d %d %d %d\n", cn->fd, cn->prow,
+				cn->pcol, cn->prows, cn->pcols);
 		fprintf(f, "caps %d %d %d %d %d %d %d %d\n", cn->fd, cn->kbd,
 			cn->copy, cn->mpix, cn->ptrask, cn->bce, cn->rep,
 			cn->depth);
@@ -2147,6 +2265,19 @@ int hd_resume(sh *s)
 
 			if (cc)
 				cc->cabi = pa;
+			continue;
+		}
+		if (sscanf(line, "placed %d %d %d %d %d", &fd, &row, &col,
+			   &crows, &ccols) == 5) {
+			struct hd_cli *cg = hd_cfind(&cls, fd);
+
+			if (cg && crows > 0 && ccols > 0) {
+				cg->prow = row;
+				cg->pcol = col;
+				cg->prows = crows;
+				cg->pcols = ccols;
+				cg->placed = 1;
+			}
 			continue;
 		}
 		if (sscanf(line, "gfx %d %d", &fd, &prim) == 2) {

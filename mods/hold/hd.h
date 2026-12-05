@@ -380,6 +380,11 @@ struct hd_cell { unsigned cp, fg, bg, attr, link, ul; unsigned char w, face; };
    which owns mbuf/mst. */
 struct hd_cli {
 	int fd, row, col, rows, cols;
+	/* Where and how large this display was when last placed -- attached,
+	   moved, or any other display placed -- which every resize works the
+	   arrangement out from again (hd_ufollow, Gitea #409). placed is 0
+	   until then. */
+	int prow, pcol, prows, pcols, placed;
 	/* This client's own terminal in pixels, as its ws_xpixel/ws_ypixel
 	   say: 0 when it does not know, and what hd_cellpx turns into the
 	   cell size the program is told about (ADR 0037, Gitea #103). imgen
@@ -617,6 +622,7 @@ int hd_unorm(vec *cls);
 void hd_ubox(vec *cls, int *rows, int *cols);
 void hd_cellpx(vec *cls, int *w, int *h);
 int hd_ufollow(vec *cls, struct hd_cli *cn, int orows, int ocols);
+void hd_place(vec *cls);
 int hd_union(vec *cls, int id, int tid);
 void hd_cclear(vec *cls, const char *why, size_t n);
 void hd_rensend1(vec *cls, struct hd_cli *cn, int tid);
