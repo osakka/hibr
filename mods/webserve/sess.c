@@ -93,6 +93,7 @@ int ws_sload(ws_sess *e, const char *tok)
 	str f, t;
 	char *p, *nl, *tab;
 	long now = (long)time(0);
+	struct stat st;
 
 	memset(e, 0, sizeof *e);
 	if (!ws_sdir || !ws_tokok(tok))
@@ -120,12 +121,12 @@ int ws_sload(ws_sess *e, const char *tok)
 			e->csrf = xs(tab);
 		else if (!strcmp(p, "made"))
 			e->made = atol(tab);
-		else if (!strcmp(p, "seen"))
-			e->seen = atol(tab);
 		else if (!strcmp(p, "group"))
 			v_add(&e->groups, xs(tab));
 	}
 	s_free(&t);
+	if (stat(f.p, &st) == 0)
+		e->seen = (long)st.st_mtime;
 	e->file = xs(f.p);
 	s_free(&f);
 	if (!e->user || !e->csrf || now - e->seen > ws_lim[4] ||
@@ -145,8 +146,8 @@ int ws_ssave(ws_sess *e)
 	int fd, ok;
 
 	s_init(&o);
-	s_fmt(&o, "user\t%s\ncsrf\t%s\nmade\t%ld\nseen\t%ld\n", e->user,
-	      e->csrf, e->made, e->seen);
+	s_fmt(&o, "user\t%s\ncsrf\t%s\nmade\t%ld\n", e->user, e->csrf,
+	      e->made);
 	for (i = 0; i < e->groups.n; i++)
 		s_fmt(&o, "group\t%s\n", (char *)e->groups.p[i]);
 	s_init(&tmp);

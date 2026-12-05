@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-int ws_sent;
+int ws_sent, ws_head;
 
 /* Text escaped for HTML: what may stand in text and in a quoted attribute. */
 void ws_esc(str *o, const char *p)
@@ -63,8 +63,9 @@ int ws_send(int status, const char *type, const char *body, size_t n,
 	if (type && *type)
 		s_fmt(&o, "Content-Type: %s\r\n", type);
 	s_fmt(&o, "Content-Length: %lu\r\n", (unsigned long)n);
+	if (!extra || !strstr(extra, "Cache-Control:"))
+		s_cat(&o, "Cache-Control: no-store\r\n");
 	s_cat(&o, "Connection: close\r\n"
-		  "Cache-Control: no-store\r\n"
 		  "X-Content-Type-Options: nosniff\r\n"
 		  "X-Frame-Options: DENY\r\n"
 		  "Referrer-Policy: same-origin\r\n"
@@ -72,7 +73,7 @@ int ws_send(int status, const char *type, const char *body, size_t n,
 	if (extra)
 		s_cat(&o, extra);
 	s_cat(&o, "\r\n");
-	if (n)
+	if (n && !ws_head)
 		s_add(&o, body, n);
 	fflush(stdout);
 	r = hibr_wrall(1, o.p, o.n) < 0 ? -1 : 0;

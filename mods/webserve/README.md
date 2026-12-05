@@ -112,7 +112,13 @@ are refused before the directory is asked:
 The name is escaped for the DN (RFC 4514) and again for the filter (RFC
 4515), so `a,b` stays one name and `*` is never a wildcard. `webserve
 ldap` refuses an address that would send passwords in the clear over the
-network: `ldaps://`, or `ldap://` to this machine. libldap is loaded on
+network: `ldaps://`, or `ldap://` to this machine (`localhost`,
+`127.0.0.1` or `[::1]`, and nothing that merely begins like them).
+**The directory's certificate is always demanded**, whatever
+`ldap.conf`, `~/.ldaprc` or `LDAPTLS_REQCERT` say; what it is checked
+against -- `TLS_CACERT` and the rest -- is still theirs. libldap checks a
+certificate for `localhost` against the machine's own host name, so name
+the directory by the address its certificate holds. libldap is loaded on
 first use and never linked; without it every login fails, saying so.
 
 ## Sessions
@@ -132,6 +138,9 @@ A route needs a login unless it is marked `-o`; without one a page sends
 the browser to the login page and an `-a` route answers 401. `-g group`
 lets only that group's members through, with a 403 for anyone else.
 `webserve logout /path` ends a session on a POST carrying the token.
+A session's last use is its file's time, touched by each request rather
+than the file being written again, so a request that ran while the
+session was ended cannot bring it back.
 
 ## Limits
 
@@ -159,7 +168,14 @@ under `DIR`.
 ## Not here
 
 Keep-alive, chunked uploads, file uploads, server-sent events, bearer
-tokens and PAM. Under `--plan` the module is never loaded at all, since
+tokens and PAM. Three things a script must know it is not given:
+
+- **static files need no login**: they are served before any session is
+  looked at, so nothing private goes in the static folder;
+- **logins are not rate limited**: every attempt reaches the directory, so
+  a lockout policy there is a way for anyone to lock a person out;
+- **a `{param}` is decoded after the route matched**, so `%2F` puts a slash
+  in it: check a parameter before using it as a file name. Under `--plan` the module is never loaded at all, since
 only modules that compute may be.
 
 ## Tests

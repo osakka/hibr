@@ -75,6 +75,16 @@ const char *ws_tval(ws_tc *c, const char *nm, size_t n, char **ctx, int nc,
 	return hibr_getp(c->s, c->map, ks, *nk);
 }
 
+/* Whether the name between p and e, blanks either side dropped, is the n bytes at nm. */
+int ws_tsame(const char *p, const char *e, const char *nm, size_t n)
+{
+	while (p < e && *p == ' ')
+		p++;
+	while (e > p && e[-1] == ' ')
+		e--;
+	return (size_t)(e - p) == n && !strncmp(p, nm, n);
+}
+
 /* Where a section's closing tag starts, its own nesting counted, or 0 when it never closes. */
 const char *ws_tclose(const char *p, const char *end, const char *nm, size_t n,
 		      const char **after)
@@ -88,11 +98,9 @@ const char *ws_tclose(const char *p, const char *end, const char *nm, size_t n,
 		e = strstr(q + 2, "}}");
 		if (!e || e >= end)
 			return 0;
-		if ((q[2] == '#' || q[2] == '^') && (size_t)(e - q - 3) == n &&
-		    !strncmp(q + 3, nm, n))
+		if ((q[2] == '#' || q[2] == '^') && ws_tsame(q + 3, e, nm, n))
 			lvl++;
-		else if (q[2] == '/' && (size_t)(e - q - 3) == n &&
-			 !strncmp(q + 3, nm, n)) {
+		else if (q[2] == '/' && ws_tsame(q + 3, e, nm, n)) {
 			if (!lvl) {
 				*after = e + 2;
 				return q;

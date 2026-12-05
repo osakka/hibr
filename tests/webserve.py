@@ -50,7 +50,7 @@ gone() { webserve error 404 "no <such> thing"; }
 bad() { webserve reply 303 "" -l $'/x\r\nSet-Cookie: evil=1' || webserve reply 200 refused; }
 esc() { e := webserve escape "${WS["query"]["v"]}"; webserve reply 200 "[$e]"; }
 webserve sessions "$D/sess$TIGHT"
-webserve ldap url "ldap://127.0.0.1:$LP" user 'cn=%s,ou=users,dc=t' group 'ou=groups,dc=t'
+webserve ldap url "${LURL:-ldap://127.0.0.1:$LP}" user 'cn=%s,ou=users,dc=t' group 'ou=groups,dc=t'
 webserve login /login /me
 webserve logout /logout
 webserve on GET /members/{handle} member -o
@@ -65,7 +65,9 @@ webserve on GET /staff me -g staff
 webserve on GET /ops me -g ops
 webserve on POST /post post
 webserve static /static "$D/static"
-if [ -n "$TIGHT" ]; then
+if [ "$TIGHT" = c ]; then
+  webserve limit sessions 2
+elif [ -n "$TIGHT" ]; then
   webserve limit head 512; webserve limit body 64; webserve limit secs 1
   webserve limit idle 2; webserve limit sessions 2
 fi
@@ -81,8 +83,8 @@ def freeport():
     return p
 
 
-def start(port, tight=""):
-    env = dict(os.environ, D=D, MODS=MODS, LP=str(LP), PORT=str(port), TIGHT=tight)
+def start(port, tight="", **more):
+    env = dict(os.environ, D=D, MODS=MODS, LP=str(LP), PORT=str(port), TIGHT=tight, **more)
     err = open(os.path.join(D, "err%s" % tight), "w")
     p = subprocess.Popen([sx.HIBR, os.path.join(D, "app.hibr")], env=env,
                          stdout=subprocess.DEVNULL, stderr=err, cwd=D)
@@ -182,7 +184,7 @@ try:
     open(os.path.join(D, "secret.txt"), "w").write("secret\n")
     os.symlink(os.path.join(D, "secret.txt"), os.path.join(D, "static", "link.txt"))
     open(os.path.join(D, "t", "m.html"), "w").write(
-        "<h1>{{title}}</h1><ul>{{#items}}<li>{{name}} {{n}}</li>{{/items}}</ul>"
+        "<h1>{{title}}</h1><ul>{{# items }}<li>{{name}} {{n}}</li>{{/ items }}</ul>"
         "{{^none}}empty{{/none}} raw={{{raw}}}")
     open(os.path.join(D, "app.hibr"), "w").write(APP)
     json.dump(DIR, open(os.path.join(D, "dir.json"), "w"))
@@ -197,6 +199,8 @@ try:
     T = freeport()
     start(P)
     start(T, "t")
+    C = freeport()
+    start(C, "c")
 
     # -- routes, templates, JSON
     st, hd, bd = raw(P, b"GET /members/al%20ice HTTP/1.1\r\nHost: t\r\n\r\n")
@@ -211,7 +215,8 @@ try:
           st == 200 and json.loads(bd) == {"n": 3, "ok": True, "l": [1, 2], "q": "a&b"}
           and hdr(hd, "Content-Type") == ["application/json"], (st, bd))
     st, hd, bd = raw(P, b"HEAD /api/x HTTP/1.1\r\n\r\n")
-    check("HEAD reaches a GET route", st == 200, st)
+    check("HEAD reaches a GET route, and is sent the length with no body",
+          st == 200 and bd == "" and hdr(hd, "Content-Length") != ["0"], (st, hd, bd))
     st, hd, bd = raw(P, b"GET /quiet HTTP/1.1\r\n\r\n")
     check("a route function that answers nothing is a 500, and the log says which",
           st == 500 and "quiet answered nothing" in open(os.path.join(D, "err")).read(), st)
@@ -231,9 +236,9 @@ try:
 
     # -- static files
     st, hd, bd = raw(P, b"GET /static/a.css HTTP/1.1\r\n\r\n")
-    check("a static file is served with its type",
-          st == 200 and bd == "body{}\n" and hdr(hd, "Content-Type") == ["text/css; charset=utf-8"],
-          (st, hd, bd))
+    check("a static file is served with its type, and may be kept a while",
+          st == 200 and bd == "body{}\n" and hdr(hd, "Content-Type") == ["text/css; charset=utf-8"]
+          and hdr(hd, "Cache-Control") == ["max-age=300"], (st, hd, bd))
     sts = [raw(P, ("GET /static/%s HTTP/1.1\r\n\r\n" % p).encode())[0] for p in
            ("../secret.txt", "%2e%2e/secret.txt", "%2E%2E%2Fsecret.txt", "link.txt",
             ".hidden", "a.css%00.txt", "")]
@@ -297,7 +302,8 @@ try:
           st == 303 and sessfiles() == [] and "ws_sid" not in c.jar, (st, sessfiles()))
     old = Client(P)
     old.jar["ws_sid"] = sid
-    check("the old token is no use afterwards", old.req("GET", "/me")[0] == 303)
+    check("the old token is no use afterwards, and brings no session back",
+          old.req("GET", "/me")[0] == 303 and sessfiles() == [])
 
     n0 = len(ldaplog())
     c2 = Client(P)
@@ -333,10 +339,14 @@ try:
     st, _, _ = raw(T, b"GET /api/x HTTP/1.1\r\n", wait=10)
     check("a request that never finishes is ended at the time limit with a 408",
           st == 408 and time.time() - t0 < 5, (st, time.time() - t0))
+    cs = []
     for who, pw in (("al", "pw1"), ("bo", "pw3"), ("a,b", "pw2")):
-        Client(T).login(who, pw)
+        cs.append(Client(C))
+        cs[-1].login(who, pw)
         time.sleep(1.1)
-    check("past the cap the oldest session ends", len(sessfiles("t")) == 2, sessfiles("t"))
+    sts = [x.req("GET", "/me")[0] for x in cs]
+    check("past the cap the session least recently used ends, and only it",
+          sts == [303, 200, 200] and len(sessfiles("c")) == 2, (sts, sessfiles("c")))
     ct = Client(T)
     ct.login("al", "pw1")
     ok1 = ct.req("GET", "/me")[0] == 200
@@ -383,9 +393,35 @@ try:
           "AddressSanitizer" not in errs and "runtime error" not in errs,
           errs[-2000:])
 
+    # -- a directory over TLS: its certificate is checked, whatever the environment says.
+    # The address is 127.0.0.1, not localhost: libldap checks a certificate
+    # for "localhost" against the machine's own host name instead.
+    cert, key = os.path.join(D, "c.pem"), os.path.join(D, "k.pem")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key,
+                    "-out", cert, "-days", "1", "-subj", "/CN=localhost",
+                    "-addext", "subjectAltName=IP:127.0.0.1"], capture_output=True, check=True)
+    SP = freeport()
+    sl = subprocess.Popen([sys.executable, tree("tests/ldapserve.py"), str(SP),
+                           os.path.join(D, "dir.json"), LOG, cert, key],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    PROCS.append(sl)
+    sl.stdout.readline()
+    U1, U2 = freeport(), freeport()
+    start(U1, "u1", LURL="ldaps://127.0.0.1:%d" % SP, LDAPTLS_REQCERT="never")
+    start(U2, "u2", LURL="ldaps://127.0.0.1:%d" % SP, LDAPTLS_CACERT=cert)
+    n0 = len(ldaplog())
+    st, _, _ = Client(U1).login("al", "pw1")
+    check("a directory whose certificate nothing vouches for is not sent the password, LDAPTLS_REQCERT=never or not",
+          st == 401 and len(ldaplog()) == n0, (st, ldaplog()[n0:]))
+    st, _, _ = Client(U2).login("al", "pw1")
+    check("and one whose certificate is trusted is", st == 303 and len(ldaplog()) > n0, st)
+
     # -- what setup refuses
     rc, _, err = hb("webserve ldap url ldap://dir.example user 'cn=%s'")
     check("a directory reached in the clear over the network is refused", rc == 2 and "clear" in err, err)
+    sts = [hb("webserve ldap url %s user 'cn=%%s'" % u)[0] for u in
+           ("ldap://localhost.example.org", "ldap://127.0.0.1.example.org", "ldap://[::1]x")]
+    check("a name that merely begins like this machine's is not this machine", sts == [2, 2, 2], sts)
     rc, _, err = hb("webserve ldap url ldaps://d user 'cn=%s,uid=%s'")
     check("a user pattern must hold %s exactly once", rc == 2, err)
     os.makedirs(os.path.join(D, "open"), mode=0o755)
@@ -402,4 +438,4 @@ finally:
         p.kill()
         p.wait()
 
-report(48)
+report(51)

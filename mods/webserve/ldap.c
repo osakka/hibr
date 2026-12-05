@@ -18,6 +18,9 @@ typedef void ws_lm;
 #define WS_LDOPT_TIME 0x5002
 #define WS_LDBADCRED 49
 #define WS_LDSUBTREE 2
+#define WS_LDOPT_REQCERT 0x6006
+#define WS_LDOPT_NEWCTX 0x600f
+#define WS_LDTLS_DEMAND 2
 #endif
 
 static void *ws_ldh;
@@ -123,7 +126,7 @@ int ws_ldcheck(const char *user, const char *pw, vec *groups, str *why)
 	ws_bv cred, **cn;
 	str dn, f;
 	struct timeval tv;
-	int r, v3 = 3, k;
+	int r, v3 = 3, k, demand = WS_LDTLS_DEMAND, zero = 0;
 	char *attrs[2];
 	const char *pct;
 
@@ -146,6 +149,12 @@ int ws_ldcheck(const char *user, const char *pw, vec *groups, str *why)
 	s_add(&dn, ws_luser, (size_t)(pct - ws_luser));
 	ws_dnesc(&dn, user);
 	s_cat(&dn, pct + 2);
+	if (ld_set(0, WS_LDOPT_REQCERT, &demand) || ld_set(0, WS_LDOPT_NEWCTX, &zero)) {
+		s_cat(why, "libldap would not promise to check the directory's certificate");
+		s_free(&dn);
+		return 2;
+	}
+	lg(HIBR_LDBG, "webserve: the directory's certificate is demanded, whatever ldap.conf says");
 	r = ld_init(&ld, ws_lurl);
 	if (r || !ld) {
 		s_fmt(why, "the directory address is not usable: %s", ld_err(r));

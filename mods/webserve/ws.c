@@ -1,5 +1,6 @@
 #include "ws.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -287,7 +288,7 @@ int ws_login(sh *s, ws_req *q)
 	r = ws_ldcheck(user ? user : "", pw ? pw : "", &groups, &why);
 	if (r) {
 		lg(r == 1 ? HIBR_LINF : HIBR_LERR, "webserve: login as %s refused: %s",
-		   user ? user : "", why.p);
+		   user && ws_userok(user) ? user : "(not a user name)", why.p);
 		r = ws_lgpage(s, pre.p, 0, r == 1 ? "The user name or password is wrong."
 						  : "The directory cannot be reached.");
 		s_free(&why);
@@ -404,6 +405,7 @@ int ws_serve(sh *s)
 		ws_reqfree(&q);
 		return HIBR_OK;
 	}
+	ws_head = !strcmp(q.meth, "HEAD");
 	ws_fill(s, &q);
 	if (ws_stpre && (!strcmp(q.meth, "GET") || !strcmp(q.meth, "HEAD"))) {
 		pl = strlen(ws_stpre);
@@ -486,8 +488,8 @@ int ws_serve(sh *s)
 			ws_set2(s, "groups", num.p, e.groups.p[i]);
 			s_free(&num);
 		}
-		e.seen = (long)time(0);
-		ws_ssave(&e);
+		if (utimensat(AT_FDCWD, e.file, 0, 0) < 0)
+			lg(HIBR_LDBG, "webserve: the session ended while this request ran");
 	}
 	k = r->fn;
 	hibr_run(s, k);
@@ -570,6 +572,14 @@ int ws_sessions(int ac, char **av)
 	return HIBR_OK;
 }
 
+/* Whether an address begins with this scheme and host and nothing more of a host name: a port, a path or the end follows. */
+int ws_hostis(const char *u, const char *pre)
+{
+	size_t n = strlen(pre);
+
+	return !strncmp(u, pre, n) && (!u[n] || u[n] == ':' || u[n] == '/');
+}
+
 /* webserve ldap url URL user 'cn=%s,...' [group BASE]: the directory logins are checked against. */
 int ws_ldap(int ac, char **av)
 {
@@ -598,8 +608,8 @@ int ws_ldap(int ac, char **av)
 		return 2;
 	}
 	if (strncmp(u, "ldaps://", 8) && strncmp(u, "ldapi://", 8) &&
-	    strncmp(u, "ldap://127.0.0.1", 16) && strncmp(u, "ldap://localhost", 16) &&
-	    strncmp(u, "ldap://[::1]", 12)) {
+	    !ws_hostis(u, "ldap://127.0.0.1") && !ws_hostis(u, "ldap://localhost") &&
+	    !ws_hostis(u, "ldap://[::1]")) {
 		lg(HIBR_LERR, "webserve ldap: %s would send passwords in the clear; use ldaps://, or ldap:// to this machine",
 		   u);
 		return 2;

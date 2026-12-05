@@ -2,7 +2,9 @@
 """A stand-in LDAP directory for tests/webserve.py: LDAPv3 over TCP, BER on
 the wire, as glauth answers it -- simple bind, a subtree search, unbind.
 
-    python3 tests/ldapserve.py PORT DATA.json LOG
+    python3 tests/ldapserve.py PORT DATA.json LOG [CERT KEY]
+
+With CERT and KEY it speaks LDAP over TLS (ldaps), from the first byte.
 
 DATA is {"base": "dc=t", "users": {"cn=al,ou=users,dc=t": "pw", ...},
 "groups": [{"dn": ..., "cn": ..., "memberUid": [...], "member": [...]}]}.
@@ -15,6 +17,7 @@ unauthenticated bind, which RFC 4513 says succeeds -- so a client that
 forwards an empty password logs anybody in, and only the client can stop
 it. Searches are answered for a bound user only."""
 import json
+import ssl
 import socketserver
 import sys
 
@@ -189,6 +192,10 @@ def main():
     port, data, LOG = int(sys.argv[1]), sys.argv[2], sys.argv[3]
     DATA = json.load(open(data))
     srv = S(("127.0.0.1", port), H)
+    if len(sys.argv) > 5:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(sys.argv[4], sys.argv[5])
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
     print("ready", flush=True)
     srv.serve_forever()
 

@@ -62,7 +62,7 @@ extern char *ws_sdir, *ws_stpre, *ws_stroot, *ws_lgpath, *ws_lgnext,
 	*ws_lopath, *ws_lgtmpl;
 extern char *ws_lurl, *ws_luser, *ws_lgbase;
 extern long ws_lim[7];
-extern int ws_sent;
+extern int ws_sent, ws_head;
 
 /* req.c */
 long ws_ms(void);
@@ -90,6 +90,7 @@ void ws_sfree(ws_sess *e);
 
 /* ldap.c */
 int ws_ldcheck(const char *user, const char *pw, vec *groups, str *why);
+int ws_userok(const char *u);
 
 /* tmpl.c */
 int ws_render(sh *s, const char *tp, size_t n, const char *map,
