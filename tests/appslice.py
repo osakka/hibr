@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run some of a long suite's sections on their own (Gitea #101).
 
-    python3 tests/apps_panel.py [path-to-hibr]     # and apps_reach, apps_core, apps_more
+    python3 tests/apps_panel.py [path-to-hibr]     # and apps_panes, apps_reach, apps_core, apps_more
     python3 tests/desktop_basics.py [path-to-hibr] # and the other desktop_ parts
 
 What is said below of tests/apps.py is true of tests/desktop.py too: each is
@@ -38,6 +38,7 @@ SUITES = {
         "src": "apps.py",
         "parts": {
             "panel": ["the control panel"],
+            "panes": ["the control panel's panes, from Wallpaper on"],
             "reach": ["what nothing reached before 0.56"],
             "office": ["Sheet"],
             "write": ["Write and the file dialog"],
@@ -45,7 +46,7 @@ SUITES = {
                      "the terminal window", "glyphs", "what a frame redraws"],
             "more": None,
         },
-        "plan": {"panel": 356, "reach": 76, "office": 37, "write": 39, "core": 144, "more": 197},
+        "plan": {"panel": 185, "panes": 172, "reach": 76, "office": 37, "write": 39, "core": 144, "more": 197},
         "tail": "shutil.rmtree(D, True)\nshutil.rmtree(S, True)\n",
     },
     "desktop": {

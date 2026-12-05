@@ -1141,8 +1141,13 @@ check("a click on its track sets the value that column stands for",
       sc.find("See Through (70%)") is not None, sc)
 # The other half of clicking one: a value chosen by eye is chosen by
 # moving, not by pressing the same cell eleven times.
+# The drag waits for the press to have set its value: sent at once, the
+# drag could reach the pane before the press had, and failed one run in a
+# few (#682).
 sc = cprun([b"\x1b[B"] * downs("terminal") +
-           [press(R0 + tti, VALCOL + 7), drag(R0 + tti, VALCOL + 2)],
+           [press(R0 + tti, VALCOL + 7),
+            Wait(lambda s: s.find("See Through (70%)") is not None),
+            drag(R0 + tti, VALCOL + 2)],
            extra=("term",))
 check("and a drag across it goes on setting it",
       sc.find("See Through (20%)") is not None, sc)
@@ -1608,6 +1613,8 @@ wsout = cpsub(
 check("a second display from one machine shares the first one's wallpaper, "
       "offered once by its name",
       "[/x.png zoom]" in wsout and "<laptop>" in wsout, wsout)
+
+# --- the control panel's panes, from Wallpaper on --------------------------
 
 # Wallpaper -- #2 -- browses for an image and previews it, in a window of
 # its own opened from Control Panel > Wallpaper's "Image…" row. Its folders come

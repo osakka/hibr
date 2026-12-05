@@ -49,6 +49,7 @@ SUITE_MODS = {
     "desktop_pictures": [],
     "desktop_session": [],
     "apps_panel": [],
+    "apps_panes": [],
     "apps_reach": [],
     "apps_office": [],
     "apps_write": [],
@@ -120,7 +121,7 @@ SUITE_MODS = {
     "hostfield": ["zygote", "pty", "fdmsg", "console"],
     "isolation": ["zygote", "pty", "fdmsg", "console"],
 }
-APPS = ("apps_panel", "apps_reach", "apps_office", "apps_write", "apps_core", "apps_more")
+APPS = ("apps_panel", "apps_panes", "apps_reach", "apps_office", "apps_write", "apps_core", "apps_more")
 DESK = ("desktop_basics", "desktop_windows", "desktop_pictures", "desktop_session")
 DESKTOP = DESK + ("vault",) + APPS + ("uifuzz", "strictvars", "mailapp", "contacts", "calapp",
                                          "sound", "net", "bt", "archives", "holdrenew", "native",

@@ -4339,7 +4339,7 @@ went in the shell.
 - Re-record an `.expected` file only after reading the diff and agreeing the
   new behaviour is correct.
 - **`tests/apps.py` and `tests/desktop.py` run as parts, and a check is
-  counted twice.** all.py runs `apps_panel`, `apps_reach`, `apps_office`,
+  counted twice.** all.py runs `apps_panel`, `apps_panes`, `apps_reach`, `apps_office`,
   `apps_write`, `apps_core`, `apps_more` and `desktop_basics`, `desktop_windows`,
   `desktop_pictures`, `desktop_session`, each cut from its suite at run
   time by `tests/appslice.py` (its sections, plus the definitions they take
