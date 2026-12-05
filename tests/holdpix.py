@@ -2215,11 +2215,15 @@ def dispresize(steps=(RSMALL, RBIG)):
             if rects and (0, 80) + size in rects and len(rects) == 2 \
                     and t2.screen().find("┤ Small ├"):
                 break
-        n = -1
+        # Quiet is both screens unchanged, not no bytes: rmove asks for a
+        # frame every 300 ms, so bytes never stopped and this always ran
+        # its whole 6 s, 192 s of a run (2026-12-05).
+        n = None
         for _ in range(int(20 * SLOW)):
-            if len(t1.raw) + len(t2.raw) == n:
+            now = (t1.screen().dump(), t2.screen().dump())
+            if now == n:
                 break
-            n = len(t1.raw) + len(t2.raw)
+            n = now
             t1.collect(0.3)
             t2.collect(0.3)
 
