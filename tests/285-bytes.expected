@@ -33,7 +33,12 @@ hibr: bytes rand: x: a count from 1 to 65536
 rand x: 1
 rand 16 is 32 hex digits
 two draws differ
-hibr: usage: bytes len|hex|unhex|b64|unb64|rand ...
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1
+7aa52fa736dcedb26f02b42ba531d76e1dab941f8edd097ee2c48250435bc7b3
+ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+hibr: usage: bytes len|hex|unhex|b64|unb64|rand|sha256 ...
 unknown verb: 2
 hibr: usage: bytes len TEXT | bytes len -f FILE
 no input: 2

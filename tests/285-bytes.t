@@ -36,6 +36,15 @@ r := bytes rand 16
 [[ $r =~ ^[0-9a-f]{32}$ ]] && echo rand 16 is 32 hex digits
 s := bytes rand 16
 [ "$r" != "$s" ] && echo two draws differ
+# SHA-256 against FIPS 180-4's vectors: empty, "abc", and 448 bits, whose
+# padding needs a second block; a file read as bytes, a NUL and no newline.
+bytes sha256 -- ""
+h := bytes sha256 abc
+echo "$h"
+bytes sha256 abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq
+bytes unhex -o "$d/bin" 00ff0a61
+bytes sha256 -f "$d/bin"
+printf 'abc' | bytes sha256 -f -
 bytes nope || echo "unknown verb: $?"
 bytes len || echo "no input: $?"
 bytes len -f "$d/missing" 2> /dev/null || echo "missing file: $?"
