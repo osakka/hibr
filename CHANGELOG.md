@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.99.575
+
+**Displays whose grids change size keep the arrangement they were placed
+in** (Gitea #409). On Blit a font made smaller or larger is a grid that
+grows or shrinks, and hold moved the neighbours by how far an edge moved,
+judged at each step -- so where everything ended up depended on the order
+the displays changed size in: Blit's four grown and shrunk back left one
+seven rows below where it began, and some orders laid one display over
+another. hold now keeps where each display was placed and how large it was
+(taken again for all of them at an attach or a move, carried across `hold
+upgrade`), works every position out from that on each resize, and moves
+anything now over another display clear of it, only ever down or right.
+The rule was modelled before it was written, over every size combination
+of Blit's layout and the owner's and 9,000 random layouts: no display over
+another that was not placed there, and the placed sizes always give back
+the placed arrangement.
+
+The gate runs two suites a core, and the Control Panel's suite is cut in
+two; a full run is about 22 minutes where it was over 34.
+
 ## 0.99.574
 
 **One picture an app cannot place no longer ends the app.** The desktop
