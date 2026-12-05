@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.99.576
+
+**`bytes sha256`**: the SHA-256 digest of text or a file, as lower-case
+hex, so a script needs no `sha256sum` beside it -- asked for by WORCA,
+whose tools may run no program but hibr. FIPS 180-4, written here in the
+bytes module; the shell itself is unchanged.
+
+**A desktop that is ending is not an error to the apps drawing on it.**
+A killed desktop's sockets close before its process has gone, so an app
+writing a frame then logged "the desktop's end has gone" for a desktop
+that was only dying; it now waits up to a quarter of a second to see.
+
 ## 0.99.575
 
 **Displays whose grids change size keep the arrangement they were placed
