@@ -1,0 +1,405 @@
+#!/usr/bin/env python3
+"""The webserve module: a small web app served from a listen -f handler --
+routes, templates, JSON, static files, LDAP login against
+tests/ldapserve.py, sessions kept as files, CSRF and the request limits.
+Requests go over raw sockets, so a malformed one is what a client really
+sent; the stand-in's log says what reached the directory, which is how a
+refused login is shown never to have been tried.
+"""
+import hashlib, json, os, re, socket, stat, subprocess, sys, tempfile, time
+import urllib.parse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import screen as sx
+from screen import check, report, tree
+
+if len(sys.argv) > 1:
+    sx.HIBR = os.path.abspath(sys.argv[1])
+
+D = tempfile.mkdtemp(prefix="hibr-webserve-")
+MODS = os.environ.get("HIBR_TESTMODS") or tree("build/mods")
+PROCS = []
+LOG = os.path.join(D, "ldap.log")
+
+DIR = {
+    "base": "dc=t",
+    "users": {"cn=al,ou=users,dc=t": "pw1", "cn=a\\,b,ou=users,dc=t": "pw2",
+              "cn=bo,ou=users,dc=t": "pw3", "cn=st*r,ou=users,dc=t": "pw4"},
+    "groups": [
+        {"dn": "cn=staff,ou=groups,dc=t", "cn": "staff", "memberUid": ["al", "bo", "st*r"]},
+        {"dn": "cn=ops,ou=groups,dc=t", "cn": "ops", "member": ["cn=a\\2cb,ou=users,dc=t"]},
+    ],
+}
+
+APP = r'''
+mod load "$MODS/webserve.so"
+declare -gA WS
+member() {
+  declare -gA M=()
+  M["title"]="<b>${WS["param"]["handle"]}</b>"
+  M["items"]["0"]["name"]=a; M["items"]["0"]["n"]=1
+  M["items"]["1"]["name"]='x&y'; M["items"]["1"]["n"]=2
+  M["raw"]="<i>ok</i>"
+  webserve page "$D/t/m.html" M
+}
+api() { json parse J '{"n":3,"ok":true,"l":[1,2],"q":"x"}'; J["q"]=${WS["query"]["q"]}; webserve json J; }
+me() { declare -gA M=(); M["user"]=${WS["user"]}; M["groups"]="${WS["groups"][*]}"; webserve json M; }
+post() { declare -gA M=(); M["got"]=${WS["form"]["x"]}; webserve json M -s 201; }
+quiet() { :; }
+gone() { webserve error 404 "no <such> thing"; }
+bad() { webserve reply 303 "" -l $'/x\r\nSet-Cookie: evil=1' || webserve reply 200 refused; }
+esc() { e := webserve escape "${WS["query"]["v"]}"; webserve reply 200 "[$e]"; }
+webserve sessions "$D/sess$TIGHT"
+webserve ldap url "ldap://127.0.0.1:$LP" user 'cn=%s,ou=users,dc=t' group 'ou=groups,dc=t'
+webserve login /login /me
+webserve logout /logout
+webserve on GET /members/{handle} member -o
+webserve on GET /api/x api -a -o
+webserve on GET /quiet quiet -o
+webserve on GET /gone gone -a -o
+webserve on GET /bad bad -o
+webserve on GET /esc esc -o
+webserve on GET /me me
+webserve on GET /api/me me -a
+webserve on GET /staff me -g staff
+webserve on GET /ops me -g ops
+webserve on POST /post post
+webserve static /static "$D/static"
+if [ -n "$TIGHT" ]; then
+  webserve limit head 512; webserve limit body 64; webserve limit secs 1
+  webserve limit idle 2; webserve limit sessions 2
+fi
+listen -f "$PORT" 'webserve serve'
+'''
+
+
+def freeport():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+def start(port, tight=""):
+    env = dict(os.environ, D=D, MODS=MODS, LP=str(LP), PORT=str(port), TIGHT=tight)
+    err = open(os.path.join(D, "err%s" % tight), "w")
+    p = subprocess.Popen([sx.HIBR, os.path.join(D, "app.hibr")], env=env,
+                         stdout=subprocess.DEVNULL, stderr=err, cwd=D)
+    PROCS.append(p)
+    for _ in range(100):
+        try:
+            socket.create_connection(("127.0.0.1", port), 0.2).close()
+            return
+        except OSError:
+            time.sleep(0.05)
+
+
+def raw(port, data, wait=10):
+    """Send bytes and read until the server closes: (status, headers, body)."""
+    s = socket.create_connection(("127.0.0.1", port), wait)
+    s.settimeout(wait)
+    if data:
+        s.sendall(data)
+    out = b""
+    try:
+        while True:
+            d = s.recv(65536)
+            if not d:
+                break
+            out += d
+    except socket.timeout:
+        pass
+    s.close()
+    head, _, body = out.partition(b"\r\n\r\n")
+    lines = head.decode(errors="replace").split("\r\n")
+    m = re.match(r"HTTP/1\.1 (\d+)", lines[0] if lines else "")
+    hdrs = [tuple(x.split(": ", 1)) for x in lines[1:] if ": " in x]
+    return (int(m.group(1)) if m else 0), hdrs, body.decode(errors="replace")
+
+
+class Client:
+    def __init__(self, port):
+        self.port = port
+        self.jar = {}
+
+    def req(self, meth, path, form=None, headers=None, body=None):
+        h = dict(headers or {})
+        if form is not None:
+            body = urllib.parse.urlencode(form)
+            h["Content-Type"] = "application/x-www-form-urlencoded"
+        if self.jar:
+            h["Cookie"] = "; ".join("%s=%s" % kv for kv in self.jar.items())
+        b = (body or "").encode()
+        if body is not None:
+            h["Content-Length"] = str(len(b))
+        msg = "%s %s HTTP/1.1\r\nHost: t\r\n" % (meth, path)
+        msg += "".join("%s: %s\r\n" % kv for kv in h.items()) + "\r\n"
+        st, hd, bd = raw(self.port, msg.encode() + b)
+        for k, v in hd:
+            if k.lower() == "set-cookie":
+                nm, val = v.split(";")[0].split("=", 1)
+                if "Max-Age=0" in v:
+                    self.jar.pop(nm, None)
+                else:
+                    self.jar[nm] = val
+        return st, hd, bd
+
+    def login(self, user, pw):
+        st, hd, bd = self.req("GET", "/login")
+        tok = re.search(r'name="csrf" value="([0-9a-f]{32})"', bd)
+        return self.req("POST", "/login", form={"csrf": tok.group(1) if tok else "",
+                                                "user": user, "password": pw})
+
+
+def hdr(hd, name):
+    return [v for k, v in hd if k.lower() == name.lower()]
+
+
+def ldaplog():
+    try:
+        return open(LOG).read().splitlines()
+    except OSError:
+        return []
+
+
+def sessfiles(tight=""):
+    d = os.path.join(D, "sess" + tight)
+    return sorted(os.listdir(d)) if os.path.isdir(d) else []
+
+
+def hb(script):
+    r = subprocess.run([sx.HIBR, "-c", 'mod load "%s/webserve.so"\n%s' % (MODS, script)],
+                       capture_output=True, text=True, timeout=30, cwd=D)
+    return r.returncode, r.stdout, r.stderr
+
+
+try:
+    os.makedirs(os.path.join(D, "static"))
+    os.makedirs(os.path.join(D, "t"))
+    open(os.path.join(D, "static", "a.css"), "w").write("body{}\n")
+    open(os.path.join(D, "static", ".hidden"), "w").write("no\n")
+    open(os.path.join(D, "secret.txt"), "w").write("secret\n")
+    os.symlink(os.path.join(D, "secret.txt"), os.path.join(D, "static", "link.txt"))
+    open(os.path.join(D, "t", "m.html"), "w").write(
+        "<h1>{{title}}</h1><ul>{{#items}}<li>{{name}} {{n}}</li>{{/items}}</ul>"
+        "{{^none}}empty{{/none}} raw={{{raw}}}")
+    open(os.path.join(D, "app.hibr"), "w").write(APP)
+    json.dump(DIR, open(os.path.join(D, "dir.json"), "w"))
+
+    LP = freeport()
+    lp = subprocess.Popen([sys.executable, tree("tests/ldapserve.py"), str(LP),
+                           os.path.join(D, "dir.json"), LOG],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    PROCS.append(lp)
+    lp.stdout.readline()
+    P = freeport()
+    T = freeport()
+    start(P)
+    start(T, "t")
+
+    # -- routes, templates, JSON
+    st, hd, bd = raw(P, b"GET /members/al%20ice HTTP/1.1\r\nHost: t\r\n\r\n")
+    check("a route's parameter is decoded, and a template escapes what it is given",
+          st == 200 and bd == "<h1>&lt;b&gt;al ice&lt;/b&gt;</h1><ul><li>a 1</li>"
+          "<li>x&amp;y 2</li></ul>empty raw=<i>ok</i>", (st, bd))
+    check("every answer closes its connection and carries the safety headers",
+          hdr(hd, "Connection") == ["close"] and hdr(hd, "X-Content-Type-Options") == ["nosniff"]
+          and hdr(hd, "X-Frame-Options") == ["DENY"], hd)
+    st, hd, bd = raw(P, b"GET /api/x?q=a%26b HTTP/1.1\r\n\r\n")
+    check("webserve json keeps the map's JSON types, and a query field is decoded",
+          st == 200 and json.loads(bd) == {"n": 3, "ok": True, "l": [1, 2], "q": "a&b"}
+          and hdr(hd, "Content-Type") == ["application/json"], (st, bd))
+    st, hd, bd = raw(P, b"HEAD /api/x HTTP/1.1\r\n\r\n")
+    check("HEAD reaches a GET route", st == 200, st)
+    st, hd, bd = raw(P, b"GET /quiet HTTP/1.1\r\n\r\n")
+    check("a route function that answers nothing is a 500, and the log says which",
+          st == 500 and "quiet answered nothing" in open(os.path.join(D, "err")).read(), st)
+    st, hd, bd = raw(P, b"GET /gone HTTP/1.1\r\n\r\n")
+    check("webserve error on an API route answers JSON, the text kept as text",
+          st == 404 and json.loads(bd) == {"error": "no <such> thing"}, (st, bd))
+    st, _, bd = raw(P, b"GET /nope HTTP/1.1\r\n\r\n")
+    check("a path no route has is a 404", st == 404, st)
+    st, _, _ = raw(P, b"PUT /api/x HTTP/1.1\r\nContent-Length: 0\r\n\r\n")
+    check("a path that has a route under another method is a 405", st == 405, st)
+    st, hd, bd = raw(P, b"GET /bad HTTP/1.1\r\n\r\n")
+    check("a location holding a line break is refused, not sent",
+          st == 200 and bd == "refused" and not hdr(hd, "Set-Cookie"), (st, hd, bd))
+    st, _, bd = raw(P, b"GET /esc?v=%3Ca%20href%3D'x'%3E HTTP/1.1\r\n\r\n")
+    check("x := webserve escape binds the escaped text and prints nothing",
+          bd == "[&lt;a href=&#39;x&#39;&gt;]", bd)
+
+    # -- static files
+    st, hd, bd = raw(P, b"GET /static/a.css HTTP/1.1\r\n\r\n")
+    check("a static file is served with its type",
+          st == 200 and bd == "body{}\n" and hdr(hd, "Content-Type") == ["text/css; charset=utf-8"],
+          (st, hd, bd))
+    sts = [raw(P, ("GET /static/%s HTTP/1.1\r\n\r\n" % p).encode())[0] for p in
+           ("../secret.txt", "%2e%2e/secret.txt", "%2E%2E%2Fsecret.txt", "link.txt",
+            ".hidden", "a.css%00.txt", "")]
+    check("nothing outside the static folder is reached: dots, encoded dots, a link out, a dotfile, a NUL",
+          sts == [404] * 7, sts)
+
+    # -- login and sessions
+    c = Client(P)
+    st, hd, _ = c.req("GET", "/me")
+    check("a page that needs a login sends the browser to the login page",
+          st == 303 and hdr(hd, "Location") == ["/login"], (st, hd))
+    st, hd, _ = c.req("GET", "/api/me")
+    check("an API route that needs a login answers 401 instead", st == 401, st)
+    st, hd, bd = c.req("GET", "/login")
+    pre = [v for v in hdr(hd, "Set-Cookie") if v.startswith("ws_pre=")]
+    check("the login page carries a token, and its cookie is HttpOnly, Secure and SameSite=Strict",
+          st == 200 and re.search(r'name="csrf" value="[0-9a-f]{32}"', bd) and pre
+          and all(x in pre[0] for x in ("HttpOnly", "Secure", "SameSite=Strict")), (st, hd))
+    n0 = len(ldaplog())
+    st, _, _ = c.req("POST", "/login", form={"user": "al", "password": "pw1"})
+    check("a login without the form's token is refused before the directory is asked",
+          st == 401 and len(ldaplog()) == n0, (st, ldaplog()[n0:]))
+    st, _, _ = c.login("al", "")
+    check("an empty password is refused before any bind, where a directory would take it",
+          st == 401 and len(ldaplog()) == n0, (st, ldaplog()[n0:]))
+    st, _, bd = c.login("al", "nope")
+    check("a wrong password is a 401 and says so", st == 401 and "wrong" in bd, st)
+    st, hd, _ = c.login("al", "pw1")
+    sid = c.jar.get("ws_sid", "")
+    check("the right password logs in and goes to the page named",
+          st == 303 and hdr(hd, "Location") == ["/me"] and len(sid) == 32, (st, hd))
+    check("the pre-login token is dropped at login", "ws_pre" not in c.jar, c.jar)
+    files = sessfiles()
+    fst = os.stat(os.path.join(D, "sess", files[0])) if files else None
+    dst = os.stat(os.path.join(D, "sess"))
+    check("a session is a 0600 file in a 0700 folder, named by the token's hash, never the token",
+          files == ["s-" + hashlib.sha256(sid.encode()).hexdigest()]
+          and stat.S_IMODE(fst.st_mode) == 0o600 and stat.S_IMODE(dst.st_mode) == 0o700
+          and sid not in open(os.path.join(D, "sess", files[0])).read(), files)
+    st, _, bd = c.req("GET", "/me")
+    check("the route sees the user and their groups", json.loads(bd) == {"user": "al", "groups": "staff"}, bd)
+    check("a group the user is in lets them through, one they are not refuses them",
+          c.req("GET", "/staff")[0] == 200 and c.req("GET", "/ops")[0] == 403)
+    csrf = [l.split("\t")[1] for l in open(os.path.join(D, "sess", files[0])).read().splitlines()
+            if l.startswith("csrf\t")][0]
+    st, _, _ = c.req("POST", "/post", form={"x": "1"})
+    check("a POST without the session's token is refused", st == 403, st)
+    st, _, _ = c.req("POST", "/post", form={"x": "1", "csrf": "0" * 32})
+    check("a POST with somebody else's token is refused", st == 403, st)
+    st, _, bd = c.req("POST", "/post", form={"x": "7", "csrf": csrf})
+    check("a POST carrying the token in its form goes through", st == 201 and json.loads(bd) == {"got": "7"}, (st, bd))
+    st, _, bd = c.req("POST", "/post", form={"x": "8"}, headers={"X-CSRF-Token": csrf})
+    check("so does one carrying it in X-CSRF-Token", st == 201 and json.loads(bd) == {"got": "8"}, (st, bd))
+    f = Client(P)
+    f.jar["ws_sid"] = "0123456789abcdef" * 2
+    check("a session token nobody was given is no session", f.req("GET", "/me")[0] == 303)
+    st, _, _ = c.req("POST", "/logout")
+    check("logging out needs the token too", st == 403 and len(sessfiles()) == 1, st)
+    st, hd, _ = c.req("POST", "/logout", form={"csrf": csrf})
+    check("logging out ends the session: the file goes and the cookie is cleared",
+          st == 303 and sessfiles() == [] and "ws_sid" not in c.jar, (st, sessfiles()))
+    old = Client(P)
+    old.jar["ws_sid"] = sid
+    check("the old token is no use afterwards", old.req("GET", "/me")[0] == 303)
+
+    n0 = len(ldaplog())
+    c2 = Client(P)
+    st, _, _ = c2.login("a,b", "pw2")
+    bd = c2.req("GET", "/me")[2]
+    check("a user name with a comma is escaped in the DN, and a group naming the DN is found",
+          st == 303 and json.loads(bd) == {"user": "a,b", "groups": "ops"}
+          and "bind cn=a\\2cb,ou=users,dc=t" in ldaplog()[n0:], (st, bd, ldaplog()[n0:]))
+    n0 = len(ldaplog())
+    st, _, _ = Client(P).login("x=y)(cn=*", "pw")
+    lines = ldaplog()[n0:]
+    check("a user name cannot reach into the DN: its = is escaped, and a failed bind searches nothing",
+          st == 401 and lines == ["bind cn=x\\3dy)(cn\\3d*,ou=users,dc=t"], lines)
+    n0 = len(ldaplog())
+    c3 = Client(P)
+    c3.login("st*r", "pw4")
+    bd = c3.req("GET", "/me")[2]
+    lines = ldaplog()[n0:]
+    check("nor into the filter: a * in a name is a character, not a wildcard",
+          json.loads(bd or "{}") == {"user": "st*r", "groups": "staff"}
+          and any("(memberUid=st*r)" in l for l in lines), (bd, lines))
+
+    # -- limits, on the tight server
+    st, _, _ = raw(T, b"GET /api/x HTTP/1.1\r\nX: " + b"a" * 600 + b"\r\n\r\n")
+    check("a request head past the limit is a 431", st == 431, st)
+    st, _, _ = raw(T, b"POST /post HTTP/1.1\r\nContent-Length: 65\r\n\r\n" + b"x" * 65)
+    check("a body past the limit is a 413", st == 413, st)
+    st, _, _ = raw(T, b"POST /post HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")
+    check("a chunked body is not taken: 501", st == 501, st)
+    st, _, _ = raw(T, b"GARBAGE\r\n\r\n")
+    check("a request line that is not one is a 400", st == 400, st)
+    t0 = time.time()
+    st, _, _ = raw(T, b"GET /api/x HTTP/1.1\r\n", wait=10)
+    check("a request that never finishes is ended at the time limit with a 408",
+          st == 408 and time.time() - t0 < 5, (st, time.time() - t0))
+    for who, pw in (("al", "pw1"), ("bo", "pw3"), ("a,b", "pw2")):
+        Client(T).login(who, pw)
+        time.sleep(1.1)
+    check("past the cap the oldest session ends", len(sessfiles("t")) == 2, sessfiles("t"))
+    ct = Client(T)
+    ct.login("al", "pw1")
+    ok1 = ct.req("GET", "/me")[0] == 200
+    time.sleep(3)
+    st = ct.req("GET", "/me")[0]
+    check("an idle session expires and its file is removed",
+          ok1 and st == 303 and not any(open(os.path.join(D, "sesst", f)).read().startswith("user\tal")
+                                        for f in sessfiles("t")), (ok1, st))
+
+    # -- random requests: every one is answered, and nothing the sanitizers see
+    import random
+    seed = os.environ.get("SEED", "7")
+    seed = random.randrange(1 << 30) if seed == "random" else int(seed)
+    print("fuzz seed", seed)
+    rng = random.Random(seed)
+    seeds = [b"GET /members/x?a=1&b=%zz HTTP/1.1\r\nCookie: ws_sid=abc; ws_pre=x\r\n",
+             b"POST /post HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\n"
+             b"Content-Length: 9\r\n\r\nx=%41&b=+",
+             b"GET /static/a.css HTTP/1.1\r\nX-CSRF-Token: 00\r\n",
+             b"GET /login HTTP/1.1\r\nHost: t\r\n"]
+    alpha = b"%%=&;?/{}[]\x00\x7f\xff\r\n :.,abcAZ09+#*"
+    silent = []
+    for i in range(int(os.environ.get("ON", "300"))):
+        m = bytearray(rng.choice(seeds))
+        for _ in range(rng.randint(1, 8)):
+            op, k = rng.randint(0, 2), rng.randrange(len(m) + 1)
+            if op == 0:
+                m[k:k] = bytes(rng.choice(alpha) for _ in range(rng.randint(1, 4)))
+            elif op == 1 and k < len(m):
+                del m[k:k + rng.randint(1, 3)]
+            elif k < len(m):
+                m[k] = rng.choice(alpha)
+        head, sep, body = bytes(m).partition(b"\r\n\r\n")
+        msg = head + b"\r\n\r\n" + body if sep else bytes(m) + b"\r\n\r\n"
+        if b"Content-Length" in msg:
+            msg = re.sub(rb"Content-Length:[^\r]*", b"Content-Length: %d" % len(body), msg)
+        st, _, _ = raw(P, msg)
+        if not st:
+            silent.append(msg)
+    errs = open(os.path.join(D, "err")).read()
+    check("random requests are each answered, never a child dying silently",
+          not silent, silent[:3])
+    check("and nothing in them reaches the sanitizers",
+          "AddressSanitizer" not in errs and "runtime error" not in errs,
+          errs[-2000:])
+
+    # -- what setup refuses
+    rc, _, err = hb("webserve ldap url ldap://dir.example user 'cn=%s'")
+    check("a directory reached in the clear over the network is refused", rc == 2 and "clear" in err, err)
+    rc, _, err = hb("webserve ldap url ldaps://d user 'cn=%s,uid=%s'")
+    check("a user pattern must hold %s exactly once", rc == 2, err)
+    os.makedirs(os.path.join(D, "open"), mode=0o755)
+    os.chmod(os.path.join(D, "open"), 0o755)
+    rc, _, err = hb("webserve sessions %s/open" % D)
+    check("a sessions folder others may read is refused", rc != 0 and "0700" in err, err)
+    rc, _, err = hb("webserve on GET nope f")
+    check("a route pattern must start with a slash", rc == 2, err)
+    rc, out, err = hb("webserve page /nonexistent M")
+    check("webserve page outside a request still answers, with a 500, and fails",
+          rc != 0 and out.startswith("HTTP/1.1 500"), (rc, out[:40], err))
+finally:
+    for p in PROCS:
+        p.kill()
+        p.wait()
+
+report(48)

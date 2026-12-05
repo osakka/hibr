@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.99.577
+
+**`webserve`, a module for serving a small web app from a script** --
+what Worca's web interface is built on. `listen -f` stays the server and
+each connection's child runs `webserve serve`, which reads the request,
+finds its route and calls the script's function with the request in `WS`;
+the function answers with a template, JSON or a reply. Templates escape
+what they are given (`{{x}}`; `{{{x}}}` as it is, `{{#list}}` for a
+list). Logins are checked by binding to an LDAP directory as the user,
+with groups from the directory gating routes; an empty password is
+refused before the bind, since a directory answers one as an
+unauthenticated success. Sessions are files named by the token's SHA-256,
+never the token; everything that changes something carries a CSRF token;
+static files never reach outside their folder; and every request has
+limits on its size and its time. libldap is loaded at run time, so the
+packages only suggest it. See `mods/webserve/README.md`.
+
+The SHA-256 `bytes sha256` brought in 0.99.576 is now one file both
+modules build from.
+
 ## 0.99.576
 
 **`bytes sha256`**: the SHA-256 digest of text or a file, as lower-case

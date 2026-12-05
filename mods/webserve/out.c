@@ -1,0 +1,81 @@
+#include "ws.h"
+#include <stdio.h>
+#include <string.h>
+
+int ws_sent;
+
+/* Text escaped for HTML: what may stand in text and in a quoted attribute. */
+void ws_esc(str *o, const char *p)
+{
+	for (; *p; p++) {
+		switch (*p) {
+		case '&': s_cat(o, "&amp;"); break;
+		case '<': s_cat(o, "&lt;"); break;
+		case '>': s_cat(o, "&gt;"); break;
+		case '"': s_cat(o, "&quot;"); break;
+		case '\'': s_cat(o, "&#39;"); break;
+		default: s_ch(o, *p);
+		}
+	}
+	if (!o->p)
+		s_cat(o, "");
+}
+
+/* The reason phrase for a status. */
+const char *ws_why(int status)
+{
+	switch (status) {
+	case 200: return "OK";
+	case 201: return "Created";
+	case 204: return "No Content";
+	case 303: return "See Other";
+	case 304: return "Not Modified";
+	case 400: return "Bad Request";
+	case 401: return "Unauthorized";
+	case 403: return "Forbidden";
+	case 404: return "Not Found";
+	case 405: return "Method Not Allowed";
+	case 408: return "Request Timeout";
+	case 413: return "Content Too Large";
+	case 431: return "Request Header Fields Too Large";
+	case 500: return "Internal Server Error";
+	case 501: return "Not Implemented";
+	case 503: return "Service Unavailable";
+	}
+	return status < 300 ? "OK" : status < 400 ? "Redirect" :
+	       status < 500 ? "Client Error" : "Server Error";
+}
+
+/* Write the one response a request gets, to standard output: 0, or -1 when one went already or the write failed. */
+int ws_send(int status, const char *type, const char *body, size_t n,
+	    const char *extra)
+{
+	str o;
+	int r;
+
+	if (ws_sent) {
+		lg(HIBR_LERR, "webserve: a response was already sent for this request");
+		return -1;
+	}
+	ws_sent = 1;
+	s_init(&o);
+	s_fmt(&o, "HTTP/1.1 %d %s\r\n", status, ws_why(status));
+	if (type && *type)
+		s_fmt(&o, "Content-Type: %s\r\n", type);
+	s_fmt(&o, "Content-Length: %lu\r\n", (unsigned long)n);
+	s_cat(&o, "Connection: close\r\n"
+		  "Cache-Control: no-store\r\n"
+		  "X-Content-Type-Options: nosniff\r\n"
+		  "X-Frame-Options: DENY\r\n"
+		  "Referrer-Policy: same-origin\r\n"
+		  "Content-Security-Policy: frame-ancestors 'none'\r\n");
+	if (extra)
+		s_cat(&o, extra);
+	s_cat(&o, "\r\n");
+	if (n)
+		s_add(&o, body, n);
+	fflush(stdout);
+	r = hibr_wrall(1, o.p, o.n) < 0 ? -1 : 0;
+	s_free(&o);
+	return r;
+}

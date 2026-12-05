@@ -39,7 +39,7 @@ for _v in ("HIBR_MODPATH", "HIBR_MODULES", "HIBR_HOLD", "HIBR_HOLDCOPY",
     ENV.pop(_v, None)
 SUITES = ["inspect_symbols", "inspect_records", "inspect_spans", "inspect_vars", "run.sh", "desktop_basics", "desktop_windows", "desktop_pictures", "desktop_session", "apps_panel", "apps_panes", "apps_reach", "apps_office", "apps_write", "apps_core", "apps_more", "most", "hvi", "console", "cat",
           "mon", "mtr", "editor", "term_diff", "uifuzz", "strictvars", "deps", "appcalls", "scopes",
-          "md_spec", "html_tree", "mail", "mailapp", "contacts", "contactscmd", "calapp", "pim", "pim_rrule", "web", "dav", "fetch", "media", "sound", "net", "bt",
+          "md_spec", "html_tree", "mail", "mailapp", "contacts", "contactscmd", "calapp", "pim", "pim_rrule", "web", "dav", "fetch", "webserve", "media", "sound", "net", "bt",
           "uni_bidi", "uni_shape", "hcal_icu", "salat_adhan", "vw_crypto", "vw", "vault", "sixel", "kitgfx", "holdpix", "dmabuf", "frames", "holdrenew", "holdseam", "hostpix", "holdlock", "native", "rtchan", "onset", "stale", "audience", "cellwire", "appseam", "inputlat", "archive", "mermaid", "pdfapp",
           "appmgr", "menuedit", "shots", "contain", "archives", "traymod", "upgrade", "saverload", "superdrag", "hoverwant", "hosted", "hostfail", "hostmenus", "hostkinds", "hostparts", "hostedit", "hostconv", "hostfield", "regread", "zygote", "isolation", "widgetroles",
           "keepawake", "natscale", "glyphsets"]

@@ -143,7 +143,7 @@ Maintainer: osakka <osakka@gmail.com>
 Installed-Size: $size
 Depends: libc6 (>= $glibc)
 Recommends: libpng16-16t64 | libpng16-16, libturbojpeg0, pkexec, libdbus-1-3
-Suggests: libssl3 | libssl1.1, libargon2-1, libavformat62 | libavformat61 | libavformat60 | libavformat59, xvfb, libpoppler-glib8, blit-compositor (>= 0.3.74)
+Suggests: libssl3 | libssl1.1, libargon2-1, libavformat62 | libavformat61 | libavformat60 | libavformat59, xvfb, libpoppler-glib8, libldap2 | libldap-2.5-0, blit-compositor (>= 0.3.74)
 Conflicts: pleaser
 Breaks: hibr-retro (<< 0.1.8), hibr-browser (<< 0.5.29), longwire (<< 0.5.40), blit (<< 0.3.74)
 Section: shells

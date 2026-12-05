@@ -79,6 +79,7 @@ optdepends=('libpng: PNG pictures'
             'argon2: the vault'
             'ffmpeg: video and sound'
             'poppler-glib: the PDF Reader'
+            'libldap: LDAP logins for webserve'
             'xorg-server-xvfb: X programs in desktop windows'
             'polkit: pkexec, for Administrative Access and Date & Time'
             'dbus: the tray, for tray icons on the menu bar')

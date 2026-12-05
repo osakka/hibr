@@ -64,6 +64,7 @@ SUITE_MODS = {
     "dav": ["dav"],
     "archives": ["archive", "inflate"],
     "fetch": ["fetch", "inflate"],
+    "webserve": ["webserve", "sha256"],
     "web": ["web"],
     "media": ["media"],
     "sound": ["media"],
@@ -289,6 +290,8 @@ def path_suites(path, req, prov, where, desk=None, since=None):
         if n in ("affected.py", "census.py", "asan.py", "diff.py",
                  "corpus.py", "fuzz.py", "covmap.py"):
             return set(), "a tool, not a suite"
+        if n == "ldapserve.py":
+            return {"webserve"}, "the directory webserve's suite logs in against"
         if n == "idlepass.py":
             return set(), "a check run alone, after the gate"
     if path == "programs/vw.hibr":

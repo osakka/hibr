@@ -246,6 +246,11 @@ lists every one, file by file:
   `http` and `dav` are built on it (0.99.363). Call it from a child, never
   a thread, since TLS forks the relay. See
   [`mods/fetch/README.md`](../mods/fetch/README.md).
+- **`webserve`** serves a small web app from a `listen -f` handler
+  (0.99.577): routes, templates, JSON, static files, logins checked
+  against an LDAP directory, sessions kept as files and CSRF tokens. It is
+  what Worca's web interface is built on. See
+  [`mods/webserve/README.md`](../mods/webserve/README.md).
 - **`dav`** is a WebDAV client over `fetch`: servers, listings and
   conditional uploads. See [`mods/dav/README.md`](../mods/dav/README.md).
 - **`prompt`** builds the prompt out of segments; see

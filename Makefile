@@ -49,7 +49,7 @@ MODS = $(B)/mods/sys.so $(B)/mods/http.so $(B)/mods/ls.so $(B)/mods/prompt.so \
        $(B)/mods/lint.so $(B)/mods/db.so $(B)/mods/md.so $(B)/mods/pim.so $(B)/mods/html.so $(B)/mods/email.so $(B)/mods/math.so $(B)/mods/web.so \
        $(B)/mods/dav.so $(B)/mods/media.so $(B)/mods/auth.so $(B)/mods/csv.so $(B)/mods/lines.so $(B)/mods/uni.so $(B)/mods/lang.so $(B)/mods/hcal.so $(B)/mods/salat.so \
        $(B)/mods/vw.so $(B)/mods/archive.so $(B)/mods/mermaid.so \
-       $(B)/mods/pdf.so $(B)/mods/fetch.so $(B)/mods/copy.so \
+       $(B)/mods/pdf.so $(B)/mods/fetch.so $(B)/mods/webserve.so $(B)/mods/copy.so \
        $(B)/mods/proctab.so $(B)/mods/contain.so $(B)/mods/frames.so $(B)/mods/inspect.so \
        $(B)/mods/dirwatch.so $(B)/mods/dbus.so $(B)/mods/varwatch.so $(B)/mods/zygote.so \
        $(B)/mods/bytes.so
@@ -266,6 +266,13 @@ FETCH_SRC = $(wildcard mods/fetch/*.c) mods/inflate.c mods/inftab.c mods/b64.c
 
 $(B)/mods/fetch.so: $(FETCH_SRC) include/hibr.h mods/b64.h mods/fetch.h mods/fetch/ft.h mods/inflate.h | $(B)/mods
 	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ $(FETCH_SRC) $(DLLIB)
+
+# webserve: the verbs a listen -f handler serves a small web app with --
+# routes, sessions kept as files, LDAP login, templates (Worca's web UI).
+WEBSERVE_SRC = $(wildcard mods/webserve/*.c) mods/sha256.c
+
+$(B)/mods/webserve.so: $(WEBSERVE_SRC) include/hibr.h mods/webserve/ws.h mods/sha256.h | $(B)/mods
+	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ $(WEBSERVE_SRC) $(DLLIB)
 
 DAV_SRC = $(wildcard mods/dav/*.c)
 
