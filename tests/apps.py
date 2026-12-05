@@ -5907,7 +5907,7 @@ def shrun(feed, pre="", arg="", wait=0.6, env=None, until=None):
                           pre, arg))
     tt = Term(p, env=dict({"SS_DIR": SHD}, **(env or {})), settle=1.0)
     tt.keys(list(feed) + [wait], settle=0.4)
-    sc = tt.until(until) if until is not None else tt.screen()
+    sc = tt.until(until, 150) if until is not None else tt.screen()
     tt.quit(None, 0.5)
     return sc
 
@@ -5957,8 +5957,14 @@ check("mirrored, Sheet's column A is at the right and the columns run left",
 check("and the left arrow moves to the next column, B",
       shname(sc) == "B2", sc)
 os.remove(SHEET)
+# A formula is worked out in Sheet's own process and then in a job, so the
+# desktop being idle after the keys says nothing about it: each check waits
+# for the answer it reads. A fixed pause passed here for months and failed
+# every run under the census build, which is only slower.
+SH15 = lambda s: "15.5" in shcells(s, 3)
 sc = shrun(shk("5") + [b"\r"] + shk("7") + [b"\r"] +
-           shk('=math "A1+A2*1.5"') + [b"\r"])
+           shk('=math "A1+A2*1.5"') + [b"\r"],
+           until=lambda s: SH15(s) and shname(s) == "A4")
 check("Sheet takes numbers and a formula, and math works it out",
       "15.5" in shcells(sc, 3) and "5" in shcells(sc, 1), sc)
 check("its formula bar names the cell", shname(sc) == "A4", sc)
@@ -5974,23 +5980,25 @@ check("its formula bar names the cell", shname(sc) == "A4", sc)
 # started from and a developer's shell has OLDPWD.
 os.remove(SHEET)
 sc = shrun(shk("5") + [b"\r"] + shk("7") + [b"\r"] +
-           shk('=math "A1+A2*1.5"') + [b"\r"], env={"OLDPWD": None})
+           shk('=math "A1+A2*1.5"') + [b"\r"], env={"OLDPWD": None},
+           until=SH15)
 check("and it works a formula out in a session that has no OLDPWD",
       "15.5" in shcells(sc, 3), sc)
 os.remove(SHEET)
 sc = shrun(shk("5") + [b"\r"] + shk("7") + [b"\r"] +
-           shk('=math "A1+A2*1.5"') + [b"\r"])
-sc = shrun([], arg=SHEET)
+           shk('=math "A1+A2*1.5"') + [b"\r"], until=SH15)
+sc = shrun([], arg=SHEET, until=SH15)
 check("what was typed is in the file, there when it is opened again",
       "15.5" in shcells(sc, 3) and "Sheet [Untitled]" in sc.text(), sc)
 os.remove(SHEET)
 sc = shrun(shk("1") + [b"\r"] + shk("2") + [b"\r"] + shk("3") + [b"\r"] +
            shk('=sum "${A1_A3[@]}"') + [b"\r"] + shk("=$((A4 * 10))") +
-           [b"\r"])
+           [b"\r"], until=lambda s: "60" in shcells(s, 5))
 check("a range is an array of its cells, and a formula can be an expansion",
       "6" in shcells(sc, 4) and "60" in shcells(sc, 5), sc)
 os.remove(SHEET)
-sc = shrun(shk("=touch %s/made" % SHD) + [b"\r", b"\x1b[A"])
+sc = shrun(shk("=touch %s/made" % SHD) + [b"\r", b"\x1b[A"],
+           until=lambda s: "#REFUSED" in shcells(s, 1))
 check("a formula that would write is refused, and says why",
       "#REFUSED" in shcells(sc, 1) and not os.path.exists(SHD + "/made") and
       ("would run touch" in sc.text() or "refused, contained: " in sc.text()), sc)
@@ -5999,12 +6007,14 @@ sc = shrun(shk("5") + [b"\r"])
 check("and the status line says what holds the formulas",
       shmode(sc) in ("contained", "dry run"), sc)
 os.remove(SHEET)
-sc = shrun(shk("=echo $A2") + [b"\r"] + shk("=echo $A1") + [b"\r"])
+sc = shrun(shk("=echo $A2") + [b"\r"] + shk("=echo $A1") + [b"\r"],
+           until=lambda s: "#CYCLE" in shcells(s, 2))
 check("two formulas that need each other say #CYCLE",
       "#CYCLE" in shcells(sc, 1) and "#CYCLE" in shcells(sc, 2), sc)
 os.remove(SHEET)
 sc = shrun(shk("=touch %s/made" % SHD) + [b"\r"],
-           pre="SS_TRUST=%s" % SHEET)
+           pre="SS_TRUST=%s" % SHEET,
+           until=lambda s: os.path.exists(SHD + "/made"))
 check("a sheet with full access runs its formulas for real, an entry kept "
       "before fingerprints included",
       os.path.exists(SHD + "/made") and shmode(sc) == "full access", sc)
@@ -6023,7 +6033,8 @@ SHCFG = tempfile.mkdtemp(prefix="hibr-sheetcfg-")
 sc = shrun(shk("=touch %s/made" % SHD) + [b"\r", b"\x1b[21~", b"\x1b[C",
                                            b"\x1b[C", b"\x1b[C", b"u", 0.4,
                                            b"y", 1.0],
-           env={"XDG_CONFIG_HOME": SHCFG})
+           env={"XDG_CONFIG_HOME": SHCFG},
+           until=lambda s: os.path.exists(SHD + "/made"))
 check("full access given in one session", os.path.exists(SHD + "/made"), sc)
 os.remove(SHD + "/made")
 sc = shrun([], arg=SHEET, env={"XDG_CONFIG_HOME": SHCFG}, wait=1.0)
