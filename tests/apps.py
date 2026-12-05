@@ -1147,7 +1147,8 @@ check("a click on its track sets the value that column stands for",
 sc = cprun([b"\x1b[B"] * downs("terminal") +
            [press(R0 + tti, VALCOL + 7),
             Wait(lambda s: s.find("See Through (70%)") is not None),
-            drag(R0 + tti, VALCOL + 2)],
+            drag(R0 + tti, VALCOL + 2),
+            Wait(lambda s: s.find("See Through (20%)") is not None)],
            extra=("term",))
 check("and a drag across it goes on setting it",
       sc.find("See Through (20%)") is not None, sc)
