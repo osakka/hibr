@@ -824,17 +824,35 @@ int fn_bind(sh *s, node *f, vec *fr, int ac, char **av)
 #ifdef HIBR_CENSUS
 static FILE *ce_f;
 static int ce_ok;
+static dev_t ce_dev;
+static ino_t ce_ino;
 
-/* The census log, $HIBR_CENSUS, opened on first use; null when not asked for. */
+/* The census log, $HIBR_CENSUS, opened on first use; null when not asked for.
+   Asked each time whether its descriptor is still that file: a process that
+   closes what it inherited (the zygote's app processes) hands the number to
+   the next descriptor it makes, and the log then wrote into a socket until
+   it filled (Gitea #684). The old FILE is dropped, never closed, as closing
+   it would close the descriptor now someone else's. */
 FILE *ce_file(void)
 {
 	const char *p;
+	struct stat st;
 
+	if (ce_f && (fstat(fileno(ce_f), &st) < 0 || st.st_dev != ce_dev ||
+		     st.st_ino != ce_ino)) {
+		ce_f = 0;
+		ce_ok = 0;
+	}
 	if (!ce_ok) {
 		ce_ok = 1;
 		p = getenv("HIBR_CENSUS");
-		if (p && (ce_f = fopen(p, "a")))
+		if (p && (ce_f = fopen(p, "a"))) {
 			setvbuf(ce_f, 0, _IOLBF, 0);
+			if (fstat(fileno(ce_f), &st) == 0) {
+				ce_dev = st.st_dev;
+				ce_ino = st.st_ino;
+			}
+		}
 	}
 	return ce_f;
 }
