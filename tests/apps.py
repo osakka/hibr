@@ -26,8 +26,10 @@ S = tempfile.mkdtemp(prefix="hibr-apps-session-")
 # A directory with a known listing: two directories and twelve files, so the
 # browser has more entries than the window can show and the scrollbar and the
 # wheel have something to do.
-os.mkdir(os.path.join(D, "beta"))
-os.mkdir(os.path.join(D, "alpha"))
+os.mkdir(os.path.join(D, "beta"), 0o755)
+os.chmod(os.path.join(D, "beta"), 0o755)
+os.mkdir(os.path.join(D, "alpha"), 0o755)
+os.chmod(os.path.join(D, "alpha"), 0o755)
 for i in range(12):
     open(os.path.join(D, "file%02d.txt" % i), "w").write("x\n")
 # alpha/ and beta/ come first, with no .. above them since 0.99.380
@@ -4427,6 +4429,7 @@ shutil.rmtree(DELD, True)
 
 HD = tempfile.mkdtemp(prefix="hibr-hfiles-")
 open(os.path.join(HD, "note.txt"), "w").write("hello\n")
+os.chmod(os.path.join(HD, "note.txt"), 0o644)
 open(os.path.join(HD, "pic.jpg"), "w").write("")
 HPRE = "FB_DIR=%s\nDT_FBOPENWITH=0" % HD
 
