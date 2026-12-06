@@ -2,29 +2,30 @@
 local	savers/saver.hibr	70	sv_call	"${name}_$what" "${rest[@]}"
 local	widgets/bidi.hibr	113	bd_put	"$pen" "$y"
 local	widgets/omnibox.hibr	78	dt_omniask	out := "$cb" "$id" "$text" || out=
-desktop	wm/apps.hibr	443	dt_regread	DT_REGREADING=$who DT_LOADING=$who "$n" "${w[@]}" ||
+desktop	wm/apps.hibr	456	dt_regread	DT_REGREADING=$who DT_LOADING=$who "$n" "${w[@]}" ||
 local	wm/budget.hibr	232	dt_appcall	"$cb" "$id" "${args[@]}"
 local	wm/budget.hibr	259	dt_appget	"$cb" "$id" "${args[@]}"
 desktop	wm/handlers.hibr	136	dt_runhandler	( "${DT_OPENCMD[@]}" "$path" >> "$DT_LOG" 2>&1 & )
-desktop	wm/hold.hibr	272	dt_autohold	"${HIBR:-hibr}" "$DT_HERE/lib/ctl.hibr" -s "$base" \
+desktop	wm/hold.hibr	286	dt_autohold	"${HIBR:-hibr}" "$DT_HERE/lib/ctl.hibr" -s "$base" \
 local	wm/jobs.hibr	133	dt_job	"${cmd[@]}" > "$d/$n.out" 2> "$d/$n.err"
 local	wm/jobs.hibr	147	dt_jobmerge	"${cmd[@]}" 2>&1
 local	wm/jobs.hibr	168	dt_jobvarsrun	"$f" > /dev/null 2>&1
 local	wm/jobs.hibr	179	dt_jobvarsdone	[ -n "$then" ] && "$then" "$n" "$st"
 local	wm/jobs.hibr	250	dt_ptyjobtick	[ -n "${DTJ[$n]["prompt"]}" ] && { "${DTJ[$n]["prompt"]}" "$n" "$t" && r=0; }
 local	wm/jobs.hibr	341	dt_jobtick	"${DTJ[$n]["then"]}" "$n" "$st"
-local	wm/loop.hibr	165	dt_tickers	"$f"
+local	wm/loop.hibr	163	dt_tickers	*) "$f"; continue ;;
+local	wm/loop.hibr	178	dt_tickers	"$n"
 desktop	wm/native.hibr	296	dt_natver	v := "$b" --version 2> /dev/null
 local	wm/powerlist.hibr	47	dt_pwlocal	o=$("$DT_PWCTL" show-session "$XDG_SESSION_ID" -p Remote -p Seat 2> /dev/null)
 desktop	wm/recover.hibr	83	dt_supervise	"$HIBR" "$DT_SELF0" "${DT_SELFARGS[@]}" 2>&"$DT_ERR"
 desktop	wm/recover.hibr	85	dt_supervise	"$HIBR" "$DT_SELF0" "${DT_SELFARGS[@]}"
 desktop	wm/restart.hibr	843	dt_updcheck	v=$("$HIBR" -c 'echo "$HIBR_VERSION"' 2> /dev/null)
 desktop	wm/rtkinds.hibr	1109	dt_rvbfn	DT_RTFROM=$c "$@"
-desktop	wm/rtserve.hibr	1324	dt_rtmsg	DT_CALLER=$who DT_RTFROM=$c "${a[1]}" "${a[@]:2}" || dt_log "app runtime: $who's ${a[1]} failed"
-desktop	wm/rtserve.hibr	1415	dt_rtanswer	x := "$name" "${args[@]}"
-desktop	wm/rtserve.hibr	1418	dt_rtanswer	"$name" "${args[@]}"
-desktop	wm/rtview.hibr	691	dt_rvthenrun	"${w[@]}"
-desktop	wm/rtview.hibr	1292	dt_rvappfn	"$f" "${args[@]}" && ret -k
+desktop	wm/rtserve.hibr	1372	dt_rtmsg	DT_CALLER=$who DT_RTFROM=$c "${a[1]}" "${a[@]:2}" || dt_log "app runtime: $who's ${a[1]} failed"
+desktop	wm/rtserve.hibr	1463	dt_rtanswer	x := "$name" "${args[@]}"
+desktop	wm/rtserve.hibr	1466	dt_rtanswer	"$name" "${args[@]}"
+desktop	wm/rtview.hibr	692	dt_rvthenrun	"${w[@]}"
+desktop	wm/rtview.hibr	1322	dt_rvappfn	"$f" "${args[@]}" && ret -k
 window	wm/seam.hibr	50	dt_appfn	dt_appfn() { local DT_CALLER=$1; ${DT_RTHOST[$1]+dt_rvappfn} "${@:2}" && ret -k; }
 desktop	wm/settings.hibr	780	dt_set	"$f"
 desktop	wm/vault.hibr	108	dt_vw	DT_VWOUT=$(printf '%s\n' "$input" | VW_STDIN=1 "$HIBR" "$DT_VWCMD" "${args[@]}" 2> "$ef")

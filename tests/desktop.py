@@ -7606,6 +7606,45 @@ if os.path.exists(spp):
     os.unlink(spp)
 if os.path.exists(swp):
     os.unlink(swp)
+# The runner around the tickers (dt_tickers over `console ticks`, 0.99.584):
+# a ticker whose function has gone is taken off with one line; one
+# registered while the tickers run stays on; one that answers 127 is still
+# a ticker, and stops nothing after it; and with the stats on every one is
+# reported, here to a dt_spent of the session's own.
+tkm = scratch("desktop-tkmark")
+tkp = scratch("desktop-tk.hibr")
+if os.path.exists(tkm):
+    os.unlink(tkm)
+open(tkp, "w").write(fixture("%s. %s\ndt_open\n"
+                     "tka() { echo a >> %s; [ -n \"${TKA-}\" ] || { TKA=1; dt_ticker tkc; }; dt_want 40; return 0; }\n"
+                     "tkb() { return 127; }\n"
+                     "tkd() { echo d >> %s; return 0; }\n"
+                     "tkc() { echo c >> %s; return 0; }\n"
+                     "tkgone() { :; }\n"
+                     "dt_ticker tka; dt_ticker tkb; dt_ticker tkgone; dt_ticker tkd\n"
+                     "unset -f tkgone\n"
+                     "DT_STATON=1\n"
+                     "dt_spent() { echo \"spent $1\" >> %s; }\n"
+                     "dt_run\ndt_close\n" % (load(MOD), WM, tkm, tkm, tkm, tkm)))
+tkt = Term(tkp, rows=ROWS, cols=COLS, settle=0.6)
+deadline = time.time() + 10
+tk = []
+while time.time() < deadline and tk.count("c") < 3:
+    tkt.collect(0.2)
+    tk = open(tkm).read().split("\n") if os.path.exists(tkm) else []
+tkt.quit(b"q", 1.0)
+tklog = open(tkt.log, errors="replace").read() if os.path.exists(tkt.log) else ""
+check("a ticker whose function has gone is taken off the list, said once",
+      tklog.count("ticker tkgone is not defined; taken off the list") == 1, tklog[-800:])
+check("a ticker registered while the tickers run stays on and runs after",
+      tk.count("c") >= 3, tk[:40])
+check("a ticker that answers 127 is still one, and stops nothing after it",
+      tk.count("d") >= 3 and "ticker tkb is not defined" not in tklog, (tk[:40], tklog[-600:]))
+check("with the stats on, every ticker that ran is reported",
+      all(("spent " + n) in tk for n in ("tka", "tkb", "tkd", "tkc")), tk[:60])
+for fn in (tkm, tkp):
+    if os.path.exists(fn):
+        os.unlink(fn)
 # A stall in no callback at all -- a bar item's hook, the menus, the
 # frame's own parts -- is named as the pass of the frame loop, with its
 # slowest call: before 0.99.544 the parts were timed and never named, so a
@@ -10987,4 +11026,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1129)
+report(1133)

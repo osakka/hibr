@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.99.584
+
+**The desktop's frame costs less script** -- about a tenth of a busy
+desktop's processor time. A profile of a frame found the work diffuse: no
+one part was large, but a great deal ran on every frame whether or not
+anything it reads had changed. Three cuts:
+
+- The runner around the tickers did a dozen commands for each of the
+  seventeen on every frame -- who is running, the stall evidence, arming
+  `slowest`, timing, asking whether the function is there -- 14% of a
+  frame's instructions. That bookkeeping is the console module's now
+  (`console ticks`); the script still calls each ticker, so a slow one is
+  still named with what it said its time went on, one that has gone is
+  still taken off with a line in the log, and one registered while they
+  run still stays on.
+- The programs'-windows ticker asks nothing when there is no compositor
+  and no window of one (180 us a frame).
+- `dt_has`, asked about twenty times a frame, and the app runtime's
+  per-frame check for the console bind their answer rather than
+  redirecting it to `/dev/null`: a redirection is six system calls.
+
+Measured with `tools/budgets.py --compare` against 0.99.583, four runs
+each, alternated: the desktop with windows redrawing went from 4.70% of a
+core to 4.05%, with three programs writing from 8.70% to 7.80%, and with
+three programs at rest from 1.05% to 0.90%. Instructions per frame went
+from 10.3 million to 9.3 million.
+
 ## 0.99.583
 
 **An app's own process no longer forks on every frame** (a regression

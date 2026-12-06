@@ -137,7 +137,7 @@ fn dt_ticker(name) {
 # per ticker per frame, and there are a handful.
 # Each is timed (wm/budget.hibr), and one whose app is paused is skipped.
 dt_tickers() {
-	local f t0 t ap g
+	local f n x ap g
 	local -a gone=() keep=()
 
 	# The processor-wait baseline again (wm/budget.hibr): the saver's and
@@ -146,33 +146,42 @@ dt_tickers() {
 	read -r DT_SCHON DT_SCHWAIT _ 2> /dev/null < "/proc/$$/schedstat" ||
 		{ DT_SCHON=0; DT_SCHWAIT=0; }
 
-	for f in "${DT_TICKERS[@]}"; do
-		if ! dt_has "$f"; then
-			dt_log "ticker $f is not defined; taken off the list"
-			gone+=("$f")
-			continue
-		fi
-		DT_WHO=$f
-		DT_SPENTWHY=
-		slowest on "$DT_SLOWMS"
-		t0=${EPOCHREALTIME/./}
-		# An installable's ticker runs through the seam as its owner's; the
-		# desktop's own are called, so an idle pass pays the seam only for
-		# what has an owner.
-		if [ -n "${DT_TICKOWN["$f"]-}" ]; then
-			dt_appfn "${DT_TICKOWN["$f"]}" "$f"
-		else
-			"$f"
-		fi
-		t=$((${EPOCHREALTIME/./} - t0))
-		DT_WHO=
-		# Whose it is matters only to a time worth keeping: asked then,
-		# not for every ticker on every pass.
-		if [ -n "$DT_STATON" ] || [ "$t" -ge 1000 ]; then
-			ap := dt_tickowner "$f"
+	# The bookkeeping around each call -- who is running, its stall
+	# evidence cleared, `slowest` armed, its time, whether it is there --
+	# is the console module's (`console ticks`): as a dozen commands a
+	# ticker here it was 14% of a frame. A plain name is called; the rest
+	# say something. An installable's ticker runs through the seam as its
+	# owner's; a slow one is reported before the next runs, while its
+	# evidence is still its own; one whose function is not here is asked
+	# about the way every name is, which also knows other processes'.
+	x=-
+	[ -z "$DT_STATON" ] || x=all
+	console ticks start "$DT_SLOWMS" "$x" "${DT_TICKERS[@]}"
+	while f := console ticks next; do
+		case $f in
+		*$'\t'*) ;;
+		*) "$f"; continue ;;
+		esac
+		n=${f#*$'\t'}
+		x=${n#*$'\t'}
+		n=${n%%$'\t'*}
+		case $f in
+		own$'\t'*) dt_appfn "$x" "$n" ;;
+		slow$'\t'*)
+			# Whose it is matters only to a time worth keeping.
+			ap := dt_tickowner "$n"
 			[ "$ap" != - ] || ap=
-			dt_spent "$f" "$t" "$ap"
-		fi
+			dt_spent "$n" "$x" "$ap"
+			;;
+		gone$'\t'*)
+			if dt_has "$n"; then
+				"$n"
+			else
+				dt_log "ticker $n is not defined; taken off the list"
+				gone+=("$n")
+			fi
+			;;
+		esac
 	done
 	# Only what is not defined is taken off: a ticker registered while the
 	# list ran -- one started on demand from another ticker, a timer or a

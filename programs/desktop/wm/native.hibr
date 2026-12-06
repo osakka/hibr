@@ -420,6 +420,9 @@ dt_nattick() {
 
 	DT_NATSLOWEV=
 	[ -n "$DT_NATDONE" ] || dt_natstart
+	# No compositor and no window of one: every part below would return at
+	# once, at 180 us a frame between them.
+	[ -n "$DT_NATSRV" ] || [ "${#NW[@]}" -gt 0 ] || [ "${#NWB[@]}" -gt 0 ] || return 0
 	t1=${EPOCHREALTIME/./}
 	dt_natevents
 	t2=${EPOCHREALTIME/./}

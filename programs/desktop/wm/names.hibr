@@ -23,8 +23,12 @@ strict
 # every pass.
 declare -gA DT_RVFN DT_REGFN
 fn dt_has(name) {
-	declare -F "$name" > /dev/null || [ -n "${DT_RVFN["$name"]+x}" ] || [ -n "${DT_REGFN["$name"]+x}" ] ||
-		{ [[ $name != *_* ]] && command -v "$name" > /dev/null; }
+	local f
+	# Bound rather than sent to /dev/null: a redirection is six system
+	# calls, 7 us of a 9.7 us call, and the desktop asks this about
+	# twenty times a frame.
+	f := declare -F "$name" || [ -n "${DT_RVFN["$name"]+x}" ] || [ -n "${DT_REGFN["$name"]+x}" ] ||
+		{ [[ $name != *_* ]] && f := command -v "$name"; }
 }
 
 # A title that says which app and what it holds: `Mail [Home Email]`,

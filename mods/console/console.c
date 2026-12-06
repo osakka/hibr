@@ -1604,6 +1604,8 @@ int m_console(sh *s, int ac, char **av)
 	}
 	if (!strcmp(sub, "cells"))
 		return cw_verb(s, ac, av);
+	if (!strcmp(sub, "ticks"))
+		return ck_verb(s, ac, av);
 	if (!strcmp(sub, "flush")) {
 		if (!cn_need())
 			return HIBR_FAIL;

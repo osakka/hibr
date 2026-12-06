@@ -502,7 +502,9 @@ dt_rttick() {
 	[ -z "$DT_RTPTYN" ] || dt_rtptytick
 	[ "${#DT_RVROWQ[@]}" = 0 ] || dt_rvrowsdrain
 	[ "${#DT_RVKEEP[@]}" = 0 ] || dt_rvkeeptick
-	if command -v console > /dev/null; then
+	# Bound rather than sent to /dev/null: a redirection is six system
+	# calls, and this is every frame.
+	if x := command -v console; then
 		w := console woke "$DT_RTLFD" "${!DT_RTC[@]}" ${DT_RTZFD:+"$DT_RTZFD"} "${!DT_RTPTYC[@]}"
 		read -ra ready <<< "$w"
 	else
