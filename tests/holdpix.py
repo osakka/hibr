@@ -2401,9 +2401,16 @@ for _ in range(80 * SLOW):
     dt.collect(0.1)
     if dt.screen().images:
         break
-for _ in range(10):
-    dt.collect(0.1)
-c0, p0 = copied(), len([x for x in dt.screen().apcall if "a=p" in x])
+# Settled first: the count read twice the same, so a late full send after
+# the attach is not taken for the drag's.
+c0, prev = None, -1
+for _ in range(50 * SLOW):
+    dt.collect(0.2)
+    c0 = copied()
+    if c0 is not None and c0 == prev:
+        break
+    prev = c0
+p0 = len([x for x in dt.screen().apcall if "a=p" in x])
 open(dmark + ".go", "w").close()
 for _ in range(200 * SLOW):
     dt.collect(0.1)
