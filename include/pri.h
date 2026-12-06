@@ -381,14 +381,17 @@ int b_strict(sh *s, int ac, char **av);
 unsigned lx_line(lex *l);
 node *fn_hfind(sh *s, const char *nm);
 
-struct sav { char *k, *v; unsigned ex, sc, fix; var *w; size_t kc; };
+struct sav { char *k, *v; unsigned ex, sc, fix, xk; var *w; size_t kc; };
 struct sav *asv_new(const char *k);
 void asv_put(struct sav *sv);
 
 const char *asg_keep(sh *s, vec *old, const char *k, int sc);
 void asg_push(sh *s, vec *asg, vec *old, vec *env, int sc);
 void asg_fix(const char *k);
+void asg_xkeep(const char *k);
+int asg_inherit(sh *s, vec *fr, const char *k);
 void asg_arrfix(sh *s, struct sav *sv);
+void asg_scalfix(sh *s, struct sav *sv);
 int asg_hide(sh *s, vec *old, const char *k);
 int asg_wasex(vec *old);
 long pf_arg(const char *arg, int uns);
@@ -427,6 +430,7 @@ char *bi_keys(sh *s, char *word, const char *mk, vec *ks, char **ke);
 void bi_unkeys(char *br, char *ke);
 char *bi_chain(sh *s, char *word, char *br, const char *mk, vec *ks, int how);
 int bi_setk(sh *s, char *nm, const char *mk, const char *val);
+const char *bi_getk(sh *s, const char *nm);
 void b_decl1(sh *s, var *v, str *o, int set);
 void b_qval(sh *s, str *o, const char *v, int set);
 void b_qkey(sh *s, str *o, const char *k, int assoc);

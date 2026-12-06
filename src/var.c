@@ -101,8 +101,11 @@ const char *hibr_get(sh *s, const char *k)
 	var *v = v_find(s, k);
 	int hop = 0;
 
-	while (v && (v->at & A_REF) && v->v && *v->v && hop++ < 16)
+	while (v && (v->at & A_REF) && v->v && *v->v && hop++ < 16) {
+		if (strchr(v->v, '['))
+			return bi_getk(s, v->v);
 		v = v_find(s, v->v);
+	}
 	return v ? v->v : 0;
 }
 
@@ -314,6 +317,15 @@ int v_assign(sh *s, const char *k, const char *v, int ex, int keep)
 				free(e->v);
 				e->v = nv;
 				return HIBR_OK;
+			}
+			if (strchr(k, '[')) {
+				int rc;
+
+				lg(HIBR_LDBG, "the reference names an element, %s: that is set", k);
+				nv = xs(k);
+				rc = bi_setk(s, nv, 0, v);
+				free(nv);
+				return rc;
 			}
 			return v_assign(s, k, v, ex, keep);
 		}

@@ -1268,6 +1268,10 @@ const char *asg_keep(sh *s, vec *old, const char *k, int sc)
 		lg(HIBR_LDBG, "%s is an array: lifted out while the prefix stands", k);
 		lift = 1;
 	}
+	if (!lift && v && (v->at & (A_INT | A_LOW | A_UPP | A_TYMASK)) && !v->ro) {
+		lg(HIBR_LDBG, "%s has attributes: lifted out, and the prefix is a plain variable while it stands, as in bash", k);
+		lift = 1;
+	}
 	if (lift)
 		sv->w = v_take(s, k);
 	else if (v)
@@ -1572,6 +1576,57 @@ void asg_fix(const char *k)
 	}
 }
 
+/* A local given no value, of a name a pending prefix holds, starts as the
+   prefix's value, exported, as in bash: 1 when it did. The value is the
+   variable the local has just set aside, the last one in fr. */
+int asg_inherit(sh *s, vec *fr, const char *k)
+{
+	struct sav *sv = fr->n ? (struct sav *)fr->p[fr->n - 1] : 0, *p;
+	size_t i, j;
+	vec *f;
+
+	if (!sv || !sv->w || !sv->w->v || sv->w->am || strcmp(sv->k, k))
+		return 0;
+	for (i = asg_fr.n; i-- > 0;) {
+		f = (vec *)asg_fr.p[i];
+		for (j = 0; j < f->n; j++) {
+			p = (struct sav *)f->p[j];
+			if (!p->sc && !strcmp(p->k, k)) {
+				lg(HIBR_LDBG, "local %s starts as its prefix's value", k);
+				hibr_set(s, k, sv->w->v, 1);
+				return 1;
+			}
+		}
+	}
+	return 0;
+}
+
+/* An export given a name a pending prefix holds, by declare -gx, outlasts
+   the prefix: the old value comes back, exported, as bash does. */
+void asg_xkeep(const char *k)
+{
+	size_t i, j;
+	vec *fr;
+	struct sav *sv;
+	int hit;
+
+	for (i = asg_fr.n; i-- > 0;) {
+		fr = (vec *)asg_fr.p[i];
+		hit = 0;
+		for (j = 0; j < fr->n; j++) {
+			sv = (struct sav *)fr->p[j];
+			if (!strcmp(sv->k, k)) {
+				sv->xk = 1;
+				hit = 1;
+			}
+		}
+		if (hit) {
+			lg(HIBR_LDBG, "%s keeps the export declare -g gave it", k);
+			return;
+		}
+	}
+}
+
 /* Keep an array's prefix: the array comes back with the prefix's value as
    its element 0, and the export or readonly given it, as in bash. */
 void asg_arrfix(sh *s, struct sav *sv)
@@ -1584,6 +1639,23 @@ void asg_arrfix(sh *s, struct sav *sv)
 	v_setp(s, sv->k, &k0, 1, val);
 	a->ex |= ex;
 	a->ro |= ro;
+	free(val);
+}
+
+/* Keep a lifted scalar's prefix, export or readonly given it: the variable
+   comes back with its attributes, and takes the prefix's value through
+   them, as bash does -- `declare -i I; I=1+1 export I` leaves I=2. */
+void asg_scalfix(sh *s, struct sav *sv)
+{
+	var *t = v_find(s, sv->k), *a = sv->w;
+	char *val = xs(t && t->v ? t->v : "");
+	unsigned ex = t ? t->ex : 0, ro = t ? t->ro : 0;
+
+	v_back(s, a);
+	a->ro = 0;
+	hibr_set(s, sv->k, val, ex);
+	if ((a = v_find(s, sv->k)))
+		a->ro |= ro;
 	free(val);
 }
 
@@ -1605,14 +1677,14 @@ void asg_back(sh *s, struct sav *sv)
 		if (sv->sc)
 			r = 0;
 	}
-	if (v && (sv->ex || !v->ex || (v->at & A_REF)))
+	if (v && (sv->ex || sv->xk || !v->ex || (v->at & A_REF)))
 		v = 0;
 	if (v) {
 		lg(HIBR_LDBG, "%s was exported by its prefix alone: no longer", sv->k);
 		v->ex = 0;
 		unsetenv(sv->k);
 	}
-	if (hibr_set(s, sv->k, sv->v, sv->ex) == HIBR_OK && v && v->ex) {
+	if (hibr_set(s, sv->k, sv->v, sv->ex | sv->xk) == HIBR_OK && v && v->ex) {
 		v->ex = 0;
 		unsetenv(sv->k);
 	}
@@ -1629,12 +1701,24 @@ void asg_pop(sh *s, vec *old)
 	while (i--) {
 		sv = (struct sav *)old->p[i];
 		if (sv->fix) {
-			if (sv->w)
+			if (sv->w && (sv->w->am || sv->w->map))
 				asg_arrfix(s, sv);
+			else if (sv->w)
+				asg_scalfix(s, sv);
 		} else if (sv->w) {
-			v_back(s, sv->w);
+			var *w = sv->w;
+
+			v_back(s, w);
+			if (sv->xk && (w = v_find(s, sv->k))) {
+				w->ex = 1;
+				if (w->v)
+					setenv(sv->k, w->v, 1);
+			}
 		} else if (sv->v) {
 			asg_back(s, sv);
+		} else if (sv->xk) {
+			lg(HIBR_LDBG, "%s had no value before its prefix: declared, exported, empty", sv->k);
+			hibr_set(s, sv->k, "", 1);
 		} else {
 			v_del(s, sv->k);
 		}

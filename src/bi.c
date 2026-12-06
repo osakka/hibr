@@ -362,6 +362,24 @@ int bi_setk(sh *s, char *nm, const char *mk, const char *val)
 	return rc;
 }
 
+/* Read name[sub]..., the target split as bi_keys splits it: what a name
+   reference to an element reads. The answer lives in the variable table. */
+const char *bi_getk(sh *s, const char *nm)
+{
+	vec *ks = vb_get(s);
+	char *c = xs(nm), *br, *ke;
+	const char *v = 0;
+
+	br = bi_keys(s, c, 0, ks, &ke);
+	if (br) {
+		v = v_getp(s, c, (char **)ks->p, (int)ks->n);
+		bi_unkeys(br, ke);
+	}
+	vb_put(s, ks);
+	free(c);
+	return v;
+}
+
 /* What a command name changes about how its own arguments expand:
    1 = it reads their quote mask, 2 = its name=value words are assignments,
    4 = a name=(...) array is assigned before it runs rather than after, which
@@ -2693,6 +2711,8 @@ int b_decl(sh *s, int ac, char **av)
 			}
 			if (q && asg_wasex(fr))
 				ex = 1;
+			else if (!q && asg_inherit(s, fr, av[i]))
+				ex = 1;
 		}
 		v = v_find(s, av[i]);
 		if (!v) {
@@ -2726,6 +2746,8 @@ int b_decl(sh *s, int ac, char **av)
 			v->ro = 1;
 		if ((ro || ex) && !glob)
 			asg_fix(av[i]);
+		else if (ex && glob)
+			asg_xkeep(av[i]);
 		if (q)
 			*q = '=';
 	}
@@ -2866,7 +2888,8 @@ int b_local(sh *s, int ac, char **av)
 		if (q) {
 			hibr_set(s, av[i], q + 1, asg_wasex(fr));
 			*q = '=';
-		}
+		} else
+			asg_inherit(s, fr, av[i]);
 		lg(HIBR_LTRC, "local %s at depth %lu", av[i],
 		   (unsigned long)s->scope.n);
 	}
