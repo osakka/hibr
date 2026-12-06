@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.99.583
+
+**An app's own process no longer forks on every frame** (a regression
+since 0.99.567). The check that sends a setting an app changed to the
+desktop (#671) runs on every pass of an app's process, and it asked
+`$(declare -p NAME)` of every setting the app keeps -- a fork each. With
+three programs writing in terminal windows the Terminal's process cost
+10.7% of a core and the desktop drew 12 frames a second; it is 4.1% and
+14 again (`tools/budgets.py writers`, bisected to 0.99.567). With three
+programs at rest -- the desktop the 1% budget is for -- the app
+processes went from 1.5% to 0.4%. The check asks `${!n@a}` instead,
+which forks nothing.
+
 ## 0.99.582
 
 **webserve limits logins** (#694), on by default: past 10 failed logins

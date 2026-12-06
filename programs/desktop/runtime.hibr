@@ -397,12 +397,15 @@ dt_rtkeptout() {
 	local n v
 	local -a pairs=()
 
+	# Run on every pass, so nothing here forks: it was a `$(declare -p)`
+	# per kept name, which put the Terminal's process at 10.7% of a core
+	# with three programs writing, from 3.8% (0.99.567 to 0.99.582).
 	for n in "${!DT_RTKEEPN[@]}"; do
-		declare -p "$n" > /dev/null 2>&1 || continue
-		[[ $(declare -p "$n" 2> /dev/null) != "declare -"[aA]* ]] || continue
 		# Only one the desktop has sent: with nothing to compare, the
 		# file's default would overwrite the person's saved value.
 		[ -n "${DT_RTMIRV["$n"]+x}" ] || continue
+		[ -n "${!n+x}" ] || continue
+		[[ ${!n@a} != *[aA]* ]] || continue
 		v=${!n}
 		[ "${DT_RTMIRV["$n"]}" != "$v" ] || continue
 		pairs+=("$n" "$v")
