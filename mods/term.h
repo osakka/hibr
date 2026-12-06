@@ -12,7 +12,7 @@
    anything reordered or removed breaks every module already using it. */
 
 #ifndef TM_API_VER
-#define TM_API_VER 16u
+#define TM_API_VER 17u
 #endif
 
 /* DECSCUSR's six shapes collapse to three: blinking is never drawn as
@@ -165,6 +165,16 @@ struct tm_api {
 	   no such cell -- for a relay to send to a display that selects
 	   faces. */
 	unsigned (*faceat)(int id, int r, int c);
+	/* Version 17. Picture i's corner and cells, as image gives them, and
+	   without its bytes: a serial that changes whenever those bytes do
+	   and is never given to two pictures, and how many there are. A
+	   relay that keeps what it worked out from a picture under its serial
+	   copies the bytes out only when it has to send them -- a window
+	   dragged moves its picture, not its bytes, and copying and hashing
+	   megabytes per display per step was a held desktop's whole core
+	   (Gitea #690). 0 for no such picture. */
+	int (*imgser)(int id, int i, int *r, int *c, int *rows, int *cols,
+		      unsigned long *ser, size_t *len);
 };
 
 #endif

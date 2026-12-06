@@ -512,9 +512,16 @@ size_t hd_imgbase(const char *p, size_t n)
 	int more;
 
 	while (i + 3 < n && p[i] == '\033' && p[i + 1] == '_') {
-		for (e = i + 2; e + 1 < n && !(p[e] == '\033' && p[e + 1] == '\\');
-		     e++)
-			;
+		const char *q = p + i + 2;
+
+		e = n;
+		while ((q = memchr(q, '\033', (size_t)(p + n - q))) && q + 1 < p + n) {
+			if (q[1] == '\\') {
+				e = (size_t)(q - p);
+				break;
+			}
+			q++;
+		}
 		if (e + 1 >= n)
 			return n;
 		more = 0;
@@ -527,6 +534,83 @@ size_t hd_imgbase(const char *p, size_t n)
 			return i;
 	}
 	return n;
+}
+
+/* What a kept picture's bytes give, worked out once for its serial (Gitea #690): its first escape's keys, so the checks below need no payload, its length, where its transmission ends, and the hash of the whole and of that part. */
+typedef struct hd_pc hd_pc;
+struct hd_pc {
+	unsigned long ser;
+	size_t len, base;
+	unsigned h, hb;
+	str head;
+};
+
+#ifndef HD_PCMAX
+#define HD_PCMAX 64
+#endif
+
+static hd_pc *hd_pcs;
+unsigned long hd_piccopied;
+static size_t hd_pcn, hd_pcnext;
+
+/* The cached record for a picture's serial and length, or 0. */
+hd_pc *hd_pcfind(unsigned long ser, size_t len)
+{
+	size_t i;
+
+	for (i = 0; i < hd_pcn; i++)
+		if (hd_pcs[i].ser == ser && hd_pcs[i].len == len)
+			return &hd_pcs[i];
+	return 0;
+}
+
+/* Work out a picture's record from its bytes and keep it, the oldest given up past HD_PCMAX. */
+hd_pc *hd_pcput(unsigned long ser, const char *p, size_t n)
+{
+	hd_pc *c;
+	size_t hl;
+	const char *semi;
+
+	if (!hd_pcs) {
+		hd_pcs = xm(HD_PCMAX * sizeof *hd_pcs);
+		memset(hd_pcs, 0, HD_PCMAX * sizeof *hd_pcs);
+	}
+	if (hd_pcn < HD_PCMAX)
+		c = &hd_pcs[hd_pcn++];
+	else {
+		c = &hd_pcs[hd_pcnext];
+		hd_pcnext = (hd_pcnext + 1) % HD_PCMAX;
+		s_free(&c->head);
+	}
+	c->ser = ser;
+	c->len = n;
+	c->base = hd_imgbase(p, n);
+	c->h = hd_hash(p, n);
+	c->hb = hd_hash(p, c->base);
+	semi = n > 2 && p[1] == '_' ? memchr(p, ';', n < 4096 ? n : 4096) : 0;
+	hl = semi ? (size_t)(semi - p) + 1 : (n < 4096 ? n : 4096);
+	if (n > 2 && p[1] == 'P')
+		hl = n < 2 ? n : 2;
+	s_init(&c->head);
+	s_add(&c->head, p, hl);
+	lg(HIBR_LDBG, "hold: picture %lu worked out once, %zu bytes", ser, n);
+	return c;
+}
+
+/* Copy picture k's bytes into pic when they are not there yet, the corner image gives left alone: 0 when the emulator has no such picture. */
+int hd_picload(int tid, int k, str *pic, int *got)
+{
+	int r, c, rows, cols;
+
+	if (*got)
+		return 1;
+	pic->n = 0;
+	if (!hd_tm->image(tid, k, &r, &c, &rows, &cols, pic))
+		return 0;
+	*got = 1;
+	hd_piccopied += pic->n;
+	lg(HIBR_LDBG, "hold: picture %d's bytes copied out", k);
+	return 1;
 }
 
 /* Append an absolute cursor move. */
@@ -1050,17 +1134,30 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 		s_init(&pic);
 		s_init(&cut);
 		for (k = 0; k < n; k++) {
-			unsigned id, h;
-			int had = 0, moved = 0, trans, vw[6];
+			unsigned id, h, hb;
+			int had = 0, moved = 0, trans, vw[6], got = 0, whole = 1;
 			long pos, pv = 0, zv = 0;
+			unsigned long ser;
+			size_t plen;
+			const char *hp;
+			size_t hn;
+			hd_pc *pc;
 
 			pic.n = 0;
-			if (!hd_tm->image(tid, k, &ir, &ic, &irows, &icols,
-					  &pic))
+			if (!hd_tm->imgser(tid, k, &ir, &ic, &irows, &icols, &ser,
+					   &plen))
 				continue;
-			id = hd_imgid(pic.p, pic.n);
-			if (id && pic.n > 5 && !memcmp(pic.p, "\033_Ga=p", 6))
-				hd_innat(id, hd_imgnat(pic.p, pic.n) ? 1 : 2);
+			pc = hd_pcfind(ser, plen);
+			if (!pc) {
+				if (!hd_picload(tid, k, &pic, &got))
+					continue;
+				pc = hd_pcput(ser, pic.p, pic.n);
+			}
+			hp = pc->head.p;
+			hn = pc->head.n;
+			id = hd_imgid(hp, hn);
+			if (id && hn > 5 && !memcmp(hp, "\033_Ga=p", 6))
+				hd_innat(id, hd_imgnat(hp, hn) ? 1 : 2);
 			g[0] = ir;
 			g[1] = ic;
 			g[2] = irows;
@@ -1086,7 +1183,7 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 			   repaints, and a client that has not said --
 			   one from before 0.99.235 -- is sent none (Gitea
 			   #258). */
-			if (!hd_canshow(cn, pic.p, pic.n))
+			if (!hd_canshow(cn, hp, hn))
 				continue;
 			/* A picture across the edge of this display -- one
 			   window over two Blit sessions, as one tall screen
@@ -1100,11 +1197,13 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 			   subsurface, Gitea #496) has no cells to cut by: it
 			   goes whole to the display holding its top-left cell,
 			   which clips it at its own edge, and to no other. */
-			if (pic.p[1] == '_' && hd_imgnat(pic.p, pic.n) &&
+			if (hp[1] == '_' && hd_imgnat(hp, hn) &&
 			    (ir < cn->row || ic < cn->col ||
 			     ir + irows > cn->row + cn->rows ||
 			     ic + icols > cn->col + cn->cols)) {
-				if (!hd_imgnatcut(cn, &pic, &cut, &ir, &ic)) {
+				whole = 0;
+				if (!hd_picload(tid, k, &pic, &got) ||
+				    !hd_imgnatcut(cn, &pic, &cut, &ir, &ic)) {
 					hd_unshow(cn, id, out, nid, nhash, nlen,
 						  nbase, &nn, n);
 					continue;
@@ -1120,8 +1219,9 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 						 ic + icols : cn->col + cn->cols;
 				int pw, ph, py0, py1, px0, px1;
 
-				if (pic.p[1] != '_' ||
-				    !hd_imgpx(pic.p, pic.n, id, &pw, &ph)) {
+				whole = 0;
+				if (hp[1] != '_' || !hd_imgpx(hp, hn, id, &pw, &ph) ||
+				    !hd_picload(tid, k, &pic, &got)) {
 					hd_unshow(cn, id, out, nid, nhash, nlen,
 						  nbase, &nn, n);
 					continue;
@@ -1159,19 +1259,34 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 				ir = r0;
 				ic = c0;
 			}
-			if (pic.p[1] == '_' && hd_imgnat(pic.p, pic.n) && cn->fdok &&
-			    cn->bver >= BF_SUBVIEW && hd_inview(id, vw))
+			if (hp[1] == '_' && hd_imgnat(hp, hn) && cn->fdok &&
+			    cn->bver >= BF_SUBVIEW && hd_inview(id, vw)) {
+				whole = 0;
+				if (!hd_picload(tid, k, &pic, &got))
+					continue;
 				hd_imgview(&pic, &cut, vw);
-			h = hd_hash(pic.p, pic.n);
+			}
+			/* A picture sent whole is what its serial says, so its
+			   hashes are the ones worked out when it arrived; only one
+			   cut or viewed for this display is hashed here. */
+			if (whole) {
+				h = pc->h;
+				hb = pc->hb;
+				base = id ? pc->base : plen;
+			} else {
+				h = hd_hash(pic.p, pic.n);
+				base = id ? hd_imgbase(pic.p, pic.n) : pic.n;
+				hb = hd_hash(pic.p, base);
+				plen = pic.n;
+			}
 			/* A placement by descriptor that moves sends the same
 			   bytes at another cell (Gitea #486, a stream keeps its
 			   image and placement for life), so where it is is part
 			   of what a display already has. Never edited, so the
 			   prefix checks below lose nothing by it. */
-			if (id && pic.n > 5 && !memcmp(pic.p, "\033_Ga=p", 6))
+			if (id && hn > 5 && !memcmp(hp, "\033_Ga=p", 6))
 				h ^= (unsigned)ir * 2654435761u ^
 				     (unsigned)ic * 40503u;
-			base = id ? hd_imgbase(pic.p, pic.n) : pic.n;
 			from = 0;
 			pos = (long)ir * 65536 + ic;
 			/* A transmission this display already has, placed at
@@ -1181,8 +1296,8 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 			   terminal deleting the old picture before the new had
 			   arrived showed the desktop through the window
 			   (Gitea #559). */
-			trans = id && pic.n > 6 && !memcmp(pic.p, "\033_Ga=T", 6) &&
-				hd_imgkey(pic.p, pic.n, 'p', &pv) && pv > 0;
+			trans = id && hn > 6 && !memcmp(hp, "\033_Ga=T", 6) &&
+				hd_imgkey(hp, hn, 'p', &pv) && pv > 0;
 			if (id && !clear)
 				for (j = 0; j < cn->pn; j++) {
 					if (cn->pid[j] != id)
@@ -1198,6 +1313,8 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 						break;
 					}
 					/* Edited since: what it has, then more. */
+					if (!hd_picload(tid, k, &pic, &got))
+						break;
 					if (cn->plen && cn->plen[j] < pic.n &&
 					    hd_hash(pic.p, cn->plen[j]) == cn->phash[j])
 						from = cn->plen[j];
@@ -1205,22 +1322,22 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 					   the transmission it already has. */
 					else if (cn->pbase && base < pic.n &&
 						 cn->plen[j] >= base &&
-						 hd_hash(pic.p, base) == cn->pbase[j])
+						 hb == cn->pbase[j])
 						from = base;
 					break;
 				}
 			/* A picture placed by descriptor: its pixels go to the
 			   display's client first, on hold's own socket, so Blit
 			   has them when the placement arrives. */
-			if (id && pic.n > 5 && !memcmp(pic.p, "\033_Ga=p", 6)) {
+			if (id && hn > 5 && !memcmp(hp, "\033_Ga=p", 6)) {
 				hd_frmsend(cn, id);
 				hd_f3send(cn, id);
 			}
 			if (id) {
 				nid[nn] = id;
 				nhash[nn] = h;
-				nlen[nn] = pic.n;
-				nbase[nn] = hd_hash(pic.p, base);
+				nlen[nn] = plen;
+				nbase[nn] = hb;
 				npos[nn] = pos;
 				nn++;
 			}
@@ -1236,7 +1353,7 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 				s_num(out, icols);
 				s_cat(out, ",r=");
 				s_num(out, irows);
-				if (hd_imgkey(pic.p, pic.n, 'z', &zv) && zv) {
+				if (hd_imgkey(hp, hn, 'z', &zv) && zv) {
 					s_cat(out, ",z=");
 					s_num(out, zv);
 				}
@@ -1244,6 +1361,8 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 				sent++;
 				continue;
 			}
+			if (!hd_picload(tid, k, &pic, &got))
+				continue;
 			if (from) {
 				s_add(out, pic.p + from, pic.n - from);
 			} else {

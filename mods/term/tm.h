@@ -82,6 +82,9 @@ struct tm_img {
 	   so a film edited frame by frame keeps one frame, not all of them. */
 	size_t base;
 	long pw, ph;
+	/* Changes whenever data does, from one count for every emulator in
+	   the process, so no two pictures ever share one (Gitea #690). */
+	unsigned long ser;
 };
 
 /* The most a kept picture's escapes may hold. A program's picture reaches a
@@ -315,5 +318,7 @@ const char *tm_api_linkuri(int id, unsigned link);
 const tm_api *tm_apiget(void);
 
 extern const dpc_api *tm_dpc;
+
+extern unsigned long tm_imgser;
 
 #endif

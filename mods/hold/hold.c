@@ -698,15 +698,15 @@ int hd_colours(sh *s, int ac, char **av)
 int hd_statlist(sh *s, int ac, char **av)
 {
 	str path, r;
-	int ok;
+	int ok, cp = ac > 2 && !strcmp(av[2], "-c");
 
 	s_init(&path);
-	if (!hd_which(ac > 2 ? av[2] : 0, &path)) {
+	if (!hd_which(ac > 2 + cp ? av[2 + cp] : 0, &path)) {
 		s_free(&path);
 		return 2;
 	}
 	s_init(&r);
-	ok = hd_ask(path.p, HD_STATS, &r);
+	ok = cp ? hd_askp(path.p, HD_STATS, "c", 1, &r) : hd_ask(path.p, HD_STATS, &r);
 	s_free(&path);
 	if (!ok) {
 		s_free(&r);

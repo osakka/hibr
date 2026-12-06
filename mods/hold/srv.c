@@ -1013,6 +1013,18 @@ void hd_conn(int c, vec *cls, int id, int tid, int m, int *quit, int *upg)
 		size_t ci;
 
 		s_init(&o);
+		/* Asked with "c": the picture bytes this server has copied
+		   out of its emulator since it started, which a dragged
+		   window must not add to (Gitea #690). A server from before
+		   ignores the ask and answers the displays, which no line of
+		   this shape matches. */
+		if (in.n == 1 && in.p[0] == 'c') {
+			s_cat(&o, "copied ");
+			s_num(&o, (long)hd_piccopied);
+			hd_send(c, HD_STATS, o.p, o.n);
+			s_free(&o);
+			break;
+		}
 		for (ci = 0; ci < cls->n; ci++) {
 			struct hd_cli *cn2 = cls->p[ci];
 

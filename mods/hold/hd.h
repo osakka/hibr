@@ -684,4 +684,6 @@ void hd_renewall(vec *cls);
 
 void hd_lockgone(vec *cls, int tid);
 void hd_lockstray(struct hd_cli *cn, const char *p, size_t n);
+extern unsigned long hd_piccopied;
+
 #endif

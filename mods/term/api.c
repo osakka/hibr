@@ -234,6 +234,23 @@ int tm_api_image(int id, int i, int *r, int *c, int *rows, int *cols,
 	return 1;
 }
 
+/* Picture i's corner, cells, serial and length, its bytes left where they are. 0 for no such picture. */
+int tm_api_imgser(int id, int i, int *r, int *c, int *rows, int *cols,
+		  unsigned long *ser, size_t *len)
+{
+	tm_t *t = tm_find(id);
+
+	if (!t || i < 0 || i >= t->imgn)
+		return 0;
+	*r = t->img[i].r;
+	*c = t->img[i].c;
+	*rows = t->img[i].rows;
+	*cols = t->img[i].cols;
+	*ser = t->img[i].ser;
+	*len = t->img[i].data.n;
+	return 1;
+}
+
 /* Write the whole emulator out, for a process about to exec. */
 int tm_api_save(int id, const char *path)
 {
@@ -367,7 +384,7 @@ static const tm_api term_api = {
 	tm_api_save, tm_api_load, tm_api_kbd, tm_api_copyseq, tm_api_copyop,
 	tm_api_syncleft, tm_api_mpix, tm_api_reply, tm_api_pointer,
 	tm_api_plock, tm_api_shift, tm_api_ulat, tm_api_focus, tm_api_plockat,
-	tm_api_faceat
+	tm_api_faceat, tm_api_imgser
 };
 
 const tm_api *tm_apiget(void)

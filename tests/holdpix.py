@@ -2358,5 +2358,63 @@ check("a window zoomed through a smaller mode and back, un-zoomed, is where it "
       rgeom(z1, "Wide") == [(0, 80, 16, 53)] and rgeom(z2, "Wide") == [(0, 80, 24, 80)]
       and rgeom(z3, "Wide") == rwas("Wide"), rshow(z1) + "\n" + rshow(z2) + "\n" + rshow(z3))
 
+# A window dragged moves its picture, not its bytes (Gitea #690): hold
+# copied every picture out of its emulator and hashed it whole, for every
+# display, on every step -- a full core while a Browser window was dragged
+# across three displays. The emulator says when a picture's bytes change
+# and hold works them out once; so across a drag the count of picture
+# bytes it copied stays where it was, and the display is still sent each
+# move. A count, not a clock: what a loaded box does to time is not this.
+DRAGPNG = png("drag.png", 400, 320, lambda x, y: ((x * 7 + y) % 256, (x ^ y) % 256, y % 256))
+dnm = name()
+dmark = os.path.join(D, "drag")
+dprog = os.path.join(D, "dragp.hibr")
+open(dprog, "w").write(
+    load("console", "img") + "console open\n"
+    + "i=0\nwhile [ $i -lt %d ]; do g := console gfx; case $g in none*) ;; *) break ;; esac; "
+      "console key 100 > /dev/null; i=$((i + 1)); done\n" % (120 * SLOW)
+    + "console put 0 0 'HELD DRAG'\nconsole pane w1 2 2 20 50\n"
+    + "img draw %s 0 0 20 50 -m pixels -p w1\nconsole flush\n" % DRAGPNG
+    + "i=0\nwhile [ ! -e %s.go ] && [ $i -lt %d ]; do console key 100 > /dev/null; i=$((i + 1)); done\n"
+      % (dmark, 300 * SLOW)
+    + "n=0\nwhile [ $n -lt 20 ]; do\n  console pane w1 $((2 + n %% 3)) $((2 + n %% 5)) 20 50\n"
+      "  img draw %s 0 0 20 50 -m pixels -p w1\n  console flush\n  console key 30 > /dev/null\n"
+      "  n=$((n + 1))\ndone\n" % DRAGPNG
+    + "echo done > %s.done\n" % dmark
+    + "i=0\nwhile [ $i -lt %d ]; do console key 1000 > /dev/null; i=$((i + 1)); done\nconsole close\n"
+      % (20 * SLOW))
+douter = os.path.join(D, "drago.hibr")
+open(douter, "w").write(load("hold") + 'hold new -d %s "$HIBR" %s\nsleep 0.6\nhold attach %s\n'
+                        % (dnm, dprog, dnm))
+dt = Term(douter, rows=30, cols=70, settle=1.0, cellw=8, cellh=16,
+          env={"TMPDIR": D, "HIBR_GFX": "kitty"})
+
+
+def copied():
+    r = subprocess.run([sx.HIBR, "-c", "need hold; hold stats -c %s" % dnm],
+                       capture_output=True, text=True, env=dict(os.environ, TMPDIR=D))
+    m = re.match(r"copied (\d+)$", r.stdout.strip())
+    return int(m.group(1)) if m else None
+
+
+for _ in range(80 * SLOW):
+    dt.collect(0.1)
+    if dt.screen().images:
+        break
+for _ in range(10):
+    dt.collect(0.1)
+c0, p0 = copied(), len([x for x in dt.screen().apcall if "a=p" in x])
+open(dmark + ".go", "w").close()
+for _ in range(200 * SLOW):
+    dt.collect(0.1)
+    if os.path.exists(dmark + ".done"):
+        break
+dt.collect(0.5)
+c1, p1 = copied(), len([x for x in dt.screen().apcall if "a=p" in x])
+check("a picture dragged twenty steps is sent as twenty moves, its bytes copied out of the emulator not once",
+      c0 is not None and c0 > 0 and c1 == c0 and p1 - p0 >= 15, (c0, c1, p0, p1))
+dt.quit(None, 0.3)
+kill(dnm)
+
 shutil.rmtree(D, True)
-report(125)
+report(126)

@@ -25,6 +25,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+unsigned long tm_imgser;
+
 /* Forget one region. */
 void tm_imgdrop(tm_t *t, int i)
 {
@@ -141,6 +143,7 @@ void tm_imgkeep(tm_t *t, int r, int c, int rows, int cols, unsigned id, int unde
 	m->base = n;
 	m->pw = n > 3 ? tm_imgkey(p + 3, 's') : -1;
 	m->ph = n > 3 ? tm_imgkey(p + 3, 'v') : -1;
+	m->ser = ++tm_imgser;
 	t->imgen++;
 	lg(HIBR_LDBG, "terminal %d: picture of %dx%d cells at %d,%d, %zu bytes",
 	   t->id, cols, rows, r, c, n);
@@ -422,6 +425,7 @@ void tm_apcend(tm_t *t)
 				if (t->imgwhole)
 					t->img[i].data.n = t->img[i].base;
 				s_add(&t->img[i].data, t->imgb.p, t->imgb.n);
+				t->img[i].ser = ++tm_imgser;
 				t->imgen++;
 				break;
 			}
