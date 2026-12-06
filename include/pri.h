@@ -381,6 +381,7 @@ int b_strict(sh *s, int ac, char **av);
 unsigned lx_line(lex *l);
 node *fn_hfind(sh *s, const char *nm);
 
+int j_isnum(const char *p);
 struct sav { char *k, *v; unsigned ex, sc, fix, xk; var *w; size_t kc; };
 struct sav *asv_new(const char *k);
 void asv_put(struct sav *sv);

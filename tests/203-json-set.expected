@@ -1,0 +1,37 @@
+0
+-- a value that is not a JSON number is a string
+{"v":0}
+{"v":-0.5}
+{"v":1e3}
+{"v":1E+2}
+{"v":"007"}
+{"v":"00"}
+{"v":"01.5"}
+{"v":"-01"}
+{"v":"1.2.3"}
+{"v":"1."}
+{"v":".5"}
+{"v":"+1"}
+{"v":"-"}
+{"v":true}
+{"v":null}
+-- what parse makes of a number JSON does not have: an older hibr's 007 is text, so a file it wrote still loads and is written back valid
+{"n":007} status 0 string {"n":"007"}
+[1.] status 0 string ["1."]
+[01] status 0 string ["01"]
+[1.2.3] status 0 string ["1.2.3"]
+[-01] status 0 string ["-01"]
+[.5] status 1
+[+1] status 1
+[x] status 1
+status 0
+[-0.5e-3,0,1E9,-0]
+-- a subscripted target
+status 0
+{"c":{"d":"1","g":"v"}}
+{"c":{"d":"1","g":"v"},"x y":{"z":2}}
+{"c":{"d":"1","g":"v"},"x y":{"z":2,"w":"007"}}
+number
+{"c":{"d":"1","g":"v","h":3},"x y":{"z":2,"w":"007"}}
+hibr: json set: `n[c': not a valid name
+status 2

@@ -211,9 +211,12 @@ void j_val(struct jp *j, ent *e)
 		e->ty = J_BOOL;
 	else if (!strcmp(e->s, "null"))
 		e->ty = J_NULL;
-	else if (*e->s == '-' || isdigit((unsigned char)*e->s))
+	else if (j_isnum(e->s))
 		e->ty = J_NUM;
-	else
+	else if (*e->s == '-' || isdigit((unsigned char)*e->s)) {
+		lg(HIBR_LDBG, "json: %s is not a JSON number; read as text, as an older hibr may have written it", e->s);
+		e->ty = J_STR;
+	} else
 		j->bad = 1;
 }
 
@@ -344,24 +347,47 @@ const char *j_tname(short ty, ent *m)
 	return "string";
 }
 
-/* Guess the JSON type of a literal. */
+/* Whether text is a JSON number as RFC 8259 writes one: -? then 0 or a
+   digit run not starting with 0, then .digits?, then e[+-]digits? -- so
+   007, 1., .5, 1.2.3 and +1 are not (Gitea #676). */
+int j_isnum(const char *p)
+{
+	if (*p == '-')
+		p++;
+	if (*p == '0')
+		p++;
+	else if (*p >= '1' && *p <= '9')
+		while (isdigit((unsigned char)*p))
+			p++;
+	else
+		return 0;
+	if (*p == '.') {
+		if (!isdigit((unsigned char)*++p))
+			return 0;
+		while (isdigit((unsigned char)*p))
+			p++;
+	}
+	if (*p == 'e' || *p == 'E') {
+		p++;
+		if (*p == '+' || *p == '-')
+			p++;
+		if (!isdigit((unsigned char)*p))
+			return 0;
+		while (isdigit((unsigned char)*p))
+			p++;
+	}
+	return !*p;
+}
+
+/* Guess the JSON type of a literal: a value that is not a JSON number is
+   a string, so what is emitted always parses. */
 short j_guess(const char *v)
 {
-	const char *p = v;
-
 	if (!strcmp(v, "true") || !strcmp(v, "false"))
 		return J_BOOL;
 	if (!strcmp(v, "null"))
 		return J_NULL;
-	if (*p == '-')
-		p++;
-	if (!*p)
-		return J_STR;
-	for (; *p; p++)
-		if (!isdigit((unsigned char)*p) && *p != '.' && *p != 'e' &&
-		    *p != 'E' && *p != '+' && *p != '-')
-			return J_STR;
-	return J_NUM;
+	return j_isnum(v) ? J_NUM : J_STR;
 }
 
 /* Parse into a subscripted target, name[k]..., replacing what was there;
@@ -399,6 +425,35 @@ int j_parsep(sh *s, char *nm, ent *root)
 	bi_unkeys(br, ke);
 	vb_put(s, ks);
 	return 1;
+}
+
+/* json set into a subscripted target, name[k]...: the target's keys and
+   then the path's, split as every other subscripted name is (Gitea #676). */
+int j_setp(sh *s, char *nm, char **pk, int np, const char *val, int force)
+{
+	vec *ks = vb_get(s);
+	char *ke, *br = bi_keys(s, nm, s->amask ? s->amask[2] : 0, ks, &ke);
+	ent *e;
+	var *v;
+	int i;
+
+	if (!br) {
+		lg(HIBR_LERR, "json set: `%s': not a valid name", nm);
+		vb_put(s, ks);
+		return 2;
+	}
+	for (i = 0; i < np; i++)
+		v_add(ks, pk[i]);
+	v_setp(s, nm, (char **)ks->p, (int)ks->n, val);
+	e = v_path(s, nm, (char **)ks->p, (int)ks->n, 0);
+	if (e)
+		e->ty = force ? J_STR : j_guess(val);
+	if ((v = v_find(s, nm)))
+		v->am = 1;
+	lg(HIBR_LDBG, "json set into %s at depth %d", nm, (int)ks->n);
+	bi_unkeys(br, ke);
+	vb_put(s, ks);
+	return e ? HIBR_OK : HIBR_FAIL;
 }
 
 /* Parse, query, edit and print JSON documents. */
@@ -499,6 +554,8 @@ int b_json(sh *s, int ac, char **av)
 		for (i = 5; i < ac; i++)
 			if (!strcmp(av[i], "-s"))
 				force = 1;
+		if (strchr(av[2], '['))
+			return j_setp(s, av[2], ks, nk, av[4], force);
 		v_setp(s, av[2], ks, nk, av[4]);
 		e = v_path(s, av[2], ks, nk, 0);
 		if (e)
