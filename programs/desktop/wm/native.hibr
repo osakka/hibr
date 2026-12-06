@@ -1085,8 +1085,10 @@ fn dt_natpops(int id, int o, key = "") {
 			[ "$fw" -gt 0 ] && [ "$fh" -gt 0 ] || continue
 			x=$((x - ${NW[$id]["gx"]:-0}))
 			y=$((y - ${NW[$id]["gy"]:-0}))
-			r=$((${DT[$id]["row"]} + o + y / DT_NATCH))
-			c=$((${DT[$id]["col"]} + o + x / DT_NATCW))
+			# Floored: a menu's shadow puts it left of or above the
+			# window, and division truncates toward zero (Gitea #638).
+			r=$((${DT[$id]["row"]} + o + (y - (y % DT_NATCH + DT_NATCH) % DT_NATCH) / DT_NATCH))
+			c=$((${DT[$id]["col"]} + o + (x - (x % DT_NATCW + DT_NATCW) % DT_NATCW) / DT_NATCW))
 			ph=$(((fh + DT_NATCH - 1) / DT_NATCH))
 			pw=$(((fw + DT_NATCW - 1) / DT_NATCW))
 			console pane "pop$n" "$r" "$c" "$ph" "$pw" 2> /dev/null
@@ -1562,8 +1564,10 @@ fn dt_natmenu(int id, rest = "") {
 	read -r x y <<< "$rest"
 	[ "${DT[$id]["chrome"]-}" = none ] && o=0
 	dt_natcell
-	mr=$((${DT[$id]["row"]} + o + (${y:-0} - ${NW[$id]["gy"]:-0}) / DT_NATCH))
-	mc=$((${DT[$id]["col"]} + o + (${x:-0} - ${NW[$id]["gx"]:-0}) / DT_NATCW))
+	x=$((${x:-0} - ${NW[$id]["gx"]:-0}))
+	y=$((${y:-0} - ${NW[$id]["gy"]:-0}))
+	mr=$((${DT[$id]["row"]} + o + (y - (y % DT_NATCH + DT_NATCH) % DT_NATCH) / DT_NATCH))
+	mc=$((${DT[$id]["col"]} + o + (x - (x % DT_NATCW + DT_NATCW) % DT_NATCW) / DT_NATCW))
 	dt_context_open titlebar "$id" "$mr" "$mc"
 	dt_want 30
 	return 0

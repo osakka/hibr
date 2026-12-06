@@ -476,6 +476,21 @@ mv = wait(lambda: [x for x in blitkind("member", top=cid) if x["x"] == 52 and x[
 at1 = wait(lambda: popat() != at0 and popat())
 check("a popup its program moves is placed again at the new place, and its "
       "route offset follows", mv and at0 and at1 and at1 != at0, (mv, at0, at1))
+# A popup a few pixels above and left of its window -- a menu's shadow
+# near the top-left -- is on the cell it falls in, a row up and a column
+# left of one at 0 0: shell division truncated it toward zero, onto the
+# same cell (Gitea #638).
+open(complog + ".popmove", "w").write("0 0\n")
+t.keys([b"x"])
+z0 = wait(lambda: [x for x in blitkind("member", top=cid) if x["x"] == 0 and x["y"] == 0]
+          and popat() not in (None, at0, at1) and popat())
+open(complog + ".popmove", "w").write("-5 -5\n")
+t.keys([b"x"])
+zn = wait(lambda: [x for x in blitkind("member", top=cid) if x["x"] == -5 and x["y"] == -5]
+          and popat() != z0 and popat())
+check("a popup a few pixels above and left of its window is on the cell it "
+      "falls in, not rounded onto the window's own",
+      z0 and zn and zn == (z0[0] - 1, z0[1] - 1), (z0, zn))
 # And back where it was, for the clicks below.
 open(complog + ".popmove", "w").write("12 63\n")
 t.keys([b"x"])
@@ -1579,4 +1594,4 @@ shutil.rmtree(D, True)
 for f in (p, p2, p3, p4):
     if os.path.exists(f):
         os.unlink(f)
-report(124)
+report(125)
