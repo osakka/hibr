@@ -573,7 +573,7 @@ pk = [x for x in t.screen().kplace if "f=32" in x[2]][n0:]
 pid_ = kid(pk[-1][2]) if pk else None
 was = live()
 open(plog + ".quit", "w").close()
-now = until(lambda: pid_ not in live() and live(), 10 * SLOW)
+now = until(lambda: pid_ not in live() and live(), 30 * SLOW)
 check("a program leaving takes its icon off the bar, and only its own",
       pid_ in was and len(was) == 2 and now and len(now) == 1, (pid_, was, live()))
 

@@ -4087,7 +4087,10 @@ def mflag(s):
     return mclick(fl["i"], 2)
 
 
-sc = run("mines", MW, feed=[b" ", mflag])
+# The flag is aimed from the screen, so the first open has to have been
+# drawn first: read early, every cell still looks hidden, the first is
+# chosen, and it is the one the open just turned over.
+sc = run("mines", MW, feed=[b" ", Wait(lambda s: any(g != "\u00b7" for g in mfield(s)), 100), mflag])
 check("a right click plants a flag",
       sc.find("\u2691 9") is not None and sc.at(*mcell(fl.get("i", 0))) == "\u2691", sc)
 
