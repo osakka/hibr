@@ -249,7 +249,8 @@ fn ml_synced(int n, int st) {
 			l=
 			e := dt_jobfile "$n" err
 			[ -s "$e" ] && read -r l < "$e"
-			MW["status$acct"]="Could not sync${l:+: ${l#hibr: }}"
+			l := why_strip "$l"
+			MW["status$acct"]="Could not sync${l:+: $l}"
 		fi
 		;;
 	esac
@@ -2151,7 +2152,8 @@ fn mlc_send(int id) {
 	for n in "${as[@]}"; do [ -n "$n" ] && args+=(-a "$n"); done
 	if ! email build "$out" "${args[@]}" > /dev/null 2> "$dir/out/build.err"; then
 		read -r n < "$dir/out/build.err"
-		MC[$id]["err"]="Could not make the message: ${n#hibr: }"
+		n := why_strip "$n"
+		MC[$id]["err"]="Could not make the message: $n"
 		return 0
 	fi
 	command rm -f "$body"
@@ -2204,7 +2206,8 @@ fn mlc_savedraft(int id, quiet = "") {
 	for n in "${as[@]}"; do [ -n "$n" ] && args+=(-a "$n"); done
 	if ! email build "$out" "${args[@]}" > /dev/null 2> "$dir/out/draft.err"; then
 		read -r n < "$dir/out/draft.err"
-		[ -n "$quiet" ] || MC[$id]["err"]="Could not save the draft: ${n#hibr: }"
+		n := why_strip "$n"
+		[ -n "$quiet" ] || MC[$id]["err"]="Could not save the draft: $n"
 		return 0
 	fi
 	command rm -f "$body"
@@ -2286,10 +2289,12 @@ fn mlc_sent(int n, int st) {
 	fi
 	e := dt_jobfile "$n" err
 	[ -s "$e" ] && read -r l < "$e"
+	l := why_strip "$l"
+	l=${l#email: }
 	if [ -n "${MC[$id]["focus"]+x}" ]; then
 		MC[$id]["sending"]=
-		MC[$id]["err"]="Not sent: ${l#hibr: email: }"
+		MC[$id]["err"]="Not sent: $l"
 	else
-		dt_notep high "A message was not sent: %s" "${l#hibr: email: }"
+		dt_notep high "A message was not sent: %s" "$l"
 	fi
 }

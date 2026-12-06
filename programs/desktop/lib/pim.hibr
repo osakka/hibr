@@ -22,6 +22,7 @@
 strict
 
 PE_LIBDONE=1
+[ -n "${WHY_LIBDONE-}" ] || . "${BASH_SOURCE%/*}/why.hibr"
 PE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/hibr/pim"
 PE_LIB=${BASH_SOURCE%/*}
 DT_PIMSERVERS="${DT_PIMSERVERS-}"
@@ -176,7 +177,8 @@ fn pe_synced(int n, int st) {
 			l=
 			e := dt_jobfile "$n" err
 			[ -s "$e" ] && read -r l < "$e"
-			PES["status$s"]="Could not sync${l:+: ${l#hibr: }}"
+			l := why_strip "$l"
+			PES["status$s"]="Could not sync${l:+: $l}"
 		fi
 		;;
 	esac
@@ -416,7 +418,7 @@ fn pe_write(srv, href, coll, uid, etag, old, own, name, ...args) {
 		read -r q < "$d/out/build.err"
 		command rm -f "$f.new"
 		PE_ERR=build
-		PE_WHY=${q#hibr: }
+		PE_WHY := why_strip "$q"
 		return 1
 	fi
 	[ -n "$old" ] && [ -r "$old" ] && pe_carry "$f.new" "$old" "$own" "$keepn"

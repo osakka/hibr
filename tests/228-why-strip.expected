@@ -1,0 +1,12 @@
+0
+a stamped line was written
+the old cut leaves: STAMP hibr: connect 127.0.0.1:9: Connection refused
+why_strip: [connect 127.0.0.1:9: Connection refused]
+[hibr: x: gone] -> [x: gone]
+[2026-12-06T09:05:54+00:00 hibr: warning: slow] -> [slow]
+[2026-12-06T09:05:54-05:30 hibr: email: 535 no] -> [email: 535 no]
+[plain words] -> [plain words]
+[a hibr: b] -> [a hibr: b]
+[] -> []
+[2026-12-06 hibr: x] -> [2026-12-06 hibr: x]
+[hibr: debug: d] -> [d]

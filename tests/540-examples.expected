@@ -25,3 +25,4 @@ every dialog is placed with dt_dlgat
 window chrome is drawn by dt_chrome alone
 every _wheel matches what it is handed
 every dropdown is the one list
+every diagnostic read back goes through why_strip

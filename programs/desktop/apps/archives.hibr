@@ -158,7 +158,7 @@ fn arc_why(int n) {
 
 	e := dt_jobfile "$n" err
 	[ -f "$e" ] && read -r l 2> /dev/null < "$e"
-	l=${l#hibr: }
+	l := why_strip "$l"
 	if [ -z "$l" ]; then
 		l := dt_tr "It could not be read"
 	fi

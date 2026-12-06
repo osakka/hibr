@@ -1356,7 +1356,8 @@ fn cv_save(int id) {
 	err="$d/out/build.err"
 	if ! pim ics build "$f.req" "${args[@]}" -m REQUEST 2> "$err" || ! pim ics store "$f.req" "$f" 2>> "$err"; then
 		read -r line < "$err"
-		dt_notep high "Could not make the event: %s" "${line#hibr: }"
+		line := why_strip "$line"
+		dt_notep high "Could not make the event: %s" "$line"
 		return 1
 	fi
 	pe_qadd "$d" put "$coll" "$base" "$f" "${CED[$id]["etag"]:--}"
@@ -1415,7 +1416,8 @@ fn cv_sent(int n, int st) {
 	else
 		e := dt_jobfile "$n" err
 		[ -s "$e" ] && read -r l < "$e"
-		dt_notep high "Could not send to %s%s" "$to" "${l:+: ${l#hibr: }}"
+		l := why_strip "$l"
+		dt_notep high "Could not send to %s%s" "$to" "${l:+: $l}"
 	fi
 }
 

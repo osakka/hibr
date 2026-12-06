@@ -1,0 +1,28 @@
+# The words of a diagnostic the shell wrote, read back from a file a
+# command's standard error went to, or from a job's: what a person is shown
+# when something could not be done. Under logtime (the desktop's, and
+# every app's and job's it forks) such a line begins with the time and
+# then `hibr: `, so the `${l#hibr: }` every caller wrote took nothing off
+# and the person read the stamp and the prefix (Gitea #617). One place
+# knows the shape: an optional RFC 3339 stamp, then `hibr: `, then an
+# optional level (`hibr: warning: `, Gitea #555). Anything else -- a
+# module's own `email: `, a program's own words -- is left for the caller.
+
+strict
+
+WHY_LIBDONE=1
+
+fn why_strip(line = "") {
+	local t=$line
+
+	t=${t#[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9][+-][0-9][0-9]:[0-9][0-9] }
+	case $t in
+	"hibr: "*)
+		t=${t#hibr: }
+		case $t in
+		"error: "* | "warning: "* | "info: "* | "debug: "* | "trace: "*) t=${t#*: } ;;
+		esac
+		;;
+	esac
+	ret "$t"
+}

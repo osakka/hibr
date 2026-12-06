@@ -43,6 +43,9 @@
 
 strict
 
+# why_strip, for a diagnostic read back from a file (Gitea #617).
+[ -n "${WHY_LIBDONE-}" ] || . "$DT_HERE/lib/why.hibr"
+
 DT_CTL="${DT_CTL-}"
 DT_CTLPATH="${DT_CTLPATH-}"
 DT_CTLFD=
@@ -115,7 +118,8 @@ dt_ctltry() {
 		err=
 		[ -r "$ef" ] && read -r err < "$ef"
 		command rm -f -- "$ef"
-		dt_ctlwhy "cannot listen at $p: ${err#hibr: }"
+		err := why_strip "$err"
+		dt_ctlwhy "cannot listen at $p: $err"
 		return 1
 	fi
 	command rm -f -- "$ef"

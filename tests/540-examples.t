@@ -411,3 +411,11 @@ grep -rnE --include=*.hibr '(:=|\$\() *cp_next ' programs/desktop/apps programs/
 grep -rnE --include=*.hibr '^fn [a-z0-9_]+_drop\(int\? w' programs/desktop/control-panel |
 	sed 's/^/keeps a list of its own, not through cp_choice: /'
 echo "every dropdown is the one list"
+
+# A diagnostic read back from a file is cut down by why_strip alone, which
+# knows the logtime stamp and the level as well as `hibr: ` -- a caller's
+# own `${l#hibr: }` took nothing off a stamped line, and the person read
+# the stamp (Gitea #617).
+grep -rnE --include=*.hibr '#hibr: ' programs/desktop | grep -v '^programs/desktop/lib/why\.hibr:' |
+	sed 's/^/cuts a diagnostic by hand, not with why_strip: /'
+echo "every diagnostic read back goes through why_strip"

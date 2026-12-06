@@ -816,7 +816,8 @@ fn mlad_do(int id, what) {
 			if ! email account mv "${MLAD[$id]["orig"]}" "${MLAD[$id]["name"]}" 2> "${DT_LOG%/*}/mlad.err"; then
 				local l=
 				read -r l < "${DT_LOG%/*}/mlad.err"
-				MLAD[$id]["status"]=${l#hibr: email: }
+				l := why_strip "$l"
+				MLAD[$id]["status"]=${l#email: }
 				return 0
 			fi
 			MLAD[$id]["orig"]=${MLAD[$id]["name"]}
@@ -828,7 +829,8 @@ fn mlad_do(int id, what) {
 		if ! email account set "${MLAD[$id]["name"]}" "${args[@]}" 2> "${DT_LOG%/*}/mlad.err"; then
 			local l=
 			read -r l < "${DT_LOG%/*}/mlad.err"
-			MLAD[$id]["status"]=${l#hibr: email: }
+			l := why_strip "$l"
+			MLAD[$id]["status"]=${l#email: }
 			return 0
 		fi
 		local nm=${MLAD[$id]["name"]}

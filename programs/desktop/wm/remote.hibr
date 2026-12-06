@@ -21,6 +21,9 @@
 
 strict
 
+# why_strip, for a diagnostic read back from a file (Gitea #617).
+[ -n "${WHY_LIBDONE-}" ] || . "$DT_HERE/lib/why.hibr"
+
 # Forget every copy and the cache itself -- Control Panel's Clear Cache.
 # A copy with an edit not yet uploaded is kept, and says so. The copies
 # are the desktop's, so the pane asks for this (a request, ADR 0050).
@@ -160,7 +163,7 @@ fn dt_davwhy(f = "") {
 
 	f=${f:-$DR_ERRF}
 	[ -s "$f" ] && read -r l < "$f"
-	l=${l#hibr: }
+	l := why_strip "$l"
 	l=${l#dav: }
 	DT_WHY=${l:-the server did not say why}
 }

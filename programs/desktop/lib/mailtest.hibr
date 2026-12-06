@@ -25,6 +25,8 @@
 
 strict
 
+[ -n "${WHY_LIBDONE-}" ] || . "${BASH_SOURCE%/*}/why.hibr"
+
 opt .            "say step by step what a mail account's servers do"
 opt -t --timeout secs str "how long to wait for each step (default 6)"
 opt -d --detect  detect       "probe a host's standard ports instead, and say which pairing answers"
@@ -87,7 +89,8 @@ fn mt_one(dir, acct, kind, host, port, sec, noverify = "", login = "", addr = ""
 			;;
 		*)
 			mt_say "$dir" name ok "$host"
-			mt_say "$dir" port fail "${err#hibr: }"
+			err := why_strip "$err"
+			mt_say "$dir" port fail "$err"
 			;;
 		esac
 		mt_say "$dir" tls skip "nothing answered"
@@ -133,7 +136,8 @@ fn mt_one(dir, acct, kind, host, port, sec, noverify = "", login = "", addr = ""
 			if [ -n "$plain" ]; then
 				mt_say "$dir" tls fail "no TLS here, but the port greets in plain -- it wants starttls, not tls"
 			else
-				mt_say "$dir" tls fail "${why#hibr: }"
+				why := why_strip "$why"
+				mt_say "$dir" tls fail "$why"
 			fi
 			mt_say "$dir" greet skip "the TLS connection did not open"
 			mt_say "$dir" auth skip "the TLS connection did not open"
@@ -176,7 +180,7 @@ fn mt_one(dir, acct, kind, host, port, sec, noverify = "", login = "", addr = ""
 		# unavailable)" out of "535 5.7.8 Error: authentication
 		# failed: (reason unavailable)" -- the least informative part
 		# of a message whose point is to be informative.
-		why=${why#hibr: }
+		why := why_strip "$why"
 		why=${why#email: }
 		mt_say "$dir" auth fail "$why"
 		# A server with virtual mailboxes takes the whole address as
