@@ -22,7 +22,7 @@ sourcing an installable is reading it), so each view is held to what its
 own code draws: the rows in their order, in the pens the panel's rows give
 them, a checkbox's state, a stepped value, the count an action leaves.
 """
-import os, sys, time
+import os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
 from screen import Term, check, report, load, tree, scratch, expect
@@ -976,6 +976,60 @@ try:
     os.rmdir(DATA)
 except OSError:
     pass
-import shutil
 shutil.rmtree(CONF, ignore_errors=True)
-report(54)
+
+# An app's process forks nothing on a pass where it only draws. From
+# 0.99.567 to 0.99.582 each pass forked once per setting its file keeps
+# (dt_rtkeptout's `$(declare -p)`), and the Terminal's process spent 10.7%
+# of a core with three programs writing where it had spent 3.8%; no suite
+# saw it, since a fork changes nothing on screen. The app's process is not
+# this test's descendant, so it cannot be traced here; what counts its
+# children instead is cminflt in /proc/PID/stat, which the kernel grows by
+# each child's page faults when the process reaps it -- and a forked child
+# always faults. Read across three seconds of a window redrawing twenty
+# times a second, it must not move.
+FK = os.path.join(ROOT, "apps", "tbfk.hibr")
+os.makedirs(os.path.dirname(FK), exist_ok=True)
+open(FK, "w").write(r'''FK_X="${FK_X-a}"
+FK_Y="${FK_Y-b}"
+command -v dt_keep > /dev/null && dt_keep FK_X FK_Y
+fn tbfk_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 1 "$EPOCHREALTIME"
+	dt_want 50
+}
+command -v dt_app > /dev/null && dt_app tbfk "Forks" 6 30
+''')
+
+
+def cminflt(pid):
+    try:
+        return int(open("/proc/%s/stat" % pid).read().rsplit(")", 1)[1].split()[8])
+    except (OSError, ValueError, IndexError):
+        return -1
+
+
+t = session("forks", "dt_regload %s" % FK)
+do(t, "dt_new 'Forks' 6 30 2 2 tbfk")
+fpid = ""
+deadline = time.time() + 10 * SLOW
+while not fpid and time.time() < deadline:
+    fpid = result(t, 'for c in "${!DT_RTC[@]}"; do [ "${DT_RTC[$c]}" != tbfk ] || '
+                     'echo "${DT_RTCPID[$c]-}"; done')
+drew = set()
+c0 = c1 = -1
+if fpid.isdigit():
+    t.collect(1.0)
+    c0 = cminflt(fpid)
+    end = time.time() + 3
+    while time.time() < end:
+        t.collect(0.3)
+        drew.add(t.screen().row(3))
+    c1 = cminflt(fpid)
+check("an app's process that only redraws reaps no child on its passes, with "
+      "settings its file keeps", fpid.isdigit() and c0 >= 0 and c1 == c0 and len(drew) >= 5,
+      (fpid, c0, c1, len(drew), log(t)[-800:]))
+t.close()
+for f in (FK, t.mark, SAID + ".pend"):
+    if os.path.exists(f):
+        os.unlink(f)
+report(55)
