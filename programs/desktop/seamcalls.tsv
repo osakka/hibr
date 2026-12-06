@@ -121,7 +121,7 @@ wm/locations.hibr	202	dt_lochanded	dt_appfn	"$then"	handed	status	tail	ask
 wm/locations.hibr	211	dt_locjobrun	dt_prefixfn	_"$what"	location:fn	value	:=	ask
 wm/locations.hibr	236	dt_locjobdone	dt_appfn	"${DTJ[$n]["lthen"]}"	handed	none	-	ask
 wm/locations.hibr	251	dt_loccan	dt_prefixfn	_can	location_can	status	tail	ask
-wm/loop.hibr	169	dt_tickers	dt_appfn	"$n"	hook:DT_TICKERS	none	-	tell
+wm/loop.hibr	173	dt_tickers	dt_appfn	"$n"	hook:DT_TICKERS	none	-	tell
 wm/menus.hibr	162	dt_menus	dt_appfn	"${ap}_menus"	_menus	none	-	push
 wm/menus.hibr	342	dt_finderfind	dt_instfn	files_search	inst	none	-	tell
 wm/menus.hibr	470	dt_aboutapp	dt_appfn	"${own}_about"	_about	none	-	tell

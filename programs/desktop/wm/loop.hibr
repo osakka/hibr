@@ -166,7 +166,16 @@ dt_tickers() {
 		x=${n#*$'\t'}
 		n=${n%%$'\t'*}
 		case $f in
-		own$'\t'*) dt_appfn "$x" "$n" ;;
+		own$'\t'*)
+			# Asked as every name was: an installable's ticker whose
+			# function has gone is taken off, not called each frame.
+			if dt_has "$n"; then
+				dt_appfn "$x" "$n"
+			else
+				dt_log "ticker $n is not defined; taken off the list"
+				gone+=("$n")
+			fi
+			;;
 		slow$'\t'*)
 			# Whose it is matters only to a time worth keeping.
 			ap := dt_tickowner "$n"

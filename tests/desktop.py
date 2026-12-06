@@ -7621,8 +7621,10 @@ open(tkp, "w").write(fixture("%s. %s\ndt_open\n"
                      "tkd() { echo d >> %s; return 0; }\n"
                      "tkc() { echo c >> %s; return 0; }\n"
                      "tkgone() { :; }\n"
+                     "tkowngone() { :; }\n"
                      "dt_ticker tka; dt_ticker tkb; dt_ticker tkgone; dt_ticker tkd\n"
-                     "unset -f tkgone\n"
+                     "DT_CALLER=tkapp dt_ticker tkowngone\n"
+                     "unset -f tkgone tkowngone\n"
                      "DT_STATON=1\n"
                      "dt_spent() { echo \"spent $1\" >> %s; }\n"
                      "dt_run\ndt_close\n" % (load(MOD), WM, tkm, tkm, tkm, tkm)))
@@ -7636,6 +7638,9 @@ tkt.quit(b"q", 1.0)
 tklog = open(tkt.log, errors="replace").read() if os.path.exists(tkt.log) else ""
 check("a ticker whose function has gone is taken off the list, said once",
       tklog.count("ticker tkgone is not defined; taken off the list") == 1, tklog[-800:])
+check("and so is an installable's, rather than called on every frame",
+      tklog.count("ticker tkowngone is not defined; taken off the list") == 1 and
+      "tkowngone: command not found" not in tklog, tklog[-800:])
 check("a ticker registered while the tickers run stays on and runs after",
       tk.count("c") >= 3, tk[:40])
 check("a ticker that answers 127 is still one, and stops nothing after it",
@@ -11026,4 +11031,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1133)
+report(1134)

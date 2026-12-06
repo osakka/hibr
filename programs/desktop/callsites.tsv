@@ -14,7 +14,7 @@ local	wm/jobs.hibr	179	dt_jobvarsdone	[ -n "$then" ] && "$then" "$n" "$st"
 local	wm/jobs.hibr	250	dt_ptyjobtick	[ -n "${DTJ[$n]["prompt"]}" ] && { "${DTJ[$n]["prompt"]}" "$n" "$t" && r=0; }
 local	wm/jobs.hibr	341	dt_jobtick	"${DTJ[$n]["then"]}" "$n" "$st"
 local	wm/loop.hibr	163	dt_tickers	*) "$f"; continue ;;
-local	wm/loop.hibr	178	dt_tickers	"$n"
+local	wm/loop.hibr	187	dt_tickers	"$n"
 desktop	wm/native.hibr	296	dt_natver	v := "$b" --version 2> /dev/null
 local	wm/powerlist.hibr	47	dt_pwlocal	o=$("$DT_PWCTL" show-session "$XDG_SESSION_ID" -p Remote -p Seat 2> /dev/null)
 desktop	wm/recover.hibr	83	dt_supervise	"$HIBR" "$DT_SELF0" "${DT_SELFARGS[@]}" 2>&"$DT_ERR"

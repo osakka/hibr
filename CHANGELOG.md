@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.99.585
+
+**A ticker of an installable whose function has gone is taken off the list
+again** (a regression in 0.99.584). The new ticker runner asked whether a
+ticker's function exists only for the desktop's own tickers, so one
+registered by an app and then removed was called on every frame -- for an
+app with no process of its own, a `command not found` a frame, the case
+#262 was about. It is asked for both now. The check for it gives the
+removed ticker an owner, and each of the runner's five checks was shown
+failing against a runner broken in its one way.
+
 ## 0.99.584
 
 **The desktop's frame costs less script** -- about a tenth of a busy
