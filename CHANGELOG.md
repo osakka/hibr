@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.99.579
+
+**`webserve` logs in against a directory shaped as glauth is** (Gitea
+#687). glauth names a user by their primary group
+(`cn=mira,ou=staff,ou=users,...`), so no one template reaches everybody,
+and it refuses anonymous search. `webserve ldap url URL find BASE filter
+'(uid=%s)' as BINDDN passfile FILE` binds as a service account, finds the
+user with the name escaped into the filter, and binds as the one entry
+found; no entry is the same answer as a wrong password, and two or more
+are refused. The password file must be the user's own, 0600, one line,
+and not empty, since an empty password binds as nobody. Groups now match
+`uniqueMember` as well as `memberUid` and `member`, and a group entry with
+no `cn` is named by its own first value. `memberOf` is not read: some
+directories let a user write their own entry.
+
 ## 0.99.578
 
 Ten fixes, each a ticket that had waited.
