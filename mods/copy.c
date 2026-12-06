@@ -38,7 +38,6 @@ struct cy {
 	str now, why;
 };
 
-int pl_prog(sh *s, char **av);
 
 volatile sig_atomic_t cy_stopped;
 
@@ -423,7 +422,7 @@ int cy_run(sh *s, int ac, char **av)
 		lg(HIBR_LERR, "usage: copy run [-m] [-i ms] [-s statusfile] [-k stopfile] dst src...");
 		return 2;
 	}
-	if ((s->sopt & O_PLAN) && !pl_prog(s, av))
+	if ((s->sopt & O_PLAN) && !pl_prog(s, &av, 0))
 		return HIBR_FAIL;
 	dst = av[i++];
 	if (stat(dst, &st) < 0 || !S_ISDIR(st.st_mode)) {
@@ -551,7 +550,7 @@ int cy_rename(sh *s, int ac, char **av)
 		lg(HIBR_LERR, "usage: copy rename dst src...");
 		return 2;
 	}
-	if ((s->sopt & O_PLAN) && !pl_prog(s, av))
+	if ((s->sopt & O_PLAN) && !pl_prog(s, &av, 0))
 		return HIBR_FAIL;
 	s_init(&name);
 	s_init(&to);

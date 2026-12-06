@@ -26,7 +26,6 @@ struct li_grep {
 	int fixed, icase, names, before, after, hits, sep;
 };
 
-int pl_prog(sh *s, char **av);
 
 /* Read a whole file into o; 0 on success, the reason logged otherwise. */
 int li_file(const char *who, const char *path, str *o)
@@ -392,7 +391,7 @@ int li_edit(sh *s, int ac, char **av)
 		return 2;
 	}
 	path = av[k];
-	if (!dry && (s->sopt & O_PLAN) && !pl_prog(s, av))
+	if (!dry && (s->sopt & O_PLAN) && !pl_prog(s, &av, 0))
 		return HIBR_FAIL;
 	s_init(&in);
 	s_init(&f);

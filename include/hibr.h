@@ -422,6 +422,15 @@ int hibr_schemef(sh *s, const char *nm, hibr_open_fn fn, unsigned f);
    reachable (Gitea #229). Answers n, or -1 with errno set. */
 ssize_t hibr_wrall(int fd, const void *p, size_t n);
 
+/* A dry run's two questions, asked by a module that acts on the world
+   while O_PLAN is set: whether a program may run (av a NULL-ended list,
+   which may be replaced; path where it was found, or 0), 1 yes; and
+   whether a write or connection to target t must be refused (k an R_
+   kind), 1 refused. Each records what it refuses. Declared here once, so
+   a module's own prototype of another shape fails to build (Gitea #674). */
+int pl_prog(sh *s, char ***avp, const char *path);
+int pl_redir(sh *s, int k, const char *t);
+
 /* Rename the running process, the way the `title` builtin renames a
    script's: what ps prints and /proc/pid/comm. For a module process that
    is not running a script, such as a forked server or a relay. */

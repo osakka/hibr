@@ -1503,7 +1503,6 @@ static int im_keep(sh *s, int ac, char **av)
 	return HIBR_OK;
 }
 
-int pl_prog(sh *s, char **av);
 
 /* img save IN OUT: a PNG, a JPEG or a PPM decoded and written as a PNG,
    EXIF orientation applied, so a picture fetched from the web can be used
@@ -1520,7 +1519,7 @@ static int im_save(sh *s, int ac, char **av)
 		lg(HIBR_LERR, "usage: img save in out.png");
 		return 2;
 	}
-	if ((s->sopt & O_PLAN) && !pl_prog(s, av))
+	if ((s->sopt & O_PLAN) && !pl_prog(s, &av, 0))
 		return HIBR_FAIL;
 	memset(&im, 0, sizeof im);
 	s_init(&err);

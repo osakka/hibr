@@ -8,7 +8,6 @@
 #include <string.h>
 #include <unistd.h>
 
-int pl_redir(sh *s, int k, const char *t);
 
 #define BY_RANDMAX 65536
 
