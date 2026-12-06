@@ -264,6 +264,18 @@ try:
     check("x := webserve escape binds the escaped text and prints nothing",
           bd == "[&lt;a href=&#39;x&#39;&gt;]", bd)
 
+    # A list inside a list entry is found in that entry, though the entry
+    # holds no value of its own (Gitea #688): strings with {{.}}, maps by
+    # their keys, and a name only the top has still found at the top.
+    open(os.path.join(D, "t", "n.html"), "w").write(
+        "{{#p}}[{{name}}:{{#r}}<{{.}}>{{/r}}{{#g}}({{t}}){{/g}}{{top}}]{{/p}}")
+    _, out, err = hb('declare -gA M=(); M["top"]=T; M["p"]["0"]["name"]=a; '
+                     'M["p"]["0"]["r"]["0"]=r1; M["p"]["0"]["r"]["1"]=r2; '
+                     'M["p"]["0"]["g"]["0"]["t"]=g1; M["p"]["1"]["name"]=b; '
+                     'M["p"]["1"]["r"]["0"]=r3; webserve page "%s/t/n.html" M' % D)
+    check("a list nested in a list entry renders, strings and maps, and the top is still reached",
+          out.rstrip().endswith("[a:<r1><r2>(g1)T][b:<r3>T]"), out[-200:] + err)
+
     # -- static files
     st, hd, bd = raw(P, b"GET /static/a.css HTTP/1.1\r\n\r\n")
     check("a static file is served with its type, and may be kept a while",
@@ -550,4 +562,4 @@ finally:
         p.kill()
         p.wait()
 
-report(64)
+report(65)

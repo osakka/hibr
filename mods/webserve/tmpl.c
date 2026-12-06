@@ -57,11 +57,13 @@ int ws_tkeys(const char *nm, size_t n, char **ctx, int nc, char **ks, char *buf)
 	return k;
 }
 
-/* The value a name has, looked for in the context first and then at the top: the value, or 0. */
+/* The value a name has, looked for in the context first and then at the top: the value, or 0. An entry in the context that holds a list is found there, though it has no value of its own (Gitea #688). */
 const char *ws_tval(ws_tc *c, const char *nm, size_t n, char **ctx, int nc,
 		    char **ks, int *nk, char *buf)
 {
 	const char *v;
+	vec kids = { 0, 0, 0 };
+	int has;
 
 	*nk = ws_tkeys(nm, n, ctx, nc, ks, buf);
 	if (*nk < 0)
@@ -69,6 +71,11 @@ const char *ws_tval(ws_tc *c, const char *nm, size_t n, char **ctx, int nc,
 	v = *nk ? hibr_getp(c->s, c->map, ks, *nk) : hibr_get(c->s, c->map);
 	if (v || !nc || (n == 1 && nm[0] == '.'))
 		return v;
+	hibr_list(c->s, c->map, ks, *nk, &kids, 1);
+	has = kids.n > 0;
+	v_free(&kids);
+	if (has)
+		return 0;
 	*nk = ws_tkeys(nm, n, 0, 0, ks, buf);
 	if (*nk < 0)
 		return 0;

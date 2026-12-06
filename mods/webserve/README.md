@@ -84,7 +84,7 @@ location or type holding a line break is refused rather than sent.
 | `{{csrf}}` | the session's token |
 | `{{! text}}` | nothing |
 
-Lists nest two deep. A template that is not well formed -- a tag that never
+Lists nest two deep: a list held in a list entry -- `{{#products}}{{#repos}}{{.}}{{/repos}}{{/products}}` -- is read from that entry. A template that is not well formed -- a tag that never
 closes, a `{{/x}}` with no `{{#x}}`, a name with characters a name cannot
 hold -- is refused whole with a 500, never half drawn. **Escaping makes a
 value safe as text and inside a quoted attribute, not as a URL**: a
