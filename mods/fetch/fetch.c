@@ -172,6 +172,8 @@ int m_fetch(sh *s, int ac, char **av)
 			rq.flags |= FT_NOFOLLOW;
 		} else if (!strcmp(a, "-i")) {
 			rq.flags |= FT_IDENTITY;
+		} else if (!strcmp(a, "-b")) {
+			rq.flags |= FT_BASIC;
 		} else if (a[0] == '-' && a[1] && !url) {
 			lg(HIBR_LERR, "fetch: %s: not an option", a);
 			goto usage;
@@ -271,7 +273,7 @@ int m_fetch(sh *s, int ac, char **av)
 usage:
 	lg(HIBR_LERR, "usage: fetch [get|head|post|put|patch|delete|options] URL "
 		      "[-H 'Name: value']... [-d body | -f file] [-o file] "
-		      "[-j jar] [-u user:pass] [-t seconds] [-k] [-n] [-i]; "
+		      "[-j jar] [-u user:pass [-b]] [-t seconds] [-k] [-n] [-i]; "
 		      "fetch jar clear NAME");
 	v_free(&hdr);
 	s_free(&meth);

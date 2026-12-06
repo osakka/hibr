@@ -17,6 +17,10 @@ whatever arrives -- a stand-in that accepts everything proves nothing.
   /ck              the Cookie header that arrived, or "(none)"
   /stall?s=N       nothing for N seconds, then "late"
   /basic /digest   a login, user u and password p, refused otherwise
+  /bare            the same Basic login, refused with a 401 that names no
+                   scheme -- cixd's shape (Gitea #639)
+  /authlog         each login request since the last ask: its path and the
+                   scheme of the Authorization it carried, or "none"
   /big?n=N         N bytes of a pattern
   /count           how many requests this server has had, and connections
 
@@ -30,6 +34,7 @@ from urllib.parse import parse_qs, urlsplit
 LOCK = threading.Lock()
 NONCES = {}
 COUNT = {"requests": 0, "connections": 0}
+AUTHLOG = []
 
 
 class H(BaseHTTPRequestHandler):
@@ -157,6 +162,22 @@ class H(BaseHTTPRequestHandler):
         if p == "/stall":
             time.sleep(float(q.get("s", ["5"])[0]))
             return self.reply(200, "late")
+        if p in ("/basic", "/digest", "/bare"):
+            with LOCK:
+                AUTHLOG.append("%s %s" % (p, (self.headers.get("Authorization") or "none").split()[0]))
+        if p == "/bare":
+            h = self.headers.get("Authorization", "")
+            import base64
+            try:
+                ok = h.startswith("Basic ") and base64.b64decode(h[6:]).decode() == "u:p"
+            except Exception:
+                ok = False
+            return self.reply(200, "welcome") if ok else self.reply(401, "who are you")
+        if p == "/authlog":
+            with LOCK:
+                t = " ".join(AUTHLOG)
+                AUTHLOG.clear()
+            return self.reply(200, t or "(none)")
         if p in ("/basic", "/digest"):
             if self.authed(p[1:]):
                 return self.reply(200, "welcome")

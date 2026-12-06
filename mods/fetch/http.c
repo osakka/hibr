@@ -927,8 +927,8 @@ int ft_do(const ft_req *rq, ft_res *rs)
 	str url, head, key, nu;
 	ft_url u;
 	ft_conn *c;
-	ft_auth *a;
-	int redirects = 0, tries = 0, retried = 0, got, stale, rc = -1;
+	ft_auth *a, pre;
+	int redirects = 0, tries = 0, retried = 0, got, stale, rc = -1, sentpre;
 	int chunked, keep, follow, retry, viaproxy, crossed = 0, maxr;
 	long long len;
 
@@ -973,7 +973,14 @@ int ft_do(const ft_req *rq, ft_res *rs)
 			ft_urlfree(&u);
 			break;
 		}
-		ft_reqhead(&j, &u, viaproxy, crossed, a, &head);
+		sentpre = 0;
+		if (a && !a->kind && !tries && (rq->flags & FT_BASIC)) {
+			memset(&pre, 0, sizeof pre);
+			pre.kind = 1;
+			sentpre = 1;
+			lg(HIBR_LDBG, "fetch: Basic sent at once to %s, as -b asks", u.host.p);
+		}
+		ft_reqhead(&j, &u, viaproxy, crossed, sentpre ? &pre : a, &head);
 		lg(HIBR_LDBG, "fetch: %s %s%s", j.method, u.host.p, u.path.p);
 		if (ft_wall(&j, c->fd, head.p, head.n) != HIBR_OK ||
 		    ft_sendbody(&j, c) != HIBR_OK) {
@@ -987,7 +994,15 @@ int ft_do(const ft_req *rq, ft_res *rs)
 		if (retry) {
 			retry = ft_authparse(a, &rs->hdr, &stale) &&
 				(tries == 0 || stale);
+			if (retry && sentpre && a->kind == 1) {
+				lg(HIBR_LDBG, "fetch: the Basic login sent at once was refused; not sent again");
+				retry = 0;
+			}
 		}
+		if (rs->code == 401 && a && !sentpre && !tries &&
+		    !ft_header(rs, "www-authenticate"))
+			lg(HIBR_LWRN, "fetch: %s answered 401 and asked for no login, so -u "
+				      "sent none; -b sends it as Basic at once", u.host.p);
 		follow = !retry && !(rq->flags & FT_NOFOLLOW) &&
 			 redirects < maxr && ft_header(rs, "location") &&
 			 (rs->code == 301 || rs->code == 302 ||
