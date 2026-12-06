@@ -248,7 +248,8 @@ void cw_none(cn_grid *g, int r0, int h)
 	n = h * g->cols;
 	k = g->c + (size_t)r0 * g->cols;
 	for (i = 0; i < n; i++) {
-		free(k[i].ext);
+		if (k[i].ext)
+			free(k[i].ext);
 		memset(&k[i], 0, sizeof k[i]);
 		k[i].cp = CN_NONE;
 		k[i].w = 1;
@@ -259,6 +260,11 @@ void cw_none(cn_grid *g, int r0, int h)
 void cw_cellcopy(cn_cell *a, const cn_cell *b)
 {
 	char *e = a->ext;
+
+	if (!e && !b->ext) {
+		*a = *b;
+		return;
+	}
 
 	*a = *b;
 	a->ext = 0;
@@ -1007,6 +1013,11 @@ void cw_glyph(str *o, const cn_cell *k)
 	size_t at = o->n, n, l;
 	unsigned cp;
 
+	/* Plain ASCII, the most of any frame, is its own byte. */
+	if (k->cp < 0x80 && !k->ext) {
+		s_ch(o, k->cp ? (char)k->cp : ' ');
+		return;
+	}
 	u8put(o, k->cp ? k->cp : ' ');
 	if (!k->ext)
 		return;
@@ -1056,7 +1067,8 @@ long cw_diff(cw_av *v, str *o)
 		f = &cn_front.c[(size_t)(v->row + r) * cn_front.cols];
 		c = 0;
 		while (c < v->w) {
-			if (b[c].cont || cw_same(&b[c], &f[c])) {
+			if (b[c].cont || (b[c].cp == f[c].cp &&
+			    (CN_SAMEQ(&b[c], &f[c]) || cw_same(&b[c], &f[c])))) {
 				if (b[c].cont)
 					cw_cellcopy(&f[c], &b[c]);
 				c++;
@@ -1065,7 +1077,7 @@ long cw_diff(cw_av *v, str *o)
 			c0 = c;
 			if (b[c].cp == CN_NONE) {
 				while (c < v->w && b[c].cp == CN_NONE &&
-				       !cw_same(&b[c], &f[c])) {
+				       f[c].cp != CN_NONE) {
 					cw_cellcopy(&f[c], &b[c]);
 					c++;
 				}
@@ -1082,7 +1094,8 @@ long cw_diff(cw_av *v, str *o)
 			t.n = 0;
 			n = 0;
 			while (c < v->w && b[c].cp != CN_NONE && !b[c].cont &&
-			       !cw_same(&b[c], &f[c]) && b[c].fg == b[c0].fg &&
+			       (b[c].cp != f[c].cp || (!CN_SAMEQ(&b[c], &f[c]) &&
+			       !cw_same(&b[c], &f[c]))) && b[c].fg == b[c0].fg &&
 			       b[c].bg == b[c0].bg && b[c].attr == b[c0].attr &&
 			       b[c].ul == b[c0].ul && b[c].link == b[c0].link &&
 			       b[c].face == b[c0].face &&
@@ -1875,8 +1888,17 @@ void cw_apply(cw_conn *k, cw_view *v, cw_op *ops, size_t n, const char *base)
 		last = 0;
 		ln = (size_t)o->n;
 		for (at = 0; at < ln;) {
-			l = u8dec(base + o->off + at, ln - at, &cp);
-			w = u8w(cp);
+			unsigned char b0 = (unsigned char)base[o->off + at];
+
+			/* Printable ASCII is itself, one column: no decoding. */
+			if (b0 >= 0x20 && b0 < 0x7f) {
+				cp = b0;
+				l = 1;
+				w = 1;
+			} else {
+				l = u8dec(base + o->off + at, ln - at, &cp);
+				w = u8w(cp);
+			}
 			if (w == 0) {
 				if (last)
 					cn_cellext(last, base + o->off + at,
@@ -1890,11 +1912,18 @@ void cw_apply(cw_conn *k, cw_view *v, cw_op *ops, size_t n, const char *base)
 				c += w;
 				continue;
 			}
-			cw_ksplit(&v->g, o->row, c);
-			if (w == 2)
-				cw_ksplit(&v->g, o->row, c + 1);
 			x = &v->g.c[(size_t)o->row * v->g.cols + c];
-			cn_cellset(x, cp, 0, 0);
+			/* Only a wide cell or half of one is split: asked here,
+			   not by a call per cell. */
+			if (x->cont || x->w == 2)
+				cw_ksplit(&v->g, o->row, c);
+			if (w == 2 && (x[1].cont || x[1].w == 2))
+				cw_ksplit(&v->g, o->row, c + 1);
+			if (x->ext) {
+				free(x->ext);
+				x->ext = 0;
+			}
+			x->cp = cp;
 			x->w = (unsigned char)w;
 			x->cont = 0;
 			x->fg = o->fg;

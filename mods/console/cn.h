@@ -461,6 +461,16 @@ int cn_putg(int row, int col, unsigned cp, const char *ext, size_t en, int w,
 void cn_cellext(cn_cell *c, const char *t, size_t n);
 int cn_gband(int row);
 int cn_same(const cn_cell *a, const cn_cell *b);
+/* The common case of cn_same, asked in line before it is called: every
+   field equal and no combining characters on either. tcc inlines nothing,
+   and the flush and an app's diff ask this of every cell of a frame. A
+   false answer means only "ask cn_same". */
+#ifndef CN_SAMEQ
+#define CN_SAMEQ(a, b) ((a)->cp == (b)->cp && (a)->fg == (b)->fg && \
+	(a)->bg == (b)->bg && (a)->attr == (b)->attr && (a)->ul == (b)->ul && \
+	(a)->link == (b)->link && (a)->w == (b)->w && (a)->cont == (b)->cont && \
+	(a)->face == (b)->face && !(a)->ext && !(b)->ext)
+#endif
 void cn_transget(unsigned *fb, unsigned *mat);
 /* How long an app waits, after its channel fails, for the desktop's process
    to finish ending before it calls the failure an error (cw_deskgoing). */

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.99.586
+
+**Drawing an app's window costs less at both ends, without a new wire**
+(#644, parked in favour of this). The shared cell buffer #644 planned
+would have removed only the text encoding of what an app drew and the
+desktop's parsing of it -- about 0.3M of 12.4M instructions a frame --
+because the compare and the copies stay either way. The same paths were
+made cheaper in place instead:
+
+- the desktop's flush passes over a screen row that is the same to the
+  byte as what the terminal shows, where it compared it a cell at a time;
+- a cell is compared in line before the full comparison is called, and an
+  app's diff stops at the first differing code point;
+- the desktop reads plain ASCII from an app's records without decoding it,
+  and splits a wide cell only where there is one;
+- an app writes a plain ASCII glyph as its byte, and copies a cell with no
+  combining characters without freeing or copying any.
+
+Measured with callgrind, windows redrawing, per frame against 0.99.584:
+the desktop went from 9.01M instructions to 8.55M and an app's process
+from 3.40M to 3.31M. The terminal writer alone went from 0.92M to 0.54M,
+and reading an app's records from 0.55M to 0.32M.
+
 ## 0.99.585
 
 **A ticker of an installable whose function has gone is taken off the list

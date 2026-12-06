@@ -1540,6 +1540,17 @@ long cn_flush(void)
 		cc = -9;
 	}
 	for (r = 0; r < cn_back.rows; r++) {
+		/* A row the same to the byte draws nothing: most of a frame's
+		   rows, asked once rather than a cell at a time. The two grids
+		   never share combining text, so bytes alike are cells alike;
+		   bytes that differ only where nothing shows are asked cell by
+		   cell as before. Not under the outline, which draws over cells
+		   that have not changed. */
+		if (!cn_olay.on && cn_front.cols == cn_back.cols &&
+		    !memcmp(&cn_back.c[r * cn_back.cols],
+			    &cn_front.c[r * cn_front.cols],
+			    (size_t)cn_back.cols * sizeof *cn_back.c))
+			continue;
 		for (c = 0; c < cn_back.cols; c++) {
 			bk = &cn_back.c[r * cn_back.cols + c];
 			ft = &cn_front.c[r * cn_front.cols + c];
@@ -1577,7 +1588,7 @@ long cn_flush(void)
 			   underneath paints the moment the picture goes. */
 			if (cn_imgn() && cn_imgat(r, c))
 				continue;
-			if (cn_same(e, ft) &&
+			if ((CN_SAMEQ(e, ft) || cn_same(e, ft)) &&
 			    !(cr == r && cc == c && cn_near(r, c)))
 				continue;
 			/* A run of blank cells in one pen as one erase (Gitea
