@@ -34,9 +34,6 @@
 			    decoded once all of it is in, since the decoder
 			    takes a whole stream */
 #define FT_NOCOOKIE 8u   /* neither send nor keep cookies, whatever jar says */
-#define FT_BASIC 16u     /* send the login as Basic with the first request,
-			    not only in answer to a challenge: for a server
-			    that answers 401 and names no scheme (Gitea #639) */
 #endif
 
 typedef struct ft_res ft_res;

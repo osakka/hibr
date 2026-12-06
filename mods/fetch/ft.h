@@ -92,4 +92,6 @@ void ft_jarsave(const char *jar);
 int ft_jarclear(sh *s, const char *jar);
 void ft_jarfree(void);
 
+int net_insecure(void);
+
 #endif

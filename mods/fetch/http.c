@@ -973,12 +973,18 @@ int ft_do(const ft_req *rq, ft_res *rs)
 			ft_urlfree(&u);
 			break;
 		}
+		/* A login goes unasked only where only the origin given can read
+		   it: over TLS with its certificate checked. Anywhere else it
+		   waits for a challenge, which lets a Digest server keep the
+		   password off the wire (Gitea #639). The origin is the one
+		   given, since a is only found before a redirect crosses. */
 		sentpre = 0;
-		if (a && !a->kind && !tries && (rq->flags & FT_BASIC)) {
+		if (a && !a->kind && !tries && u.tls && !(rq->flags & FT_NOVERIFY) &&
+		    !net_insecure()) {
 			memset(&pre, 0, sizeof pre);
 			pre.kind = 1;
 			sentpre = 1;
-			lg(HIBR_LDBG, "fetch: Basic sent at once to %s, as -b asks", u.host.p);
+			lg(HIBR_LDBG, "fetch: Basic sent with the first request to %s, over checked TLS", u.host.p);
 		}
 		ft_reqhead(&j, &u, viaproxy, crossed, sentpre ? &pre : a, &head);
 		lg(HIBR_LDBG, "fetch: %s %s%s", j.method, u.host.p, u.path.p);
@@ -1001,8 +1007,9 @@ int ft_do(const ft_req *rq, ft_res *rs)
 		}
 		if (rs->code == 401 && a && !sentpre && !tries &&
 		    !ft_header(rs, "www-authenticate"))
-			lg(HIBR_LWRN, "fetch: %s answered 401 and asked for no login, so -u "
-				      "sent none; -b sends it as Basic at once", u.host.p);
+			lg(HIBR_LWRN, "fetch: %s answered 401 and asked for no login, so none "
+				      "was sent: a login goes unasked only over https with its "
+				      "certificate checked", u.host.p);
 		follow = !retry && !(rq->flags & FT_NOFOLLOW) &&
 			 redirects < maxr && ft_header(rs, "location") &&
 			 (rs->code == 301 || rs->code == 302 ||

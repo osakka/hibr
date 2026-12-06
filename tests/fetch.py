@@ -165,29 +165,13 @@ try:
     check("Basic and Digest log in with the right password and not with a wrong one",
           out == "welcome 0\nwho are you 1\nwelcome 0\nwho are you 1\n", out + err)
 
-    # A server that answers 401 and names no scheme (Gitea #639): -u alone
-    # sends nothing and says why, -b sends Basic with the first request,
-    # once even when it is refused, and a Digest server still gets Digest.
+    # A server that answers 401 and names no scheme (Gitea #639): over
+    # plain http -u waits to be asked, so it sends nothing and says why.
     hb('fetch %s/authlog' % a)
     out, err, _ = hb('fetch -u u:p %s/bare; echo " $?"; fetch %s/authlog' % (a, a))
-    check("-u alone sends no login to a 401 that names no scheme, and says -b would",
-          out == "who are you 1\n/bare none" and "asked for no login" in err and "-b" in err,
+    check("over http -u sends no login unasked, and a 401 that names no scheme says why",
+          out == "who are you 1\n/bare none" and "asked for no login" in err and "https" in err,
           out + err)
-    out, err, _ = hb('fetch -u u:p -b %s/bare; echo " $?"; fetch -u u:x -b %s/bare; echo " $?"; '
-                     'fetch %s/authlog' % (a, a, a))
-    check("-b sends Basic with the first request, and a refused one is not sent again",
-          out == "welcome 0\nwho are you 1\n/bare Basic /bare Basic" and "asked for no login" not in err,
-          out + err)
-    out, err, _ = hb('fetch -u u:p -b %s/digest; echo " $?"' % a)
-    o2, e2, _ = hb('fetch -u u:x -b %s/basic; echo " $?"; fetch %s/authlog' % (a, a))
-    out, err = out + o2, err + e2
-    check("-b to a Digest server still ends in Digest, and a Basic challenge to a refused "
-          "-b is not answered twice",
-          out == "welcome 0\nwho are you 1\n/digest Basic /digest Digest /basic Basic", out + err)
-    b = a.replace("127.0.0.1", "localhost")
-    out, err, _ = hb('fetch -u u:p -b "%s/redir?to=%s/bare"; echo " $?"; fetch %s/authlog' % (a, b, a))
-    check("-b sends nothing to another origin a redirect leads to",
-          out == "who are you 1\n/bare none", out + err)
 
     # A body to a file, streamed, and a server that stalls.
     big = os.path.join(D, "big.bin")
@@ -221,6 +205,30 @@ try:
                      't; fetch https://localhost:%d/text; echo "rc $?"' % (os.path.join(D, "c.pem"), S, S))
     check("a connection kept for one CA file is not handed to a request made without it",
           out.startswith("hello\nrc 0\n") and out.endswith("rc 1\n"), out + err)
+    # Over https with its certificate checked, -u sends Basic with the
+    # first request (Gitea #639): one request, carrying it; a refused one
+    # is not sent again; a Digest server still ends in Digest; with -k,
+    # or across a redirect to http, nothing goes unasked.
+    ca = 'export HIBR_TLS_CAFILE=%s; ' % os.path.join(D, "c.pem")
+    s_ = "https://localhost:%d" % S
+    hb('fetch -k %s/authlog' % s_)
+    out, err, _ = hb(ca + 'fetch -u u:p %s/bare; echo " $?"; fetch %s/authlog' % (s_, s_))
+    check("over checked https -u sends Basic with the first request, once",
+          out == "welcome 0\n/bare Basic" and "asked for no login" not in err, out + err)
+    out, err, _ = hb(ca + 'fetch -u u:x %s/bare; echo " $?"; fetch -u u:x %s/basic; echo " $?"; '
+                     'fetch %s/authlog' % (s_, s_, s_))
+    check("a wrong password is sent once, challenged or not",
+          out == "who are you 1\nwho are you 1\n/bare Basic /basic Basic", out + err)
+    out, err, _ = hb(ca + 'fetch -u u:p %s/digest; echo " $?"; fetch %s/authlog' % (s_, s_))
+    check("a Digest server over https still ends in Digest",
+          out == "welcome 0\n/digest Basic /digest Digest", out + err)
+    out, err, _ = hb('fetch -k -u u:p %s/bare; echo " $?"; fetch -k %s/authlog' % (s_, s_))
+    check("with -k nothing goes unasked, since the certificate is not checked",
+          out == "who are you 1\n/bare none", out + err)
+    hb('fetch %s/authlog' % a)
+    out, err, _ = hb(ca + 'fetch -u u:p "%s/redir?to=%s/bare"; echo " $?"; fetch %s/authlog' % (s_, a, a))
+    check("and a redirect from https to http carries no login",
+          out == "who are you 1\n/bare none", out + err)
     body = os.path.join(D, "tlsbody")
     blob = ("é—日本✓xyz" * 16000 + "abcdefgh" * 34000).encode()
     open(body, "wb").write(blob)
@@ -294,4 +302,4 @@ finally:
         p.wait()
     shutil.rmtree(D, True)
 
-report(35)
+report(37)

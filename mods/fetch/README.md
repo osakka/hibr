@@ -36,8 +36,7 @@ fetch jar clear work
 | `-d BODY`, `-f FILE` | a body from the word, or from a file -- read as it is sent, so a large one is never held in memory |
 | `-o FILE` | the body written to a file rather than printed or kept |
 | `-j NAME` | the cookie jar to send from and keep into; without one no cookie is sent or kept |
-| `-u USER:PASS` | a login, Basic or Digest, whichever the server asks for, and sent only once it asks; a 401 that names no scheme gets none, and fetch says so |
-| `-b` | with `-u`, send the login as Basic with the first request rather than waiting to be asked, for a server whose 401 names no scheme (Gitea #639); a refused one is not sent again, a Digest challenge is still answered with Digest, and like any login it does not follow a redirect to another origin. Over plain `http` the password crosses the network in the clear, which waiting for a challenge would have let a Digest server avoid |
+| `-u USER:PASS` | a login, Basic or Digest. Over `https` with the certificate checked it goes as Basic with the first request, to the address given, since only that server can read it there; a refused one is not sent again, a Digest challenge is still answered with Digest. Anywhere else -- plain `http`, `-k`, `HIBR_TLS_INSECURE` -- it is sent only once the server asks, which lets a Digest server keep the password off the wire, and a 401 that names no scheme gets none, which fetch says. A login never follows a redirect to another origin (Gitea #639) |
 | `-t SECONDS` | how long without progress before giving up; 30 by default, or `HIBR_FETCH_TIMEOUT` |
 | `-k` | do not check the certificate, for this request (`HIBR_TLS_INSECURE=1` for every one) |
 | `-n` | hand a redirect back rather than follow it |
