@@ -7056,8 +7056,11 @@ sc, _ = run(XYPANEL, feed=[press(disp[0], disp[1]), release(disp[0], disp[1])],
 check("and a click on a pane in it opens that pane",
       sc.find("Displays") is not None and
       re.search(r"\d\d:\d\d:\d\d", sc.row(2)) is None, sc)
-def barrun(env, want, after=(), pre="", session=""):
-    """The screen once want is on it, and after that whatever after sends.
+def barrun(env, want, after=(), pre="", session="", then=None):
+    """The screen once want is on it, and after that whatever after sends
+    -- and, given then, once then holds: a key is waited for by its idle
+    marker, but what it opens may come a frame later, and a fixed pause
+    for it missed under a loaded gate.
     An item on the bar or the strip is its own process's (ADR 0050), which
     starts beside the desktop and says what it shows once it has read what
     it reads, so the screen is read when that has come, never at a guess."""
@@ -7071,7 +7074,9 @@ def barrun(env, want, after=(), pre="", session=""):
     sc = t.until(want, 150 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
     if after:
         t.keys(after)
-        sc = t.screen()
+        sc = t.until(then, 100 * (4 if os.environ.get("ASAN_OPTIONS") else 1)) \
+            if then else t.screen()
+        sc = sc or t.screen()
     t.quit(b"qy", 1.0)
     os.unlink(path)
     return sc
@@ -9886,7 +9891,8 @@ check("the computer's own desktop with no battery has the power symbol",
 # The item is put up by the first read of the batteries, a frame or two
 # after the desktop starts, so the press waits for it, and lands on it.
 sc = barrun(dict(PWNONE, XDG_SESSION_ID="7"), onbar("\u23fb"),
-           [atglyph("\u23fb", 0, press), atglyph("\u23fb", 0, release), 0.4], pre=PWPRE)
+           [atglyph("\u23fb", 0, press), atglyph("\u23fb", 0, release)], pre=PWPRE,
+           then=lambda s: s.find("Shut Down") is not None)
 check("and its menu is Power: Sleep, Restart and Shut Down, no battery line",
       sc.find("Shut Down") is not None and sc.find("Sleep") is not None and
       sc.find("charged") is None, sc)
