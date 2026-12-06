@@ -78,6 +78,26 @@ void mm_row(mm_grid *g, int y, str *text, str *runs)
 	s_free(&st);
 }
 
+/* The node a chain of segments through bend points ends at: an edge that
+   spans ranks is listed once, from its first segment to its real end,
+   where it was listed not at all (Gitea #633). */
+mm_node *mm_chainend(mm_dia *d, int t)
+{
+	size_t k, hops = 0;
+	mm_node *n = (mm_node *)d->nodes.p[t];
+
+	while (n->dummy && hops++ <= d->nodes.n) {
+		for (k = 0; k < d->edges.n; k++)
+			if (((mm_edge *)d->edges.p[k])->from == t)
+				break;
+		if (k == d->edges.n)
+			return 0;
+		t = ((mm_edge *)d->edges.p[k])->to;
+		n = (mm_node *)d->nodes.p[t];
+	}
+	return n->dummy ? 0 : n;
+}
+
 /* The graph itself, a line an item, for a script or a person reading it
    rather than a window drawing it. */
 void mm_dump(mm_dia *d)
@@ -115,7 +135,11 @@ void mm_dump(mm_dia *d)
 		mm_edge *e = (mm_edge *)d->edges.p[i];
 		mm_node *a = (mm_node *)d->nodes.p[e->from];
 		mm_node *b = (mm_node *)d->nodes.p[e->to];
-		if (a->dummy || b->dummy)
+		if (a->dummy || !e->first)
+			continue;
+		if (b->dummy)
+			b = mm_chainend(d, e->to);
+		if (!b)
 			continue;
 		printf("edge\t%s\t%s\t%s\t%s\t%s\n", a->id.p ? a->id.p : "",
 		       b->id.p ? b->id.p : "", sty[e->style],

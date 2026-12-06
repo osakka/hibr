@@ -519,7 +519,7 @@ void mm_lay(mm_dia *d)
 {
 	size_t i;
 	int r, ranks, at, t, hi;
-	int *top;
+	int *top, *ext;
 	mm_node *n;
 	mm_edge *e;
 
@@ -533,6 +533,7 @@ void mm_lay(mm_dia *d)
 	mm_sizes(d);
 	mm_place(d, ranks);
 	top = xm((size_t)(ranks + 1) * sizeof *top);
+	ext = xm((size_t)(ranks + 1) * sizeof *ext);
 	at = 0;
 	for (r = 0; r < ranks; r++) {
 		top[r] = at;
@@ -542,6 +543,7 @@ void mm_lay(mm_dia *d)
 			if (n->rank == r && mm_along(d, n) > hi)
 				hi = mm_along(d, n);
 		}
+		ext[r] = hi;
 		t = mm_tracks(d, r);
 		at += hi + (r + 1 < ranks ? t + 2 : 0);
 	}
@@ -554,10 +556,15 @@ void mm_lay(mm_dia *d)
 		e = (mm_edge *)d->edges.p[i];
 		if (e->track < 0)
 			continue;
+		/* Past the whole rank, not past the node it leaves: a bend
+		   point is one cell in a rank of boxes, and a jog placed below
+		   it ran through the box beside it, so C & B --> D read as
+		   C --> B (Gitea #633). */
 		n = (mm_node *)d->nodes.p[e->from];
-		e->track += top[n->rank] + mm_along(d, n);
+		e->track += top[n->rank] + ext[n->rank];
 	}
 	free(top);
+	free(ext);
 	/* The one place a direction is read. `pos` and `lvl` become x and y,
 	   and for BT and RL the level is measured from the far side -- the
 	   edges' own tracks are levels too, so they are flipped here with

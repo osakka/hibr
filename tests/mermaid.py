@@ -205,6 +205,34 @@ check("two edges between one pair are both kept",
       len([i for i in items if i[0] == "edge"]) == 2, items)
 os.unlink(scratch("mm-two.mmd"))
 
+# An edge that spans ranks from a node list (Gitea #633): `C & B --> D`
+# with C a rank above B. Its chain through a bend point was listed not at
+# all, and its jog was placed below the bend point rather than below the
+# rank, so it ran into B's side and read as C --> B. In a TD drawing no
+# wire meets a box's side: a cell beside a box, on its rows, is never a
+# line turning into it.
+mr = scratch("mm-multirank.mmd")
+open(mr, "w").write("flowchart TD\n  A --> B\n  C & B --> D\n")
+items, err, rc = parsed(mr)
+check("an edge across two ranks from a node list is listed once, by its real ends",
+      sorted((i[1], i[2]) for i in items if i[0] == "edge") ==
+      [("A", "B"), ("B", "D"), ("C", "D")], items)
+head, rows, runs, err, rc = drawn(mr)
+side = set("\u2500\u2510\u2518\u250c\u2514\u25b6\u25c0")
+touch = []
+for i in items:
+    if i[0] != "node":
+        continue
+    x, y, w, h = (int(v) for v in i[3:7])
+    for r in range(y, y + h):
+        row = rows[r] if r < len(rows) else ""
+        for c in (x - 1, x + w):
+            if 0 <= c < len(row) and row[c] in side:
+                touch.append((i[1], r, c, row[c]))
+check("and no line runs into the side of a box it does not join",
+      rows and not touch, (touch, rows))
+os.unlink(mr)
+
 # --- the app and Write, through a pty ----------------------------------
 #
 # Everything above is the module on its own. These two are the whole point

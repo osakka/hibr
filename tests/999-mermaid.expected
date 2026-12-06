@@ -9,9 +9,9 @@ loaded
           │        │
           ▼        │
    ┌─────────────┐ │
-   <  Is it ok?  > └─┐
-   └─────────────┘   │
-     ┌─┘ Yes └───┐ No│
+   <  Is it ok?  > │
+   └─────────────┘ │
+     ┌─┘ Yes └───┐ └─┐
      │           │   │
      ▼           ▼   ▼
 ┌─────────┐   ┌────────┐
@@ -36,9 +36,9 @@ loaded
 == lr
            ┌─────┐
 ┌─────┐ ┌─▶│ Two │─┐  ┌───────┐
-│ One │┐┘  └─────┘───▶│ Three │
-└─────┘│    │         └───────┘
-       └────┘
+│ One │┐┘  └─────┘┌──▶│ Three │
+└─────┘│          │   └───────┘
+       └──────────┘
 == shapes
      ┌───────────┐
      │ rectangle │
@@ -53,9 +53,9 @@ loaded
     │     ┃    ╎
     ▼     ▼    ╎
 ┌────────────┐ │
-<  decision  >╌┘
-└────────────┘
-       └┐    ╎
+<  decision  > ╎
+└────────────┘ ╎
+       └┐    ┌╌┘
         │    ╎
         ▼    ▼
      ╭──────────╮
@@ -106,9 +106,9 @@ Email    ████████                    28%
           |        |
           v        |
    +-------------+ |
-   <  Is it ok?  > +-+
-   +-------------+   |
-     +-+ Yes +---+ No|
+   <  Is it ok?  > |
+   +-------------+ |
+     +-+ Yes +---+ +-+
      |           |   |
      v           v   v
 +---------+   +--------+
@@ -124,6 +124,7 @@ node	D	rect	14	13	10	3	Fix it
 edge	A	B	solid	plain	
 edge	B	C	solid	plain	Yes
 edge	B	D	solid	plain	No
+edge	A	D	solid	plain	
 == what it says it cannot do
 hibr: mermaid: line 1: this kind of diagram is not understood yet: classDiagram
 rc=1

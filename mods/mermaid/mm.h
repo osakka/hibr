@@ -113,6 +113,7 @@ int mm_ranks(mm_dia *d);
 int mm_across(mm_dia *d, mm_node *n);
 int mm_along(mm_dia *d, mm_node *n);
 int mm_vert(mm_dia *d);
+mm_node *mm_chainend(mm_dia *d, int t);
 
 mm_grid *mm_render(mm_dia *d, int ascii, int wide);
 void mm_gfree(mm_grid *g);
