@@ -226,6 +226,26 @@ try:
         t.quit(None, 0.5)
         return shots
 
+    def onleft(text):
+        """Whether the window on the left shows text: a first wait for a
+        name both windows can show is met by whichever lists first, and a
+        slow server's comes second under load (0.99.578's gate)."""
+        return lambda sc: any(0 <= sc.row(r).find(text) < 48 for r in range(sc.rows))
+
+    def onright(text):
+        """Whether the window on the right shows text."""
+        return lambda sc: any(sc.row(r).find(text, 48) >= 0 for r in range(sc.rows))
+
+    def right(text):
+        """A click on text in the window on the right, when both show it."""
+        def f(sc):
+            for r in range(sc.rows):
+                c = sc.row(r).find(text, 48)
+                if c >= 0:
+                    return [press(r, c + 1), release(r, c + 1)]
+            return []
+        return f
+
     def click(text, dr=0, dc=1):
         def f(sc):
             at = sc.find(text)
@@ -260,7 +280,7 @@ try:
         return []
     sc = drun('dt_new "Files" 12 44 2 2 files "%s"\n'
               'dt_new "Files" 12 44 2 50 files "dav://t/sub"' % LOCAL, [
-        ([], "b c.txt"),
+        ([], onright("b c.txt")),
         (touched, "fresh.txt"),
     ], env={"HOME": HM})[-1]
     os.unlink(os.path.join(LOCAL, "fresh.txt"))
@@ -312,7 +332,7 @@ try:
 
     shots = drun('dt_new "Files" 12 44 2 2 files "%s"\n'
                  'dt_new "Files" 12 44 2 50 files "dav://t/sub"' % LOCAL, [
-        ([], "b c.txt"),
+        ([], lambda sc: onright("b c.txt")(sc) and onleft("up.txt")(sc)),
         (click("up.txt"), None),
         ([b"\x1bc"], None),
         (click("b c.txt"), None),
@@ -324,8 +344,8 @@ try:
           os.path.exists(os.path.join(LOCAL, "up.txt")), shots[-1])
     shots = drun('dt_new "Files" 12 44 2 50 files "dav://t/sub"\n'
                  'dt_new "Files" 12 44 2 2 files "%s"' % LOCAL, [
-        ([], "b c.txt"),
-        (click("b c.txt"), None),
+        ([], lambda sc: onright("b c.txt")(sc) and onleft("up.txt")(sc)),
+        (right("b c.txt"), None),
         ([b"\x1bc"], None),
         (click("up.txt"), None),
         ([b"\x1bv"], lambda sc: os.path.exists(os.path.join(LOCAL, "b c.txt"))),
@@ -338,7 +358,7 @@ try:
         ([], "up.txt"),
         (click("up.txt"), None),
         ([b"n", b"\x15"] + [c.encode() for c in "moved.txt"] + [b"\r"],
-         lambda sc: server("sub/moved.txt") is not None),
+         lambda sc: server("sub/moved.txt") is not None and sc.find("moved.txt") is not None),
         (click("moved.txt"), None),
         ([b"\x1b[3~"], "cannot be undone"),
         ([b"y"], lambda sc: server("sub/moved.txt") is None),
@@ -398,16 +418,6 @@ try:
     ps = serve("--rate", "300")
     hb("dav server set slow http://127.0.0.1:%d/" % ps)
 
-    def right(text):
-        """A click on text in the window on the right, when both show it."""
-        def f(sc):
-            for r in range(sc.rows):
-                c = sc.row(r).find(text, 48)
-                if c >= 0:
-                    return [press(r, c + 1), release(r, c + 1)]
-            return []
-        return f
-
     def sizes(sc):
         """The two sizes of the window's 'X of Y' line."""
         for r in range(sc.rows):
@@ -439,7 +449,7 @@ try:
 
     shots = drun('dt_new "Files" 12 44 2 2 files "%s"\n'
                  'dt_new "Files" 12 44 2 50 files "dav://slow/sub"' % LOCAL, [
-        ([], "b c.txt"),
+        ([], onright("b c.txt")),
         (click("bigup.bin"), None),
         ([b"\x1bc"], None),
         (right("b c.txt"), None),
@@ -454,7 +464,7 @@ try:
     open(os.path.join(LOCAL, "a.txt"), "w").write("mine\n")
     shots = drun('dt_new "Files" 12 44 2 2 files "dav://t"\n'
                  'dt_new "Files" 12 44 2 50 files "%s"' % LOCAL, [
-        ([], "a.txt"),
+        ([], lambda sc: onleft("a.txt")(sc) and onright("a.txt")(sc)),
         (click("a.txt"), None),
         ([b"\x1bc"], None),
         (click("up.txt"), None),
@@ -468,10 +478,10 @@ try:
 
     shots = drun('dt_new "Files" 12 44 2 2 files "%s"\n'
                  'dt_new "Files" 12 44 2 50 files "dav://t"' % LOCAL, [
-        ([], "sub"),
+        ([], lambda sc: onleft("a.txt")(sc) and onright("sub/")(sc)),
         (click("a.txt"), None),
         ([b"\x1bc"], None),
-        (click("sub"), None),
+        (right("sub"), None),
         ([b"\x1bv"], "already exists"),
         (click("Replace \u2584"), lambda sc: server("a.txt") == "mine\n"),
     ])
@@ -481,7 +491,7 @@ try:
 
     shots = drun('dt_new "Files" 12 44 2 2 files "dav://t"\n'
                  'dt_new "Files" 12 44 2 50 files "%s"' % LOCAL, [
-        ([], "sub"),
+        ([], onleft("sub/")),
         (click("sub"), None),
         ([b"\x1bc"], None),
         (click("up.txt"), None),
