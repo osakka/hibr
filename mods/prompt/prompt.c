@@ -35,15 +35,34 @@ void pr_ctxfree(pctx *c)
 	free(c->home);
 }
 
+/* Hand a listing over: bound under := without its last newline, and
+   nothing printed then, as every verb that answers does (Gitea #634). */
+void pr_answer(sh *s, str *o)
+{
+	if (!o->p)
+		s_cat(o, "");
+	if (s->bind) {
+		if (o->n && o->p[o->n - 1] == '\n')
+			o->p[--o->n] = 0;
+		hibr_ret(s, o->p);
+	} else {
+		fwrite(o->p, 1, o->n, stdout);
+		hibr_ret(s, o->p);
+	}
+}
+
 /* List the segments this module knows. */
 int m_prlist(sh *s)
 {
 	const seg *g;
+	str o;
 
-	(void)s;
+	s_init(&o);
 	for (g = pr_segs; g->nm; g++)
-		printf("  %-10s%s%s\n", g->nm, g->style ? g->style : "",
-		       g->off ? " (off by default)" : "");
+		s_fmt(&o, "  %-10s%s%s\n", g->nm, g->style ? g->style : "",
+		      g->off ? " (off by default)" : "");
+	pr_answer(s, &o);
+	s_free(&o);
 	return HIBR_OK;
 }
 
@@ -103,12 +122,13 @@ int m_prhash(sh *s, int ac, char **av)
 	char hex[41];
 	struct stat st;
 	int i, rc = HIBR_OK;
+	str o;
 
-	(void)s;
 	if (ac < 3) {
 		lg(HIBR_LERR, "usage: prompt hash <file>...");
 		return 2;
 	}
+	s_init(&o);
 	for (i = 2; i < ac; i++) {
 		if (lstat(av[i], &st) != 0 ||
 		    !sh_blob(av[i], S_ISLNK(st.st_mode), sha)) {
@@ -117,8 +137,10 @@ int m_prhash(sh *s, int ac, char **av)
 			continue;
 		}
 		ob_unhex(sha, hex);
-		printf("%s\n", hex);
+		s_fmt(&o, "%s\n", hex);
 	}
+	pr_answer(s, &o);
+	s_free(&o);
 	return rc;
 }
 
@@ -129,6 +151,7 @@ int m_prindex(sh *s, int ac, char **av)
 	gidx *x;
 	size_t i;
 	char hex[41];
+	str o;
 
 	(void)ac;
 	(void)av;
@@ -144,11 +167,14 @@ int m_prindex(sh *s, int ac, char **av)
 		pr_ctxfree(&c);
 		return HIBR_FAIL;
 	}
+	s_init(&o);
 	for (i = 0; i < x->ents.n; i++) {
 		struct ie *e = (struct ie *)x->ents.p[i];
 		ob_unhex(e->sha, hex);
-		printf("%06o %s %d\t%s\n", e->mode, hex, e->stage, e->path);
+		s_fmt(&o, "%06o %s %d\t%s\n", e->mode, hex, e->stage, e->path);
 	}
+	pr_answer(s, &o);
+	s_free(&o);
 	ix_free(x);
 	pr_ctxfree(&c);
 	return HIBR_OK;
