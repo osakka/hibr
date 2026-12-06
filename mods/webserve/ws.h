@@ -60,7 +60,8 @@ struct ws_sess {
 extern vec ws_routes;
 extern char *ws_sdir, *ws_stpre, *ws_stroot, *ws_lgpath, *ws_lgnext,
 	*ws_lopath, *ws_lgtmpl;
-extern char *ws_lurl, *ws_luser, *ws_lgbase;
+extern char *ws_lurl, *ws_luser, *ws_lgbase, *ws_lfind, *ws_lfilter, *ws_lsvc, *ws_lsvcpw;
+void ws_svcforget(void);
 extern long ws_lim[7];
 extern int ws_sent, ws_head;
 

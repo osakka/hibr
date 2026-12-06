@@ -580,11 +580,60 @@ int ws_hostis(const char *u, const char *pre)
 	return !strncmp(u, pre, n) && (!u[n] || u[n] == ':' || u[n] == '/');
 }
 
-/* webserve ldap url URL user 'cn=%s,...' [group BASE]: the directory logins are checked against. */
+/* Whether a template takes the user's name once, as %s, and has no other %. */
+int ws_onepct(const char *f)
+{
+	const char *pct = strstr(f, "%s");
+
+	return pct && !strstr(pct + 2, "%s") && strchr(f, '%') == pct;
+}
+
+/* The service account's password, from a file of this user's that nobody else may read: one line, its newline taken off. Never logged. */
+char *ws_svcpw(const char *path)
+{
+	struct stat st;
+	char *b;
+	ssize_t n;
+	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+
+	if (fd < 0) {
+		lg(HIBR_LERR, "webserve ldap: %s: %s", path, strerror(errno));
+		return 0;
+	}
+	if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_uid != geteuid() ||
+	    (st.st_mode & 077) || st.st_size > 4096) {
+		lg(HIBR_LERR, "webserve ldap: %s must be a file of this user's that nobody else may read (0600)",
+		   path);
+		close(fd);
+		return 0;
+	}
+	b = xm((size_t)st.st_size + 1);
+	while ((n = read(fd, b, (size_t)st.st_size)) < 0 && errno == EINTR)
+		;
+	close(fd);
+	if (n < 0)
+		n = 0;
+	b[n] = 0;
+	if (n && b[n - 1] == '\n')
+		b[--n] = 0;
+	if (n && b[n - 1] == '\r')
+		b[--n] = 0;
+	if (!n || memchr(b, '\n', (size_t)n) || strlen(b) != (size_t)n) {
+		lg(HIBR_LERR, "webserve ldap: %s must hold one password, one line, not empty: an empty one binds as nobody",
+		   path);
+		memset(b, 0, (size_t)st.st_size + 1);
+		free(b);
+		return 0;
+	}
+	return b;
+}
+
+/* webserve ldap url URL (user 'cn=%s,...' | find BASE filter '(uid=%s)' as BINDDN passfile FILE) [group BASE]: the directory logins are checked against. */
 int ws_ldap(int ac, char **av)
 {
 	int i;
-	const char *u = 0, *f = 0, *g = 0, *pct;
+	const char *u = 0, *f = 0, *g = 0, *fb = 0, *ff = 0, *as = 0, *pf = 0;
+	char *pw = 0;
 
 	for (i = 2; i + 1 < ac; i += 2) {
 		if (!strcmp(av[i], "url"))
@@ -593,18 +642,30 @@ int ws_ldap(int ac, char **av)
 			f = av[i + 1];
 		else if (!strcmp(av[i], "group"))
 			g = av[i + 1];
+		else if (!strcmp(av[i], "find"))
+			fb = av[i + 1];
+		else if (!strcmp(av[i], "filter"))
+			ff = av[i + 1];
+		else if (!strcmp(av[i], "as"))
+			as = av[i + 1];
+		else if (!strcmp(av[i], "passfile"))
+			pf = av[i + 1];
 		else {
-			lg(HIBR_LERR, "webserve ldap: %s is not a setting (url, user, group)", av[i]);
+			lg(HIBR_LERR, "webserve ldap: %s is not a setting (url, user, find, filter, as, passfile, group)", av[i]);
 			return 2;
 		}
 	}
-	if (i != ac || !u || !f) {
-		lg(HIBR_LERR, "usage: webserve ldap url URL user 'cn=%%s,ou=...' [group BASE]");
+	if (i != ac || !u || (!f == !fb) || (fb && (!ff || !as || !pf)) ||
+	    (!fb && (ff || as || pf))) {
+		lg(HIBR_LERR, "usage: webserve ldap url URL user 'cn=%%s,ou=...' [group BASE], or url URL find BASE filter '(uid=%%s)' as BINDDN passfile FILE [group BASE]");
 		return 2;
 	}
-	pct = strstr(f, "%s");
-	if (!pct || strstr(pct + 2, "%s") || strchr(f, '%') != pct) {
+	if (!ws_onepct(f ? f : ff)) {
 		lg(HIBR_LERR, "webserve ldap: the user's name goes in once, as %%s");
+		return 2;
+	}
+	if (fb && (!*fb || !*as)) {
+		lg(HIBR_LERR, "webserve ldap: the search base and the account searched as must not be empty: an empty account binds as nobody");
 		return 2;
 	}
 	if (strncmp(u, "ldaps://", 8) && strncmp(u, "ldapi://", 8) &&
@@ -614,9 +675,17 @@ int ws_ldap(int ac, char **av)
 		   u);
 		return 2;
 	}
+	if (pf && !(pw = ws_svcpw(pf)))
+		return HIBR_FAIL;
 	ws_keep(&ws_lurl, u);
 	ws_keep(&ws_luser, f);
 	ws_keep(&ws_lgbase, g);
+	ws_keep(&ws_lfind, fb);
+	ws_keep(&ws_lfilter, ff);
+	ws_keep(&ws_lsvc, as);
+	ws_svcforget();
+	ws_lsvcpw = pw;
+	lg(HIBR_LDBG, "webserve: logins %s", fb ? "found by a search as the service account, then bound" : "bound by the name template");
 	return HIBR_OK;
 }
 
@@ -868,6 +937,10 @@ void ws_fini(sh *s)
 	ws_keep(&ws_lurl, 0);
 	ws_keep(&ws_luser, 0);
 	ws_keep(&ws_lgbase, 0);
+	ws_keep(&ws_lfind, 0);
+	ws_keep(&ws_lfilter, 0);
+	ws_keep(&ws_lsvc, 0);
+	ws_svcforget();
 }
 
 const hibr_bi ws_bis[] = {

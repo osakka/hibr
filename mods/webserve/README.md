@@ -98,10 +98,33 @@ the browser to `/next` once logged in; `-t TEMPLATE` replaces the plain
 page, which must carry `{{csrf}}` in a field named `csrf` and fields
 named `user` and `password`, and may show `{{error}}`.
 
-The password is checked by **binding to the directory as that user**, and
-the user's groups are those whose `memberUid` holds the name or whose
-`member` holds the user's DN, their `cn` the group's name. Three things
-are refused before the directory is asked:
+The password is checked by **binding to the directory as that user**. The
+user's DN comes one of two ways:
+
+- `user 'cn=%s,ou=users,dc=example,dc=org'`, a template, when every user's
+  DN has the same shape;
+- or, when it does not -- glauth puts each user under their primary group,
+  `cn=mira,ou=staff,ou=users,...` -- a search first:
+
+      webserve ldap url ldaps://ldap.example.org \
+                    find 'ou=users,dc=example,dc=org' filter '(uid=%s)' \
+                    as 'cn=worca,ou=svcaccts,dc=example,dc=org' passfile "$HOME/.config/worca/ldap.pw" \
+                    group 'ou=groups,dc=example,dc=org'
+
+  webserve binds as the service account `as`, searches `find` with the
+  filter, the name escaped into it, and binds as the one entry found. No
+  entry is the same answer as a wrong password; two or more is refused and
+  logged, since the name does not say who is logging in. The password file
+  must be the user's own and 0600, hold one line, and not be empty -- an
+  empty password binds as nobody, as below. It is read once, at setup.
+
+The user's groups are the entries under `group BASE` whose `memberUid`
+holds the name, or whose `member` or `uniqueMember` holds the user's DN --
+searched as the user, just bound. A group's name is its `cn`, or with no
+`cn` its entry's own first value (`ou=staff,ou=groups,...` is `staff`).
+`memberOf` on the user's own entry is not read: some directories let a
+user write their own entry, and its names would come from anywhere. Three
+things are refused before the directory is asked:
 
 - **an empty password.** A bind with one is an unauthenticated bind, which
   a directory answers with success (RFC 4513), so a client that passes it

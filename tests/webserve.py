@@ -31,6 +31,32 @@ DIR = {
     ],
 }
 
+# A directory shaped as glauth is (Gitea #687): a user's DN names their
+# primary group, so no one template reaches everybody; anonymous search is
+# refused; groups are groupOfUniqueNames, and staff's entry has no cn.
+GDIR = {
+    "base": "dc=g",
+    "users": {"cn=svc,ou=svcaccts,dc=g": "svcpw",
+              "cn=mira,ou=staff,ou=users,dc=g": "m1",
+              "cn=ned,ou=admins,ou=users,dc=g": "n1",
+              "cn=twin,ou=staff,ou=users,dc=g": "t1",
+              "cn=twin,ou=admins,ou=users,dc=g": "t1"},
+    "people": [
+        {"dn": "cn=mira,ou=staff,ou=users,dc=g", "uid": ["mira"]},
+        {"dn": "cn=ned,ou=admins,ou=users,dc=g", "uid": ["ned"]},
+        {"dn": "cn=twin,ou=staff,ou=users,dc=g", "uid": ["twin"]},
+        {"dn": "cn=twin,ou=admins,ou=users,dc=g", "uid": ["twin"]},
+    ],
+    "groups": [
+        {"dn": "ou=staff,ou=groups,dc=g",
+         "uniqueMember": ["cn=mira,ou=staff,ou=users,dc=g", "cn=twin,ou=staff,ou=users,dc=g"]},
+        {"dn": "cn=worca,ou=groups,dc=g", "cn": "worca",
+         "uniqueMember": ["cn=mira,ou=staff,ou=users,dc=g"]},
+        {"dn": "cn=admins,ou=groups,dc=g", "cn": "admins",
+         "uniqueMember": ["cn=ned,ou=admins,ou=users,dc=g"]},
+    ],
+}
+
 APP = r'''
 mod load "$MODS/webserve.so"
 declare -gA WS
@@ -50,7 +76,11 @@ gone() { webserve error 404 "no <such> thing"; }
 bad() { webserve reply 303 "" -l $'/x\r\nSet-Cookie: evil=1' || webserve reply 200 refused; }
 esc() { e := webserve escape "${WS["query"]["v"]}"; webserve reply 200 "[$e]"; }
 webserve sessions "$D/sess$TIGHT"
-webserve ldap url "${LURL:-ldap://127.0.0.1:$LP}" user 'cn=%s,ou=users,dc=t' group 'ou=groups,dc=t'
+if [ -n "$LFIND" ]; then
+  webserve ldap url "$LURL" find "$LFIND" filter '(uid=%s)' as "$LAS" passfile "$LPASS" group "$LGROUP"
+else
+  webserve ldap url "${LURL:-ldap://127.0.0.1:$LP}" user 'cn=%s,ou=users,dc=t' group 'ou=groups,dc=t'
+fi
 webserve login /login /me
 webserve logout /logout
 webserve on GET /members/{handle} member -o
@@ -67,7 +97,7 @@ webserve on POST /post post
 webserve static /static "$D/static"
 if [ "$TIGHT" = c ]; then
   webserve limit sessions 2
-elif [ -n "$TIGHT" ]; then
+elif [ "$TIGHT" = t ]; then
   webserve limit head 512; webserve limit body 64; webserve limit secs 1
   webserve limit idle 2; webserve limit sessions 2
 fi
@@ -416,6 +446,88 @@ try:
     st, _, _ = Client(U2).login("al", "pw1")
     check("and one whose certificate is trusted is", st == 303 and len(ldaplog()) > n0, st)
 
+    # -- search-then-bind, against a directory shaped as glauth (Gitea #687)
+    GLOG = os.path.join(D, "gldap.log")
+    json.dump(GDIR, open(os.path.join(D, "gdir.json"), "w"))
+    GP = freeport()
+    gl = subprocess.Popen([sys.executable, tree("tests/ldapserve.py"), str(GP),
+                           os.path.join(D, "gdir.json"), GLOG],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    PROCS.append(gl)
+    gl.stdout.readline()
+    pf = os.path.join(D, "svc.pw")
+    open(pf, "w").write("svcpw\n")
+    os.chmod(pf, 0o600)
+
+    def glog():
+        try:
+            return open(GLOG).read().splitlines()
+        except OSError:
+            return []
+
+    gcfg = dict(LURL="ldap://127.0.0.1:%d" % GP, LFIND="ou=users,dc=g",
+                LAS="cn=svc,ou=svcaccts,dc=g", LPASS=pf, LGROUP="ou=groups,dc=g")
+    G1 = freeport()
+    start(G1, "g1", **gcfg)
+    n0 = len(glog())
+    c = Client(G1)
+    st, _, _ = c.login("mira", "m1")
+    _, _, bd = c.req("GET", "/api/me")
+    me = json.loads(bd) if bd.startswith("{") else {}
+    check("a user is found by a search as the service account and logged in as the DN found",
+          st == 303 and me.get("user") == "mira" and glog()[n0:n0 + 3] ==
+          ["bind cn=svc,ou=svcaccts,dc=g", "search ou=users,dc=g (uid=mira)",
+           "bind cn=mira,ou=staff,ou=users,dc=g"], (st, me, glog()[n0:]))
+    check("and their groups are the groupOfUniqueNames they are in, one with no cn named by its RDN",
+          sorted(me.get("groups", "").split()) == ["staff", "worca"], (me, glog()[n0:]))
+    st, _, _ = Client(G1).login("ned", "n1")
+    c2 = Client(G1)
+    c2.login("ned", "n1")
+    _, _, bd = c2.req("GET", "/api/me")
+    check("a user whose primary group is another is found as well, with their own groups",
+          st == 303 and json.loads(bd).get("groups") == "admins", (st, bd))
+    for who, pw, why in (("mira", "no", "a wrong password"), ("nobody", "x", "nobody"),
+                         ("twin", "t1", "a name two entries share"), ("*", "x", "a star"),
+                         ("a)(uid=*", "x", "a filter in the name")):
+        n0 = len(glog())
+        st, _, _ = Client(G1).login(who, pw)
+        binds = [l for l in glog()[n0:] if l.startswith("bind ") and "svc" not in l]
+        want = ["bind cn=mira,ou=staff,ou=users,dc=g"] if who == "mira" else []
+        check("%s logs nobody in, and binds as no user it did not find once" % why,
+              st != 303 and binds == want, (st, glog()[n0:]))
+    n0 = len(glog())
+    Client(G1).login("a)(uid=*", "x")
+    # libldap sends an equality's value unescaped, so the stand-in logs the
+    # text as typed; what shows it stayed one value is that the search was
+    # one equality (a presence or an OR would log differently) and found
+    # nobody, as the check above saw.
+    check("the name is escaped in the search, so it is never a filter of its own",
+          "search ou=users,dc=g (uid=a)(uid=*)" in glog()[n0:] and
+          not [l for l in glog()[n0:] if "(?)" in l or "(|" in l], glog()[n0:])
+    bp = os.path.join(D, "bad.pw")
+    open(bp, "w").write("nope\n")
+    os.chmod(bp, 0o600)
+    G2 = freeport()
+    start(G2, "g2", **dict(gcfg, LPASS=bp))
+    n0 = len(glog())
+    st, _, _ = Client(G2).login("mira", "m1")
+    check("a service account the directory refuses logs nobody in, and no user is bound",
+          st != 303 and [l for l in glog()[n0:] if l.startswith("bind ")] ==
+          ["bind cn=svc,ou=svcaccts,dc=g"], (st, glog()[n0:]))
+    open(bp, "w").write("svcpw\n")
+    os.chmod(bp, 0o644)
+    rc, _, err = hb("webserve ldap url ldaps://d find ou=u filter '(uid=%%s)' as cn=svc passfile %s" % bp)
+    check("a password file others may read is refused at setup", rc != 0 and "0600" in err, err)
+    open(bp, "w").write("\n")
+    os.chmod(bp, 0o600)
+    rc, _, err = hb("webserve ldap url ldaps://d find ou=u filter '(uid=%%s)' as cn=svc passfile %s" % bp)
+    check("and so is an empty one, which would bind as nobody", rc != 0 and "empty" in err, err)
+    rc, _, err = hb("webserve ldap url ldaps://d find ou=u filter '(uid=%%s)' as '' passfile %s" % pf)
+    rc2, _, err2 = hb("webserve ldap url ldaps://d find ou=u filter '(uid=%%s)' passfile %s" % pf)
+    rc3, _, err3 = hb("webserve ldap url ldaps://d user 'cn=%%s' find ou=u filter '(uid=%%s)' as cn=svc passfile %s" % pf)
+    check("an empty account, a missing one, and a template beside a search are refused",
+          rc == 2 and rc2 == 2 and rc3 == 2, (err, err2, err3))
+
     # -- what setup refuses
     rc, _, err = hb("webserve ldap url ldap://dir.example user 'cn=%s'")
     check("a directory reached in the clear over the network is refused", rc == 2 and "clear" in err, err)
@@ -438,4 +550,4 @@ finally:
         p.kill()
         p.wait()
 
-report(51)
+report(64)

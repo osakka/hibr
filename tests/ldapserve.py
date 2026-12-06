@@ -7,7 +7,11 @@ the wire, as glauth answers it -- simple bind, a subtree search, unbind.
 With CERT and KEY it speaks LDAP over TLS (ldaps), from the first byte.
 
 DATA is {"base": "dc=t", "users": {"cn=al,ou=users,dc=t": "pw", ...},
-"groups": [{"dn": ..., "cn": ..., "memberUid": [...], "member": [...]}]}.
+"groups": [{"dn": ..., "cn": ..., "memberUid": [...], "member": [...],
+"uniqueMember": [...]}], "people": [{"dn": ..., "uid": [...]}]}. A group
+may have no "cn", as glauth's ou=staff,ou=groups has none; "people" are
+the entries a search-then-bind finds a user by (Gitea #687), and a
+search's size limit is honoured as a server does, with code 4 past it.
 Every bind DN and every search filter, as the server read it, is appended to
 LOG one a line, so a check can see what webserve sent.
 
@@ -102,7 +106,7 @@ def match(f, group):
     if t == 0xa3:
         attr, val = [x[1].decode() for x in children(c)]
         vals = group.get(attr, [])
-        if attr == "member":
+        if attr in ("member", "uniqueMember"):
             return any(dn_unescape(v) == dn_unescape(unescape(val)) for v in vals)
         return val in vals
     if t == 0x87:
@@ -166,18 +170,25 @@ class H(socketserver.BaseRequestHandler):
                 elif op == 0x63:
                     p = children(oc)
                     base = p[0][1].decode()
+                    limit = int.from_bytes(p[3][1], "big") if p[3][1] else 0
                     filt = p[6]
                     note("search " + base + " " + fstr(filt))
                     if not bound:
                         self.request.sendall(result(0x65, mid, 50, "Insufficient access"))
                         continue
-                    for g in DATA.get("groups", []):
-                        if not g["dn"].endswith(base) or not match(filt, g):
+                    sent, over = 0, False
+                    for g in DATA.get("groups", []) + DATA.get("people", []):
+                        if not g["dn"].lower().endswith(base.lower()) or not match(filt, g):
                             continue
-                        attrs = tlv(0x30, octets("cn") + tlv(0x31, octets(g["cn"])))
+                        if limit and sent >= limit:
+                            over = True
+                            break
+                        attrs = tlv(0x30, octets("cn") + tlv(0x31, octets(g["cn"]))) if "cn" in g else b""
                         ent = octets(g["dn"]) + tlv(0x30, attrs)
                         self.request.sendall(tlv(0x30, integer(mid) + tlv(0x64, ent)))
-                    self.request.sendall(result(0x65, mid, 0))
+                        sent += 1
+                    self.request.sendall(result(0x65, mid, 4 if over else 0,
+                                                "Size limit exceeded" if over else ""))
                 else:
                     self.request.sendall(result(0x65, mid, 2, "Protocol error"))
 
