@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.99.578
+
+Ten fixes, each a ticket that had waited.
+
+**Prefix assignments meet `declare`, `local` and element references as in
+bash** (Gitea #616): `x=1 f` where `f` says `declare -gx x` keeps the
+export after the call, a `local x` with no value takes a pending prefix's
+value, a prefix to a typed or case-folding variable comes back as it was,
+and a reference to `a[k]` reads and writes that element.
+
+**`json set` writes only JSON a strict parser takes** (#676): a value
+that is not a JSON number by RFC 8259's grammar -- `007`, `1.`, `-01`,
+`1.2.3` -- is a string now, where it was written bare. `json parse` reads
+such a token as text rather than refusing the document, so a file an
+older hibr wrote still loads, and is written back valid. And `json set
+m["c"] .g v`, which set nothing and answered 0, sets into the subscripted
+target as `json parse` already did.
+
+**A `CHLD` trap runs while `listen` waits** (#675). The signal's handler
+restarts an interrupted call, so `accept` was restarted and the trap
+waited for the next connection, where any other trapped signal ran at
+once. `listen` waits in `poll`, which is never restarted.
+
+**`prompt list`, `prompt hash` and `prompt index` answer through `:=`**
+(#634): each printed and bound nothing, so `x := prompt list` was empty.
+
+**`fetch -b` sends a login as Basic with the first request** (#639), for
+a server that answers 401 and names no scheme -- cixd does -- where `-u`,
+which answers a challenge, sent none. A refused one is not sent again, a
+Digest challenge is still answered with Digest, and it never follows a
+redirect to another origin. `-u` alone is unchanged and now says, on such
+a 401, that it sent nothing and why.
+
+**mermaid lists and draws an edge across ranks by its real ends** (#633):
+`C & B --> D` with C a rank above B lost its C to D edge from `mermaid
+parse`, and the drawing ran it into B's side, so it read as C to B. A
+long edge's jog now starts past its whole rank; three corpus drawings
+moved their jogs off the boxes they had run beside.
+
+**A diagnostic shown to a person no longer starts with the time** (#617).
+Under the desktop's `logtime` a captured error line begins with its
+stamp, and the `${l#hibr: }` every caller wrote took nothing off, so
+Mail, Calendar, Archives, Contacts, remote files and the control socket
+showed the stamp and the prefix. `lib/why.hibr`'s `why_strip` is the one
+place that knows the shape. Mail 2.5.8, Calendar 1.9.6, Archives 1.1.6 and
+Mail's pane 1.4.3 need this release.
+
+**A program's menu with a shadow is drawn on the cell it falls in**
+(#638): a popup a few pixels above or left of its window was drawn a cell
+down and right, since shell division truncates toward zero.
+
+`pl_prog` and `pl_redir` are declared once, in `hibr.h`, instead of in
+each module that calls them (#674); and `tools/homebrew-sync.sh` brings
+the forge's CA and account for its own git calls (#631).
+
 ## 0.99.577
 
 **`webserve`, a module for serving a small web app from a script** --
