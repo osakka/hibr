@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.99.580
+
+**`fetch -u` sends a login unasked only over checked https, and `-b` is
+withdrawn** (#639). 0.99.578's `-b` sent Basic with the first request
+wherever it was asked to, plain http included, where the password
+crosses the network in the clear. Now one rule decides, with no flag:
+over https with the certificate checked, `-u` sends Basic with the first
+request, to the address given, since only that server can read it; a
+refused one is not sent again and a Digest challenge is still answered
+with Digest. Anywhere else -- plain http, `-k`, `HIBR_TLS_INSECURE` --
+it waits to be asked, as before 0.99.578, and a 401 that names no scheme
+says so. A script that passed `-b` gets an unknown option: drop it.
+dav and vw reach the same rule through the fetch interface.
+
+**`webserve` reads a list nested in a list entry from that entry**
+(#688): `{{#products}}{{#repos}}{{.}}{{/repos}}{{/products}}` drew
+nothing, because an entry holding only a list has no value of its own
+and the name was looked for at the top instead.
+
 ## 0.99.579
 
 **`webserve` logs in against a directory shaped as glauth is** (Gitea
