@@ -25,3 +25,16 @@ echo "a trap ends listen with its status: $?"
 	(sleep 0.3; kill -USR1 $$; sleep 0.3; exec 3<>/dev/tcp/127.0.0.1/'"$port"') &
 	listen -n 1 '"$port"' true
 	echo "and one that does not exit leaves it serving: $?"'
+# A CHLD trap too (Gitea #675): SIGCHLD is installed with SA_RESTART, which
+# restarted accept, so the trap waited for a connection; listen waits in
+# poll now. A connection's own child is not a job, so it runs no CHLD trap.
+"$HIBR" -c 'trap "echo child gone; exit 5" CHLD
+	(sleep 0.3) &
+	listen '"$port"' true
+	echo "not reached"'
+echo "a CHLD trap ends listen too: $?"
+"$HIBR" -c 'n=0; trap "n=\$((n + 1))" CHLD
+	(sleep 0.3; for c in 1 2 3; do exec 3<>/dev/tcp/127.0.0.1/'"$port"'; exec 3>&-; done) &
+	listen -f -n 3 '"$port"' true
+	wait
+	echo "listen -f served three, and the CHLD trap counted the one job: $n"'

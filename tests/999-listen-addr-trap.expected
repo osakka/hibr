@@ -7,3 +7,6 @@ trapped
 a trap ends listen with its status: 3
 noted
 and one that does not exit leaves it serving: 0
+child gone
+a CHLD trap ends listen too: 5
+listen -f served three, and the CHLD trap counted the one job: 1

@@ -1418,6 +1418,20 @@ int b_coproc(sh *s, int ac, char **av)
 	return HIBR_OK;
 }
 
+/* Wait until the listening socket has a connection: 0, or -1 when a signal
+   came first. poll is never restarted, where accept is under SA_RESTART,
+   which is how SIGCHLD is installed -- so a CHLD trap ran during read and
+   never during listen (Gitea #675). */
+int net_lwait(int lfd)
+{
+	struct pollfd p;
+
+	p.fd = lfd;
+	p.events = POLLIN;
+	p.revents = 0;
+	return poll(&p, 1, -1) < 0 ? -1 : 0;
+}
+
 /* Serve connections, running a handler with the socket as stdin and stdout. */
 int b_listen(sh *s, int ac, char **av)
 {
@@ -1478,11 +1492,19 @@ int b_listen(sh *s, int ac, char **av)
 		return HIBR_OK;
 	}
 	lg(HIBR_LINF, "serving port %s with %s", av[i], av[i + 1]);
+	fcntl(lfd, F_SETFL, fcntl(lfd, F_GETFL) | O_NONBLOCK);
 	for (;;) {
 		if (tr_pending()) {
 			tr_run(s);
 			if (s->quit)
 				break;
+		}
+		if (net_lwait(lfd) < 0) {
+			if (tr_pending())
+				tr_run(s);
+			if (s->quit)
+				break;
+			continue;
 		}
 		sl = sizeof ss;
 		cfd = accept(lfd, (struct sockaddr *)&ss, &sl);
@@ -1492,12 +1514,14 @@ int b_listen(sh *s, int ac, char **av)
 			if (s->quit)
 				break;
 			if (errno == EINTR || errno == ECONNABORTED ||
-			    errno == EPROTO)
+			    errno == EPROTO || errno == EAGAIN ||
+			    errno == EWOULDBLOCK)
 				continue;
 			lg(HIBR_LERR, "listen: accept: %s", strerror(errno));
 			close(lfd);
 			return HIBR_FAIL;
 		}
+		fcntl(cfd, F_SETFL, fcntl(cfd, F_GETFL) & ~O_NONBLOCK);
 		peer = net_who(cfd, (struct sockaddr *)&ss, sl);
 		if (cert) {
 			cfd = hibr_tlsserve(cfd, cert, key, &why);
