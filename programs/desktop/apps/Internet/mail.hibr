@@ -21,7 +21,7 @@
 
 strict
 
-app mail "Email, offline, labels and conversations as Gmail has them" 2.5.7
+app mail "Email, offline, labels and conversations as Gmail has them" 2.5.8
 # part: control-panel/mailset.hibr
 # modules: db email html img
 
