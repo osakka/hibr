@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.99.581
+
+**A held window's picture is moved when it is dragged, not copied and
+hashed again for every display** (#690). On every render, hold copied
+each picture out of its emulator, scanned its transmission byte by byte
+for its end and hashed it whole twice -- for every display. Measured with
+a held program dragging an 800x640 picture 90 steps: 9.2 ms of hold's
+time per step with one display, 26.4 ms with three (71% of a core at
+thirty steps a second), against the full core blit saw on the owner's
+machine while a Browser window was dragged. The emulator now gives each
+picture a serial that changes with its bytes (terminal interface 17,
+`imgser`), and hold works a picture out once per serial and copies its
+bytes only to send them, or to cut one at a display's edge: 0.6 ms and
+2.3 ms. `hold stats -c` says how many picture bytes were copied, and
+holdpix checks a drag adds none. What was measured is a kitty picture in
+a pane; a Wayland program's window, placed by descriptor, was not, and
+#690 stays open for blit's sample on the owner's machine. The fix lives
+in hold's server: a running session has it after `hold upgrade` or a new
+session.
+
+Found beside it and filed: a picture across the seam of two displays is
+sent again on every move (#692), and a display joining with `-m` is sent
+a picture twice (#693).
+
 ## 0.99.580
 
 **`fetch -u` sends a login unasked only over checked https, and `-b` is
