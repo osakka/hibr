@@ -76,6 +76,11 @@ gone() { webserve error 404 "no <such> thing"; }
 bad() { webserve reply 303 "" -l $'/x\r\nSet-Cookie: evil=1' || webserve reply 200 refused; }
 esc() { e := webserve escape "${WS["query"]["v"]}"; webserve reply 200 "[$e]"; }
 webserve sessions "$D/sess$TIGHT"
+if [ -n "$RATE" ]; then
+  eval "$RATE"
+else
+  webserve limit logins 1000; webserve limit loginaddrs 1000
+fi
 if [ -n "$LFIND" ]; then
   webserve ldap url "$LURL" find "$LFIND" filter '(uid=%s)' as "$LAS" passfile "$LPASS" group "$LGROUP"
 else
@@ -197,7 +202,7 @@ def ldaplog():
 
 def sessfiles(tight=""):
     d = os.path.join(D, "sess" + tight)
-    return sorted(os.listdir(d)) if os.path.isdir(d) else []
+    return sorted(x for x in os.listdir(d) if x.startswith("s-")) if os.path.isdir(d) else []
 
 
 def hb(script):
@@ -540,6 +545,91 @@ try:
     check("an empty account, a missing one, and a template beside a search are refused",
           rc == 2 and rc2 == 2 and rc3 == 2, (err, err2, err3))
 
+    # -- a login rate limit (Gitea #694): failures counted per name and per
+    # address before the directory is asked, refused with a 429 and
+    # Retry-After past the limit, the directory never asked then.
+    import hashlib
+    import threading
+
+    def binds(n0, dn):
+        return [l for l in ldaplog()[n0:] if l == "bind " + dn]
+
+    R1 = freeport()
+    start(R1, "r1", RATE=":")
+    for _ in range(10):
+        Client(R1).login("al", "nope")
+    n0 = len(ldaplog())
+    st, hd, bd = Client(R1).login("al", "pw1")
+    check("by default the eleventh login for a name in fifteen minutes is refused with a 429 and "
+          "Retry-After, the right password too, and the directory is not asked",
+          st == 429 and hdr(hd, "Retry-After") and 0 < int(hdr(hd, "Retry-After")[0]) <= 900
+          and "Too many failed logins" in bd and not binds(n0, "cn=al,ou=users,dc=t"),
+          (st, hd, ldaplog()[n0:]))
+    names = [x for x in os.listdir(os.path.join(D, "sessr1")) if x.startswith("f-")]
+    check("the counts are kept as files named by a hash, no name or address in the clear",
+          len(names) == 2 and all(re.fullmatch(r"f-[0-9a-f]{64}", x) for x in names) and
+          not any("al" in open(os.path.join(D, "sessr1", x)).read() for x in names), names)
+
+    R2 = freeport()
+    start(R2, "r2", RATE="webserve limit logins 3")
+    for who in ("Bo", "BO", " bo "):
+        Client(R2).login(who, "nope")
+    st, _, _ = Client(R2).login("bo", "pw3")
+    check("a name's case and blanks are one count: Bo, BO and bo trip a limit of three",
+          st == 429, st)
+    for _ in range(2):
+        Client(R2).login("st*r", "nope")
+    st1, _, _ = Client(R2).login("st*r", "pw4")
+    for _ in range(2):
+        Client(R2).login("st*r", "nope")
+    st2, _, _ = Client(R2).login("st*r", "pw4")
+    check("a success clears the name's count", st1 == 303 and st2 == 303, (st1, st2))
+
+    R3 = freeport()
+    start(R3, "r3", RATE="webserve limit loginaddrs 5")
+    for who in ("n1", "n2", "n3", "n4", "n5"):
+        Client(R3).login(who, "nope")
+    n0 = len(ldaplog())
+    st, hd, bd = Client(R3).login("al", "pw1")
+    check("an address has its own count: five failures under five names refuse a sixth, "
+          "with the same words", st == 429 and "Too many failed logins" in bd
+          and not binds(n0, "cn=al,ou=users,dc=t"), (st, ldaplog()[n0:]))
+
+    R4 = freeport()
+    start(R4, "r4", RATE="webserve limit logins 3")
+    cs = [Client(R4) for _ in range(8)]
+    toks = []
+    for c in cs:
+        _, _, b = c.req("GET", "/login")
+        toks.append(re.search(r'name="csrf" value="([0-9a-f]{32})"', b).group(1))
+    n0 = len(ldaplog())
+    out = []
+    ths = [threading.Thread(target=lambda c=c, k=k: out.append(
+        c.req("POST", "/login", form={"csrf": k, "user": "bo", "password": "nope"})[0]))
+        for c, k in zip(cs, toks)]
+    for th in ths:
+        th.start()
+    for th in ths:
+        th.join()
+    nb = len(binds(n0, "cn=bo,ou=users,dc=t"))
+    check("eight wrong passwords sent at once reach the directory at most three times",
+          nb <= 3 and sorted(out).count(429) >= 5, (nb, sorted(out)))
+
+    R5 = freeport()
+    start(R5, "r5", RATE="webserve limit logins 2")
+    Client(R5).login("al", "nope")
+    Client(R5).login("al", "nope")
+    st1, _, _ = Client(R5).login("al", "pw1")
+    f = os.path.join(D, "sessr5", "f-" + hashlib.sha256(b"n:al").hexdigest())
+    ok = os.path.exists(f)
+    if ok:
+        open(f, "w").write("%d 2\n" % (time.time() - 901))
+    st2, _, _ = Client(R5).login("al", "pw1")
+    check("a count ends with its window: refused, and taken once fifteen minutes have passed",
+          ok and st1 == 429 and st2 == 303, (ok, st1, st2))
+    rc, _, err = hb("webserve limit logins 0")
+    check("a limit must be a positive number", rc == 2, err)
+
     # -- what setup refuses
     rc, _, err = hb("webserve ldap url ldap://dir.example user 'cn=%s'")
     check("a directory reached in the clear over the network is refused", rc == 2 and "clear" in err, err)
@@ -562,4 +652,4 @@ finally:
         p.kill()
         p.wait()
 
-report(65)
+report(73)

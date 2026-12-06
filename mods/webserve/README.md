@@ -178,6 +178,31 @@ session was ended cannot bring it back.
 | `idle` | 43200 | seconds a session lasts unused |
 | `life` | 604800 | seconds a session lasts at all |
 | `sessions` | 64 | sessions kept; past it the oldest ends |
+| `logins` | 10 | failed logins for one name within `loginsecs`, then 429 |
+| `loginaddrs` | 50 | failed logins from one address within `loginsecs`, then 429 |
+| `loginsecs` | 900 | the window both counts are kept for |
+
+**Logins are limited** (Gitea #694), on by default. Each attempt is
+counted against its name and its address *before* the directory is asked,
+under a lock every connection's child shares, so attempts made at once
+cannot all pass together. Past either limit the answer is a 429 with
+`Retry-After` and the same words whichever count it was, and the directory
+is not asked -- the right password too. A success clears the name's count
+and takes its own attempt off the address; a directory that could not be
+reached takes the attempt back off both; a wrong password stays counted,
+and so does an attempt whose connection died mid-check, which is the side
+to fail on. The name is counted as the directory most likely compares it,
+blanks dropped and letters lowered, so `Greta` and `greta` are one count.
+The address is `$REMOTE`'s host (a Unix socket's `uid:N` whole); an IPv6
+address is counted whole, not by its /64, so a client with a /64 to spend
+meets the per-name count only. The counts are `f-` files in the sessions
+folder named by the SHA-256 of what they count -- no name or address is
+kept in the clear -- and expired ones go when sessions are swept.
+Nothing is locked in the directory, so nobody is refused for longer than
+`loginsecs`; the cost is that anyone who knows a name can keep that name
+refused by spending `logins` wrong passwords every `loginsecs`. The
+address count is larger on purpose: people behind one VPN gateway or NAT
+share it, and one person's mistypes must not refuse the rest.
 
 A chunked body is refused with 501; every answer closes its connection.
 
@@ -191,12 +216,10 @@ under `DIR`.
 ## Not here
 
 Keep-alive, chunked uploads, file uploads, server-sent events, bearer
-tokens and PAM. Three things a script must know it is not given:
+tokens and PAM. Two things a script must know it is not given:
 
 - **static files need no login**: they are served before any session is
   looked at, so nothing private goes in the static folder;
-- **logins are not rate limited**: every attempt reaches the directory, so
-  a lockout policy there is a way for anyone to lock a person out;
 - **a `{param}` is decoded after the route matched**, so `%2F` puts a slash
   in it: check a parameter before using it as a file name. Under `--plan` the module is never loaded at all, since
 only modules that compute may be.

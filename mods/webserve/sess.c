@@ -193,6 +193,14 @@ void ws_sprune(void)
 		s_init(&old);
 		rewinddir(d);
 		while ((de = readdir(d))) {
+			if (!strncmp(de->d_name, "f-", 2) && !strchr(de->d_name, '.')) {
+				s_init(&p);
+				s_fmt(&p, "%s/%s", ws_sdir, de->d_name);
+				if (stat(p.p, &st) == 0 && now - (long)st.st_mtime > ws_lim[8])
+					unlink(p.p);
+				s_free(&p);
+				continue;
+			}
 			if (strncmp(de->d_name, "s-", 2) || strchr(de->d_name, '.'))
 				continue;
 			s_init(&p);

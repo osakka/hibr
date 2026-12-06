@@ -13,11 +13,12 @@ int b_json(sh *s, int ac, char **av);
 
 char *ws_sdir, *ws_stpre, *ws_stroot, *ws_lgpath, *ws_lgnext, *ws_lopath,
 	*ws_lgtmpl;
-long ws_lim[7] = { WS_HEADMAX, WS_HEADN, WS_BODYMAX, WS_SECS, WS_IDLE,
-		   WS_LIFE, WS_SESSN };
+long ws_lim[10] = { WS_HEADMAX, WS_HEADN, WS_BODYMAX, WS_SECS, WS_IDLE,
+		    WS_LIFE, WS_SESSN, WS_LOGINS, WS_LOGINSECS, WS_LOGINADDRS };
 
 static const char *ws_limnm[] = { "head", "headers", "body", "secs", "idle",
-				  "life", "sessions", 0 };
+				  "life", "sessions", "logins", "loginsecs",
+				  "loginaddrs", 0 };
 
 /* The login page when the script names none: a form, its token, and what went wrong. */
 static const char ws_lgdef[] =
@@ -206,7 +207,7 @@ int ws_static(const char *rest)
 }
 
 /* Send the login page: the script's template or the plain one, with the token the form carries and what went wrong. */
-int ws_lgpage(sh *s, const char *pre, int newpre, const char *err)
+int ws_lgpage(sh *s, const char *pre, int newpre, const char *err, long retry)
 {
 	str t, o, why, ex;
 	int r;
@@ -233,8 +234,10 @@ int ws_lgpage(sh *s, const char *pre, int newpre, const char *err)
 	s_init(&ex);
 	if (newpre)
 		ws_setcookie(&ex, WS_PRE, pre, 3600);
-	r = ws_send(err && *err ? 401 : 200, "text/html; charset=utf-8", o.p,
-		    o.n, ex.p);
+	if (retry > 0)
+		s_fmt(&ex, "Retry-After: %ld\r\n", retry);
+	r = ws_send(retry > 0 ? 429 : err && *err ? 401 : 200,
+		    "text/html; charset=utf-8", o.p, o.n, ex.p);
 	s_free(&t);
 	s_free(&o);
 	s_free(&why);
@@ -247,11 +250,12 @@ int ws_login(sh *s, ws_req *q)
 {
 	str pre, tok, why, ex;
 	char *k[2];
-	const char *user, *pw, *sent;
+	const char *user, *pw, *sent, *remote;
 	vec groups = { 0, 0, 0 };
 	ws_sess e;
 	size_t i;
 	int newpre = 0, r;
+	long retry;
 
 	s_init(&pre);
 	if (!ws_cookie(q, WS_PRE, &pre) || strlen(pre.p) != 32) {
@@ -263,7 +267,7 @@ int ws_login(sh *s, ws_req *q)
 		newpre = 1;
 	}
 	if (!strcmp(q->meth, "GET") || !strcmp(q->meth, "HEAD")) {
-		r = ws_lgpage(s, pre.p, newpre, 0);
+		r = ws_lgpage(s, pre.p, newpre, 0, 0);
 		s_free(&pre);
 		return r;
 	}
@@ -276,7 +280,7 @@ int ws_login(sh *s, ws_req *q)
 	sent = hibr_getp(s, "WS", k, 2);
 	if (newpre || !sent || !ws_ctequal(sent, pre.p)) {
 		lg(HIBR_LWRN, "webserve: a login without its form's token was refused");
-		r = ws_lgpage(s, pre.p, newpre, "Please try again.");
+		r = ws_lgpage(s, pre.p, newpre, "Please try again.", 0);
 		s_free(&pre);
 		return r;
 	}
@@ -284,13 +288,25 @@ int ws_login(sh *s, ws_req *q)
 	user = hibr_getp(s, "WS", k, 2);
 	k[1] = "password";
 	pw = hibr_getp(s, "WS", k, 2);
+	remote = hibr_get(s, "REMOTE");
+	/* Counted before the directory is asked, so attempts made at once
+	   cannot all pass the check together (Gitea #694). */
+	if (ws_rtake(user ? user : "", remote, &retry)) {
+		lg(HIBR_LWRN, "webserve: a login as %s from %s refused: too many failed attempts, %ld s to wait",
+		   user && ws_userok(user) ? user : "(not a user name)",
+		   remote ? remote : "(unknown)", retry);
+		r = ws_lgpage(s, pre.p, 0, "Too many failed logins. Please try again later.", retry);
+		s_free(&pre);
+		return r;
+	}
 	s_init(&why);
 	r = ws_ldcheck(user ? user : "", pw ? pw : "", &groups, &why);
+	ws_rgive(user ? user : "", remote, r);
 	if (r) {
 		lg(r == 1 ? HIBR_LINF : HIBR_LERR, "webserve: login as %s refused: %s",
 		   user && ws_userok(user) ? user : "(not a user name)", why.p);
 		r = ws_lgpage(s, pre.p, 0, r == 1 ? "The user name or password is wrong."
-						  : "The directory cannot be reached.");
+						  : "The directory cannot be reached.", 0);
 		s_free(&why);
 		s_free(&pre);
 		for (i = 0; i < groups.n; i++)
@@ -697,7 +713,7 @@ int ws_limit(int ac, char **av)
 	long v;
 
 	if (ac != 4) {
-		lg(HIBR_LERR, "usage: webserve limit head|headers|body|secs|idle|life|sessions VALUE");
+		lg(HIBR_LERR, "usage: webserve limit head|headers|body|secs|idle|life|sessions|logins|loginsecs|loginaddrs VALUE");
 		return 2;
 	}
 	v = strtol(av[3], &e, 10);

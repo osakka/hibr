@@ -17,6 +17,9 @@
 #define WS_IDLE 43200
 #define WS_LIFE 604800
 #define WS_SESSN 64
+#define WS_LOGINS 10
+#define WS_LOGINSECS 900
+#define WS_LOGINADDRS 50
 #endif
 
 /* The cookies webserve sets: the session, and the token a login form
@@ -62,7 +65,9 @@ extern char *ws_sdir, *ws_stpre, *ws_stroot, *ws_lgpath, *ws_lgnext,
 	*ws_lopath, *ws_lgtmpl;
 extern char *ws_lurl, *ws_luser, *ws_lgbase, *ws_lfind, *ws_lfilter, *ws_lsvc, *ws_lsvcpw;
 void ws_svcforget(void);
-extern long ws_lim[7];
+extern long ws_lim[10];
+int ws_rtake(const char *user, const char *remote, long *retry);
+void ws_rgive(const char *user, const char *remote, int how);
 extern int ws_sent, ws_head;
 
 /* req.c */

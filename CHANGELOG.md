@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.99.582
+
+**webserve limits logins** (#694), on by default: past 10 failed logins
+for one name, or 50 from one address, within 15 minutes, the login page
+answers 429 with `Retry-After` and the directory is not asked -- the right
+password included. Each attempt is counted before the directory is asked,
+under a lock every connection's child shares, so attempts sent at once
+cannot all slip through: eight wrong passwords at once against a limit of
+three reach the directory three times, where counting after the answer let
+all eight through. A success clears the name and takes its attempt off the
+address; a directory that cannot be reached counts nothing. A name is
+counted as the directory most likely compares it, case and outer blanks
+ignored. The counts are files in the sessions folder named by a SHA-256,
+so no name or address is kept in the clear, and they go when sessions are
+swept. `webserve limit logins N`, `loginaddrs N` and `loginsecs S` change
+them. Nothing is locked in the directory, so nobody is refused for longer
+than the window; the price, said in the README, is that anyone who knows a
+name can keep it refused by spending ten wrong passwords every fifteen
+minutes.
+
 ## 0.99.581
 
 **A held window's picture is moved when it is dragged, not copied and
