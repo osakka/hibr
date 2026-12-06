@@ -229,6 +229,12 @@ try:
     out, err, _ = hb(ca + 'fetch -u u:p "%s/redir?to=%s/bare"; echo " $?"; fetch %s/authlog' % (s_, a, a))
     check("and a redirect from https to http carries no login",
           out == "who are you 1\n/bare none", out + err)
+    S2 = serve("--tls", os.path.join(D, "c.pem"), os.path.join(D, "k.pem"))
+    s2 = "https://localhost:%d" % S2
+    hb(ca + 'fetch %s/authlog' % s2)
+    out, err, _ = hb(ca + 'fetch -u u:p "%s/redir?to=%s/bare"; echo " $?"; fetch %s/authlog' % (s_, s2, s2))
+    check("nor one from https to another https origin, checked as it is",
+          out == "who are you 1\n/bare none", out + err)
     body = os.path.join(D, "tlsbody")
     blob = ("é—日本✓xyz" * 16000 + "abcdefgh" * 34000).encode()
     open(body, "wb").write(blob)
@@ -302,4 +308,4 @@ finally:
         p.wait()
     shutil.rmtree(D, True)
 
-report(37)
+report(38)
