@@ -153,6 +153,8 @@ fn dt_cut(t, int n) {
 # can alter those; an open menu is rebuilt every frame as before.
 DT_MENUIN=
 DT_MENUFOC=
+# The focused window the last frame drew.
+DT_WINFOC=
 # Whether anything but a hover has happened since the menus were last built,
 # and when that was: an open menu is rebuilt for an event that could change
 # its items, and at most once a second besides, not on every frame the
@@ -494,6 +496,15 @@ dt_draw() {
 	dt_wall
 	[ -n "$DT_STATON" ] && dt_tmark wall
 	DT_DRAWNR=()
+	# The focus moved: the window that had it and the one that has it are
+	# drawn whole, their frames in the other colour. A window takes it by
+	# a raise, which redraws everything; a press on the bare desktop takes
+	# it from one with nothing else changing, and its frame stayed lit
+	# while it was left alone (the redraw oracle, 2026-12-07).
+	if [ "$DT_FOCUS" != "$DT_WINFOC" ]; then
+		DT_FORCEWIN="${DT_FORCEWIN:- }$DT_WINFOC $DT_FOCUS "
+		DT_WINFOC=$DT_FOCUS
+	fi
 	dt_wintimed "${ls[@]}"
 	DT_WHO=
 	[ -n "$DT_STATON" ] && dt_tmark windows

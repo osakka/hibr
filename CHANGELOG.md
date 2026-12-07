@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.99.589
+
+**A window that loses the focus to the bare desktop is drawn unfocused**
+
+A press on the bare desktop took the focus from a window and nothing else changed, so the window was left alone, its frame still in the focused colour, until something else redrew it. A press on another window never showed it, since the raise redraws everything. `dt_draw` now notices a focus change before the windows are drawn and draws the window that had it and the window that has it whole. The redraw oracle found it once it could reach the case.
+
+**The redraw oracle tests what it claimed to**
+
+`tests/uifuzz.py oracle` focused its window with a click on the title bar. A drag that released there, or the note event's own press on it, made that click a double click, which zoomed the window over all the others, and most of each run then compared one zoomed window. It clicks the body now, and the note event presses the body too. Its frame-making key was `z`, which a workspace switch that left the sticky note focused typed into the note; it is F12, which nothing acts on. It also gains a window drawn by its own process whose cells change with no input (a ticker counts towards a target the test raises), kept on every workspace. It must show its current count on every event it is in view for, on at least a quarter of the events. Against a gate that leaves that window alone, both the redraw comparison and the count fail, on two seeds out of two; with today's gate, eight seeds pass. Against the previous `wm/draw.hibr`, seed 4 fails on the focus change above.
+
+0.99.588's entry said a pop-up opened before a restart is not opened again. The replay does carry only registrations, never `dt_baripop`, but its check never opened a pop-up before the restart, so that sentence was reasoned rather than tested.
+
 ## 0.99.588
 
 **A restart keeps every menu entry an app registered after it started**
