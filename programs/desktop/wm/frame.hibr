@@ -255,10 +255,10 @@ fn dt_winshadow(int id, how) {
 # pulsing once a second, the Control Strip blinking, and a sticky note's
 # shadow flickering while a window moved. Nothing has to be kept in step now.
 fn dt_shadow(int id) {
+	[ "$DT_SHADOW" = 1 ] || return 0
 	local h=${DT[$id]["h"]} w=${DT[$id]["w"]}
 	local wr=${DT[$id]["row"]} wc=${DT[$id]["col"]}
 
-	[ "$DT_SHADOW" = 1 ] || return 0
 	# A window can do without one: YouTube's mini player, by a setting of
 	# its own (Gitea #304).
 	[ "${DT[$id]["noshadow"]}" = 1 ] && return 0
@@ -871,7 +871,15 @@ fn dt_chromesig(int id) {
 	[ "$DT_FOCUS" = "$id" ] && f=1
 	[ "${DT_HOVERBTN% *}" = "$id" ] && b="h${DT_HOVERBTN#* }"
 	[ "$DT_BTNID" = "$id" ] && b="$b p$DT_BTNKIND$DT_BTNOVER"
-	ret "${DT[$id]["row"]} ${DT[$id]["col"]} ${DT[$id]["h"]} ${DT[$id]["w"]} $f $b|${DT[$id]["title"]}|$DT_FRAME $DT_TITLEBAR $DT_BTNSTYLE $DT_BTNSIDE $DT_TITLEALIGN $DT_MIRRORON $DT_LANG ${DT[$id]["chrome"]} $DT_FACE $DT_INK $DT_SELINK $DT_IDLE $DT_ACTIVE ${DT_TITLE-} ${DT_TITLEINK-} ${DT_WINTRANS:-0}"
+	ret "${DT[$id]["row"]} ${DT[$id]["col"]} ${DT[$id]["h"]} ${DT[$id]["w"]} $f $b|${DT[$id]["title"]}|${DT[$id]["chrome"]} $DT_CHROMEG"
+}
+
+# The part of every window's frame signature that is the same for all of
+# them -- the theme's frame, colours and language -- worked out once a frame
+# (dt_wintimed) rather than once a window.
+DT_CHROMEG=
+dt_chromeg() {
+	DT_CHROMEG="$DT_FRAME $DT_TITLEBAR $DT_BTNSTYLE $DT_BTNSIDE $DT_TITLEALIGN $DT_MIRRORON $DT_LANG $DT_FACE $DT_INK $DT_SELINK $DT_IDLE $DT_ACTIVE ${DT_TITLE-} ${DT_TITLEINK-} ${DT_WINTRANS:-0}"
 }
 
 # Whether only a window's content needs drawing: everything dt_clean asks
@@ -938,9 +946,11 @@ fn dt_win(int id) {
 			DT_STAT["r:contentonly"]=$((${DT_STAT["r:contentonly"]:-0} + 1))
 		else
 			DT_WHY=left
-			console behind on
-			dt_shadow "$id"
-			console behind off
+			if [ "$DT_SHADOW" = 1 ]; then
+				console behind on
+				dt_shadow "$id"
+				console behind off
+			fi
 		fi
 		return 0
 	fi
@@ -966,9 +976,11 @@ fn dt_win(int id) {
 		# would darken and stay dark. Under it, nothing was drawn this
 		# frame that touches it (dt_under), so those cells keep the
 		# shadow already cast on them.
-		console behind on
-		dt_shadow "$id"
-		console behind off
+		if [ "$DT_SHADOW" = 1 ]; then
+			console behind on
+			dt_shadow "$id"
+			console behind off
+		fi
 		# And what it watches is read all the same: its _draw is what
 		# reads it while it is drawn, and _idle only ran for a window
 		# away or hidden -- so a Browser left alone on a quiet page left

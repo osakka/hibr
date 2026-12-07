@@ -526,6 +526,7 @@ dt_restore() {
 		if ! dt_iswin "$id"; then
 			dt_rslog "window $id: saved with no size, not a window, left out"
 			unset "DT[$id]"
+			DT_WINSKEYS=
 			continue
 		fi
 		# Drawn by its app's own process before (ADR 0050): that app is
@@ -536,6 +537,7 @@ dt_restore() {
 			if ! dt_rvhosted "$ap" && ! dt_rthost "$ap" > /dev/null; then
 				dt_rslog "window $id ($ap): its app's process could not be started, left closed"
 				unset "DT[$id]"
+				DT_WINSKEYS=
 				continue
 			fi
 			dt_rvnew "$id" "$ap"

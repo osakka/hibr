@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.99.591
+
+**A frame on the owner's desktop is 7% cheaper (Gitea #418)**
+
+`tools/budgets.py` gains an `owner` case: their idle desktop as blit read it. One of their 232x65 displays with a cell size and kitty pictures, a picture wallpaper, their settings (shadows off, frame none, curved title bars, Blit glyphs, 10% see-through windows, a 20% see-through bar), three terminals (one pinging), Task Manager, and three windows standing in for the Browsers. A frame there was 14.67M instructions, of which the seven windows were 7.5M, the loop outside drawing 4.8M, the wallpaper 1.7M, the bar 1.0M and the frame signatures 0.9M. Three changes leave what is drawn alone and take it to 13.61M:
+
+- `dt_wins` keeps its list while the set of window records is the same. It was rebuilt, a call per record, at least twice a frame. A record taken away clears what it kept, so one closed and another written under the same id before the next look is still looked at.
+- With shadows off, no window's left-alone path calls `dt_shadow` or the two console calls around it, and `dt_shadow` looks at the setting before anything else.
+- The part of every window's frame signature that is the same for all of them (the theme's frame, colours and language) is worked out once a frame, not once a window.
+
+The redraw oracle passes on two seeds with them.
+
+**0.99.590, measured where it matters**
+
+On the `owner` case under hold, the desktop spent 5.8% of a core attached (82 frames in 10 s) and 0.5% detached (no frames). Its hosted terminal's output does not keep the detached loop busy. 0.99.590 said a lock that engages while detached is still drawn. What was checked is the saver: a held desktop detached with a 2 s saver showed the saver's clock, not the desktop, as the first screen of the display that attached 6 s later. The lock's own box needs PAM and was not checked.
+
 ## 0.99.590
 
 **A desktop with no display attached draws nothing (Gitea #418)**

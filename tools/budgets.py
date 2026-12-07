@@ -26,6 +26,13 @@ apps written here so every tree runs the same code:
            three terminals -- one a program printing a short line seven
            times a second, two at rest -- and three windows that draw only
            when told; nothing typed
+  owner    the same idle desktop with the owner's own settings, as blit
+           read them on 2026-12-07 (#418): a 232x65 display with a cell
+           size and kitty pictures, a picture wallpaper, shadows off,
+           frame none, curved title bars, Blit glyphs, 10% see-through
+           windows, a 20% see-through bar; three terminals (one pinging),
+           Task Manager, and three windows that draw only when told,
+           standing in for the Browsers
 
 Processor time is read from /proc for the desktop, the app processes (hibr
 processes below it, hosted) and the programs below them, each reported
@@ -44,7 +51,7 @@ import json, os, re, statistics, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK = os.sysconf("SC_CLK_TCK")
 ROWS, COLS = 40, 120
-CASES = ("idle", "echo", "redraw", "writers", "programs", "busyidle")
+CASES = ("idle", "echo", "redraw", "writers", "programs", "busyidle", "owner")
 
 EC = r'''declare -gA EC
 fn ec_draw(int id, int h, int w, int row, int col) {
@@ -141,13 +148,15 @@ def session(tree, scratch, case, hosted):
     registered and hosted (a test session's dt_rthost), the windows opened
     from a ticker once the apps are ready, and the desktop's pid written."""
     apps = {"idle": ["ec"], "echo": ["ec"], "redraw": ["fw"], "writers": ["term"], "programs": ["term"],
-            "busyidle": ["ec", "term"]}[case]
+            "busyidle": ["ec", "term"], "owner": ["ec", "term", "tasks"]}[case]
     files = {"ec": os.path.join(scratch, "ec.hibr"), "fw": os.path.join(scratch, "fw.hibr"),
-             "term": os.path.join(tree, "programs/desktop/apps/term.hibr")}
+             "term": os.path.join(tree, "programs/desktop/apps/term.hibr"),
+             "tasks": os.path.join(tree, "programs/desktop/system/tasks.hibr")}
     open(files["ec"], "w").write(EC)
     open(files["fw"], "w").write(FW)
     reg = {"ec": 'dt_app ec "Echo" 6 30', "fw": 'dt_app fw "Fill" 24 80',
-           "term": 'dt_app term "Terminal" 14 52 many ">_"'}
+           "term": 'dt_app term "Terminal" 14 52 many ">_"',
+           "tasks": 'dt_app tasks "Task Manager" 16 64 once'}
     pre = []
     # Since the flip (ADR 0050) every app runs in a process of its own and
     # a session registers one only by reading its file (dt_regload): no
@@ -173,7 +182,16 @@ def session(tree, scratch, case, hosted):
                           for p, (r, c) in zip((TICKER, "sh -c 'exec sleep 100000' sh",
                                                 "sh -c 'exec sleep 100000' sh"),
                                                ((2, 2), (2, 60), (16, 2)))] +
-                         ['dt_new Echo 6 30 %d %d ec' % (r, c) for r, c in ((16, 60), (24, 60), (30, 2))]}[case]
+                         ['dt_new Echo 6 30 %d %d ec' % (r, c) for r, c in ((16, 60), (24, 60), (30, 2))],
+             # Three terminals, one pinging; Task Manager; and three
+             # windows standing in for the Browsers, which draw nothing
+             # unless used.
+             "owner": ["DT_OPENCMD=(%s); dt_new Terminal 20 80 %d %d term" % (p, r, c)
+                       for p, (r, c) in zip((TICKER, "sh -c 'exec sleep 100000' sh",
+                                             "sh -c 'exec sleep 100000' sh"),
+                                            ((3, 2), (3, 86), (26, 2)))] +
+                      ["dt_new 'Task Manager' 18 64 26 86 tasks"] +
+                      ['dt_new Echo 14 60 %d %d ec' % (r, c) for r, c in ((3, 168), (20, 168), (46, 60))]}[case]
     host = " ".join("dt_rthost %s > /dev/null;" % a for a in apps) if hosted and not flip else ""
     ready = " && ".join('[ -n "${DT_RTHOST[%s]-}" ]' % a for a in apps) if hosted and not flip else "true"
     pidf = os.path.join(scratch, "pid")
@@ -201,12 +219,37 @@ dt_ticker bg_tick
     return p, pidf
 
 
+def owner_env(scratch):
+    """The owner's desktop as blit read it (2026-12-07, #418): their
+    settings in a config folder of its own, a picture wallpaper, kitty
+    pictures and a cell size; the display one of their 232x65 screens."""
+    import struct, zlib
+    w, h = 640, 360
+    raw = b"".join(b"\0" + bytes(v for x in range(w) for v in ((x * 255) // w, (y * 255) // h, 120))
+                   for y in range(h))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    wall = os.path.join(scratch, "wall.png")
+    open(wall, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                           + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    cfg = os.path.join(scratch, "cfg")
+    os.makedirs(os.path.join(cfg, "hibr"), exist_ok=True)
+    json.dump({"settings": {"DT_SHADOW": "0", "DT_SHADOWSHAPE": "thin", "DT_SHADOW_PCT": "45",
+                            "DT_FRAME": "none", "DT_TITLEBAR": "curved", "DT_GLYPHSET": "blit",
+                            "DT_WINTRANS": "10", "DT_BARTRANS": "20", "DT_WALLMODE": "stretch",
+                            "DT_IMGMODE": "auto", "DT_ICONS": "1", "DT_WALLIMG": wall,
+                            "DT_CURSOR_BLINK": "1", "DT_TERMMS": "70", "CP_COLOURS": "charcoal"}},
+              open(os.path.join(cfg, "hibr", "desktop.json"), "w"))
+    return {"DT_BARTIME": "12:00", "XDG_CONFIG_HOME": cfg, "HIBR_GFX": "kitty"}
+
+
 def run(tree, case, hosted=False):
     tree = os.path.abspath(tree)
     hosted = hosted or flipped(tree)
     if hosted and not hosted_ok(tree):
         return {"case": case, "skipped": "this tree has no spine (dt_rthost)"}
-    if hosted and case in ("writers", "programs", "busyidle") and 'DT[$id]["cmdn"]' not in open(
+    if hosted and case in ("writers", "programs", "busyidle", "owner") and 'DT[$id]["cmdn"]' not in open(
             os.path.join(tree, "programs/desktop/apps/term.hibr")).read():
         # What a terminal window runs reached its _open in DT_OPENCMD, the
         # desktop's own variable, until the window's record carried it
@@ -227,7 +270,10 @@ def run(tree, case, hosted=False):
     p, pidf = session(tree, scratch, case, hosted)
     if os.path.exists(pidf):
         os.unlink(pidf)
-    t = Term(p, rows=ROWS, cols=COLS, settle=0.5, env={"DT_BARTIME": "12:00"})
+    if case == "owner":
+        t = Term(p, rows=65, cols=232, settle=0.5, cellw=8, cellh=16, env=owner_env(scratch))
+    else:
+        t = Term(p, rows=ROWS, cols=COLS, settle=0.5, env={"DT_BARTIME": "12:00"})
     out = {"case": case, "tree": tree, "hosted": hosted, "load": open("/proc/loadavg").read().split()[0]}
     deadline = time.time() + 20
     while time.time() < deadline and not (os.path.exists(pidf) and open(pidf).read().strip()):

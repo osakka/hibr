@@ -603,6 +603,7 @@ fn dt_tmark(name) {
 fn dt_wintimed(...ids) {
 	local id t0 t ap
 
+	dt_chromeg
 	for id in "${ids[@]}"; do
 		id=${id#w}
 		# A window's pane with no window behind it is taken away rather

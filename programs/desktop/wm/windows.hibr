@@ -203,6 +203,7 @@ fn dt_del(int id) {
 	console pane drop "w$id"
 	dt_winforget "$id"
 	unset "DT[$id]"
+	DT_WINSKEYS=
 	if [ "$DT_FOCUS" = "$id" ]; then
 		local l
 		l := dt_wpanes
@@ -316,9 +317,16 @@ dt_ids() {
 # with its pane, and said once, so it is never drawn, moved, saved or
 # brought back by a restart (Gitea #552).
 declare -ga DT_WINS
+# The records the list was last made from, in order: the same set is the
+# same list, and the walk below -- a call per record, twice a frame and
+# more -- is skipped. A record taken away clears it, so one closed and
+# another written under the same id before the next look is looked at.
+DT_WINSKEYS=
 dt_wins() {
-	local id
+	local id k="${!DT[*]}"
 
+	[ -n "$k" ] && [ "$k" = "$DT_WINSKEYS" ] && return 0
+	DT_WINSKEYS=$k
 	DT_WINS=()
 	for id in "${!DT[@]}"; do
 		if dt_iswin "$id"; then
@@ -336,6 +344,7 @@ fn dt_ghostgone(id) {
 	dt_log "window $id: a record or pane with no window behind it, kept by something after the window closed, taken away"
 	console pane drop "w$id" 2> /dev/null
 	unset "DT[$id]"
+	DT_WINSKEYS=
 	return 0
 }
 
