@@ -282,5 +282,49 @@ try:
 finally:
     srv3.kill()
 
+# --- vw register (Gitea #701) -----------------------------------------------
+#
+# The stand-in refuses what Vaultwarden refuses (an empty hash, a key that is
+# not an EncString, malformed keys, too few iterations, an email already
+# taken), so a client that sends none of it fails here. That the keys
+# themselves are right -- the wrapped user key opens under the master key, the
+# RSA pair is a real 2048-bit PKCS#8 and SPKI -- is tests/vw_crypto.py's, which
+# checks `vwk new` against the cryptography package.
+srv5, p5 = server()
+try:
+    D5 = tempfile.mkdtemp(prefix="hibr-vw5-")
+    E5 = {"XDG_CONFIG_HOME": os.path.join(D5, "c"), "XDG_DATA_HOME": os.path.join(D5, "d"),
+          "XDG_RUNTIME_DIR": os.path.join(D5, "r")}
+    vw("server", "http://127.0.0.1:%d" % p5, env=E5)
+    NEW, PW2 = "New.User@Example.com", "an entirely different passphrase"
+
+    def registered():
+        return json.load(urllib.request.urlopen("http://127.0.0.1:%d/registered" % p5))
+
+    out, rc, err = vw("register", NEW, stdin=PW2 + "\n", env=E5)
+    check("vw register makes the account and says how to log in", rc == 0 and "vw login" in err and out == "",
+          (out, err))
+    got = registered().get(NEW.lower(), {})
+    mk = hashlib.pbkdf2_hmac("sha256", PW2.encode(), NEW.lower().encode(), 600000, 32)
+    want = base64.b64encode(hashlib.pbkdf2_hmac("sha256", mk, PW2.encode(), 1, 32)).decode()
+    check("the server was sent the lowercased email, PBKDF2 at 600000 iterations and the master password hash",
+          got.get("email") == NEW.lower() and got.get("kdf") == 0 and got.get("kdfIterations") == 600000
+          and got.get("masterPasswordHash") == want, got)
+    sent = json.dumps(got)
+    kept = [p for root, _, fs in os.walk(D5) for p in [os.path.join(root, x) for x in fs]
+            if PW2.encode() in open(p, "rb").read()]
+    check("the master password itself is neither sent nor kept", PW2 not in sent and not kept, kept)
+    out, rc, err = vw("register", NEW, stdin=PW2 + "\n", env=E5)
+    check("an email already registered is refused with the server's own words",
+          rc == 1 and "already exists" in err, (out, err))
+    out, rc, err = vw("register", "not an address", stdin=PW2 + "\n", env=E5)
+    check("something that is not an email address is refused before any request",
+          rc == 2 and len(registered()) == 1, (out, err))
+    out, rc, err = vw("register", "empty@example.com", stdin="\n", env=E5)
+    check("an empty master password is refused and registers nothing",
+          rc != 0 and "empty" in err and len(registered()) == 1, (out, err))
+finally:
+    srv5.kill()
+
 shutil.rmtree(D, True)
-report(39)
+report(45)

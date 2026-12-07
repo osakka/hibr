@@ -44,6 +44,12 @@ static vw_rand_f vw_rand;
 static vw_memcmp_f vw_cmp;
 static vw_digest_f vw_digest;
 static vw_argon_f vw_argon;
+static void *(*vw_rsagen)(void *, const char *, const char *, ...);
+static int (*vw_i2dpub)(const void *, unsigned char **);
+static void *(*vw_pkey2p8)(const void *);
+static int (*vw_i2dp8)(const void *, unsigned char **);
+static void (*vw_p8free)(void *);
+static void (*vw_pkeyfree)(void *);
 
 static unsigned char vw_mk[32], vw_uk[VW_KEYLEN];
 static int vw_hasmk, vw_hasuk;
@@ -264,6 +270,61 @@ int vw_encs(const unsigned char *p, size_t n, const unsigned char *key, str *o)
 	return rc;
 }
 
+/* Bind the RSA symbols a new account needs, which only OpenSSL 3 has; 0 when they are there. */
+int vw_rsaload(void)
+{
+	if (vw_rsagen)
+		return 0;
+	vw_rsagen = (void *(*)(void *, const char *, const char *, ...))vw_sym(vw_lib, "EVP_PKEY_Q_keygen");
+	vw_i2dpub = (int (*)(const void *, unsigned char **))vw_sym(vw_lib, "i2d_PUBKEY");
+	vw_pkey2p8 = (void *(*)(const void *))vw_sym(vw_lib, "EVP_PKEY2PKCS8");
+	vw_i2dp8 = (int (*)(const void *, unsigned char **))vw_sym(vw_lib, "i2d_PKCS8_PRIV_KEY_INFO");
+	vw_p8free = (void (*)(void *))vw_sym(vw_lib, "PKCS8_PRIV_KEY_INFO_free");
+	vw_pkeyfree = (void (*)(void *))vw_sym(vw_lib, "EVP_PKEY_free");
+	if (!vw_rsagen || !vw_i2dpub || !vw_pkey2p8 || !vw_i2dp8 || !vw_p8free || !vw_pkeyfree) {
+		vw_rsagen = 0;
+		lg(HIBR_LERR, "vwk: making an RSA key needs OpenSSL 3");
+		return -1;
+	}
+	return 0;
+}
+
+/* A new RSA-2048 key pair: the public half as base64 of its SubjectPublicKeyInfo into pub, the private half (PKCS#8) as an EncString under key into priv; 0 on success. */
+int vw_rsanew(const unsigned char *key, str *pub, str *priv)
+{
+	void *k, *p8;
+	unsigned char *buf, *q;
+	int n, rc = -1;
+
+	if (vw_rsaload() < 0 || !(k = vw_rsagen(0, 0, "RSA", (size_t)2048))) {
+		lg(HIBR_LERR, "vwk: the RSA key could not be made");
+		return -1;
+	}
+	n = vw_i2dpub(k, 0);
+	if (n > 0 && (buf = malloc((size_t)n))) {
+		q = buf;
+		if (vw_i2dpub(k, &q) == n)
+			b64_enc(pub, buf, (size_t)n);
+		else
+			n = 0;
+		free(buf);
+	} else
+		n = 0;
+	if (n > 0 && (p8 = vw_pkey2p8(k))) {
+		n = vw_i2dp8(p8, 0);
+		if (n > 0 && (buf = malloc((size_t)n))) {
+			q = buf;
+			if (vw_i2dp8(p8, &q) == n && vw_encs(buf, (size_t)n, key, priv) == 0)
+				rc = 0;
+			vw_wipe(buf, (size_t)n);
+			free(buf);
+		}
+		vw_p8free(p8);
+	}
+	vw_pkeyfree(k);
+	return rc;
+}
+
 /* Read a secret line: from the terminal with echo off, or from standard input with -s. */
 int vw_secret(str *o, int fromin, const char *prompt)
 {
@@ -462,7 +523,7 @@ int vw_bi(sh *s, int ac, char **av)
 	str o, sec;
 
 	if (ac < 2) {
-		lg(HIBR_LERR, "usage: vwk hash|open|dec|enc|session|pin|totp|form|lock|state|idle ...");
+		lg(HIBR_LERR, "usage: vwk hash|new|open|dec|enc|session|pin|totp|form|lock|state|idle ...");
 		return 2;
 	}
 	cmd = av[1];
@@ -521,6 +582,69 @@ int vw_bi(sh *s, int ac, char **av)
 		s_free(&sec);
 		b64_enc(&o, mk, 32);
 		vw_wipe(mk, sizeof mk);
+		return vw_say(s, &o);
+	}
+	if (!strcmp(cmd, "new")) {
+		str pub, priv, again;
+		unsigned char uk[VW_KEYLEN];
+		int bad = 0;
+
+		if (vw_kdfargs(ac, av, &k, &email, &argon, &it, &mem, &par, &fromin) < 0 || ac != k) {
+			lg(HIBR_LERR, "usage: vwk new -e email -k pbkdf2|argon2 -i iterations [-m MiB -p parallelism] [-s]");
+			return 2;
+		}
+		vw_secret(&sec, fromin, "Master password: ");
+		if (!fromin) {
+			s_init(&again);
+			vw_secret(&again, 0, "Repeat the master password: ");
+			bad = again.n != sec.n || memcmp(again.p, sec.p, sec.n);
+			vw_wipe(again.p, again.n);
+			s_free(&again);
+		}
+		if (bad || !sec.n) {
+			lg(HIBR_LERR, "vwk new: %s", bad ? "the two passwords differ" : "an empty master password");
+			vw_wipe(sec.p, sec.n);
+			s_free(&sec);
+			return HIBR_FAIL;
+		}
+		if (vw_derive(sec.p, email, argon, it, mem, par, mk) < 0 ||
+		    vw_pbkdf2((char *)mk, 32, (unsigned char *)sec.p, (int)sec.n, 1, vw_sha256(), 32, key) != 1) {
+			vw_wipe(sec.p, sec.n);
+			s_free(&sec);
+			vw_wipe(mk, sizeof mk);
+			return HIBR_FAIL;
+		}
+		vw_wipe(sec.p, sec.n);
+		s_free(&sec);
+		b64_enc(&o, key, 32);
+		s_ch(&o, '\t');
+		vw_stretch(mk, st);
+		vw_wipe(mk, sizeof mk);
+		s_init(&pub);
+		s_init(&priv);
+		if (vw_rand(uk, VW_KEYLEN) != 1 || vw_encs(uk, VW_KEYLEN, st, &o) < 0) {
+			vw_wipe(st, sizeof st);
+			vw_wipe(uk, sizeof uk);
+			s_free(&o);
+			s_free(&pub);
+			s_free(&priv);
+			return HIBR_FAIL;
+		}
+		vw_wipe(st, sizeof st);
+		if (vw_rsanew(uk, &pub, &priv) < 0) {
+			vw_wipe(uk, sizeof uk);
+			s_free(&o);
+			s_free(&pub);
+			s_free(&priv);
+			return HIBR_FAIL;
+		}
+		vw_wipe(uk, sizeof uk);
+		s_ch(&o, '\t');
+		s_add(&o, pub.p, pub.n);
+		s_ch(&o, '\t');
+		s_add(&o, priv.p, priv.n);
+		s_free(&pub);
+		s_free(&priv);
 		return vw_say(s, &o);
 	}
 	if (!strcmp(cmd, "open")) {
@@ -702,7 +826,7 @@ void vw_fini(sh *s)
 }
 
 const hibr_bi vw_bis[] = {
-	{ "vwk", vw_bi, "a Bitwarden vault's keys, in memory only: vwk hash|open|dec|enc|session|pin|totp|form|lock|state|idle" },
+	{ "vwk", vw_bi, "a Bitwarden vault's keys, in memory only: vwk hash|new|open|dec|enc|session|pin|totp|form|lock|state|idle" },
 	HIBR_BI_END
 };
 

@@ -101,6 +101,40 @@ out, rc, err = vwk("vwk form '%s'" % form)
 check("a form value is percent-encoded byte by byte, as urllib does it",
       out == urllib.parse.quote(form, safe="~"), (out, err))
 
+# vwk new (Gitea #701): a new account's keys, made by the module and read back
+# here with the cryptography package.
+def dec(es, key):
+    iv, ct, mac = [base64.b64decode(x) for x in es[2:].split("|")]
+    if not hmac.compare_digest(hmac.new(key[32:], iv + ct, hashlib.sha256).digest(), mac):
+        raise ValueError("the MAC does not hold")
+    d = Cipher(algorithms.AES(key[:32]), modes.CBC(iv)).decryptor()
+    u = padding.PKCS7(128).unpadder()
+    return u.update(d.update(ct) + d.finalize()) + u.finalize()
+
+
+out, rc, err = vwk("vwk new %s -s" % KDF, PW + "\n")
+parts = out.split("\t")
+check("vwk new gives the master password hash, the wrapped user key and the wrapped RSA pair",
+      rc == 0 and len(parts) == 4 and parts[0] == mph and parts[1].startswith("2.") and parts[3].startswith("2."),
+      (out[:80], err))
+try:
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_der_private_key
+    nuk = dec(parts[1], stretch(mk))
+    rsak = load_der_private_key(dec(parts[3], nuk), None)
+    ok = (len(nuk) == 64 and rsak.key_size == 2048 and
+          rsak.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo) == base64.b64decode(parts[2]))
+except Exception as e:
+    nuk, ok = b"", repr(e)
+check("the user key opens under the master key, and the private key under the user key is a 2048-bit RSA key "
+      "whose public half is the one sent", ok is True, ok)
+out2, rc2, err2 = vwk("vwk new %s -s" % KDF, PW + "\n")
+parts2 = out2.split("\t")
+out3, rc3, err3 = vwk("vwk hash %s -s > /dev/null; vwk open '%s' && vwk state; vwk new %s -s" % (KDF, parts[1], KDF),
+                      PW + "\n" + PW + "\n")
+check("each account gets keys of its own, and the module opens the wrapped key as a login does",
+      len(parts2) == 4 and parts2[1] != parts[1] and parts2[2] != parts[2] and out3.split("\n")[0] == "unlocked",
+      (out3[:60], err3))
+
 lib = ctypes.util.find_library("argon2")
 if lib:
     a2 = ctypes.CDLL(lib)
@@ -120,4 +154,4 @@ if lib:
 else:
     check("an Argon2id account hashes and opens the same way (no libargon2 here: skipped)", True)
 
-report(11)
+report(14)

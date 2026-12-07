@@ -5,8 +5,9 @@
 
 Prints "port N" and serves, on 127.0.0.1, the few endpoints a client
 needs to log in and sync -- /identity/accounts/prelogin,
-/identity/connect/token (the password and refresh-token grants) and
-/api/sync -- for one account, pat@example.com with the password "correct
+/identity/connect/token (the password and refresh-token grants),
+/api/sync and /identity/accounts/register (what it accepted is at GET
+/registered) -- for one account, pat@example.com with the password "correct
 horse battery staple". Its vault is encrypted the way Bitwarden's
 clients encrypt one, with Python's cryptography package, not with hibr:
 two logins (one with a TOTP secret, one behind a key of its own), a
@@ -120,6 +121,8 @@ CIPHERS = [
      "secureNote": {"type": 0}, "revisionDate": "2026-10-03T00:00:00Z"},
 ]
 TOKENS = {}
+# What /identity/accounts/register accepted, by email, as it was sent; GET /registered.
+REGS = {}
 
 
 class H(BaseHTTPRequestHandler):
@@ -143,6 +146,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/stats":
             return self.reply(200, STATS)
+        if self.path == "/registered":
+            return self.reply(200, REGS)
         if self.path.startswith("/api/sync"):
             auth = self.headers.get("Authorization", "")
             if not auth.startswith("Bearer ") or auth[7:] not in TOKENS:
@@ -161,6 +166,41 @@ class H(BaseHTTPRequestHandler):
             if KDF == "argon2":
                 return self.reply(200, {"kdf": 1, "kdfIterations": 3, "kdfMemory": 64, "kdfParallelism": 4})
             return self.reply(200, {"kdf": 0, "kdfIterations": IT, "kdfMemory": None, "kdfParallelism": None})
+        if self.path == "/identity/accounts/register":
+            # Vaultwarden's identity_register (src/api/core/accounts.rs
+            # RegisterData): the account is refused when the email is taken,
+            # and when what a client must send is missing or malformed --
+            # an empty hash, a key that is not an EncString, a public key
+            # that is not base64, PBKDF2 under 100000 iterations. A reply of
+            # 200 to anything would pass a client that sent none of it.
+            try:
+                d = json.loads(b)
+            except ValueError:
+                d = {}
+            em = (d.get("email") or "").lower()
+            keys = d.get("keys") or {}
+            why = None
+            try:
+                base64.b64decode(keys.get("publicKey") or "", validate=True)
+                pubok = bool(keys.get("publicKey"))
+            except ValueError:
+                pubok = False
+            if not em or "@" not in em:
+                why = "Invalid email address"
+            elif not d.get("masterPasswordHash"):
+                why = "masterPasswordHash cannot be blank"
+            elif not str(d.get("key") or "").startswith("2."):
+                why = "key is not an encrypted string"
+            elif not pubok or not str(keys.get("encryptedPrivateKey") or "").startswith("2."):
+                why = "keys are malformed"
+            elif d.get("kdf") != 0 or not isinstance(d.get("kdfIterations"), int) or d["kdfIterations"] < 100000:
+                why = "KDF iterations must be at least 100000"
+            elif em == EMAIL or em in REGS:
+                why = "Registration not allowed or user already exists"
+            if why:
+                return self.reply(400, {"message": why, "object": "error", "ErrorModel": {"Message": why}})
+            REGS[em] = d
+            return self.reply(200, {})
         if self.path == "/api/two-factor/send-email-login":
             # Vaultwarden mails the code only when it is asked to; the 400
             # does not send it. Unauthenticated, and it wants the master
