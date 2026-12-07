@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.594
+
+**FUNCNAME is the call stack, as in bash (Gitea #700)**
+
+`${FUNCNAME[*]}` was empty everywhere, so a script could not log who called it or name itself with `${FUNCNAME[0]}`. It is now bash's array: the running function first, then its callers, with `source` for each file being sourced in between and `main` at the bottom when a script file runs (not under `-c`, from standard input or interactively). Outside any function it is empty, and an assignment to it is ignored. `tests/999-funcname.t` is compared against bash: nesting, recursion, a sourced file inside and outside a function, a command substitution, a subshell, `eval`, and the keys.
+
+It is made the way PIPESTATUS is. A call puts its name on a stack and takes it off again, and the array is built only when something reads the name. Over 20,000 calls of a function with two arguments, `fn_call` costs 45 more instructions a call, and no other function changed. `BASH_LINENO` is still not kept.
+
 ## 0.99.593
 
 **Task Manager costs a quarter less (Gitea #418)**

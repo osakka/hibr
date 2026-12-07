@@ -2095,7 +2095,9 @@ int b_src(sh *s, int ac, char **av)
 		lg(HIBR_LDBG, "source: %s not run, it does not parse", s->src);
 	else {
 		ex_srcs++;
+		ex_fnpush(s, "source", 0);
 		hibr_run(s, b.p ? b.p : "");
+		ex_fnpop(s, 0);
 		ex_srcs--;
 	}
 	if (pos) {

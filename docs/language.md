@@ -141,7 +141,13 @@ restarts the count from 5, and an assignment to `$EPOCHSECONDS` or
 stage of the last pipeline, as in bash: a command, a function call, an
 assignment, a subshell, `[[ ]]` or `(( ))` is a pipeline of one, and a
 compound command leaves it to the pipelines inside it (until 0.99.404 it was
-never set at all). `$OSTYPE`, `$HOSTTYPE` and `$MACHTYPE` are set at
+never set at all). `${FUNCNAME[@]}` is the call stack, as in bash: the
+function running first, then the one that called it, and so on, with
+`source` for each file being sourced in between and `main` at the bottom
+when the shell runs a script file (not under `-c`, from standard input or
+interactively). Outside any function it is empty. An assignment to it is
+ignored (until 0.99.594 it was never set; Gitea #700). `BASH_LINENO` is
+not kept. `$OSTYPE`, `$HOSTTYPE` and `$MACHTYPE` are set at
 startup from `uname()` and are bash's, not names of ours — every script
 already knows them, and `HIBR_ARCH` was taken (it is the arena's chunk
 size). On Linux all three are what bash reports exactly:

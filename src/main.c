@@ -1003,6 +1003,7 @@ int main(int ac, char **av)
 		free(s.arg0);
 		s.arg0 = xs(av[i]);
 		s.src = sr_name(&s, av[i]);
+		ex_fnmain = 1;
 		if (i + 1 < ac)
 			v_pos(&s, ac - i - 1, av + i + 1);
 		sh_proctitle(&s);

@@ -32,6 +32,8 @@ var *v_find(sh *s, const char *k)
 			return v;
 	if (k[0] == 'P' && ex_psn && !ex_psmaking && !strcmp(k, "PIPESTATUS"))
 		return ex_psmake(s);
+	if (k[0] == 'F' && ex_fnfns && !ex_fnmaking && !strcmp(k, "FUNCNAME"))
+		return ex_fnmake(s);
 	return 0;
 }
 
@@ -202,7 +204,7 @@ int v_setlevel(sh *s, const char *v)
 	return hibr_set(s, "HIBR_LOGLEVEL", v, 0);
 }
 
-/* Seed RANDOM, restart SECONDS, ignore the EPOCH clocks: store none. */
+/* Seed RANDOM, restart SECONDS, ignore the EPOCH clocks and FUNCNAME: store none. */
 int v_dyn(sh *s, const char *k, const char *v)
 {
 	if (!strcmp(k, "RANDOM")) {
@@ -215,6 +217,10 @@ int v_dyn(sh *s, const char *k, const char *v)
 	}
 	if (!strcmp(k, "EPOCHSECONDS") || !strcmp(k, "EPOCHREALTIME")) {
 		lg(HIBR_LDBG, "%s is a clock; the assignment is ignored", k);
+		return 1;
+	}
+	if (!ex_fnmaking && !strcmp(k, "FUNCNAME")) {
+		lg(HIBR_LDBG, "FUNCNAME is the call stack; the assignment is ignored");
 		return 1;
 	}
 	return 0;
@@ -284,7 +290,7 @@ int v_assign(sh *s, const char *k, const char *v, int ex, int keep)
 	unsigned b, h;
 	char *nv;
 
-	if ((k[0] == 'R' || k[0] == 'S' || k[0] == 'E') && v_dyn(s, k, v))
+	if ((k[0] == 'R' || k[0] == 'S' || k[0] == 'E' || k[0] == 'F') && v_dyn(s, k, v))
 		return HIBR_OK;
 	if ((s->sopt & O_ALLEXP) && !ex && (isalpha((unsigned char)*k) || *k == '_') &&
 	    !v_shellvar(k))

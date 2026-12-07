@@ -939,6 +939,70 @@ void ex_psat(sh *s, int i, int n, int v)
 	ex_psn = n;
 }
 
+/* FUNCNAME's stack: each function being run, innermost last, and "source"
+   for each file sourced among them. The array is made only when a lookup
+   of the name misses (ex_fnmake), as PIPESTATUS is, and taken away when
+   the stack moves; ex_fnfns counts the functions, since bash's FUNCNAME is
+   empty with none, and ex_fnmain says a script file is run, which bash
+   names main at the bottom (Gitea #700). */
+const char **ex_fnv;
+size_t ex_fnn, ex_fncap;
+int ex_fnfns, ex_fnlive, ex_fnmaking, ex_fnmain;
+
+/* Take away a FUNCNAME made for the stack as it was. */
+void ex_fndrop(sh *s)
+{
+	ex_fnlive = 0;
+	v_del(s, "FUNCNAME");
+}
+
+/* Room for one more on FUNCNAME's stack. */
+void ex_fngrow(void)
+{
+	ex_fncap = ex_fncap ? ex_fncap * 2 : 16;
+	ex_fnv = xr(ex_fnv, ex_fncap * sizeof *ex_fnv);
+}
+
+/* Put "source" on FUNCNAME's stack, or a function's name: fn_call does the
+   same inline, since it is on every call. */
+void ex_fnpush(sh *s, const char *nm, int isfn)
+{
+	if (ex_fnn == ex_fncap)
+		ex_fngrow();
+	ex_fnv[ex_fnn++] = nm;
+	ex_fnfns += isfn;
+	if (ex_fnlive)
+		ex_fndrop(s);
+}
+
+/* Take the top of FUNCNAME's stack off. */
+void ex_fnpop(sh *s, int isfn)
+{
+	ex_fnn--;
+	ex_fnfns -= isfn;
+	if (ex_fnlive)
+		ex_fndrop(s);
+}
+
+/* Make FUNCNAME, the array, from the stack, when something asks for it. */
+var *ex_fnmake(sh *s)
+{
+	vec *el;
+	size_t i;
+
+	ex_fnmaking = 1;
+	el = vb_get(s);
+	for (i = ex_fnn; i-- > 0;)
+		v_add(el, (void *)ex_fnv[i]);
+	if (ex_fnmain)
+		v_add(el, (void *)"main");
+	v_arr(s, "FUNCNAME", el);
+	vb_put(s, el);
+	ex_fnmaking = 0;
+	ex_fnlive = 1;
+	return v_find(s, "FUNCNAME");
+}
+
 /* Make PIPESTATUS, the array, from the numbers kept, when something asks for it. */
 var *ex_psmake(sh *s)
 {
@@ -1023,6 +1087,12 @@ int fn_call(sh *s, node *f, int ac, char **av)
 	if (s->sf.n && s->src != osrc)
 		sh_sfl(s);
 	v_add(&s->scope, fr);
+	if (ex_fnn == ex_fncap)
+		ex_fngrow();
+	ex_fnv[ex_fnn++] = av[0];
+	ex_fnfns++;
+	if (ex_fnlive)
+		ex_fndrop(s);
 	s->av = av + 1;
 	s->ac = ac - 1;
 	s->avo = 0;
@@ -1057,6 +1127,10 @@ int fn_call(sh *s, node *f, int ac, char **av)
 	}
 	s->dep--;
 	ex_loops = oloops;
+	ex_fnn--;
+	ex_fnfns--;
+	if (ex_fnlive)
+		ex_fndrop(s);
 	s->scope.n--;
 	asg_pop(s, fr);
 	vb_put(s, fr);
