@@ -286,6 +286,15 @@ DT_IMGFDNOW=
 # The size last read: a frame after a change draws everything, the bar too,
 # whose cells a shrinking screen takes and whose own gate sees nothing new.
 DT_SIZEWAS=
+# How often a desktop with no display attached asks hold whether one has
+# come, in case the resize an attach is went by unseen.
+DT_NODISPMS="${DT_NODISPMS-5000}"
+# Set while this desktop is held and no display is attached: frames are
+# not drawn, since nobody would see them, and what runs unseen goes on
+# (dt_run). An attach is a resize, and so is a display going.
+DT_NODISP=
+# When dt_run last asked hold whether a display had come, while none was.
+DT_NODISPAT=0
 dt_size() {
 	local sz lst nm row col rows cols pri sft gl gnm gv
 	local -A dgfx
@@ -316,8 +325,22 @@ dt_size() {
 	# what 0.99.235 did, and a kitty display lost its picture for it.
 	DT_DISPLAYS=("0 0 $DT_ROWS $DT_COLS self")
 	DT_DISPNAMES=("")
+	# A display coming back after none were attached gets a whole frame:
+	# hold's screen is the last one drawn before they went.
+	[ -z "$DT_NODISP" ] || DT_FORCEONCE=1
+	DT_NODISP=
 	if [ -n "$HIBR_HOLD" ] && need hold; then
-		lst := hold clients
+		# Nobody attached, which only a successful empty answer says --
+		# a failed or timed-out ask is somebody's display -- and only
+		# for this session's own program: a desktop in a terminal
+		# window of another session inherits its HIBR_HOLD, and its
+		# displays are not this one's (dt_holdsrv's hops).
+		if lst := hold clients 2> /dev/null; then
+			[ -n "$lst" ] || ! dt_holdsrv > /dev/null ||
+				[ "${DT_HOLDHOPS:-9}" -gt 2 ] || DT_NODISP=1
+		else
+			lst=
+		fi
 		DT_HOVERNAT=0
 		if gl := hold pixels 2> /dev/null; then
 			case $'\n'"$gl" in *" yes"*) DT_HOVERNAT=1 ;; esac
@@ -741,7 +764,43 @@ dt_run() {
 				# waits for this.
 				hold=$DT_TERMMS
 				[ "${#DT_LIVE[@]}" -gt 0 ] && hold := dt_holdms
-				if [ -z "$k" ] && [ "$frames" -gt 0 ] &&
+				# Input is somebody at a display, whatever was last
+				# read of them: a frame now, and the rest as ever.
+				if [ -n "$DT_NODISP" ] && [ -n "$k" ]; then
+					DT_NODISP=
+					DT_FORCEONCE=1
+				fi
+				if [ -n "$DT_NODISP" ]; then
+					# No display is attached: no frame, since
+					# nobody would see it, and everything that goes
+					# on unseen goes on -- what programs write is
+					# read, apps' requests are served, the tickers,
+					# the jobs and the saver's clock all run -- once
+					# a second or when one of them asks sooner, and
+					# the wait does not listen to what programs
+					# write, as a held frame's does not. The first
+					# attach is a resize and a key is input, and
+					# either draws a whole frame; hold is asked every
+					# DT_NODISPMS as well, so nothing that missed the
+					# resize leaves the screen undrawn for longer.
+					dt_drain
+					[ -z "$DT_RTLFD" ] || dt_rttick
+					if [ $((now - DT_NODISPAT)) -ge "$DT_NODISPMS" ]; then
+						DT_NODISPAT=$now
+						dt_size
+					fi
+					DT_WANT=
+					dt_updcheck
+					dt_remotepoll
+					dt_snapcheck
+					dt_tickers
+					dt_saverwait
+					DT_WHO=nodisplay
+					dt_want 1000
+					[ -n "$DT_NODISP" ] || dt_want 1
+					DT_WHO=
+					DT_QWAIT=1
+				elif [ -z "$k" ] && [ "$frames" -gt 0 ] &&
 				   [ "$hold" -gt 0 ] &&
 				   [ $((now - lastdraw)) -lt "$hold" ] &&
 				   ! dt_answer "$now"; then

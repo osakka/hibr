@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.99.590
+
+**A desktop with no display attached draws nothing (Gitea #418)**
+
+blit read the owner's held desktop while it was detached overnight: it spent 4.3% of a core, about what it spent attached, drawing about fourteen frames a second for nobody. Its terminals were still being written to (a ping, a remote session), and each write made a frame. Hold already tells the program when a display goes, the last one included, with the same SIGWINCH an attach sends. The desktop now reads that: when `hold clients` answers, successfully, that nobody is attached, and this desktop is the session's own program (not a desktop in a terminal window of another session, which inherits its `HIBR_HOLD`), it stops drawing. Everything that goes on unseen goes on: what programs write is read, apps' requests are served, and the tickers, the jobs and the saver's clock run, once a second or sooner when one asks. The wait does not listen to what programs write, as a held frame's does not.
+
+A display attaching is a resize and gets a whole frame, since hold's screen is the last one drawn before the displays went. A key gets one too. In case the resize went unseen, hold is asked again every `DT_NODISPMS` (5 s). A failed or timed-out answer from hold counts as a display attached, so the worst a wrong answer can do is leave a screen up to five seconds stale. The saver and the lock are unchanged: a lock that engages while detached is still drawn, so a display attaching later sees the lock, not the desktop.
+
+`tests/desktop.py` gains three checks on a held desktop with a ticker that records the frame count. With no display attached it draws no frame while its ticker runs. Attached again, it draws. A display killed instead of detached stops the frames too. Against 0.99.589 the first and third fail, with 13 and 12 frames drawn with nobody attached. Detached, a probe desktop with a ticker running ten times a second went from 3.7% of a core attached to 1.8%, most of the rest that ticker's own work.
+
 ## 0.99.589
 
 **A window that loses the focus to the bare desktop is drawn unfocused**

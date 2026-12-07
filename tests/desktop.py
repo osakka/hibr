@@ -8,7 +8,7 @@ with.  Run it directly:  python3 tests/desktop.py [path-to-hibr]
 The pty and the terminal model live in tests/screen.py, which every
 full-screen suite shares.
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time
+import json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
@@ -5613,12 +5613,18 @@ held = os.path.join(HOLD, "session.hibr")
 # desktop: its Held line is the one fact about the terminal that only a
 # real hold session can answer, and nothing in system/ opens a window at
 # startup, so the screen these checks read is unchanged by loading them.
+HFR = os.path.join(HOLD, "frames")
 open(held, "w").write(fixture("%s. %s\nDT_SYSDIRS+=(\"%s\")\ndt_sysapps\n"
+                      # The desktop's frames so far, and this ticker's own
+                      # count, which goes on whether or not anything draws.
+                      "HFN=0\nhf_tick() { HFN=$((HFN + 1)); "
+                      "echo \"$$ ${DT_STAT[frames]:-0} $HFN\" > %s; "
+                      "dt_want 200; return 0; }\ndt_ticker hf_tick\n"
                       "dt_open\ndt_new \"Held\" 8 30 6 10\n"
                       "dt_run\ndt_close\n"
                       % (load(MOD, "build/mods/pty.so", "build/mods/term.so",
                               "build/mods/hold.so"), WM,
-                         tree("programs/desktop/system"))))
+                         tree("programs/desktop/system"), HFR)))
 HENV = {"TMPDIR": HOLD, "DT_TICK": "60"}
 HOLDC = load("build/mods/pty.so", "build/mods/term.so", "build/mods/hold.so")
 
@@ -5644,11 +5650,39 @@ check("ctrl-\\ detaches, and says how to come back",
       b"[desk: detached -- hold attach desk]" in t.out, t.out.decode(errors="replace"))
 t.close()
 
+
+def hframes(secs):
+    """How many frames the held desktop drew, and how many times its ticker
+    ran, over secs seconds."""
+    _, f0, n0 = open(HFR).read().split()
+    time.sleep(secs)
+    _, f1, n1 = open(HFR).read().split()
+    return int(f1) - int(f0), int(n1) - int(n0)
+
+
+# With no display attached nothing would see a frame: none is drawn, and
+# what goes on unseen goes on -- a ticker here (#418: the owner's detached
+# desktop spent 4.3% of a core drawing for nobody).
+time.sleep(1.0)
+hf = hframes(2.5)
+check("with no display attached the desktop draws no frame, and its tickers "
+      "still run", hf[0] == 0 and hf[1] >= 5, hf)
+
 t = Term("-c", HOLDC + "hold attach desk", env=HENV, settle=1.5)
 sc = t.screen()
 check("attached from a new terminal, the whole desktop is drawn again",
       sc.g[6][10] == "┌" and sc.find("Held") is not None and
       sc.find("✎") == (0, 2), sc)
+hf = hframes(2.0)
+check("and it draws its frames again", hf[0] >= 3, hf)
+# A display that goes without saying so -- its terminal killed -- is gone
+# all the same: hold tells the program, and the frames stop again.
+os.kill(t.pid, signal.SIGKILL)
+time.sleep(1.5)
+hf = hframes(2.5)
+check("a display killed rather than detached stops the frames too",
+      hf[0] == 0 and hf[1] >= 5, hf)
+t = Term("-c", HOLDC + "hold attach desk", env=HENV, settle=1.5)
 
 # A union can be stacked, not only side by side: a display server that
 # puts the primary *below* a join gives it a non-zero row, and until
@@ -11031,4 +11065,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1134)
+report(1137)
