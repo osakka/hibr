@@ -15,7 +15,7 @@ strict
 # CPU and memory, worked out the same way in every window that shows them.
 [ -n "${SY_LIBDONE-}" ] || . "$DT_HERE/lib/sysstat.hibr"
 
-app tasks "What is running, and a way to end one" 1.7.4
+app tasks "What is running, and a way to end one" 1.7.5
 # part: control-panel/taskmgr.hibr
 
 # 64 columns rather than the 50 it opened at until 0.99.133: the names are
@@ -451,15 +451,16 @@ fn tasks_scan(int id) {
 		[ -n "$name" ] || continue
 		seen["$pid"]=1
 		pct=0
-		if [ -n "$prevt" ] && [ -n "${TK_PREV[$id]["$pid.u"]}" ]; then
-			du=$((u - TK_PREV[$id]["$pid.u"]))
-			ds=$((s - TK_PREV[$id]["$pid.s"]))
+		# Its times at the last scan, user and system as one value.
+		k=${TK_PREV[$id]["$pid"]-}
+		if [ -n "$prevt" ] && [ -n "$k" ]; then
+			du=$((u - ${k% *}))
+			ds=$((s - ${k#* }))
 			elapsed=$((now - prevt))
 			[ "$elapsed" -gt 0 ] &&
 				pct=$(((du + ds) * 100000 / TK_HZ / elapsed))
 		fi
-		TK_PREV[$id]["$pid.u"]=$u
-		TK_PREV[$id]["$pid.s"]=$s
+		TK_PREV[$id]["$pid"]="$u $s"
 		# The times are kept for every process whether or not this
 		# filter shows it, so a filter changed between two scans does
 		# not read 0% for a second on the rows it brings back.
@@ -479,7 +480,7 @@ fn tasks_scan(int id) {
 	# open on a busy machine keeps every pid it ever saw.
 	for k in "${!TK_PREV[$id][@]}"; do
 		case $k in t) continue ;; esac
-		[ -n "${seen["${k%.*}"]+x}" ] || unset TK_PREV[$id]["$k"]
+		[ -n "${seen["$k"]+x}" ] || unset TK_PREV[$id]["$k"]
 	done
 	TK_PREV[$id]["t"]=$now
 	TK[$id]["n"]=$n
@@ -494,27 +495,31 @@ fn tasks_scan(int id) {
 # nearly in order and hopeless the moment a click reverses it.
 fn tasks_sort(int id, by, dir = "") {
 	local dir=${dir:-desc} n i k v key
-	local -a keys apid aname aowner acpu amem
+	local -a keys
 
 	n=${TK[$id]["n"]:-0}
-	[ "$n" -lt 2 ] && return 0
 	i=0
-	while [ "$i" -lt "$n" ]; do
-		v=${TK[$id][$i]["$by"]}
+	case $by in
+	name | owner)
+		while [ "$i" -lt "$n" ]; do
+			key := str lower "${TK[$id][$i]["$by"]}"
+			printf -v key '%s\t%012d\t%d' "$key" "${TK[$id][$i]["pid"]:-0}" "$i"
+			keys+=("$key")
+			i=$((i + 1))
+		done
+		;;
+	*)
 		# A number column turns its own key round for descending, so ties
 		# keep their pids in order; only a text column's list is reversed.
-		case $by in
-		name | owner) key := str lower "$v" ;;
-		*)
-			v=${v:-0}
+		while [ "$i" -lt "$n" ]; do
+			v=${TK[$id][$i]["$by"]:-0}
 			[ "$dir" = desc ] && v=$((999999999999 - v))
-			printf -v key '%012d' "$v"
-			;;
-		esac
-		printf -v key '%s\t%012d\t%d' "$key" "${TK[$id][$i]["pid"]:-0}" "$i"
-		keys+=("$key")
-		i=$((i + 1))
-	done
+			printf -v key '%012d\t%012d\t%d' "$v" "${TK[$id][$i]["pid"]:-0}" "$i"
+			keys+=("$key")
+			i=$((i + 1))
+		done
+		;;
+	esac
 	arr sort keys
 	k=0
 	while [ "$k" -lt "$n" ]; do
@@ -523,21 +528,7 @@ fn tasks_sort(int id, by, dir = "") {
 		else
 			key=${keys[$((n - 1 - k))]}
 		fi
-		i=${key##*	}
-		apid+=("${TK[$id][$i]["pid"]}")
-		aname+=("${TK[$id][$i]["name"]}")
-		aowner+=("${TK[$id][$i]["owner"]}")
-		acpu+=("${TK[$id][$i]["cpu"]}")
-		amem+=("${TK[$id][$i]["mem"]}")
-		k=$((k + 1))
-	done
-	k=0
-	while [ "$k" -lt "$n" ]; do
-		TK[$id][$k]["pid"]=${apid[$k]}
-		TK[$id][$k]["name"]=${aname[$k]}
-		TK[$id][$k]["owner"]=${aowner[$k]}
-		TK[$id][$k]["cpu"]=${acpu[$k]}
-		TK[$id][$k]["mem"]=${amem[$k]}
+		TK[$id]["o$k"]=${key##*	}
 		k=$((k + 1))
 	done
 }
@@ -623,7 +614,7 @@ fn tasks_cmdline(int pid) {
 # of 1 left two rows of real dead space at the bottom of every window,
 # under the graph and above dt_win's own border, reported live.
 fn tasks_draw(int id, int h, int w, int row, int col) {
-	local i r t n vis top sel by dir now full mk
+	local i x r t n vis top sel by dir now full mk
 	local lp ln lo lc lm k
 	local pidw=6 ownerw=8 owner pidtxt namew cpu mem line pl ow
 	local showgraph=1 graphh=2 leftw rightw lbl spark
@@ -726,22 +717,23 @@ fn tasks_draw(int id, int h, int w, int row, int col) {
 	r=2
 	while [ "$r" -le $((vis + 1)) ]; do
 		if [ "$i" -lt "$n" ]; then
-			pidtxt := tasks_rjust "${TK[$id][$i]["pid"]}" "$pidw"
+			x=${TK[$id]["o$i"]-$i}
+			pidtxt := tasks_rjust "${TK[$id][$x]["pid"]}" "$pidw"
 			t=
-			[ "$full" = 1 ] && t := tasks_cmdline "${TK[$id][$i]["pid"]}"
-			[ -z "$t" ] && t=${TK[$id][$i]["name"]}
+			[ "$full" = 1 ] && t := tasks_cmdline "${TK[$id][$x]["pid"]}"
+			[ -z "$t" ] && t=${TK[$id][$x]["name"]}
 			[ ${#t} -gt "$namew" ] && t="${t:0:$namew}"
 			t := str pad "$t" "$namew"
-			owner=${TK[$id][$i]["owner"]}
+			owner=${TK[$id][$x]["owner"]}
 			ow := str width "$owner"
 			if [ "$ow" -gt "$ownerw" ]; then
 				owner := dt_cut "$owner" $((ownerw - 1))
 				owner="$owner${GL[ellipsis]}"
 			fi
 			owner := str pad "$owner" "$ownerw"
-			cpu="${TK[$id][$i]["cpu"]}%"
+			cpu="${TK[$id][$x]["cpu"]}%"
 			cpu := tasks_rjust "$cpu" 6
-			mem := tasks_human "${TK[$id][$i]["mem"]}"
+			mem := tasks_human "${TK[$id][$x]["mem"]}"
 			mem := tasks_rjust "$mem" 7
 			line="$pidtxt $t $owner $cpu $mem"
 			if [ "$DT_MIRRORON" = 1 ]; then
@@ -819,6 +811,7 @@ fn tasks_end(int? id = "", sig = "") {
 	local sel pid
 
 	sel=${TK[$id]["sel"]}
+	sel=${TK[$id]["o${sel:-0}"]-$sel}
 	pid=${TK[$id][$sel]["pid"]}
 	[ -n "$pid" ] && kill "-$sig" "$pid" 2> /dev/null
 	return 0
@@ -934,6 +927,7 @@ fn tasks_opendetails(int? pid = "", name = "", owner = "", int? cpu = "", int? m
 
 fn tasks_details(int? id = "") {
 	local sel=${TK[$id]["sel"]}
+	sel=${TK[$id]["o${sel:-0}"]-$sel}
 
 	tasks_opendetails "${TK[$id][$sel]["pid"]}" "${TK[$id][$sel]["name"]}" \
 		"${TK[$id][$sel]["owner"]}" "${TK[$id][$sel]["cpu"]}" \
@@ -1027,6 +1021,7 @@ fn tasks_context(int id) {
 		r=$((MB_CY - DT[$id]["row"]))
 		tasks_click "$id" "$r"
 		sel=${TK[$id]["sel"]}
+		sel=${TK[$id]["o${sel:-0}"]-$sel}
 		TK[$id]["ctxrow"]=$MB_CY
 		TK[$id]["ctxpid"]=${TK[$id][$sel]["pid"]}
 		TK[$id]["ctxname"]=${TK[$id][$sel]["name"]}
@@ -1092,6 +1087,7 @@ fi
 # Copy takes the selected process, as its pid and its name.
 fn tasks_copy(int id) {
 	local sel=${TK[$id]["sel"]}
+	sel=${TK[$id]["o${sel:-0}"]-$sel}
 
 	[ -n "${TK[$id][$sel]["pid"]}" ] || return 1
 	ret "${TK[$id][$sel]["pid"]} ${TK[$id][$sel]["name"]}"

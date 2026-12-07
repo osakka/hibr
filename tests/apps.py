@@ -5200,9 +5200,10 @@ TSORT = (
     'TK[1][2]["pid"]=30; TK[1][2]["name"]=c; TK[1][2]["owner"]=carol\n'
     'TK[1][2]["cpu"]=1; TK[1][2]["mem"]=200\n'
     'tasks_sort 1 cpu\n'
-    'echo "${TK[1][0]["pid"]}:${TK[1][0]["owner"]}'
-    ' ${TK[1][1]["pid"]}:${TK[1][1]["owner"]}'
-    ' ${TK[1][2]["pid"]}:${TK[1][2]["owner"]}"\n'
+    # The rows stay where the scan put them and the sort says their order
+    # (0.99.593): read them in it.
+    'for k in 0 1 2; do i=${TK[1]["o$k"]}\n'
+    '  printf "%%s:%%s " "${TK[1][$i]["pid"]}" "${TK[1][$i]["owner"]}"; done\n'
     % (appdir("tasks") + "/tasks.hibr")
 )
 out = subprocess.run([sx.HIBR, "-c", TSORT], capture_output=True, text=True,

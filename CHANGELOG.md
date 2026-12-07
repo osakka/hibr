@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.593
+
+**Task Manager costs a quarter less (Gitea #418)**
+
+`tools/budgets.py` now reports each app process's CPU by name (`per_app`). On the `owner` case, Task Manager's process cost about 2% of a core, more than the three terminals together (0.9%). Its once-a-second refresh of 155 processes took about 3 ms to read `/proc`, 3.7 ms for the shell loop over the result, 0.5 ms to let go of processes that had gone, and 6.4 ms to sort. The sort copied all five fields of every row three times.
+
+Task Manager 1.7.5: the rows now stay where the scan put them, and the sort writes only their order, one value a row: 3.0 ms. A process's times at the last scan are kept as one value instead of two, which halves those writes and the clean-up after them. A table nobody sorted (a script's or a test's) is still read by position. On the owner case Task Manager is about 1.5% of a core.
+
 ## 0.99.592
 
 **An unchanged window costs a frame almost nothing (Gitea #418)**

@@ -125,9 +125,22 @@ def cpu(root, secs, t):
             else:
                 p += ticks(k)
         return d, a, p
+    def each():
+        return {k: ticks(k) for k in kids(root) if exe(k) == me}
+    e0 = each()
     s0 = sample()
     t.collect(secs)
     s1 = sample()
+    e1 = each()
+    # Each app process by its name, so a total says which app it is.
+    per = {}
+    for k, v in e1.items():
+        try:
+            nm = open("/proc/%d/comm" % k).read().strip()
+        except OSError:
+            continue
+        per[nm] = round(per.get(nm, 0) + 100.0 * (v - e0.get(k, v)) / TICK / secs, 2)
+    cpu.per = per
     return [round(100.0 * (b - a) / TICK / secs, 2) for a, b in zip(s0, s1)]
 
 
@@ -309,6 +322,7 @@ def run(tree, case, hosted=False):
         f0 = t.frames()
         d, a, pr = cpu(root, 10.0, t)
         out["cpu"] = {"desktop": d, "apps": a, "programs": pr}
+        out["per_app"] = getattr(cpu, "per", {})
         # The frames drawn while it was measured, from the harness's idle
         # marker: what says the load was the one named.
         out["frames_per_s"] = round(((t.frames() or 0) - (f0 or 0)) / 10.0, 1)
