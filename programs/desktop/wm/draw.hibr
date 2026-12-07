@@ -155,6 +155,10 @@ DT_MENUIN=
 DT_MENUFOC=
 # The focused window the last frame drew.
 DT_WINFOC=
+# The title-bar buttons lit or held as the last frame drew them, and on
+# which windows.
+DT_WINBTNSIG=
+DT_WINBTNIDS=
 # Whether anything but a hover has happened since the menus were last built,
 # and when that was: an open menu is rebuilt for an event that could change
 # its items, and at most once a second besides, not on every frame the
@@ -505,6 +509,13 @@ dt_draw() {
 		DT_FORCEWIN="${DT_FORCEWIN:- }$DT_WINFOC $DT_FOCUS "
 		DT_WINFOC=$DT_FOCUS
 	fi
+	# And a title-bar button lit by the pointer or held down: the window it
+	# was on and the one it is on now.
+	if [ "$DT_HOVERBTN|$DT_BTNID $DT_BTNKIND$DT_BTNOVER" != "$DT_WINBTNSIG" ]; then
+		DT_FORCEWIN="${DT_FORCEWIN:- }$DT_WINBTNIDS ${DT_HOVERBTN% *} $DT_BTNID "
+		DT_WINBTNSIG="$DT_HOVERBTN|$DT_BTNID $DT_BTNKIND$DT_BTNOVER"
+		DT_WINBTNIDS="${DT_HOVERBTN% *} $DT_BTNID"
+	fi
 	dt_wintimed "${ls[@]}"
 	DT_WHO=
 	[ -n "$DT_STATON" ] && dt_tmark windows
@@ -601,7 +612,7 @@ fn dt_tmark(name) {
 # The windows drawn, each timed under its app's name, `win:<app>` -- which
 # window's own drawing a frame's cost is (wm/budget.hibr).
 fn dt_wintimed(...ids) {
-	local id t0 t ap
+	local id t0 t ap hn
 
 	dt_chromeg
 	for id in "${ids[@]}"; do
@@ -613,6 +624,28 @@ fn dt_wintimed(...ids) {
 			continue
 		fi
 		ap=${DT[$id]["app"]}
+		# Drawn by its app's own process, bound, drawn whole once, and
+		# nothing it is drawn from has changed: no new cells or title
+		# (DT_RVDIRTY), nothing forcing it -- a whole frame, a move, the
+		# focus, a title-bar button lit or let go (DT_FORCEWIN) -- the
+		# theme's part of its frame as last frame, no hover mark to move,
+		# no shadow to cast, and nothing drawn under it this frame. Then
+		# its cells are still on the screen and nothing is asked of it:
+		# each of those questions asked through dt_win was some forty
+		# commands a window, most of an idle frame (Gitea #418).
+		hn=
+		[[ $DT_HOTWIN == "$id" ]] && hn=$DT_HOTTAG
+		if [[ $DT_FORCEDRAW != 1 && -z $DT_FORCEONCE && $DT_SHADOW != 1 &&
+		      $DT_CHROMEG == "$DT_CHROMEGWAS" && -z ${DT_RVDIRTY[$id]-} &&
+		      -n ${DT_RVC[$id]-} && ${DT_RVC[$id]} == "${DT_RTHOST[${ap:--}]-}" &&
+		      -n ${DT[$id]["csig"]-} && -z ${DT[$id]["shaded"]-} &&
+		      $DT_FORCEWIN != *" $id "* && ${DT[$id]["hotdrawn"]-} == "$hn" ]] &&
+		   { [[ " $DT_ALONE " == *" $id "* ]] || ! dt_under "$id"; }; then
+			DT_WHY=left
+			[ -z "$DT_STATON" ] ||
+				DT_STAT["y:${ap:-bare}:left"]=$((${DT_STAT["y:${ap:-bare}:left"]:-0} + 1))
+			continue
+		fi
 		DT_WHO="win:${ap:-bare}"
 		DT_WHY=
 		slowest on "$DT_SLOWMS"
@@ -626,7 +659,10 @@ fn dt_wintimed(...ids) {
 		[ -n "$DT_STATON" ] && [ -n "$DT_WHY" ] &&
 			DT_STAT["y:${ap:-bare}:$DT_WHY"]=$((${DT_STAT["y:${ap:-bare}:$DT_WHY"]:-0} + 1))
 	done
+	DT_CHROMEGWAS=$DT_CHROMEG
 }
+# The theme's part of the frames as the last frame drew them.
+DT_CHROMEGWAS=
 
 # Write into the bar's own pane, given an absolute column.
 #

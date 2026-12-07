@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.99.592
+
+**An unchanged window costs a frame almost nothing (Gitea #418)**
+
+Each frame asked every window, through `dt_win`, whether anything about it had changed: its cells, its frame signature (place, size, focus, title, buttons, theme), the hover mark, what was drawn under it. About forty commands a window, and on the owner's desktop most windows answer no on most frames. A window drawn by its app's own process is now left alone before any of that when nothing it is drawn from has changed. That means no new cells or title, nothing forcing it (a whole frame, a move, the focus, a title-bar button lit or let go), the theme's part of its frame unchanged since the last frame, no hover mark to move, no shadow to cast, and nothing drawn under it this frame. A title-bar button lit by the pointer or held now forces the window it was on and the one it is on, as the focus does since 0.99.589, so the skip has an owner for every input of the frame signature. With shadows on every window still goes through `dt_win`, since its shadow is cast every frame.
+
+On the `owner` case, a frame went from 13.61M instructions to 11.18M (14.67M before 0.99.591). Side by side with 0.99.591, four runs each, the desktop's median went from 4.30% of a core (3.70 to 4.40) to 3.65% (3.50 to 3.90), at 8.1 frames a second either way.
+
+The redraw oracle now runs twice, shadows on and shadows off (the owner's setting, and the only one where the skip happens). Its own-process window retitles on every step while its cells change on every fourth, so on every other event only its title has changed. Without the dirty mark `dt_retitle` sets, which is the skip ignoring titles, it fails both ways. A run before it in the same folder no longer leaves its target behind.
+
 ## 0.99.591
 
 **A frame on the owner's desktop is 7% cheaper (Gitea #418)**

@@ -251,12 +251,18 @@ OWINS = {
 OTICK = (
     'declare -gA TK\n'
     'TK_N=0\n'
-    'tick_open() { return 0; }\n'
-    'tick_draw() { console put -p "w$1" 2 2 "ticks $TK_N   "; return 0; }\n'
+    'TK_ID=\n'
+    'tick_open() { TK_ID=$1; return 0; }\n'
+    # Its cells change every fourth step and its title every step, so on
+    # every other event only its title has changed (Gitea #418: a window
+    # left alone on a frame where its title changed keeps the old one).
+    'tick_draw() { console put -p "w$1" 2 2 "ticks $((TK_N / 4 * 4))   "; return 0; }\n'
     'tick_tick() { local g=0; dt_want 100\n'
     '              [ -r "$ORC_MARK.t" ] && read -r g < "$ORC_MARK.t"\n'
     '              [ "$TK_N" -lt "${g:-0}" ] || return 0\n'
-    '              TK_N=$((TK_N + 1)); dt_want 40; return 0; }\n'
+    '              TK_N=$((TK_N + 1))\n'
+    '              [ -z "$TK_ID" ] || dt_retitle "$TK_ID" "Tick $TK_N"\n'
+    '              dt_want 40; return 0; }\n'
     'dt_ticker tick_tick\n')
 OBARE = (16, 22, 2, 28)
 # The key that makes a frame and nothing else: F12, which no shortcut and
@@ -424,17 +430,22 @@ def oevent(rng, at):
     return round(rng.uniform(0.05, 0.4), 2), "pause"
 
 
-def oracle(seed, n, where):
+def oracle(seed, n, where, shadow="1"):
     """Drive one composed desktop and compare every frame against the same
     frame with the skipping turned off."""
     wall = wallpng(where, 320, 200)
     p = osession(where, wall)
     mark = os.path.join(where, "marks")
     open(mark, "w").close()
+    # The tick window's target, from a run before this one in the same
+    # folder, would start it counting far ahead of every event here.
+    for x in (".t", ".on"):
+        if os.path.exists(mark + x):
+            os.unlink(mark + x)
     rng = random.Random("oracle:%s" % seed)
     t = Term(p, env={"ST_DIR": os.path.join(where, "stickies"),
                      "DT_STICKYSTART": "0", "DT_TICK": "60",
-                     "HIBR_GFX": "kitty", "ORC_MARK": mark,
+                     "HIBR_GFX": "kitty", "ORC_MARK": mark, "DT_SHADOW": shadow,
                      "PATH": nosudo(where)},
              settle=1.2, cellw=8, cellh=16)
     t.collect(1.5)
@@ -466,9 +477,13 @@ def oracle(seed, n, where):
         sc = osettled(t)
         # Wherever its count shows, it shows the count it has reached: a
         # window this frame left alone would still say the one before.
+        want = 2 * (i + 1)
         shown = re.search(r"ticks (\d+) ", sc.text())
         if shown:
-            ticked.append(int(shown.group(1)) == 2 * (i + 1))
+            ticked.append(int(shown.group(1)) == want // 4 * 4)
+        titled = re.search(r"Tick (\d+) ", sc.text())
+        if titled:
+            ticked.append(int(titled.group(1)) == want)
         g0 = [r[:] for r in sc.g]
         p0 = [r[:] for r in sc.p]
         open(mark + ".on", "w").close()
@@ -498,21 +513,21 @@ def oracle(seed, n, where):
         for r, c, ga, gb, pa, pb in dif[:10]:
             show.append("    (%d,%d) left alone %r %s   redrawn %r %s"
                         % (r, c, ga, pa, gb, pb))
-    ok = check("oracle: no event left the screen different from a full redraw",
+    ok = check("oracle (shadows %s): " % ("on" if shadow == "1" else "off") + "no event left the screen different from a full redraw",
                not bad, "\n".join(show))
-    check("oracle: the force reached it on every event", not lost,
+    check("oracle (shadows %s): " % ("on" if shadow == "1" else "off") + "the force reached it on every event", not lost,
           "%s\n%d of %d events compared a frame with itself" % (how, lost, n))
-    check("oracle: windows were left alone during the run",
+    check("oracle (shadows %s): " % ("on" if shadow == "1" else "off") + "windows were left alone during the run",
           marks.count("C") > 0,
           "%s\nnothing was ever skipped, so nothing was really compared" % how)
     # Seen on the screen, not on every event: a workspace switch or a drag
     # of the oracle window over it hides it, as it would anyone's.
-    check("oracle: the window drawn by its own process changed by itself "
+    check("oracle (shadows %s): " % ("on" if shadow == "1" else "off") + "the window drawn by its own process changed by itself "
           "before every comparison it was in view for",
           len(ticked) >= n // 4 and all(ticked),
           "%s\n%d of the %d events it was in view for saw its count, of %d"
           % (how, sum(ticked), len(ticked), n))
-    check("oracle: printed no shell error", not errs,
+    check("oracle (shadows %s): " % ("on" if shadow == "1" else "off") + "printed no shell error", not errs,
           "\n".join(dict.fromkeys(errs)))
     if not ok:
         print("\n".join("  " + s for s in show))
@@ -538,11 +553,14 @@ def main():
         for name in apps:
             fuzz(name, seed, n, pdir, where)
         if "oracle" in want:
-            oracle(seed, ORACLE_N, where)
+            # Both ways: shadows on, and off -- the owner's way, and the
+            # only one where an unchanged window is never asked (#418).
+            oracle(seed, ORACLE_N, where, "1")
+            oracle(seed, ORACLE_N, where, "0")
     finally:
         shutil.rmtree(pdir, ignore_errors=True)
         shutil.rmtree(where, ignore_errors=True)
-    report(3 * len(apps) + (5 if "oracle" in want else 0) + 1)
+    report(3 * len(apps) + (10 if "oracle" in want else 0) + 1)
 
 
 if __name__ == "__main__":
