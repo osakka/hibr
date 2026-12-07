@@ -360,8 +360,12 @@ def frozen(script):
         os.kill(k, signal.SIGSTOP)
     open(fifo, "w").write("go\n")
     rest = []
-    threading.Thread(target=lambda: rest.append(p.stdout.read()),
-                     daemon=True).start()
+    # Joined before its output is read: the process ending is not the
+    # thread having appended what it printed, and the check that read it
+    # early saw "READY" alone one run in three (2026-12-07).
+    reader = threading.Thread(target=lambda: rest.append(p.stdout.read()),
+                              daemon=True)
+    reader.start()
     try:
         p.wait(90)
         ended = True
@@ -377,6 +381,7 @@ def frozen(script):
         except OSError:
             pass
     os.unlink(fifo)
+    reader.join(10)
     return ended, kids, "".join(got) + "".join(rest)
 
 

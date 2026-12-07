@@ -122,13 +122,17 @@ fn tbunp_setv(int w, v) {
 	printf 'set %%s %%s\n' "$$" "$v" >> %s
 }
 ''' % (SAID, SAID))
-open(TTK, "w").write(r'''dt_baritem ttick ""
+open(TTK, "w").write(r'''command -v dt_app > /dev/null && dt_app ttk "Tick App" 6 20
+dt_baritem ttick ""
 dt_barilabel ttick "Tick Item"
 TTK_SET=
 ttick_tick() {
 	[ -n "$TTK_SET" ] && return 0
 	TTK_SET=1
 	dt_baritem ttick "T:on"
+	dt_appvia ttgone "Tick Gone" ttk
+	dt_appunvia ttk
+	dt_appvia ttvia "Tick Via" ttk
 }
 dt_ticker ttick_tick
 ''')
@@ -823,6 +827,7 @@ expect(r"tbunb_hook: command not found|tbunb_hook: not found")
 do(t, "dt_new 'Test Bundle' 6 24 2 2 tbun")
 onscreen(t, "B:", 10)
 ttk0 = onscreen(t, "T:on", 10)
+via0 = result(t, 'echo "${DT_APPS[ttvia]["title"]-none}/${DT_APPS[ttgone]["title"]-none}"')
 hooks0 = len([l for l in said() if l.startswith("hook ")])
 starts0 = log(t).count("asked the zygote to start")
 do(t, "dt_restart")
@@ -844,6 +849,15 @@ check("after Restart Desktop a bar item whose ticker set its text is back "
       and "did not answer the hello" not in log(t)
       and log(t).count("asked the zygote to start") == starts0,
       (ttk0, t.screen().text()[:240], log(t)[-1500:]))
+# And so is every menu entry it registered after its file was read, as the
+# Browser's Web App made in its pane is; one it took off since stays off.
+# A pop-up it opened is an action, never said again: its item's was open
+# and shut before the restart, and stays shut.
+via1 = result(t, 'echo "${DT_APPS[ttvia]["title"]-none}/${DT_APPS[ttgone]["title"]-none}"')
+check("and an entry it put on the menu after its file was read is back, "
+      "one it took off is not, and no pop-up of its opens by itself",
+      via0 == "Tick Via/none" and via1 == "Tick Via/none" and not onscreen(t, "POP ", 2),
+      (via0, via1, t.screen().text()[:400]))
 t.close()
 for f in (APP, APP2, SHP, BPANE, BBAR, TTK, OPANE, OBAR, SPANE, TERM, TB3, TB3P, TB4, TB4P, TB5, TB5P, SAID, t.mark, SAID + ".pend",
           scratch("hostparts-hosted.hibr")):
@@ -1059,4 +1073,4 @@ t.close()
 for f in (FK, t.mark, SAID + ".pend"):
     if os.path.exists(f):
         os.unlink(f)
-report(56)
+report(57)

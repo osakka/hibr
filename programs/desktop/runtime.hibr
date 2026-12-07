@@ -377,12 +377,13 @@ fn dt_rtsend(verb, name, ...args) {
 	dt_note* | dt_notify*) ;;
 	*) [ -z "${DT_LOADING-}" ] || DT_RTLOADL+=("$l") ;;
 	esac
-	# And what it said of a bar item since -- its text above all, which a
-	# ticker sets only when it changes -- the last of each request for
-	# each item, said again after those: a kept item rejoined with the
-	# empty text its file first put there, and was off the bar for the
-	# rest of the session (Gitea #699).
-	[[ $name != dt_bari* ]] || [ -n "${DT_LOADING-}" ] || DT_RTBARL["$name ${args[0]-}"]=$l
+	# And what it has registered since, said again after those, the last
+	# of each: a bar item's text, which a ticker sets only when it changes
+	# (a kept item rejoined with the empty text its file first put there,
+	# Gitea #699), and an entry it put in a menu (a Web App made in the
+	# pane). An entry taken off by its via takes what was kept of it too.
+	# Never an action -- a pop-up opened (dt_baripop) is not a registration.
+	[ -n "${DT_LOADING-}" ] || dt_rtregkeep "$l" "$name" "${args[@]}"
 	# A plain send: the desktop never blocks reading, so this never waits
 	# on it, and a full buffer is the right brake on an app that floods.
 	# A desktop that has gone is a status, never a signal.
@@ -391,7 +392,33 @@ fn dt_rtsend(verb, name, ...args) {
 	return 0
 }
 DT_RTLOADL=()
-declare -gA DT_RTBARL DT_RTKEEPN DT_RTMIRV
+declare -gA DT_RTREGL DT_RTVIAOF DT_RTKEEPN DT_RTMIRV
+
+# Keep line l, request name with its words, when it registers something a
+# restarted desktop must be told again (dt_rtrejoin), under one key per
+# thing registered, so only the last of each is said.
+fn dt_rtregkeep(l, name, ...args) {
+	local k
+
+	case $name in
+	dt_baritem | dt_barilabel | dt_bariswitch | dt_bariwheel | dt_bariright | dt_barikbd | \
+	dt_baripin | dt_bariwide | dt_baridraw | dt_baripress | dt_baristop)
+		DT_RTREGL["$name ${args[0]-}"]=$l
+		;;
+	dt_appvia)
+		DT_RTREGL["$name ${args[0]-}"]=$l
+		DT_RTVIAOF["$name ${args[0]-}"]=${args[2]-}
+		;;
+	dt_appunvia)
+		for k in "${!DT_RTVIAOF[@]}"; do
+			[ "${DT_RTVIAOF["$k"]}" = "${args[0]-}" ] || continue
+			unset DT_RTVIAOF["$k"] DT_RTREGL["$k"]
+		done
+		DT_RTREGL["$name ${args[0]-}"]=$l
+		;;
+	esac
+	return 0
+}
 
 # A kept setting of this file's that this process assigned in place --
 # `printf -v BW_HOME ...; cp_save`, as a pane did when it ran in the
@@ -1776,7 +1803,7 @@ dt_rtrejoin() {
 		# buffer, rather than waking this wait at once each time.
 		console key -q 100 > /dev/null
 	done
-	for l in "${DT_RTLOADL[@]}" "${DT_RTBARL[@]}"; do
+	for l in "${DT_RTLOADL[@]}" "${DT_RTREGL[@]}"; do
 		send "$DT_RTFD" "$l" 2> /dev/null || return 1
 	done
 	console cells mark -a new

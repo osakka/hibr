@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.99.588
+
+**A restart keeps every menu entry an app registered after it started**
+
+On the owner's desktop, Applications > Web Apps lost the Web App made most recently (Worca) at every Restart Desktop, while Control Panel > Web Apps still listed it. It is 0.99.587's #699 again, in another request. A process kept across a restart says again, on rejoining, what it registered as its file was read. 0.99.587 added the bar items' later changes, but the Browser registers a Web App made in its pane long after its file was read, with `dt_appvia`, and that was never said again. A kept process now keeps the last of each registration it made after its file was read: the bar-item setters and each `dt_appvia` entry. A `dt_appunvia VIA` drops what was kept for that VIA, so a Web App deleted since stays deleted. Actions are never kept: a pop-up opened with `dt_baripop` does not open by itself after a restart. 0.99.587 matched every `dt_bari*` request, `dt_baripop` included; the check below asks about that too.
+
+`tests/hostparts.py`'s restart check adds an entry registered after load (back), one taken off by its via (not back) and the item's pop-up (not reopened). It fails against 0.99.587's runtime.
+
+`tests/web.py`'s frozen-browser check read the program's output before the thread collecting it had finished, saw `READY` alone and failed about one run in three, in two gates running. It joins the thread now.
+
+0.99.587 removed `dt_hwstop`. The Bluetooth watcher was checked by pid against the stand-in after Quit and after SIGTERM: in both it ends with its item's process.
+
 ## 0.99.587
 
 **A restart keeps every bar item on the bar** (Gitea #699)
