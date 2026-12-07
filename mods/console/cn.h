@@ -222,6 +222,7 @@ extern int cn_keep;
 int cn_wipedue(void);
 void cn_enterseq(str *b);
 int cn_imgat(int row, int col);
+int cn_imgrect(int row, int col, int h, int w);
 int cn_imgcellat(int row, int col, unsigned *out);
 /* Whether a picture drawn under the text covers this cell at all, asked
    without wanting its colour there -- what decides whether a cell's
@@ -601,6 +602,7 @@ int cn_vscroll(int row, int col, int h, int w, int n);
 #endif
 int cw_vscroll(int row, int col, int h, int w, int n);
 void cn_gridcopy(cn_grid *g, int r, int c, int h, int w, int dr, int dc);
+int cn_gridext(cn_grid *g, int r, int c, int h, int w);
 void cn_copyclear(void);
 unsigned cn_olat(int r, int c);
 unsigned cn_olglyph(const char *t);

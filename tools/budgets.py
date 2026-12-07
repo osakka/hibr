@@ -232,6 +232,14 @@ dt_ticker bg_tick
     return p, pidf
 
 
+# What the owner's display answers, as far as it changes the desktop's
+# work: their desktop is held, and a held program copies rectangles
+# (HIBR_HOLDCOPY), which the harness says as an emulator that applies them;
+# kitty pictures and 24-bit colour, as Blit has. Without the copy every
+# scroll of a terminal was sent whole, a cost the owner never pays.
+OWNER_CAPS = ["hcopy", "kitty", "rgb"]
+
+
 def owner_env(scratch):
     """The owner's desktop as blit read it (2026-12-07, #418): their
     settings in a config folder of its own, a picture wallpaper, kitty
@@ -284,7 +292,7 @@ def run(tree, case, hosted=False):
     if os.path.exists(pidf):
         os.unlink(pidf)
     if case == "owner":
-        t = Term(p, rows=65, cols=232, settle=0.5, cellw=8, cellh=16, env=owner_env(scratch))
+        t = Term(p, rows=65, cols=232, settle=0.5, cellw=8, cellh=16, env=owner_env(scratch), caps=OWNER_CAPS)
     else:
         t = Term(p, rows=ROWS, cols=COLS, settle=0.5, env={"DT_BARTIME": "12:00"})
     out = {"case": case, "tree": tree, "hosted": hosted, "load": open("/proc/loadavg").read().split()[0]}

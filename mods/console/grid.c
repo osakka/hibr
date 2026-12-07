@@ -161,13 +161,40 @@ void cn_copyclear(void)
 	cn_copn = 0;
 }
 
+/* Whether any cell of a grid's rectangle holds combining text of its own,
+   which a copy has to duplicate rather than move. */
+int cn_gridext(cn_grid *g, int r, int c, int h, int w)
+{
+	int i, j;
+	cn_cell *x;
+
+	for (i = 0; i < h; i++) {
+		x = &g->c[(r + i) * g->cols + c];
+		for (j = 0; j < w; j++)
+			if (x[j].ext)
+				return 1;
+	}
+	return 0;
+}
+
 /* Copy one grid's rectangle through a copy of its own, every field and a
    combining sequence's own bytes, so an overlap reads the source whole. */
 void cn_gridcopy(cn_grid *g, int r, int c, int h, int w, int dr, int dc)
 {
-	cn_cell *tmp = xm(sizeof *tmp * (size_t)h * (size_t)w), *s, *d;
+	cn_cell *tmp, *s, *d;
 	int i, j;
 
+	if (!cn_gridext(g, r, c, h, w) && !cn_gridext(g, dr, dc, h, w)) {
+		lg(HIBR_LDBG, "console: copy %dx%d moved in place", h, w);
+		for (j = 0; j < h; j++) {
+			i = dr > r ? h - 1 - j : j;
+			memmove(&g->c[(dr + i) * g->cols + dc],
+				&g->c[(r + i) * g->cols + c],
+				(size_t)w * sizeof *g->c);
+		}
+		return;
+	}
+	tmp = xm(sizeof *tmp * (size_t)h * (size_t)w);
 	for (i = 0; i < h; i++)
 		for (j = 0; j < w; j++) {
 			s = &g->c[(r + i) * g->cols + c + j];
@@ -228,11 +255,8 @@ int cn_copyrect(int r, int c, int h, int w, int dr, int dc, int back)
 	c += lo;
 	dc += lo;
 	w = hi - lo;
-	if (cn_imgn())
-		for (i = 0; i < h; i++)
-			for (j = 0; j < w; j++)
-				if (cn_imgat(r + i, c + j) || cn_imgat(dr + i, dc + j))
-					return 0;
+	if (cn_imgn() && (cn_imgrect(r, c, h, w) || cn_imgrect(dr, dc, h, w)))
+		return 0;
 	if (back)
 		cn_gridcopy(&cn_back, r, c, h, w, dr, dc);
 	cn_gridcopy(&cn_front, r, c, h, w, dr, dc);
@@ -1440,6 +1464,11 @@ void cn_pento(str *b, const cn_cell *e, int face)
 	gx_faceto(b, &cn_fs, f, &cn_lface);
 }
 
+/* How many cells the diff skips at once when they are alike to the byte. */
+#ifndef CN_RUN
+#define CN_RUN 8
+#endif
+
 /* Send only the cells that changed, and return how many bytes that took. */
 long cn_flush(void)
 {
@@ -1554,6 +1583,17 @@ long cn_flush(void)
 		for (c = 0; c < cn_back.cols; c++) {
 			bk = &cn_back.c[r * cn_back.cols + c];
 			ft = &cn_front.c[r * cn_front.cols + c];
+			/* A run of cells alike to the byte draws nothing: a
+			   scrolled band is unlike its copy only at its edges,
+			   and was asked about a cell at a time. Not where the
+			   cursor is, whose neighbours may be drawn through to
+			   save a move. */
+			if (!cn_olay.on && c + CN_RUN <= cn_back.cols &&
+			    !(cr == r && cc == c) &&
+			    !memcmp(bk, ft, CN_RUN * sizeof *bk)) {
+				c += CN_RUN - 1;
+				continue;
+			}
 			e = bk;
 			/* Under the outline: its glyph in its colour, on the
 			   terminal's own background -- so a picture under the
@@ -1583,21 +1623,24 @@ long cn_flush(void)
 			}
 			if (e->cont)
 				continue;
-			/* Inside a picture: the cells belong to it, and the
-			   front grid is left not knowing them, so the text
-			   underneath paints the moment the picture goes. */
-			if (cn_imgn() && cn_imgat(r, c))
-				continue;
 			/* Alike but for a bit never sent -- a fill's mark --
 			   the front takes it, or the row stays unlike the back
 			   to the byte and is walked cell by cell every frame:
-			   about 35 rows a frame of an idle desktop were. */
+			   about 35 rows a frame of an idle desktop were. Asked
+			   before the pictures, which cost a walk of every
+			   region a cell, since a cell alike is skipped either
+			   way. */
 			if ((CN_SAMEQ(e, ft) || cn_same(e, ft)) &&
 			    !(cr == r && cc == c && cn_near(r, c))) {
 				if (e == bk)
 					ft->attr = bk->attr;
 				continue;
 			}
+			/* Inside a picture: the cells belong to it, and the
+			   front grid is left not knowing them, so the text
+			   underneath paints the moment the picture goes. */
+			if (cn_imgn() && cn_imgat(r, c))
+				continue;
 			/* A run of blank cells in one pen as one erase (Gitea
 			   #353): to the end of the row, or CN_ECHMIN or more
 			   inside it, only where the erase gives the same colour

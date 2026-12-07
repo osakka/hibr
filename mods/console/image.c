@@ -901,6 +901,23 @@ int cn_imgat(int row, int col)
 	return 0;
 }
 
+/* Whether any cell of a rectangle is inside a picture that owns its
+   cells: cn_imgat asked of the whole rectangle at once, one test a region
+   rather than one walk of them all a cell. */
+int cn_imgrect(int row, int col, int h, int w)
+{
+	size_t i;
+
+	for (i = 0; i < cn_nimg; i++)
+		if (!cn_imgs[i].over && !cn_imgs[i].lo &&
+		    row < cn_imgs[i].row + cn_imgs[i].h &&
+		    cn_imgs[i].row < row + h &&
+		    col < cn_imgs[i].col + cn_imgs[i].w &&
+		    cn_imgs[i].col < col + w)
+			return 1;
+	return 0;
+}
+
 /* Box-filter a rectangle of an RGBA bitmap into w by h pixels, as
    cn_imgscalesrc does RGB: each colour weighted by its own alpha, so a
    transparent pixel's colour -- whatever the file left there -- never

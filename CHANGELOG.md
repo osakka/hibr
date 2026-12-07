@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.99.596
+
+**A terminal scrolling costs the display less (Gitea #418)**
+
+Three changes to the console module's per-frame work, none of which changes a byte the terminal is sent. Measured on the owner case with copies on, the desktop goes from 10.74M to 10.07M instructions a frame (−6.2%).
+
+- **Rectangle copies move rows in place.** A copy of a band that holds no combining text is a `memmove` per row, in the right order for an overlap. It used to copy every cell into a temporary and back. `cn_gridcopy` went from 89M instructions to under 1M.
+- **The flush skips byte-identical runs.** It skips eight cells at once when they match to the byte, except at the cursor, whose neighbours it may redraw to save a move. A scrolled band differs from its copy only at its edges and used to be walked a cell at a time. `cn_flush` went from 89M to 45M.
+- **Picture lookups only run where they matter.** The flush now asks whether a cell is inside a picture only after the cell is known to differ. `cn_copyrect` tests each picture against the whole rectangle once, where it used to walk every picture twice for every cell.
+
+`tools/budgets.py`'s owner case now answers as a held display, which copies rectangles (`HIBR_HOLDCOPY`). Without that, every scroll was measured as sent whole, a cost the owner's display never pays.
+
 ## 0.99.595
 
 **The display stops re-reading unchanged rows (Gitea #418)**
