@@ -22,6 +22,10 @@ apps written here so every tree runs the same code:
   programs real programs at rest: three terminal windows, a shell at its
            prompt, top refreshing once a second and vmstat once a second --
            the desktop the 1%-of-a-core budget is for
+  busyidle the owner's idle desktop of 2026-12-06 (#418): six windows,
+           three terminals -- one a program printing a short line seven
+           times a second, two at rest -- and three windows that draw only
+           when told; nothing typed
 
 Processor time is read from /proc for the desktop, the app processes (hibr
 processes below it, hosted) and the programs below them, each reported
@@ -40,7 +44,7 @@ import json, os, re, statistics, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TICK = os.sysconf("SC_CLK_TCK")
 ROWS, COLS = 40, 120
-CASES = ("idle", "echo", "redraw", "writers", "programs")
+CASES = ("idle", "echo", "redraw", "writers", "programs", "busyidle")
 
 EC = r'''declare -gA EC
 fn ec_draw(int id, int h, int w, int row, int col) {
@@ -68,6 +72,7 @@ command -v dt_app > /dev/null && dt_app fw "Fill" 24 80
 # itself, that word made each exit at once, and the case measured three
 # terminals with nothing running.
 PROGRAMS = ("sh -c 'exec \"$HIBR\"' sh", "sh -c 'exec top -d 1' sh", "sh -c 'exec vmstat 1' sh")
+TICKER = "perl -e '$|=1; for ($i=0;;$i++) { print \"ping $i\\n\"; select(undef,undef,undef,0.14) }'"
 WRITER = "perl -e '$|=1; for ($i=0;;$i++) { print \"line $i\\n\"; select(undef,undef,undef,0.01) }'"
 
 
@@ -135,7 +140,8 @@ def session(tree, scratch, case, hosted):
     """The session file for one case: the apps sourced (in-process) or only
     registered and hosted (a test session's dt_rthost), the windows opened
     from a ticker once the apps are ready, and the desktop's pid written."""
-    apps = {"idle": ["ec"], "echo": ["ec"], "redraw": ["fw"], "writers": ["term"], "programs": ["term"]}[case]
+    apps = {"idle": ["ec"], "echo": ["ec"], "redraw": ["fw"], "writers": ["term"], "programs": ["term"],
+            "busyidle": ["ec", "term"]}[case]
     files = {"ec": os.path.join(scratch, "ec.hibr"), "fw": os.path.join(scratch, "fw.hibr"),
              "term": os.path.join(tree, "programs/desktop/apps/term.hibr")}
     open(files["ec"], "w").write(EC)
@@ -162,7 +168,12 @@ def session(tree, scratch, case, hosted):
              "writers": ["DT_OPENCMD=(%s); dt_new Terminal 12 50 %d %d term" % (WRITER, r, c)
                          for r, c in ((2, 2), (2, 60), (18, 2))],
              "programs": ["DT_OPENCMD=(%s); dt_new Terminal 12 50 %d %d term" % (p, r, c)
-                          for p, (r, c) in zip(PROGRAMS, ((2, 2), (2, 60), (18, 2)))]}[case]
+                          for p, (r, c) in zip(PROGRAMS, ((2, 2), (2, 60), (18, 2)))],
+             "busyidle": ["DT_OPENCMD=(%s); dt_new Terminal 12 50 %d %d term" % (p, r, c)
+                          for p, (r, c) in zip((TICKER, "sh -c 'exec sleep 100000' sh",
+                                                "sh -c 'exec sleep 100000' sh"),
+                                               ((2, 2), (2, 60), (16, 2)))] +
+                         ['dt_new Echo 6 30 %d %d ec' % (r, c) for r, c in ((16, 60), (24, 60), (30, 2))]}[case]
     host = " ".join("dt_rthost %s > /dev/null;" % a for a in apps) if hosted and not flip else ""
     ready = " && ".join('[ -n "${DT_RTHOST[%s]-}" ]' % a for a in apps) if hosted and not flip else "true"
     pidf = os.path.join(scratch, "pid")
@@ -195,7 +206,7 @@ def run(tree, case, hosted=False):
     hosted = hosted or flipped(tree)
     if hosted and not hosted_ok(tree):
         return {"case": case, "skipped": "this tree has no spine (dt_rthost)"}
-    if hosted and case in ("writers", "programs") and 'DT[$id]["cmdn"]' not in open(
+    if hosted and case in ("writers", "programs", "busyidle") and 'DT[$id]["cmdn"]' not in open(
             os.path.join(tree, "programs/desktop/apps/term.hibr")).read():
         # What a terminal window runs reached its _open in DT_OPENCMD, the
         # desktop's own variable, until the window's record carried it

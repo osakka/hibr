@@ -433,14 +433,6 @@ dt_size() {
 	return 0
 }
 
-# The machine's sound, network and Bluetooth are catalogue entries (Gitea
-# #388), so each is stopped only where it is installed.
-dt_hwstop() {
-	dt_has dt_sndstop && dt_instfn dt_sndstop
-	dt_has dt_netstop && dt_instfn dt_netstop
-	dt_has dt_btstop && dt_instfn dt_btstop
-	return 0
-}
 
 # What the install said.
 fn dt_hwdone(int n, int st) {
@@ -461,7 +453,6 @@ dt_close() {
 	# listening, and its last frame's broken pipe as a cut-off.
 	DT_RTCLOSING=1
 	dt_has dt_natquit && dt_natquit
-	dt_hwstop
 	dt_snapdrop
 	dt_has dt_writeflush && dt_writeflush
 	dt_logclose

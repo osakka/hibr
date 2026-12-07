@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.99.587
+
+**A restart keeps every bar item on the bar** (Gitea #699)
+
+After Restart Desktop, the catalogue's Network and Bluetooth items were missing from the owner's bar for the rest of the session, though their processes had been kept and had rejoined. On rejoining, a kept process says again what its file said as it was read, which for those items is an empty text. The text their ticker set afterwards, and sets only when it changes, was never said again. Now the runtime keeps the last of each bar-item request it told the desktop, and says those again after the file's own lines.
+
+The restart also started a process for each of Sound, Network and Bluetooth on the way out, and each one died at once. `dt_hwstop` called their stop functions after the app connections were closed, so each call started a fresh process to run it, which found no desktop to say hello to. It dates from when those items ran inside the desktop. Each now runs in a process of its own, kept across a restart and ended with the desktop, and its watcher's pty goes with it. So `dt_hwstop` is gone, from restart, quit and a stop signal alike.
+
+`tests/hostparts.py` checks a bar item whose ticker set its text and that a restart starts nothing; the check fails against 0.99.586.
+
+ARCHITECTURE.md's callback table now says what was only a comment in `runtime.hibr`: `_resume` runs after every restart, and in a process kept across it `DT_RTKEPT` is 1 and nothing was stashed.
+
+`tools/budgets.py` gains a `busyidle` case: six windows, one terminal printing seven times a second, nothing typed, which is the owner's idle desktop of #418. On this box it measures 3.4-3.6% of a core for the desktop at 7.1 frames a second, the baseline that work is measured against.
+
 ## 0.99.586
 
 **Drawing an app's window costs less at both ends, without a new wire**

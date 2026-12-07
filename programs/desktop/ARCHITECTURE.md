@@ -204,7 +204,7 @@ drawing in the wrong place. The calls:
 | `_idle` | `id` -- each frame, for a window that is not drawn (minimised, or on another workspace), and on a frame the desktop holds back for a window that is -- so it may run beside a drawn window, and must not cancel work that window is waiting on |
 | `_awake` | `id` -- only when the screen saver is due; succeed to keep it, and the lock, away for another idle period |
 | `_stash` | `id dir` -- Restart Desktop is about to exec; write down what a map cannot hold, in `dir` if it is a file |
-| `_resume` | `id` -- after a restart, once the maps named by `dt_keepstate` are back |
+| `_resume` | `id` -- after every restart, once the maps named by `dt_keepstate` are back; in a process kept across it `DT_RTKEPT` is 1, nothing was stashed, and everything the app opened is still its own, so it does only what a restart means to it |
 
 A Control Panel pane is called with its own set -- `_rows id` and
 `_do id key dir` for a pane of rows (a dropdown row's list is declared in

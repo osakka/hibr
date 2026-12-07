@@ -377,6 +377,12 @@ fn dt_rtsend(verb, name, ...args) {
 	dt_note* | dt_notify*) ;;
 	*) [ -z "${DT_LOADING-}" ] || DT_RTLOADL+=("$l") ;;
 	esac
+	# And what it said of a bar item since -- its text above all, which a
+	# ticker sets only when it changes -- the last of each request for
+	# each item, said again after those: a kept item rejoined with the
+	# empty text its file first put there, and was off the bar for the
+	# rest of the session (Gitea #699).
+	[[ $name != dt_bari* ]] || [ -n "${DT_LOADING-}" ] || DT_RTBARL["$name ${args[0]-}"]=$l
 	# A plain send: the desktop never blocks reading, so this never waits
 	# on it, and a full buffer is the right brake on an app that floods.
 	# A desktop that has gone is a status, never a signal.
@@ -385,7 +391,7 @@ fn dt_rtsend(verb, name, ...args) {
 	return 0
 }
 DT_RTLOADL=()
-declare -gA DT_RTKEEPN DT_RTMIRV
+declare -gA DT_RTBARL DT_RTKEEPN DT_RTMIRV
 
 # A kept setting of this file's that this process assigned in place --
 # `printf -v BW_HOME ...; cp_save`, as a pane did when it ran in the
@@ -1770,7 +1776,7 @@ dt_rtrejoin() {
 		# buffer, rather than waking this wait at once each time.
 		console key -q 100 > /dev/null
 	done
-	for l in "${DT_RTLOADL[@]}"; do
+	for l in "${DT_RTLOADL[@]}" "${DT_RTBARL[@]}"; do
 		send "$DT_RTFD" "$l" 2> /dev/null || return 1
 	done
 	console cells mark -a new

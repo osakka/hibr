@@ -50,6 +50,10 @@ BBAR = os.path.join(ROOT, "menubar", "tbunb.hibr")
 OPANE = os.path.join(ROOT, "control-panel", "opane.hibr")
 OBAR = os.path.join(ROOT, "menubar", "obar.hibr")
 SPANE = os.path.join(ROOT, "control-panel", "slowp.hibr")
+# A bar item alone in its file, no window, whose text its ticker sets once
+# the desktop is up -- as the catalogue's Network and Sound items set
+# theirs -- so its file's own lines put it there empty (Gitea #699).
+TTK = os.path.join(ROOT, "menubar", "ttick.hibr")
 # A terminal of the test's own, in the desktop in both sessions: what a
 # window of it was made to run, written down as it opens.
 TERM = scratch("hostparts-term.hibr")
@@ -118,6 +122,16 @@ fn tbunp_setv(int w, v) {
 	printf 'set %%s %%s\n' "$$" "$v" >> %s
 }
 ''' % (SAID, SAID))
+open(TTK, "w").write(r'''dt_baritem ttick ""
+dt_barilabel ttick "Tick Item"
+TTK_SET=
+ttick_tick() {
+	[ -n "$TTK_SET" ] && return 0
+	TTK_SET=1
+	dt_baritem ttick "T:on"
+}
+dt_ticker ttick_tick
+''')
 open(BBAR, "w").write(r'''dt_baritem tbunb "B:-"
 dt_barilabel tbunb "Bundle Item"
 dt_baripress tbunb tbunb_press
@@ -256,7 +270,7 @@ dt_close
 # then every installable read, as the desktop reads one -- each bundle's app
 # before its parts, whose headers say whose they are.
 HOSTED = 'DT_RTKNOWN["apps/tb5.hibr"]=1\n' + "\n".join("dt_regload %s" % f for f in (
-    PANEL, MOUSE, APP, BPANE, BBAR, OPANE, OBAR, SPANE, DATETIME, TERM, APP2, SHP, TB3, TB3P, TB4, TB4P, TB5, TB5P))
+    PANEL, MOUSE, APP, BPANE, BBAR, TTK, OPANE, OBAR, SPANE, DATETIME, TERM, APP2, SHP, TB3, TB3P, TB4, TB4P, TB5, TB5P))
 
 
 def session(name, body, env=None):
@@ -808,7 +822,9 @@ expect(r"tbunb_hook: command not found|tbunb_hook: not found")
 # must be said again by the runtime itself.
 do(t, "dt_new 'Test Bundle' 6 24 2 2 tbun")
 onscreen(t, "B:", 10)
+ttk0 = onscreen(t, "T:on", 10)
 hooks0 = len([l for l in said() if l.startswith("hook ")])
+starts0 = log(t).count("asked the zygote to start")
 do(t, "dt_restart")
 deadline = time.time() + 20 * SLOW
 while time.time() < deadline and "joined the restarted desktop" not in log(t):
@@ -817,8 +833,19 @@ check("after Restart Desktop a bar item whose process was kept is back on "
       "the bar by itself",
       onscreen(t, "B:", 15) and "app process" in log(t) and " (tbun) kept" in log(t),
       (hooks0, said()[-6:], t.screen().text()[:240], log(t)[-1500:]))
+# One whose text its ticker set, and set only once, is back with that text:
+# a kept process rejoins saying what it said of its items since, not only
+# what its file said as it was read (Gitea #699). And nothing is started
+# on the way out: the restart asked no stop of an item's process after its
+# connection had closed, which started one to run it, refused its hello.
+check("after Restart Desktop a bar item whose ticker set its text is back "
+      "with that text, and the restart started no process",
+      ttk0 and onscreen(t, "T:on", 15)
+      and "did not answer the hello" not in log(t)
+      and log(t).count("asked the zygote to start") == starts0,
+      (ttk0, t.screen().text()[:240], log(t)[-1500:]))
 t.close()
-for f in (APP, APP2, SHP, BPANE, BBAR, OPANE, OBAR, SPANE, TERM, TB3, TB3P, TB4, TB4P, TB5, TB5P, SAID, t.mark, SAID + ".pend",
+for f in (APP, APP2, SHP, BPANE, BBAR, TTK, OPANE, OBAR, SPANE, TERM, TB3, TB3P, TB4, TB4P, TB5, TB5P, SAID, t.mark, SAID + ".pend",
           scratch("hostparts-hosted.hibr")):
     if os.path.exists(f):
         os.unlink(f)
@@ -1032,4 +1059,4 @@ t.close()
 for f in (FK, t.mark, SAID + ".pend"):
     if os.path.exists(f):
         os.unlink(f)
-report(55)
+report(56)

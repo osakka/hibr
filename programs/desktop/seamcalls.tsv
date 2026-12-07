@@ -1,7 +1,7 @@
 # file	line	function	seam	callback	kind	use	how	met -- tools/seamcalls.py --write (ADR 0050)
-runtime.hibr	970	dt_rtbuild	dt_appfn	"${ap}_menus"	_menus	none	-	push
-runtime.hibr	972	dt_rtbuild	dt_appfn	"${ap}_context"	_context	none	-	push
-runtime.hibr	1219	dt_rtidle	dt_appfn	"${ap}_idle"	_idle	none	-	tell
+runtime.hibr	976	dt_rtbuild	dt_appfn	"${ap}_menus"	_menus	none	-	push
+runtime.hibr	978	dt_rtbuild	dt_appfn	"${ap}_context"	_context	none	-	push
+runtime.hibr	1225	dt_rtidle	dt_appfn	"${ap}_idle"	_idle	none	-	tell
 savers/saver.hibr	151	sv_begin	sv_call	_start	saver_start	none	-	push
 savers/saver.hibr	177	sv_frame	sv_call	_frame	saver_frame	none	-	push
 system/panel.hibr	442	panel_draw	dt_prefixfn	_draw	pane_draw	status	tail	push
@@ -129,19 +129,16 @@ wm/menus.hibr	1510	dt_mdo	dt_appfn	"${argv[@]}"	handed	none	-	ask
 wm/notify.hibr	691	dt_note_act	dt_appfn	"${args[@]}"	handed	none	-	ask
 wm/notify.hibr	725	dt_notehist_run	dt_appfn	"${args[@]}"	handed	none	-	ask
 wm/remote.hibr	194	dt_davdone	dt_appfn	"${DTJ[$n]["dthen"]}"	handed	status	tail	ask
-wm/restart.hibr	304	dt_rswrite	dt_appfn	"${ap}_stash"	_stash	none	-	ask
-wm/restart.hibr	563	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
-wm/restart.hibr	570	dt_restore	dt_appfn	"${ap}_resume"	_resume	none	-	tell
-wm/restart.hibr	572	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
+wm/restart.hibr	303	dt_rswrite	dt_appfn	"${ap}_stash"	_stash	none	-	ask
+wm/restart.hibr	562	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
+wm/restart.hibr	569	dt_restore	dt_appfn	"${ap}_resume"	_resume	none	-	tell
+wm/restart.hibr	571	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
 wm/rtkinds.hibr	395	dt_rvrowsdrain	dt_appfn	"${pane}_rowtext"	_rowtext	none	-	tell
 wm/rtview.hibr	1670	dt_rvbarctx	dt_appfn	"${who}_context"	_context	none	-	push
 wm/saver.hibr	210	dt_saverawake	dt_appfn	"${ap}_awake"	_awake	status	tested	push
-wm/session.hibr	439	dt_hwstop	dt_instfn	dt_sndstop	inst	none	-	tell
-wm/session.hibr	440	dt_hwstop	dt_instfn	dt_netstop	inst	none	-	tell
-wm/session.hibr	441	dt_hwstop	dt_instfn	dt_btstop	inst	none	-	tell
-wm/session.hibr	539	dt_answer	dt_appfn	"${ap}_idle"	_idle	none	-	tell
-wm/session.hibr	541	dt_answer	dt_appfn	"${ap}_dirty"	_dirty	status	tail	push
-wm/session.hibr	989	dt_idlecall	dt_appfn	${DT[$id]["idle"]}	_idle	none	-	tell
+wm/session.hibr	530	dt_answer	dt_appfn	"${ap}_idle"	_idle	none	-	tell
+wm/session.hibr	532	dt_answer	dt_appfn	"${ap}_dirty"	_dirty	status	tail	push
+wm/session.hibr	980	dt_idlecall	dt_appfn	${DT[$id]["idle"]}	_idle	none	-	tell
 wm/strip.hibr	134	cs_relist	dt_prefixfn	_shown	strip_shown	status	tested	push
 wm/strip.hibr	181	cs_modtoggle	dt_appfn	"$f"	strip:sfn	none	-	tell
 wm/strip.hibr	537	dt_stripdraw	dt_prefixfn	_draw	strip_draw	none	-	push
