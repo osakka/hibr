@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.595
+
+**The display stops re-reading unchanged rows (Gitea #418)**
+
+A flush skips a row when its back and front copies match byte for byte, and on an idle desktop about 35 rows a frame never did. Instrumenting the flush showed why: 94% of the cells that differed did so only in `CN_FILLED`. That is the console's private mark for a cell a fill laid down, such as the wallpaper's pattern, and it is never sent. The cell comparison ignores the mark, so such a cell counted as unchanged and was skipped, but the front copy never took the mark. The row then stayed unlike the back on every frame and was walked cell by cell. A cell judged unchanged now also takes the back cell's attributes, and the only bit that can differ there is the unsent mark. On the owner's case (`tools/budgets.py owner`) the desktop goes from 11.26M to 10.76M instructions a frame (−4.4%), and `cn_flush` from 10% of the desktop's work to 6.5%.
+
 ## 0.99.594
 
 **FUNCNAME is the call stack, as in bash (Gitea #700)**

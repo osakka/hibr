@@ -1588,9 +1588,16 @@ long cn_flush(void)
 			   underneath paints the moment the picture goes. */
 			if (cn_imgn() && cn_imgat(r, c))
 				continue;
+			/* Alike but for a bit never sent -- a fill's mark --
+			   the front takes it, or the row stays unlike the back
+			   to the byte and is walked cell by cell every frame:
+			   about 35 rows a frame of an idle desktop were. */
 			if ((CN_SAMEQ(e, ft) || cn_same(e, ft)) &&
-			    !(cr == r && cc == c && cn_near(r, c)))
+			    !(cr == r && cc == c && cn_near(r, c))) {
+				if (e == bk)
+					ft->attr = bk->attr;
 				continue;
+			}
 			/* A run of blank cells in one pen as one erase (Gitea
 			   #353): to the end of the row, or CN_ECHMIN or more
 			   inside it, only where the erase gives the same colour
