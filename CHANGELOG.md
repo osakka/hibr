@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.99.599
+
+**`vw login` with the password on a pipe, and no crash without a terminal**
+
+The site's first login found two bugs:
+- `vw login` read the password from standard input only when `VW_STDIN` was set, unlike `vw register`. A script piping the password with no terminal was asked for it at a terminal that wasn't there.
+- `vwk` then found no terminal, went on with a password it never read, and crashed (SIGSEGV).
+
+Every command now takes secrets from standard input whenever it is not a terminal, and `vwk` fails cleanly, saying to use `-s`, wherever a password or PIN cannot be read. `tests/vw.py` now drives both the way the site did: no `VW_STDIN` and no controlling terminal. That adds three checks, 66 in all.
+
+**`vw` reads organisation items (Gitea #702)**
+
+An item an organisation owns is encrypted under the organisation's key, which reaches each member wrapped with their RSA public key. `vw` now opens those keys, so `vw list`, `vw get` and `vw match` read an organisation's items the same way they read your own.
+
+New commands:
+- `vw orgs` lists the organisations you belong to.
+- `vw collections [ORG]` lists the collections you may read, with their names decrypted.
+- `vw list --org ORG` and `vw list --collection C` filter by organisation or collection.
+- `vw get field FIELD ITEM` reads a custom field.
+
+The server sends only the collections a member may read, so `vw` keeps no access rules of its own. If an organisation's key does not open, `vw` names it once and leaves its items out; everything else still reads.
+
+Underneath, `vwk org` opens each organisation key from the account's private key (RSA-OAEP, EncString types 3 to 6), using functions OpenSSL 1.1 and 3 both export. The keys are held in memory by id until the vault locks, and are never printed. `vwk dec` and `vwk enc` take `-o ORGID` to work under one of them.
+
+The stand-in's organisations are made with Python's `cryptography` package, as is one wrapped to a key pair `vwk new` made. `tests/vw.py` gains 13 checks for it, and `tests/vw_crypto.py` from 14 to 19. #708 records six desktop timing checks that failed across the last three gates and passed when run alone.
+
 ## 0.99.598
 
 **`vw register` works with current Vaultwarden (Gitea #701)**

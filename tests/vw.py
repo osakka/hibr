@@ -40,6 +40,15 @@ def vw(*args, stdin="", env=None):
     return r.stdout.strip(), r.returncode, r.stderr.strip()
 
 
+def vwbare(*args, stdin="", env=None):
+    """vw as a script runs it: no VW_STDIN, and no controlling terminal to fall back on."""
+    e = dict(ENV, **(env or {}))
+    e.pop("VW_STDIN", None)
+    r = subprocess.run([sx.HIBR, VW] + list(args), input=stdin, capture_output=True, text=True,
+                       env=e, timeout=60, start_new_session=True)
+    return r.stdout.strip(), r.returncode, r.stderr.strip()
+
+
 def server(*extra):
     p = subprocess.Popen([sys.executable, os.path.join(HERE, "bwserve.py")] + list(extra),
                          stdout=subprocess.PIPE, text=True)
@@ -429,5 +438,29 @@ for bad in (False, True):
     finally:
         srv7.kill()
 
+# The site's first login (0.99.598): a password on a pipe, from a script with
+# no terminal at all. vw read standard input only under VW_STDIN, asked
+# vwk for the terminal, and vwk -- finding none -- went on with a password
+# it never read and crashed (SIGSEGV).
+srv8, p8 = server()
+try:
+    D8 = tempfile.mkdtemp(prefix="hibr-vw8-")
+    E8 = {"XDG_CONFIG_HOME": os.path.join(D8, "c"), "XDG_DATA_HOME": os.path.join(D8, "d"),
+          "XDG_RUNTIME_DIR": os.path.join(D8, "r")}
+    vwbare("server", "http://127.0.0.1:%d" % p8, env=E8)
+    out, rc, err = vwbare("login", "pat@example.com", stdin=PW + "\n", env=E8)
+    check("vw login takes the password from a pipe with no VW_STDIN and no terminal",
+          rc == 0 and out.startswith("export VW_SESSION=") and "no terminal" not in err, (out, rc, err))
+    E8["VW_SESSION"] = out.split("=", 1)[1] if out.startswith("export VW_SESSION=") else ""
+    out, rc, err = vwbare("list", env=E8)
+    check("and the session it hands back reads the vault", rc == 0 and "Example Mail" in out, (out, err))
+    r = subprocess.run([sx.HIBR, "-c", "mod load %s/vw.so; vwk hash -e a@b.c -k pbkdf2 -i 5000; echo st=$?"
+                        % (os.environ.get("HIBR_TESTMODS") or tree("build/mods"))],
+                       capture_output=True, text=True, timeout=60, start_new_session=True, stdin=subprocess.DEVNULL)
+    check("vwk asked for a password with no terminal fails cleanly, saying so, rather than crashing",
+          r.returncode == 0 and r.stdout.strip() == "st=1" and "no terminal" in r.stderr, (r.returncode, r.stdout, r.stderr))
+finally:
+    srv8.kill()
+
 shutil.rmtree(D, True)
-report(63)
+report(66)

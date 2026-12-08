@@ -438,8 +438,10 @@ int vw_secret(str *o, int fromin, const char *prompt)
 	int fd = fromin ? 0 : open("/dev/tty", O_RDWR), echo = 0;
 	char c;
 
+	s_grow(o, 1);
+	o->p[o->n] = 0;
 	if (fd < 0) {
-		lg(HIBR_LERR, "vwk: no terminal to ask on");
+		lg(HIBR_LERR, "vwk: no terminal to ask on; give it on standard input with -s");
 		return -1;
 	}
 	if (!fromin) {
@@ -719,8 +721,8 @@ int vw_bi(sh *s, int ac, char **av)
 			lg(HIBR_LERR, "usage: vwk hash -e email -k pbkdf2|argon2 -i iterations [-m MiB -p parallelism] [-s]");
 			return 2;
 		}
-		vw_secret(&sec, fromin, "Master password: ");
-		if (vw_derive(sec.p, email, argon, it, mem, par, vw_mk) < 0) {
+		if (vw_secret(&sec, fromin, "Master password: ") < 0 ||
+		    vw_derive(sec.p, email, argon, it, mem, par, vw_mk) < 0) {
 			vw_wipe(sec.p, sec.n);
 			s_free(&sec);
 			return HIBR_FAIL;
@@ -746,11 +748,14 @@ int vw_bi(sh *s, int ac, char **av)
 			lg(HIBR_LERR, "usage: vwk new -e email -k pbkdf2|argon2 -i iterations [-m MiB -p parallelism] [-s]");
 			return 2;
 		}
-		vw_secret(&sec, fromin, "Master password: ");
+		if (vw_secret(&sec, fromin, "Master password: ") < 0) {
+			s_free(&sec);
+			return HIBR_FAIL;
+		}
 		if (!fromin) {
 			s_init(&again);
-			vw_secret(&again, 0, "Repeat the master password: ");
-			bad = again.n != sec.n || memcmp(again.p, sec.p, sec.n);
+			bad = vw_secret(&again, 0, "Repeat the master password: ") < 0 ||
+			      again.n != sec.n || memcmp(again.p, sec.p, sec.n);
 			vw_wipe(again.p, again.n);
 			s_free(&again);
 		}
@@ -956,8 +961,7 @@ int vw_bi(sh *s, int ac, char **av)
 			lg(HIBR_LERR, "vwk pin: the vault is locked");
 			return HIBR_FAIL;
 		}
-		vw_secret(&sec, fromin, "PIN: ");
-		if (vw_derive(sec.p, email, argon, it, mem, par, mk) < 0) {
+		if (vw_secret(&sec, fromin, "PIN: ") < 0 || vw_derive(sec.p, email, argon, it, mem, par, mk) < 0) {
 			vw_wipe(sec.p, sec.n);
 			s_free(&sec);
 			return HIBR_FAIL;

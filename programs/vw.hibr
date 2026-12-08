@@ -56,6 +56,12 @@ DAV_CODE=
 # place in this client that is true (Gitea #156).
 VW_BODY=
 VW_CODE=
+# Secrets come from standard input when it is not a terminal, or when
+# VW_STDIN says so; otherwise they are asked for at the terminal. One answer
+# for every command: login read only VW_STDIN, and a password given on a
+# pipe was asked for at a terminal that was not there (0.99.598).
+VW_IN=
+{ [ -n "$VW_IN" ] || [ ! -t 0 ]; } && VW_IN=1
 # Whether this command has opened the organisations' keys yet.
 VW_ORGSOPEN=
 # The organisations whose key did not open, by id: their items are left out.
@@ -181,7 +187,7 @@ fn vw_token(form) {
 fn vw_codeline(what) {
 	local c=
 
-	if [ -n "${VW_STDIN-}" ]; then
+	if [ -n "$VW_IN" ]; then
 		read -r c || c=
 	else
 		printf 'The code from %s: ' "$what" >&2
@@ -585,7 +591,7 @@ fn vw_regtoken(file) {
 
 fn vw_cmd(cmd = "", ...rest) {
 	local r h hf kdf i nm us q f t
-	local recovery grant tfa prov code cf why em re sflag key pub priv tok
+	local recovery grant tfa prov code cf why em re key pub priv tok
 	local -a o provs
 	local -A tf
 
@@ -605,9 +611,7 @@ fn vw_cmd(cmd = "", ...rest) {
 		fi
 		# The password is one line of standard input, or asked for twice on
 		# a terminal; it is never an argument.
-		sflag=
-		{ [ -n "${VW_STDIN-}" ] || [ ! -t 0 ]; } && sflag=1
-		r := vwk new -e "$em" -k pbkdf2 -i "$VW_REGITER" ${sflag:+-s} || vw_die "the account's keys could not be made"
+		r := vwk new -e "$em" -k pbkdf2 -i "$VW_REGITER" ${VW_IN:+-s} || vw_die "the account's keys could not be made"
 		IFS=$'\t' read -r h key pub priv <<< "$r"
 		q="{\"email\":\"$em\",\"masterPasswordHash\":\"$h\",\"masterPasswordHint\":null,\"key\":\"$key\",\"keys\":{\"publicKey\":\"$pub\",\"encryptedPrivateKey\":\"$priv\"},\"kdf\":0,\"kdfIterations\":$VW_REGITER,\"kdfMemory\":null,\"kdfParallelism\":null"
 		if [ "$tok" = - ]; then
@@ -645,7 +649,7 @@ fn vw_cmd(cmd = "", ...rest) {
 		[ "${VA["par"]}" = null ] && VA["par"]=4
 		kdf := vw_kdf
 		read -ra o <<< "$kdf"
-		h := vwk hash "${o[@]}" ${VW_STDIN:+-s} || vw_die "the password could not be read"
+		h := vwk hash "${o[@]}" ${VW_IN:+-s} || vw_die "the password could not be read"
 		q := vwk form "${VA["email"]}"
 		# The hash goes two ways and they are not interchangeable: form
 		# encoded into the token grant, which is urlencoded, and raw
@@ -718,7 +722,7 @@ fn vw_cmd(cmd = "", ...rest) {
 			# be waiting it is read first, and the mail goes only
 			# when there is none to use.
 			code=
-			if [ -n "${VW_STDIN-}" ]; then
+			if [ -n "$VW_IN" ]; then
 				code := vw_codeline "${VW_TFA[$prov]:-provider $prov}"
 			fi
 			if [ -z "$code" ] && [ "$prov" = 1 ]; then
@@ -729,7 +733,7 @@ fn vw_cmd(cmd = "", ...rest) {
 			fi
 			# On a terminal the prompt comes after the mail, and has
 			# to: there is nothing waiting to be read there.
-			if [ -z "$code" ] && [ -z "${VW_STDIN-}" ]; then
+			if [ -z "$code" ] && [ -z "$VW_IN" ]; then
 				code := vw_codeline "${VW_TFA[$prov]:-provider $prov}"
 			fi
 			# Status 4 is "a code is wanted and none came", which is how
@@ -766,9 +770,9 @@ fn vw_cmd(cmd = "", ...rest) {
 		read -ra o <<< "$kdf"
 		if [ "${rest[0]-}" = --pin ]; then
 			[ -n "${VA["pin"]}" ] || vw_die "no PIN is set: vw pin set"
-			vwk pin open "${o[@]}" ${VW_STDIN:+-s} "${VA["pin"]}" || vw_die "wrong PIN"
+			vwk pin open "${o[@]}" ${VW_IN:+-s} "${VA["pin"]}" || vw_die "wrong PIN"
 		else
-			vwk hash "${o[@]}" ${VW_STDIN:+-s} > /dev/null || vw_die "the password could not be read"
+			vwk hash "${o[@]}" ${VW_IN:+-s} > /dev/null || vw_die "the password could not be read"
 			vwk open "${VA["key"]}" || vw_die "wrong master password"
 		fi
 		vw_session
@@ -899,7 +903,7 @@ fn vw_cmd(cmd = "", ...rest) {
 			vw_open
 			kdf := vw_kdf
 			read -ra o <<< "$kdf"
-			VA["pin"] := vwk pin wrap "${o[@]}" ${VW_STDIN:+-s} || vw_die "the PIN could not be set"
+			VA["pin"] := vwk pin wrap "${o[@]}" ${VW_IN:+-s} || vw_die "the PIN could not be set"
 			VA["pinkeep"]=0
 			[ "${rest[1]-}" = --keep ] && VA["pinkeep"]=1
 			vw_acctsave
