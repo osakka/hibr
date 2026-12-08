@@ -89,10 +89,10 @@ priv() {
 # A fingerprint of everything that ends up installed: the binary and the
 # modules, with every header either includes (mods/*.h among them); all of
 # programs, the desktop that install's own `cp -R` copies whole and the
-# commands beside it such as vw.hibr; the launcher templates; and
+# commands beside it such as catalogue.hibr; the launcher templates; and
 # packaging/ships with tools/ships.hibr, which decide what of the desktop
 # ships. Most of it is not .c, so a glob over source files alone missed
-# every one of them, and a change to vw.hibr or a module's shared header
+# every one of them, and a change to catalogue.hibr or a module's shared header
 # alone was missed until programs/*.hibr and mods/*.h joined. update compares
 # this against what was last installed and says "already current" when it
 # matches; before programs/desktop was included here, that was true after

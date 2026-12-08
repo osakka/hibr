@@ -16,7 +16,7 @@ features together rather than demonstrating a single builtin.
 | [`hibrc`](hibrc) | A starter `~/.hibrc`: aliases, the prompt module and its powerline options. `deploy.sh` writes a starter of its own, much the same, when you have none |
 
 The products that used to live here moved to [`programs/`](../programs/) in
-0.99.211: the desktop (`programs/desktop/`), `vw` (`programs/vw.hibr`, ADR
+0.99.211: the desktop (`programs/desktop/`), `vw` (`programs/vw.hibr`, now hibr-vault's `hv`, ADR
 0036) and the catalogue (`programs/catalogue.hibr`, whose command was `apps`
 until 0.99.195; see [the catalogue](../docs/catalogue.md)).
 

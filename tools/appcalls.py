@@ -53,7 +53,7 @@ for _n in """dt_log dt_cut dt_rep dt_isdbl dt_dblclear dt_shortname dt_procfull
         dt_isdark dt_hoveron dt_natcell dt_kblabel dt_keyphases dt_appnames
         dt_stale dt_passmark""".split():
     OVERRIDE[_n] = "local"
-# The vault is the desktop's: one lock state, one child running `vw`, so
+# The vault is the desktop's: one lock state, one child running `hv`, so
 # unlocking in Vault unlocks the Browser's fill too. Its state is pushed
 # to read (dt_hvuntil, dt_hvhost: wm/vaultfacts.hibr); everything else is
 # asked of it.

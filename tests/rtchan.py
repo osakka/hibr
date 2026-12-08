@@ -943,7 +943,7 @@ sneak = rawlines(ks, 3, b"sneaky")[0]
 # A file is sent what its parts read: a bundle's members share its process.
 kv, vlt = hello_from("/elsewhere/apps/vault.hibr")
 check("a file is sent the registries its parts read", "DT_HVERR" in vlt and "HV_SESSION" in vlt,
-      (vlt.get("?"), sorted(n for n in vlt if n.startswith(("DT_HV", "VW_")))))
+      (vlt.get("?"), sorted(n for n in vlt if n.startswith(("DT_HV", "HV_")))))
 kv.close()
 
 
