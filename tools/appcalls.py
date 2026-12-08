@@ -548,20 +548,6 @@ def nextver():
 # names another tag, or a row that did not change, fails as stale -- an
 # exception never outlives the break it admits (ADR 0050).
 BREAKS = {
-    "dt_vw": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwacct": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwcopy": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwdialog": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwfill": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwget": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwhost": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwjob": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwlock": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwmatch": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwpick": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwstate": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwsyncnow": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
-    "dt_vwuntil": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
 }
 
 
