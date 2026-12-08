@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.99.598
+
+**`vw register` works with current Vaultwarden (Gitea #701)**
+
+0.99.597's `vw register` posted to `/identity/accounts/register`, which current Vaultwarden no longer has: against the site's 2026.6.0 it failed with a 404. It now registers in the two steps those servers use, with field names taken from Vaultwarden's own source:
+- `send-verification-email` first. A server without mail hands the verification token straight back, and `vw` goes on.
+- `register/finish` second, carrying that token and the account's keys.
+
+A server with mail on sends a link instead. `vw` says so and stops; `vw register EMAIL --token FILE` then finishes, FILE holding the link or the token alone. A server too old for the two steps still gets the single request.
+
+`tests/bwserve.py` serves both forms (`--register new|mail|old`), and `tests/vw.py` drives all three: 45 checks become 50.
+
 ## 0.99.597
 
 **`vw register` makes a Vaultwarden account (Gitea #701)**

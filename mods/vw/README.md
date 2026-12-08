@@ -10,7 +10,8 @@ since 0.99.363 is the fetch module's HTTP client underneath.
 ```text
 vw server URL [-k]          the server: https://vault.example.com (-k: its
                             certificate is not checked)
-vw register EMAIL           make an account on the server; the master password
+vw register EMAIL [--token FILE]
+                            make an account on the server; the master password
                             is one line of standard input (asked for twice at
                             a terminal), never an argument
 vw login EMAIL [--recovery] log in, sync, and unlock
@@ -167,14 +168,25 @@ number rather than a sentence to match.
 
 ## Registering
 
-`vw register EMAIL` posts to `/identity/accounts/register` (the route
-Vaultwarden keeps for clients that register without the email-verification
-step; a server with sign-ups off refuses it, saying so). The master key is
-PBKDF2-SHA256 at 600,000 iterations, Vaultwarden's own default, and `vw
-login` reads the account's KDF back from the server as it always does. It
-does not log in: run `vw login EMAIL` after. The password is read by the
-module, from standard input or the terminal, and the request carries only
-what `vwk new` printed.
+`vw register EMAIL` registers in two steps, as Vaultwarden has since its
+2025 releases (`src/api/identity.rs`; the single-step
+`/identity/accounts/register` is gone from them, a 404):
+
+1. `POST /identity/accounts/register/send-verification-email` with the
+   address. A server that sends no mail answers with the verification
+   token itself, and `vw` goes straight on. A server with mail on answers
+   204 and mails a link: `vw` says so and stops, and `vw register EMAIL
+   --token FILE` finishes it, FILE holding the link or the token alone.
+2. `POST /identity/accounts/register/finish` with the token and the
+   account's keys.
+
+A server that answers 404 to the first step is older than this, and is
+sent the single `/identity/accounts/register` instead. Either refuses when
+sign-ups are off, saying so. The master key is PBKDF2-SHA256 at 600,000
+iterations, Vaultwarden's own default, and `vw login` reads the account's
+KDF back from the server as it always does. It does not log in: run `vw
+login EMAIL` after. The password is read by the module, from standard input
+or the terminal, and the request carries only what `vwk new` printed.
 
 ## What it does not do yet
 

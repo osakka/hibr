@@ -6,8 +6,8 @@
 Prints "port N" and serves, on 127.0.0.1, the few endpoints a client
 needs to log in and sync -- /identity/accounts/prelogin,
 /identity/connect/token (the password and refresh-token grants),
-/api/sync and /identity/accounts/register (what it accepted is at GET
-/registered) -- for one account, pat@example.com with the password "correct
+/api/sync and the registration, two-step as Vaultwarden 2026.6 has it or
+single-step with --register old (what it accepted is at GET /registered) -- for one account, pat@example.com with the password "correct
 horse battery staple". Its vault is encrypted the way Bitwarden's
 clients encrypt one, with Python's cryptography package, not with hibr:
 two logins (one with a TOTP secret, one behind a key of its own), a
@@ -53,6 +53,14 @@ KDF = "argon2" if "--kdf" in sys.argv and sys.argv[sys.argv.index("--kdf") + 1] 
 # long as provider 1 has existed (Gitea #206).
 STATS = {"token": 0, "refresh": 0, "sync": 0, "twofa": 0, "mailed": 0,
          "code": None}
+# How the server registers an account (Vaultwarden's src/api/identity.rs):
+# "new", what 2026.6 does without mail -- send-verification-email answers the
+# token itself, as plain text unless JSON is asked for, and register/finish
+# takes it; "mail", the same with mail on -- a 204, the token sent by mail
+# (GET /mailbox here); "old", only the single-step /identity/accounts/register
+# of releases before it.
+REGMODE = sys.argv[sys.argv.index("--register") + 1] if "--register" in sys.argv else "new"
+VERIFY = {}
 TFA = (int(sys.argv[sys.argv.index("--2fa") + 1]) if "--2fa" in sys.argv else None)
 CODE = "123456"            # what provider 0, 1 and 3 accept
 RECOVERY = "0123456789abcdef0123456789abcdef"
@@ -166,7 +174,35 @@ class H(BaseHTTPRequestHandler):
             if KDF == "argon2":
                 return self.reply(200, {"kdf": 1, "kdfIterations": 3, "kdfMemory": 64, "kdfParallelism": 4})
             return self.reply(200, {"kdf": 0, "kdfIterations": IT, "kdfMemory": None, "kdfParallelism": None})
-        if self.path == "/identity/accounts/register":
+        if self.path == "/identity/accounts/register/send-verification-email" and REGMODE != "old":
+            try:
+                d = json.loads(b)
+            except ValueError:
+                return self.reply(422, {"message": "unprocessable"})
+            em = d.get("email") or ""
+            if not em or em.lower() == EMAIL or em.lower() in REGS:
+                why = "Registration not allowed or user already exists"
+                return self.reply(400, {"message": why, "object": "error", "ErrorModel": {"Message": why}})
+            tok = "eyJ0eXAiOiJKV1QifQ." + base64.urlsafe_b64encode(os.urandom(18)).decode().rstrip("=") + ".sig"
+            VERIFY[em] = tok
+            if REGMODE == "mail":
+                STATS["regmail"] = "https://vault.example.com/#/finish-signup?token=%s&email=%s" % (
+                    tok, urllib.parse.quote(em))
+                self.send_response(204)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if "application/json" in (self.headers.get("Accept") or ""):
+                return self.reply(200, tok)
+            out = tok.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+            return
+        if (self.path == "/identity/accounts/register" and REGMODE == "old") or \
+           (self.path == "/identity/accounts/register/finish" and REGMODE != "old"):
             # Vaultwarden's identity_register (src/api/core/accounts.rs
             # RegisterData): the account is refused when the email is taken,
             # and when what a client must send is missing or malformed --
@@ -197,10 +233,15 @@ class H(BaseHTTPRequestHandler):
                 why = "KDF iterations must be at least 100000"
             elif em == EMAIL or em in REGS:
                 why = "Registration not allowed or user already exists"
+            elif self.path.endswith("/finish") and (not d.get("emailVerificationToken")
+                                                    or VERIFY.get(d.get("email") or "") != d["emailVerificationToken"]):
+                why = "Registration is missing required parameters" if not d.get("emailVerificationToken") \
+                    else "Email verification token does not match email"
             if why:
                 return self.reply(400, {"message": why, "object": "error", "ErrorModel": {"Message": why}})
             REGS[em] = d
-            return self.reply(200, {})
+            VERIFY.pop(d.get("email") or "", None)
+            return self.reply(200, {"object": "register"})
         if self.path == "/api/two-factor/send-email-login":
             # Vaultwarden mails the code only when it is asked to; the 400
             # does not send it. Unauthenticated, and it wants the master

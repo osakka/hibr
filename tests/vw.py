@@ -310,6 +310,8 @@ try:
     check("the server was sent the lowercased email, PBKDF2 at 600000 iterations and the master password hash",
           got.get("email") == NEW.lower() and got.get("kdf") == 0 and got.get("kdfIterations") == 600000
           and got.get("masterPasswordHash") == want, got)
+    check("it went through the two-step registration: register/finish carried the token the server handed back",
+          str(got.get("emailVerificationToken", "")).startswith("eyJ"), got)
     sent = json.dumps(got)
     kept = [p for root, _, fs in os.walk(D5) for p in [os.path.join(root, x) for x in fs]
             if PW2.encode() in open(p, "rb").read()]
@@ -326,5 +328,39 @@ try:
 finally:
     srv5.kill()
 
+# A server with mail on answers the first step with 204 and mails a link;
+# vw says so and registers nothing, and the link saved to a file finishes it.
+# One older than the two-step registration has only /identity/accounts/register.
+for mode in ("mail", "old"):
+    srv6, p6 = server("--register", mode)
+    try:
+        D6 = tempfile.mkdtemp(prefix="hibr-vw6-")
+        E6 = {"XDG_CONFIG_HOME": os.path.join(D6, "c"), "XDG_DATA_HOME": os.path.join(D6, "d"),
+              "XDG_RUNTIME_DIR": os.path.join(D6, "r")}
+        vw("server", "http://127.0.0.1:%d" % p6, env=E6)
+        regs = lambda: json.load(urllib.request.urlopen("http://127.0.0.1:%d/registered" % p6))
+        out, rc, err = vw("register", "mo@example.com", stdin="pw for mo\n", env=E6)
+        if mode == "old":
+            check("a server older than the two-step registration is registered with the single request",
+                  rc == 0 and "mo@example.com" in regs(), (out, err))
+            continue
+        check("a server that mails a link: vw says so, names --token, and registers nothing",
+              rc == 0 and "--token" in err and not regs(), (out, err))
+        link = stats(p6).get("regmail", "")
+        tf = os.path.join(D6, "link")
+        open(tf, "w").write("Hello,\n" + link + "\n")
+        out, rc, err = vw("register", "mo@example.com", "--token", os.path.join(D6, "nope"), stdin="x\n", env=E6)
+        bad = rc != 0
+        open(os.path.join(D6, "wrong"), "w").write("eyJ0eXAiOiJKV1QifQ.forged.sig\n")
+        out, rc, err = vw("register", "mo@example.com", "--token", os.path.join(D6, "wrong"),
+                          stdin="pw for mo\n", env=E6)
+        check("a missing token file or a token the server did not issue is refused, and registers nothing",
+              bad and rc == 1 and "does not match" in err and not regs(), (out, err))
+        out, rc, err = vw("register", "mo@example.com", "--token", tf, stdin="pw for mo\n", env=E6)
+        check("the mailed link in a file finishes the registration",
+              rc == 0 and regs().get("mo@example.com", {}).get("emailVerificationToken") in link, (out, err, link))
+    finally:
+        srv6.kill()
+
 shutil.rmtree(D, True)
-report(45)
+report(50)

@@ -4,9 +4,12 @@
 #
 #   vw server URL [-k]          the server: https://vault.example.com (-k: its
 #                               certificate is not checked)
-#   vw register EMAIL           make an account on the server; the master password
+#   vw register EMAIL [--token FILE]
+#                               make an account on the server; the master password
 #                               is one line of standard input (asked for twice
-#                               at a terminal), never an argument
+#                               at a terminal), never an argument. A server that
+#                               mails a verification link says so; then run it
+#                               again with --token and a file holding the link
 #   vw login EMAIL [--recovery] log in, sync, and unlock; with two-factor on,
 #                               the code goes on the second line of standard
 #                               input (or is asked for at the terminal), and
@@ -414,28 +417,80 @@ fn vw_matchall(host) {
 	return 0
 }
 
+# The first step of a registration: the token the server hands back when it
+# mails nothing, "-" for a server older than the two-step registration, and
+# the command ends here when the server mails a link instead.
+fn vw_regverify(em) {
+	local f
+
+	f := vw_url identity /accounts/register/send-verification-email
+	if vw_reqx POST "$f" "{\"email\":\"$em\",\"name\":null,\"receiveMarketingEmails\":false}" \
+		"Content-Type: application/json" "Accept: text/plain"; then
+		if [ "$VW_CODE" = 204 ] || [ -z "$VW_BODY" ]; then
+			echo "the server has mailed a link to $em; save the link (or the token in it) to a file, then:" >&2
+			echo "  vw register $em --token FILE" >&2
+			exit 0
+		fi
+		ret "$VW_BODY"
+		return 0
+	fi
+	[ "$VW_CODE" = 404 ] && { ret -; return 0; }
+	local w m="${VW_CODE:-no answer}"
+	w := vw_why "$VW_BODY"
+	[ -n "$w" ] && m="$m: $w"
+	vw_die "$f: $m"
+}
+
+# The verification token in a file: the token alone, or the whole link the server mailed.
+fn vw_regtoken(file) {
+	local l t
+
+	[ -r "$file" ] || vw_die "cannot read $file"
+	while IFS= read -r l || [ -n "$l" ]; do
+		if [[ $l =~ [?\&]token=([^\&[:space:]]+) ]]; then
+			t=${BASH_REMATCH[1]}
+			break
+		fi
+		[[ $l =~ ^[[:space:]]*([A-Za-z0-9._-]+)[[:space:]]*$ ]] && { t=${BASH_REMATCH[1]}; break; }
+	done < "$file"
+	[ -n "$t" ] || vw_die "no verification token in $file"
+	ret "$t"
+}
+
 fn vw_cmd(cmd = "", ...rest) {
 	local r h hf kdf i nm us q f t
-	local recovery grant tfa prov code cf why em re sflag key pub priv
+	local recovery grant tfa prov code cf why em re sflag key pub priv tok
 	local -a o provs
 	local -A tf
 
 	case $cmd in
 	register)
-		[ "${#rest[@]}" = 1 ] || vw_die "usage: vw register EMAIL" 2
+		[ "${#rest[@]}" = 1 ] || { [ "${#rest[@]}" = 3 ] && [ "${rest[1]}" = --token ]; } ||
+			vw_die "usage: vw register EMAIL [--token FILE]" 2
 		em=${rest[0],,}
 		re='^[^[:space:]"\\@]+@[^[:space:]"\\@]+$'
 		[[ $em =~ $re ]] || vw_die "not an email address: $em" 2
 		vw_acct
+		tok=
+		if [ "${#rest[@]}" = 3 ]; then
+			tok := vw_regtoken "${rest[2]}"
+		else
+			tok := vw_regverify "$em"
+		fi
 		# The password is one line of standard input, or asked for twice on
 		# a terminal; it is never an argument.
 		sflag=
 		{ [ -n "${VW_STDIN-}" ] || [ ! -t 0 ]; } && sflag=1
 		r := vwk new -e "$em" -k pbkdf2 -i "$VW_REGITER" ${sflag:+-s} || vw_die "the account's keys could not be made"
 		IFS=$'\t' read -r h key pub priv <<< "$r"
-		q="{\"email\":\"$em\",\"masterPasswordHash\":\"$h\",\"masterPasswordHint\":null,\"key\":\"$key\",\"keys\":{\"publicKey\":\"$pub\",\"encryptedPrivateKey\":\"$priv\"},\"kdf\":0,\"kdfIterations\":$VW_REGITER,\"kdfMemory\":null,\"kdfParallelism\":null}"
-		f := vw_url identity /accounts/register
-		vw_req POST "$f" "$q" "Content-Type: application/json" "Accept: application/json" > /dev/null
+		q="{\"email\":\"$em\",\"masterPasswordHash\":\"$h\",\"masterPasswordHint\":null,\"key\":\"$key\",\"keys\":{\"publicKey\":\"$pub\",\"encryptedPrivateKey\":\"$priv\"},\"kdf\":0,\"kdfIterations\":$VW_REGITER,\"kdfMemory\":null,\"kdfParallelism\":null"
+		if [ "$tok" = - ]; then
+			f := vw_url identity /accounts/register
+		else
+			q="$q,\"emailVerificationToken\":\"$tok\""
+			f := vw_url identity /accounts/register/finish
+		fi
+		vw_req POST "$f" "$q}" "Content-Type: application/json" "Accept: application/json" > /dev/null
 		echo "registered $em; log in with: vw login $em" >&2
 		;;
 	server)
@@ -703,7 +758,7 @@ fn vw_cmd(cmd = "", ...rest) {
 		[ -r "$VW_VAULT" ] && printf 'synced %(%F %T)T\n' "$(stat -c %Y "$VW_VAULT" 2> /dev/null || stat -f %m "$VW_VAULT" 2> /dev/null || echo 0)"
 		;;
 	*)
-		sed -n '3,22s/^# \{0,1\}//p' "$0" >&2
+		sed -n '3,26s/^# \{0,1\}//p' "$0" >&2
 		return 2
 		;;
 	esac
