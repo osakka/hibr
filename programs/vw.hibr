@@ -58,6 +58,8 @@ VW_BODY=
 VW_CODE=
 # Whether this command has opened the organisations' keys yet.
 VW_ORGSOPEN=
+# The organisations whose key did not open, by id: their items are left out.
+declare -gA VW_ORGBAD
 # The two-factor providers, by the protocol's own numbers
 # (vaultwarden src/db/models/two_factor.rs). A typed code answers 0, 1, 3
 # and 8; the rest want a browser, and are named rather than half-tried.
@@ -310,7 +312,7 @@ fn vw_orgbad(...pairs) {
 		vwk org "${VV["profile"]["privateKey"]}" "$id" "${pairs[j + 1]}" 2> /dev/null && continue
 		i=0
 		while [ -n "${VV["profile"]["organizations"][$i]["id"]+x}" ]; do
-			[ "${VV["profile"]["organizations"][$i]["id"]}" = "$id" ] &&
+			[ "${VV["profile"]["organizations"][$i]["id"]}" = "$id" ] && VW_ORGBAD["$id"]=1 &&
 				echo "vw: the key of organisation ${VV["profile"]["organizations"][$i]["name"]} ($id) does not open; its items are left out" >&2
 			i=$((i + 1))
 		done
@@ -334,6 +336,7 @@ fn vw_field(int i, path) {
 	[ -n "$v" ] && [ "$v" != null ] || return 1
 	if [ -n "$org" ] && [ "$org" != null ]; then
 		vw_orgs
+		[ -n "${VW_ORGBAD["$org"]+x}" ] && return 1
 		o=(-o "$org")
 	fi
 	[ -n "$k" ] && [ "$k" != null ] && o+=(-k "$k")
@@ -361,6 +364,7 @@ fn vw_colname(int i) {
 	local t
 
 	vw_orgs
+	[ -n "${VW_ORGBAD["${VV["collections"][$i]["organizationId"]}"]+x}" ] && return 1
 	t := vwk dec -o "${VV["collections"][$i]["organizationId"]}" "${VV["collections"][$i]["name"]}" || return 1
 	ret "$t"
 }
@@ -832,7 +836,7 @@ fn vw_cmd(cmd = "", ...rest) {
 		i=0
 		while [ -n "${VV["collections"][$i]["id"]+x}" ]; do
 			if [ -z "$fo" ] || [ "${VV["collections"][$i]["organizationId"]}" = "$fo" ]; then
-				nm := vw_colname "$i" || vw_die "a collection's name does not open"
+				if ! nm := vw_colname "$i"; then i=$((i + 1)); continue; fi
 				printf '%s\t%s\t%s\n' "${VV["collections"][$i]["id"]}" "${VV["collections"][$i]["organizationId"]}" "$nm"
 			fi
 			i=$((i + 1))

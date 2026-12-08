@@ -59,7 +59,6 @@ static int (*vw_pdec)(void *, unsigned char *, size_t *, const unsigned char *, 
 static int (*vw_pctrlstr)(void *, const char *, const char *);
 static void (*vw_pkfree)(void *);
 
-/* An organisation's key, opened from its RSA-wrapped form; held like the user key. */
 typedef struct {
 	char *id;
 	unsigned char k[VW_KEYLEN];

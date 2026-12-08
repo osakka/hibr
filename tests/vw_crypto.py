@@ -191,4 +191,18 @@ out, rc, err = vwk(OPEN + "vwk org '%s' O1 '%s'; vwk lock; vwk session new > /de
                    % (priv, owrap(o1), enc(b"one", o1)), PW + "\n")
 check("locking forgets the organisations' keys with the user key", out.endswith("st=1") and "one" not in out, (out, err))
 
-report(18)
+# The path the site takes: the pair vwk new made at registration, an
+# organisation key wrapped to its public half (as the server's owner does on
+# confirming a member), opened by vwk org; and a tampered MAC refused.
+from cryptography.hazmat.primitives.serialization import load_der_public_key as _ldpub
+npub = _ldpub(base64.b64decode(parts[2]))
+o5 = os.urandom(64)
+good = enc(b"site item", o5)
+bad = good[:-6] + ("AAAA==" if not good.endswith("AAAA==") else "BBBB==")
+out, rc, err = vwk("vwk hash %s -s > /dev/null; vwk open '%s'; vwk org '%s' O5 '%s' && vwk dec -o O5 '%s'; "
+                   "vwk dec -o O5 '%s'; echo st=$?" % (KDF, parts[1], parts[3], owrap(o5, pub=npub), good, bad),
+                   PW + "\n")
+check("an organisation key wrapped to the pair vwk new made opens, and a tampered MAC under it is refused",
+      out.split("\n") == ["site item", "st=1"], (out, err))
+
+report(19)

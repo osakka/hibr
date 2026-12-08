@@ -160,10 +160,11 @@ if "--org" in sys.argv or "--org-bad" in sys.argv:
              "enabled": True, "object": "profileOrganization"},
             {"id": O3, "name": "Pending", "key": None, "status": 1, "type": 2,
              "enabled": True, "object": "profileOrganization"}]
+    OK4 = os.urandom(64)
     if "--org-bad" in sys.argv:
         other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         ORGS.append({"id": "a0000000-0000-0000-0000-000000000004", "name": "Elsewhere",
-                     "key": wrap(other.public_key(), os.urandom(64)), "status": 2, "type": 2,
+                     "key": wrap(other.public_key(), OK4), "status": 2, "type": 2,
                      "enabled": True, "object": "profileOrganization"})
     C1, C2 = "b0000000-0000-0000-0000-000000000001", "b0000000-0000-0000-0000-000000000002"
     COLLS = [{"id": C1, "organizationId": O1, "name": enc("release", OK1), "object": "collectionDetails"},
@@ -186,6 +187,15 @@ if "--org" in sys.argv or "--org-bad" in sys.argv:
          "folderId": None, "key": None, "name": enc("Home router", OK2), "notes": None,
          "login": {"username": enc("admin", OK2), "password": enc("r0uter", OK2), "totp": None, "uris": []},
          "revisionDate": "2026-12-08T00:00:00Z"}]
+    if "--org-bad" in sys.argv:
+        O4, C4 = "a0000000-0000-0000-0000-000000000004", "b0000000-0000-0000-0000-000000000004"
+        COLLS.append({"id": C4, "organizationId": O4, "name": enc("theirs", OK4), "object": "collectionDetails"})
+        ORGCIPHERS.append(
+            {"id": "d0000000-0000-0000-0000-000000000004", "type": 1, "organizationId": O4, "collectionIds": [C4],
+             "folderId": None, "key": None, "name": enc("Their login", OK4), "notes": enc("theirs", OK4),
+             "login": {"username": enc("them", OK4), "password": enc("th31rs", OK4), "totp": None,
+                       "uris": [{"uri": enc("https://mail.example.com", OK4)}]},
+             "revisionDate": "2026-12-08T00:00:00Z"})
 TOKENS = {}
 # What /identity/accounts/register accepted, by email, as it was sent; GET /registered.
 REGS = {}

@@ -380,9 +380,18 @@ for bad in (False, True):
         out, rc, err = vw("list", env=E7)
         names = [l.split("\t")[1] for l in out.split("\n") if l]
         if bad:
-            check("an organisation whose key does not open is named, and everything else still reads",
-                  rc == 0 and err.count("Elsewhere") == 1 and "" not in names
-                  and "Release signing key" in names and "Example Mail" in names, (out, err))
+            check("an organisation whose key does not open is named once, its items left out, everything else read",
+                  rc == 0 and err.count("Elsewhere") == 1 and err.count("\n") == 0 and "" not in names
+                  and "Their login" not in names and "Release signing key" in names and "Example Mail" in names,
+                  (out, err))
+            out, rc, err = vw("collections", env=E7)
+            out2, rc2, err2 = vw("match", "mail.example.com", env=E7)
+            out3, rc3, err3 = vw("get", "password", "Forge agents", env=E7)
+            check("and collections, match and get go on past it, naming it once each",
+                  rc == 0 and [l.split("\t")[2] for l in out.split("\n") if l] == ["release", "household"]
+                  and rc2 == 0 and "Their login" not in out2 and "Example Mail" in out2
+                  and out3 == "f0rge-pw" and all(e.count("Elsewhere") == 1 for e in (err, err2, err3)),
+                  (out, err, out2, err2, out3, err3))
             continue
         check("vw list shows an organisation's items beside the account's own",
               names == ["Example Mail", "Bank", "Wifi", "Release signing key", "Forge agents", "Home router"]
@@ -421,4 +430,4 @@ for bad in (False, True):
         srv7.kill()
 
 shutil.rmtree(D, True)
-report(62)
+report(63)
