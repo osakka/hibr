@@ -4,7 +4,7 @@
 # vault (Gitea #71, ADR 0036): the server and account, whether it is
 # unlocked, when it locks itself, the PIN, syncing, and how long a copied
 # password stays on the clipboard. The vault's own settings -- the lock
-# timeout, the PIN -- are vw's, kept with the account; the rest are the
+# timeout, the PIN -- are hv's, kept with the account; the rest are the
 # desktop's (wm/vault.hibr).
 
 strict
@@ -53,15 +53,15 @@ fn cp_vwname(k, n) {
 
 fn cp_set_vwlock(int? id = "", int value = 0) {
 	CP_VWN=$value
-	dt_vwjob timeout cp_vwlockdone cp_vwlockjob
+	dt_hvjob timeout cp_vwlockdone cp_vwlockjob
 }
 
 # The job's side of setting the timeout.
-cp_vwlockjob() { dt_vw "" timeout "$CP_VWN"; }
+cp_vwlockjob() { dt_hv "" timeout "$CP_VWN"; }
 
 fn cp_vwlockdone(int n, int st) {
 	[ "$st" = 0 ] && return 0
-	local why=$DT_VWERR
+	local why=$DT_HVERR
 	if [ -z "$why" ]; then
 		why := dt_tr "The timeout could not be set"
 	fi
@@ -69,39 +69,39 @@ fn cp_vwlockdone(int n, int st) {
 }
 
 # The job's side of clearing the PIN.
-cp_vwpinjob() { dt_vw "" pin clear; }
+cp_vwpinjob() { dt_hv "" pin clear; }
 
 fn cp_vwpindone(int n, int st) {
 	[ "$st" = 0 ] && dt_notep low "The PIN is cleared"
 	return 0
 }
 fn cp_set_vwsyncevery(int? id = "", int value = 0) {
-	dt_set DT_VWSYNC "$value"
+	dt_set DT_HVSYNC "$value"
 }
 fn cp_set_vwclear(int? id = "", int value = 0) {
-	dt_set DT_VWCLEAR "$value"
+	dt_set DT_HVCLEAR "$value"
 }
 
 fn vaultset_rows(int w) {
 	local n=0 st v t e
 
-	st := dt_vwstate
+	st := dt_hvstate
 	if [ "$st" = absent ]; then
 		CP[$w][$n]["kind"]=info; CP[$w][$n]["text"]="Vault"
-		CP[$w][$n]["val"]="the vw command is not installed"; n=$((n + 1))
+		CP[$w][$n]["val"]="the hv command is not installed"; n=$((n + 1))
 		ret "$n"
 	fi
-	dt_vwacct
+	dt_hvacct
 	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Account"; n=$((n + 1))
 	CP[$w][$n]["kind"]=info; CP[$w][$n]["text"]="Server"
-	CP[$w][$n]["val"]=${DT_VWA["server"]:-none}
+	CP[$w][$n]["val"]=${DT_HVA["server"]:-none}
 	CP[$w][$n]["btns"]="login:Log In${GL[ellipsis]}"; n=$((n + 1))
 	CP[$w][$n]["kind"]=info; CP[$w][$n]["text"]="Email"
-	CP[$w][$n]["val"]=${DT_VWA["email"]:-not logged in}; n=$((n + 1))
+	CP[$w][$n]["val"]=${DT_HVA["email"]:-not logged in}; n=$((n + 1))
 	CP[$w][$n]["kind"]=info; CP[$w][$n]["text"]="Vault"
 	case $st in
 	unlocked)
-		e := dt_vwuntil
+		e := dt_hvuntil
 		v="Unlocked"
 		if [ "$e" -gt 0 ]; then
 			t := dt_clocktext "%H:%M" "$e"
@@ -120,15 +120,15 @@ fn vaultset_rows(int w) {
 	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Locking"; n=$((n + 1))
 	cp_vwnums locktime
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Lock After Unused"; CP[$w][$n]["key"]=locktime
-	cp_choice "$w" "$n" "${DT_VWA["timeout"]}" cp_set_vwlock "${CP_VWNUMS[@]}"
+	cp_choice "$w" "$n" "${DT_HVA["timeout"]}" cp_set_vwlock "${CP_VWNUMS[@]}"
 	CP[$w][$n]["vname"]=cp_vwlockname; n=$((n + 1))
 	v="None"
-	if [ "${DT_VWA["pin"]}" = 1 ]; then
+	if [ "${DT_HVA["pin"]}" = 1 ]; then
 		v="Set, until the vault locks"
-		[ "${DT_VWA["pinkeep"]}" = 1 ] && v="Set, kept after locking"
+		[ "${DT_HVA["pinkeep"]}" = 1 ] && v="Set, kept after locking"
 	fi
 	CP[$w][$n]["kind"]=info; CP[$w][$n]["text"]="PIN"; CP[$w][$n]["val"]=$v
-	if [ "${DT_VWA["pin"]}" = 1 ]; then
+	if [ "${DT_HVA["pin"]}" = 1 ]; then
 		CP[$w][$n]["btns"]="pin:Change${GL[ellipsis]} pinoff:Clear"
 	else
 		CP[$w][$n]["btns"]="pin:Set${GL[ellipsis]}"
@@ -136,21 +136,21 @@ fn vaultset_rows(int w) {
 	n=$((n + 1))
 	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Syncing"; n=$((n + 1))
 	v="Not since the desktop started"
-	if [ "$DT_VWJOB" = 1 ]; then
+	if [ "$DT_HVJOB" = 1 ]; then
 		v="Syncing${GL[ellipsis]}"
-	elif [ "$DT_VWSYNCED" -gt 0 ]; then
-		v := dt_clocktext "%H:%M" "$DT_VWSYNCED"
+	elif [ "$DT_HVSYNCED" -gt 0 ]; then
+		v := dt_clocktext "%H:%M" "$DT_HVSYNCED"
 	fi
 	CP[$w][$n]["kind"]=info; CP[$w][$n]["text"]="Last Synced"; CP[$w][$n]["val"]=$v
 	CP[$w][$n]["btns"]="syncnow:Sync Now"; n=$((n + 1))
 	cp_vwnums syncevery
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Sync Every"; CP[$w][$n]["key"]=syncevery
-	cp_choice "$w" "$n" "$DT_VWSYNC" cp_set_vwsyncevery "${CP_VWNUMS[@]}"
+	cp_choice "$w" "$n" "$DT_HVSYNC" cp_set_vwsyncevery "${CP_VWNUMS[@]}"
 	CP[$w][$n]["vname"]=cp_vwsyncname; n=$((n + 1))
 	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Copying"; n=$((n + 1))
 	cp_vwnums clear
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Clear the Clipboard After"; CP[$w][$n]["key"]=clear
-	cp_choice "$w" "$n" "$DT_VWCLEAR" cp_set_vwclear "${CP_VWNUMS[@]}"
+	cp_choice "$w" "$n" "$DT_HVCLEAR" cp_set_vwclear "${CP_VWNUMS[@]}"
 	CP[$w][$n]["vname"]=cp_vwclearname; n=$((n + 1))
 	ret "$n"
 }
@@ -159,24 +159,24 @@ fn vaultset_do(int? w = "", k = "", int? dir = "") {
 	local st
 
 	case $k in
-	login) dt_vwdialog login > /dev/null ;;
-	unlock) dt_vwdialog unlock > /dev/null ;;
-	lock) dt_vwlock; dt_notep low "The vault is locked" ;;
+	login) dt_hvdialog login > /dev/null ;;
+	unlock) dt_hvdialog unlock > /dev/null ;;
+	lock) dt_hvlock; dt_notep low "The vault is locked" ;;
 	pin)
-		st := dt_vwstate
+		st := dt_hvstate
 		if [ "$st" != unlocked ]; then
 			dt_note "Unlock the vault first: the PIN wraps its key"
 			return 0
 		fi
-		dt_vwdialog pin > /dev/null
+		dt_hvdialog pin > /dev/null
 		;;
-	pinoff) dt_vwjob pin cp_vwpindone cp_vwpinjob ;;
+	pinoff) dt_hvjob pin cp_vwpindone cp_vwpinjob ;;
 	syncnow)
-		if [ -z "$VW_SESSION" ]; then
+		if [ -z "$HV_SESSION" ]; then
 			dt_note "Unlock the vault first"
 			return 0
 		fi
-		dt_vwsyncnow 1
+		dt_hvsyncnow 1
 		;;
 	esac
 	return 0

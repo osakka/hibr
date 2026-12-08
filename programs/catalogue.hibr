@@ -54,7 +54,7 @@
 # request`, which NUL-terminates its answer), `json` reads the index with its
 # types, `archive` looks inside a bundle before anything is unpacked, and
 # `mkdir`, `rm` and `mv` place it. The desktop app is a window that runs this
-# as a child, the way the Vault accessory runs `vw`, so the manager works for
+# as a child, the way the Vault accessory runs `hv`, so the manager works for
 # someone who never starts the desktop.
 
 strict

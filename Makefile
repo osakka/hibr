@@ -48,7 +48,7 @@ MODS = $(B)/mods/sys.so $(B)/mods/http.so $(B)/mods/ls.so $(B)/mods/prompt.so \
        $(B)/mods/term.so $(B)/mods/hold.so $(B)/mods/img.so \
        $(B)/mods/lint.so $(B)/mods/db.so $(B)/mods/md.so $(B)/mods/pim.so $(B)/mods/html.so $(B)/mods/email.so $(B)/mods/math.so $(B)/mods/web.so \
        $(B)/mods/dav.so $(B)/mods/media.so $(B)/mods/auth.so $(B)/mods/csv.so $(B)/mods/lines.so $(B)/mods/uni.so $(B)/mods/lang.so $(B)/mods/hcal.so $(B)/mods/salat.so \
-       $(B)/mods/vw.so $(B)/mods/archive.so $(B)/mods/mermaid.so \
+       $(B)/mods/archive.so $(B)/mods/mermaid.so \
        $(B)/mods/pdf.so $(B)/mods/fetch.so $(B)/mods/webserve.so $(B)/mods/copy.so \
        $(B)/mods/proctab.so $(B)/mods/contain.so $(B)/mods/frames.so $(B)/mods/inspect.so \
        $(B)/mods/dirwatch.so $(B)/mods/dbus.so $(B)/mods/varwatch.so $(B)/mods/zygote.so \
@@ -238,9 +238,6 @@ $(B)/mods/salat.so: mods/salat/salat.c mods/jsondir.c mods/jsondir.h include/hib
 $(B)/mods/bytes.so: mods/bytes.c mods/b64.c mods/b64.h mods/sha256.c mods/sha256.h include/hibr.h | $(B)/mods
 	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ mods/bytes.c mods/b64.c mods/sha256.c
 
-$(B)/mods/vw.so: mods/vw/vw.c mods/b64.c mods/b64.h include/hibr.h | $(B)/mods
-	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ mods/vw/vw.c mods/b64.c $(DLLIB)
-
 # The inflate is mods/inflate.c, the prompt module's own, shared rather than
 # written twice (Gitea #102), with mods/inftab.c beside it for the tables
 # the encoder reads as well.
@@ -425,10 +422,6 @@ endif
 		> $(DESTDIR)$(PREFIX)/share/applications/hibr-open.desktop
 	install -m 644 packaging/xdg/hibr-mimeapps.list \
 		$(DESTDIR)$(PREFIX)/share/applications/hibr-mimeapps.list
-	install -m 644 programs/vw.hibr $(DESTDIR)$(SHAREDIR)/vw.hibr
-	sed 's|@SHAREDIR@|$(SHAREDIR)|' tools/vw-launcher.in \
-		> $(DESTDIR)$(PREFIX)/bin/vw
-	chmod 755 $(DESTDIR)$(PREFIX)/bin/vw
 # contacts reads the desktop's lib/pim.hibr from desktop/lib beside it, the
 # same place in the tree and installed.
 	install -m 644 programs/contacts.hibr $(DESTDIR)$(SHAREDIR)/contacts.hibr
@@ -487,7 +480,7 @@ endif
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/hibr $(DESTDIR)$(PREFIX)/bin/desktop \
-		$(DESTDIR)$(PREFIX)/bin/vw $(DESTDIR)$(SHAREDIR)/vw.hibr \
+		\
 		$(DESTDIR)$(PREFIX)/bin/contacts $(DESTDIR)$(SHAREDIR)/contacts.hibr \
 		$(DESTDIR)$(PREFIX)/bin/catalogue \
 		$(DESTDIR)$(SHAREDIR)/catalogue.hibr \

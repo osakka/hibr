@@ -290,6 +290,66 @@ fn dt_hoverwant(int id, on) {
 	dt_rtsend tell dt_hoverwant "$id" "$on"
 }
 
+# Told to the desktop, wm/vault.hibr.
+fn dt_hv(input, ...args) {
+	dt_rtsend tell dt_hv "$input" "${args[@]}"
+}
+
+# Asked of the desktop, wm/vault.hibr.
+dt_hvacct() {
+	dt_rtsend ask dt_hvacct "$@"
+}
+
+# Told to the desktop, wm/vault.hibr.
+fn dt_hvcopy(field, id) {
+	dt_rtsend tell dt_hvcopy "$field" "$id"
+}
+
+# Told to the desktop, wm/vault.hibr.
+fn dt_hvdialog(mode) {
+	dt_rtsend tell dt_hvdialog "$mode"
+}
+
+# Told to the desktop, wm/vault.hibr.
+fn dt_hvfill(win = "") {
+	dt_rtsend tell dt_hvfill "$win"
+}
+
+# Asked of the desktop, wm/vault.hibr.
+fn dt_hvget(field, id) {
+	dt_rtsend ask dt_hvget "$field" "$id" && ret -k
+}
+
+# Told to the desktop, wm/vault.hibr.
+fn dt_hvjob(tag, then, f, ...vars) {
+	dt_rtsend tell dt_hvjob "$tag" "$then" "$f" "${vars[@]}"
+}
+
+# Told to the desktop, wm/vault.hibr.
+dt_hvlock() {
+	dt_rtsend tell dt_hvlock "$@"
+}
+
+# Asked of the desktop, wm/vault.hibr.
+fn dt_hvmatch(host) {
+	dt_rtsend ask dt_hvmatch "$host" && ret -k
+}
+
+# Told to the desktop, wm/vault.hibr.
+fn dt_hvpick(host, callback) {
+	dt_rtsend tell dt_hvpick "$host" "$callback"
+}
+
+# Asked of the desktop, wm/vault.hibr.
+dt_hvstate() {
+	dt_rtsend ask dt_hvstate "$@" && ret -k
+}
+
+# Told to the desktop, wm/vault.hibr.
+fn dt_hvsyncnow(int hand = 0) {
+	dt_rtsend tell dt_hvsyncnow "$hand"
+}
+
 # Told to the desktop, wm/hold.hibr.
 fn dt_identify(name, int row, int col, int rows, int cols) {
 	dt_rtsend tell dt_identify "$name" "$row" "$col" "$rows" "$cols"
@@ -713,66 +773,6 @@ dt_trash() {
 # Declared to the desktop, wm/menus.hibr.
 dt_trashask() {
 	dt_rtsend declare dt_trashask "$@"
-}
-
-# Told to the desktop, wm/vault.hibr.
-fn dt_vw(input, ...args) {
-	dt_rtsend tell dt_vw "$input" "${args[@]}"
-}
-
-# Asked of the desktop, wm/vault.hibr.
-dt_vwacct() {
-	dt_rtsend ask dt_vwacct "$@"
-}
-
-# Told to the desktop, wm/vault.hibr.
-fn dt_vwcopy(field, id) {
-	dt_rtsend tell dt_vwcopy "$field" "$id"
-}
-
-# Told to the desktop, wm/vault.hibr.
-fn dt_vwdialog(mode) {
-	dt_rtsend tell dt_vwdialog "$mode"
-}
-
-# Told to the desktop, wm/vault.hibr.
-fn dt_vwfill(win = "") {
-	dt_rtsend tell dt_vwfill "$win"
-}
-
-# Asked of the desktop, wm/vault.hibr.
-fn dt_vwget(field, id) {
-	dt_rtsend ask dt_vwget "$field" "$id" && ret -k
-}
-
-# Told to the desktop, wm/vault.hibr.
-fn dt_vwjob(tag, then, f, ...vars) {
-	dt_rtsend tell dt_vwjob "$tag" "$then" "$f" "${vars[@]}"
-}
-
-# Told to the desktop, wm/vault.hibr.
-dt_vwlock() {
-	dt_rtsend tell dt_vwlock "$@"
-}
-
-# Asked of the desktop, wm/vault.hibr.
-fn dt_vwmatch(host) {
-	dt_rtsend ask dt_vwmatch "$host" && ret -k
-}
-
-# Told to the desktop, wm/vault.hibr.
-fn dt_vwpick(host, callback) {
-	dt_rtsend tell dt_vwpick "$host" "$callback"
-}
-
-# Asked of the desktop, wm/vault.hibr.
-dt_vwstate() {
-	dt_rtsend ask dt_vwstate "$@" && ret -k
-}
-
-# Told to the desktop, wm/vault.hibr.
-fn dt_vwsyncnow(int hand = 0) {
-	dt_rtsend tell dt_vwsyncnow "$hand"
 }
 
 # Told to the desktop, wm/wallpaper.hibr.

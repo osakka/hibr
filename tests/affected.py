@@ -77,9 +77,7 @@ SUITE_MODS = {
     "uni_shape": ["uni"],
     "hcal_icu": ["hcal"],
     "salat_adhan": ["salat"],
-    "vw_crypto": ["vw"],
-    "vw": ["vw", "dav"],
-    "vault": ["vw", "dav"],
+    "vault": ["dav"],
     "sixel": ["console", "img", "media"],
     "kitgfx": ["console", "img"],
     "pdfapp": ["pdf", "img", "console"],
@@ -294,8 +292,6 @@ def path_suites(path, req, prov, where, desk=None, since=None):
             return {"webserve"}, "the directory webserve's suite logs in against"
         if n == "idlepass.py":
             return set(), "a check run alone, after the gate"
-    if path == "programs/vw.hibr":
-        return {"vw", "vault", "run.sh"}, "the vw command"
     if path == "programs/contacts.hibr":
         return {"contactscmd", "run.sh"}, "the contacts command"
     if path == "programs/catalogue.hibr":

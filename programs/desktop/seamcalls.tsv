@@ -143,11 +143,11 @@ wm/strip.hibr	134	cs_relist	dt_prefixfn	_shown	strip_shown	status	tested	push
 wm/strip.hibr	181	cs_modtoggle	dt_appfn	"$f"	strip:sfn	none	-	tell
 wm/strip.hibr	537	dt_stripdraw	dt_prefixfn	_draw	strip_draw	none	-	push
 wm/strip.hibr	584	cs_press	dt_prefixfn	_click	strip_click	none	-	tell
-wm/vault.hibr	169	dt_vwjobdone	dt_appfn	"$then"	handed	none	-	ask
-wm/vault.hibr	421	dt_vwpick	dt_appfn	"$callback"	handed	none	-	ask
+wm/vault.hibr	169	dt_hvjobdone	dt_appfn	"$then"	handed	none	-	ask
+wm/vault.hibr	421	dt_hvpick	dt_appfn	"$callback"	handed	none	-	ask
 wm/vault.hibr	514	vwp_choose	dt_appfn	"$cb"	handed	status	tail	ask
 wm/vault.hibr	537	dt_signhost	dt_appfn	"${DT[$id]["signin"]}"	_signin	value	:=	ask
-wm/vault.hibr	586	dt_vwfilled	dt_appfn	"$cb"	_signfill	none	-	tell
+wm/vault.hibr	586	dt_hvfilled	dt_appfn	"$cb"	_signfill	none	-	tell
 wm/windows.hibr	68	dt_new	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
 wm/windows.hibr	198	dt_del	dt_appfn	${DT[$id]["close"]}	_close	none	-	ask
 wm/windows.hibr	1205	dt_closereq	dt_wincall	"$cb"	_canclose	status	tested	ask

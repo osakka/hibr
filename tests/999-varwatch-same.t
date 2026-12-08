@@ -20,7 +20,7 @@ echo "the same value again: $? X=$X"
 M["a"]=1
 echo "the same key value again: $? a=${M["a"]}"
 
-d=${TMPDIR:-/tmp}/hibr-vw-$$
+d=${TMPDIR:-/tmp}/hibr-hv-$$
 mkdir -p "$d"
 cat > "$d/w.hibr" <<'S'
 X=6

@@ -48,7 +48,7 @@ Options: `--prefix DIR` (default `/usr/local`), `--yes`, `--quiet`,
    |---|---|
    | `bin/hibr` | the shell |
    | `bin/desktop` | a launcher for the desktop |
-   | `bin/catalogue`, `bin/vw`, `bin/contacts` | the catalogue, the vault client and the address book's command ([contacts.md](contacts.md)), each a hibr script under `share/hibr/` |
+   | `bin/catalogue`, `bin/contacts` | the catalogue and the address book's command ([contacts.md](contacts.md)), each a hibr script under `share/hibr/` |
    | `lib/hibr/*.so` | the modules, and the manifest |
    | `share/hibr/desktop/` | the window manager, its apps and accessories: what `packaging/ships` lists and what those bring (below); `make install SHIP=all` places every one, and `make install-extras` only the ones the default leaves out |
    | `share/applications/hibr-open.desktop`, `hibr-mimeapps.list` | so that in a hibr session `xdg-open` hands a folder, file or link to the running desktop (0.99.494) |
@@ -123,7 +123,7 @@ key signs the apt, dnf and pacman repositories.
 
 A package installs under `/usr`: the shell in `/usr/bin`, its modules in
 `/usr/lib/hibr`, the manual pages and the desktop beside them, the
-`desktop`, `catalogue`, `vw`, `contacts` and `please` commands, the root helpers and
+`desktop`, `catalogue`, `contacts` and `please` commands, the root helpers and
 the polkit policy, and two PAM files: `/etc/pam.d/hibr`, which the screen
 lock checks a password with, and `/etc/pam.d/hibr-login`, the login
 screen's. The login screen's own systemd unit, `hibr-login@.service`,

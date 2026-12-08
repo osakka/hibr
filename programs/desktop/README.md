@@ -2362,7 +2362,7 @@ away, or one click in the Catalogue window.
 | `mail` | mail, laid out like Gmail and kept offline: IMAP with push and labels, POP3, SMTP -- see Mail above |
 | `tasks` | every process, name, CPU% and memory, sorted by either (`c`, `m`); Task > Show, or `w`, lists everyone's, only yours or only this desktop's -- the desktop and what it has started, which is its terminals' shells and their programs; `x` ends the selected one, `shift-x` forces it |
 | `modman` | **Modules**: every module the module path can offer, loaded or not -- its version, whether it is loaded, the interface it offers and the builtins it adds, with the selected one's description and path below, which is what a list has no room for. Enter loads or unloads, `l` and `u` do one each, `r` scans again. Two things it refuses, and says why on that same line before anything is pressed: the console, pty, term and hold, because the desktop is drawn and held through them; and any loaded module that offers an interface, because another module may be holding its table and `mod drop` would leave it pointing into an unloaded object. It reads `mod avail`'s own answer, which names and describes a module without ever running its init |
-| `catalogue` | **Catalogue**: the catalogue in a window, the `catalogue` command with a window around it the way the Vault accessory is a window around `vw`. A tree, one branch per kind, each saying how many it holds, with the bundles in a section of their own at the top -- one opens like a folder, a row for each member, and removing one asks first; a tick marks what you already have and the reload glyph what has a newer version waiting. `tab` or `/` searches, `i`, `u` and `x` install, update and remove, `r` reads an entry's own page, `f5` fetches the index again. Every fetch is a job, so the desktop goes on drawing while the network takes its time. It reads `catalogue list -j`, never the columns `catalogue` prints for a person: one answer, rather than one of them parsing the other's layout. Not called *Applications*, which is already the submenu of every app you can open |
+| `catalogue` | **Catalogue**: the catalogue in a window, the `catalogue` command with a window around it the way the Vault accessory is a window around `hv`. A tree, one branch per kind, each saying how many it holds, with the bundles in a section of their own at the top -- one opens like a folder, a row for each member, and removing one asks first; a tick marks what you already have and the reload glyph what has a newer version waiting. `tab` or `/` searches, `i`, `u` and `x` install, update and remove, `r` reads an entry's own page, `f5` fetches the index again. Every fetch is a job, so the desktop goes on drawing while the network takes its time. It reads `catalogue list -j`, never the columns `catalogue` prints for a person: one answer, rather than one of them parsing the other's layout. Not called *Applications*, which is already the submenu of every app you can open |
 
 ## System apps and Applications
 
@@ -2420,18 +2420,18 @@ Contacts and Vault in `apps/` itself, from the catalogue:
 
 ## Passwords
 
-With the `vw` command installed (see [mods/vw](../../mods/vw/README.md)),
+With the `hv` command installed (the hibr-vault package),
 the **Vault** accessory reads a Bitwarden or Vaultwarden vault: type to find
 an item, then Password, Username or Code puts it on the clipboard, which
 clears itself after a while -- a copied password is never written to the
-clipboard history. Nothing decrypted is kept: every read runs `vw` as a
+clipboard history. Nothing decrypted is kept: every read runs `hv` as a
 child, and the keys stay in its own module.
 
 The vault is unlocked once for the whole desktop, with the master password
 or a PIN, and **Control Panel > Vault** holds the rest: the server and
 account, Log In, Lock, how long it stays unlocked, the PIN, how often it
 syncs, and how long a copied password stays on the clipboard. Unlocking
-exports `VW_SESSION`, so a Terminal window opened afterwards can use `vw`
+exports `HV_SESSION`, so a Terminal window opened afterwards can use `hv`
 too; Lock, or the timeout, ends it everywhere. The vault is kept here
 encrypted, so everything but a sync works with no network.
 

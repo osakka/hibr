@@ -3,14 +3,17 @@
 
     python3 tests/vault.py [path-to-hibr]
 
-Against tests/bwserve.py, the stand-in server: log in from the Vault
+Against hibr-vault's tests/bwserve.py, the stand-in server: log in from the Vault
 window, a wrong password first; find an item; copy its password and its
 username, which reach the terminal's clipboard but never the clipboard
 history, and leave it again when their time is up; sync through the
 desktop's own exported session; lock; and in a new desktop unlock again,
 offline, from the vault kept here. Every run has config, data, state and
 runtime folders of its own. Needs Python's cryptography package for the
-stand-in server; skips, saying so, without it.
+stand-in server, and a hibr-vault checkout beside this one (HV_SRC,
+default ../hibr-vault) for the hv command, its module and that server --
+the client is its own package since 0.99.600; skips, saying so, without
+either.
 """
 import base64, os, re, shutil, subprocess, sys, tempfile, time, urllib.request, json
 
@@ -28,10 +31,28 @@ except ImportError:
 if len(sys.argv) > 1:
     sx.HIBR = os.path.abspath(sys.argv[1])
 HERE = os.path.dirname(os.path.abspath(__file__))
+HV = os.path.abspath(os.environ.get("HV_SRC") or tree("../hibr-vault"))
+HVSO = os.path.join(HV, "build", "hv.so")
+if os.path.isdir(HV) and not os.path.exists(HVSO):
+    subprocess.run(["make", "-s", "-C", HV, "HIBR_SRC=" + tree(".")], capture_output=True)
+if not (os.path.exists(HVSO) and os.path.exists(os.path.join(HV, "scripts", "hv.hibr"))):
+    print("vault: no hibr-vault checkout built at %s (HV_SRC), nothing driven" % HV)
+    print("0 passed, 0 failed")
+    sys.exit(0)
+BWSERVE = os.path.join(HV, "tests", "bwserve.py")
 SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
 D = tempfile.mkdtemp(prefix="hibr-vault-")
-ENV = {"XDG_CONFIG_HOME": os.path.join(D, "c"), "XDG_DATA_HOME": os.path.join(D, "d"),
-       "XDG_RUNTIME_DIR": os.path.join(D, "r"), "XDG_STATE_HOME": os.path.join(D, "s")}
+
+
+def hvenv(d):
+    """A run's own folders, and the hv command and module from the checkout."""
+    return {"XDG_CONFIG_HOME": os.path.join(d, "c"), "XDG_DATA_HOME": os.path.join(d, "d"),
+            "XDG_RUNTIME_DIR": os.path.join(d, "r"), "XDG_STATE_HOME": os.path.join(d, "s"),
+            "HV_SCRIPT": os.path.join(HV, "scripts", "hv.hibr"),
+            "HIBR_MODPATH": os.path.join(HV, "build") + ":" + (os.environ.get("HIBR_TESTMODS") or tree("build/mods"))}
+
+
+ENV = hvenv(D)
 PW = "correct horse battery staple"
 CLIPFILE = os.path.join(D, "s", "hibr", "clipboard.json")
 
@@ -39,7 +60,7 @@ CLIPFILE = os.path.join(D, "s", "hibr", "clipboard.json")
 def session(tag, pre="", post=""):
     sess = os.path.join(D, tag + ".hibr")
     open(sess, "w").write("%s%s\n. %s\ndt_regload %s\ndt_regload %s\n%s\ndt_open\ndt_new Vault 20 64 1 2 vault\ndt_run\ndt_close\n" % (
-        load("console", "vw", "dav"), pre, tree("programs/desktop/desktop.hibr"),
+        load("console", HVSO, "dav"), pre, tree("programs/desktop/desktop.hibr"),
         tree("programs/desktop/apps/vault.hibr"),
         tree("programs/desktop/control-panel/vaultset.hibr"), post))
     return Term(sess, rows=30, cols=100, settle=1.5, env=ENV)
@@ -80,11 +101,11 @@ def stats(port):
     return json.load(urllib.request.urlopen("http://127.0.0.1:%d/stats" % port))
 
 
-srv = subprocess.Popen([sys.executable, os.path.join(HERE, "bwserve.py")], stdout=subprocess.PIPE, text=True)
+srv = subprocess.Popen([sys.executable, BWSERVE], stdout=subprocess.PIPE, text=True)
 port = int(srv.stdout.readline().split()[1])
 URL = "http://127.0.0.1:%d" % port
 try:
-    t = session("first", "DT_VWCLEAR=2")
+    t = session("first", "DT_HVCLEAR=2")
     try:
         sc = look(t)
         check("with no account the Vault offers to log in", sc.find("No vault yet") and sc.find("Log In"), sc)
@@ -114,7 +135,7 @@ try:
         t.keys([b"\t", b"\t", b"\r"])
         c = clipn(t, n)
         check("the Username button copies the username", c[-1:] == ["pat"], c)
-        # DT_VWCLEAR=2, and the ticker that clears it runs after a frame --
+        # DT_HVCLEAR=2, and the ticker that clears it runs after a frame --
         # so this waits for the clipboard to be set again, with nothing in
         # it, rather than for two seconds to have passed.
         n = len(c)
@@ -134,7 +155,7 @@ try:
         check("File > Sync Now syncs through the session the desktop exported", ok, stats(port))
         t.keys([b"\x1b[21~", b"\x1b[C", b"l"])
         sc = waitfor(t, "The vault is locked.")
-        sess = os.path.join(D, "r", "hibr-vw-%d" % os.getuid(), "session")
+        sess = os.path.join(D, "r", "hibr-hv-%d" % os.getuid(), "session")
         check("File > Lock locks it, for every shell: the session is gone",
               sc.find("The vault is locked.") and not os.path.exists(sess), sc)
     finally:
@@ -162,7 +183,7 @@ finally:
 
 # --- a login picked for a site (the Browser's fill, Gitea #474) ----------
 #
-# dt_vwpick on a locked vault opens the unlock dialog and goes on from
+# dt_hvpick on a locked vault opens the unlock dialog and goes on from
 # there; several logins for the site are offered in the vault's picker, the
 # same host first; one is handed back without asking.
 PICK = os.path.join(D, "pick")
@@ -175,7 +196,7 @@ vt_picktick() {
 	[ -r %s ] || return 0
 	read -r h < %s
 	rm -f %s
-	dt_vwpick "$h" vt_picked
+	dt_hvpick "$h" vt_picked
 }
 dt_ticker vt_picktick
 vt_srvtick() {
@@ -265,16 +286,15 @@ check("nothing decrypted, nor the password, was written anywhere", not leak, lea
 # --- two-factor, from the desktop's own box (Gitea #156) ---------------------
 #
 # The box cannot know the account has two-factor on until it tries, so the
-# Code field is not there to begin with: vw leaves with status 4, and that
+# Code field is not there to begin with: hv leaves with status 4, and that
 # number -- not its English -- is what grows the field. The password is kept
 # for the second round, since the same grant is posted again with the code
 # beside it.
-srv2 = subprocess.Popen([sys.executable, os.path.join(HERE, "bwserve.py"), "--2fa", "0"],
+srv2 = subprocess.Popen([sys.executable, BWSERVE, "--2fa", "0"],
                         stdout=subprocess.PIPE, text=True)
 port2 = int(srv2.stdout.readline().split()[1])
 D2 = tempfile.mkdtemp(prefix="hibr-vault2-")
-ENV = {"XDG_CONFIG_HOME": os.path.join(D2, "c"), "XDG_DATA_HOME": os.path.join(D2, "d"),
-       "XDG_RUNTIME_DIR": os.path.join(D2, "r"), "XDG_STATE_HOME": os.path.join(D2, "s")}
+ENV = hvenv(D2)
 D = D2
 try:
     t = session("tfa")

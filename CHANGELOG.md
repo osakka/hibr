@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.99.600
+
+**The vault client is its own package now, hibr-vault, and it is called `hv`** (owner, 2026-12-08)
+
+`vw` has moved out of hibr into its own repository and package, built the way longwire and wiretap are. Everything is renamed, and nothing is kept under the old names:
+- the command `vw` is now `hv`;
+- the module is `hv.so`, its builtin `hvk`;
+- the session variable is `HV_SESSION`;
+- the folders are `~/.config/hibr/hv` and `~/.local/share/hibr/hv`.
+
+So log in once more with `hv server URL`, then `hv login EMAIL`. hibr-vault 1.0.0 is already in the apt, dnf and pacman repositories and needs hibr 0.99.599. The hibr package recommends it. An upgrade does not install a new Recommends, so the first upgrade from a hibr that had `vw` says where it went.
+
+- **What left hibr:** `mods/vw`, `programs/vw.hibr`, the `vw` launcher, and the tests that are hibr-vault's now: `tests/vw.py`, `tests/vw_crypto.py` and the stand-in server `tests/bwserve.py`.
+- **The desktop's vault, renamed:** `wm/vault.hibr`, the Vault accessory, Control Panel > Passwords, and the Server and Mail Account dialogs now run `hv`. The seam the Browser fills sign-ins through is `dt_hv*` (`dt_hvmatch`, `dt_hvget`, `dt_hvpick` …). That is a deliberate break of the app interface, admitted in `tools/appcalls.py`'s `BREAKS`.
+- **The Browser:** until it follows, Fill Sign-In from Vault is off. The fill is gated on `dt_has`, so the Browser keeps working; only that action is off. The hibr-browser session takes it from here.
+- **Where the desktop finds `hv`:** `HV_SCRIPT` first, then `/usr/share/hibr-vault/hv.hibr`, then `/usr/local/share/hibr-vault/hv.hibr`.
+- **The session key:** `hv login` and `hv unlock` print it only to a terminal, so a tool capturing their output never logs it (odin's finding on the site's vault). The desktop asks for it with `--export`.
+- **Tests:** `tests/vault.py` drives the Vault accessory against a hibr-vault checkout beside this one (`HV_SRC`, default `../hibr-vault`). Without one it says so and drives nothing. It passes 30 of 30.
+- **Catalogue entries:** Vault 1.0.4, Mail 2.5.9 (its account pane fills from the vault) and Arabic 3.99.25.
+
 ## 0.99.599
 
 **`vw login` with the password on a pipe, and no crash without a terminal**

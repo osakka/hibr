@@ -732,7 +732,7 @@ fn mlad_signin(int id) {
 		h=${MLAD[$id]["email"]}
 		case $h in *@*) h=${h##*@} ;; *) h= ;; esac
 	fi
-	h := dt_vwhost "$h"
+	h := dt_hvhost "$h"
 	[ -n "$h" ] || return 1
 	ret "$h"
 }

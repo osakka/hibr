@@ -2005,38 +2005,38 @@ dt_upsession	desktop_windows desktop_pictures desktop_session apps_write native 
 dt_urlpath	desktop_windows apps_more
 dt_vernewer	desktop_basics desktop_windows desktop_pictures desktop_session apps_write apps_more vault native traymod upgrade hostfail hostparts zygote
 dt_verolder	desktop_windows apps_more scopes upgrade
-dt_vw	vault
-dt_vwacct	apps_panel apps_panes vault
-dt_vwbar	desktop_basics desktop_windows desktop_pictures desktop_session apps_panel apps_panes apps_reach apps_office apps_write apps_core apps_more uifuzz scopes mailapp contacts contactscmd calapp dav sound net bt vault holdpix hostpix native rtchan onset stale audience appseam inputlat mermaid pdfapp menuedit shots archives traymod upgrade saverload superdrag hoverwant hosted hostfail hostmenus hostkinds hostparts hostedit hostconv hostfield zygote isolation widgetroles keepawake natscale
-dt_vwcopy	vault
-dt_vwdialog	vault
-dt_vwdirs	vault
-dt_vwerrs	vault
-dt_vwfill	vault
-dt_vwfilled	vault
-dt_vwforget	desktop_basics desktop_windows desktop_pictures desktop_session apps_panel apps_panes apps_reach apps_office apps_write apps_core apps_more uifuzz scopes mailapp contacts contactscmd calapp dav sound net bt vault holdpix hostpix native rtchan onset stale audience appseam inputlat mermaid pdfapp menuedit shots archives traymod upgrade saverload superdrag hoverwant hosted hostfail hostmenus hostkinds hostparts hostedit hostconv hostfield zygote isolation widgetroles keepawake natscale
-dt_vwget	vault
-dt_vwhost	mailapp dav vault
-dt_vwjob	vault
-dt_vwjobdone	vault
-dt_vwjobrun	vault
-dt_vwlist	vault
-dt_vwlistdone	vault
-dt_vwlistjob	vault
-dt_vwlock	vault
-dt_vwlockjob	vault
-dt_vwlogin	vault
-dt_vwmatch	vault
-dt_vwpick	vault
-dt_vwstate	apps_panel apps_panes scopes vault
-dt_vwsyncdone	vault
-dt_vwsyncjob	vault
-dt_vwsyncnow	vault
-dt_vwtake	vault
-dt_vwtick	desktop_basics desktop_windows desktop_pictures desktop_session apps_panel apps_panes apps_reach apps_office apps_write apps_core apps_more uifuzz scopes mailapp contacts contactscmd calapp dav sound net bt vault holdpix hostpix native rtchan onset stale audience appseam inputlat mermaid pdfapp menuedit shots archives traymod upgrade saverload superdrag hoverwant hosted hostfail hostmenus hostkinds hostparts hostedit hostconv hostfield zygote isolation widgetroles keepawake natscale
-dt_vwunlock	vault
-dt_vwuntil	vault
-dt_vwwhy	vault
+dt_hv	vault
+dt_hvacct	apps_panel apps_panes vault
+dt_hvbar	desktop_basics desktop_windows desktop_pictures desktop_session apps_panel apps_panes apps_reach apps_office apps_write apps_core apps_more uifuzz scopes mailapp contacts contactscmd calapp dav sound net bt vault holdpix hostpix native rtchan onset stale audience appseam inputlat mermaid pdfapp menuedit shots archives traymod upgrade saverload superdrag hoverwant hosted hostfail hostmenus hostkinds hostparts hostedit hostconv hostfield zygote isolation widgetroles keepawake natscale
+dt_hvcopy	vault
+dt_hvdialog	vault
+dt_hvdirs	vault
+dt_hverrs	vault
+dt_hvfill	vault
+dt_hvfilled	vault
+dt_hvforget	desktop_basics desktop_windows desktop_pictures desktop_session apps_panel apps_panes apps_reach apps_office apps_write apps_core apps_more uifuzz scopes mailapp contacts contactscmd calapp dav sound net bt vault holdpix hostpix native rtchan onset stale audience appseam inputlat mermaid pdfapp menuedit shots archives traymod upgrade saverload superdrag hoverwant hosted hostfail hostmenus hostkinds hostparts hostedit hostconv hostfield zygote isolation widgetroles keepawake natscale
+dt_hvget	vault
+dt_hvhost	mailapp dav vault
+dt_hvjob	vault
+dt_hvjobdone	vault
+dt_hvjobrun	vault
+dt_hvlist	vault
+dt_hvlistdone	vault
+dt_hvlistjob	vault
+dt_hvlock	vault
+dt_hvlockjob	vault
+dt_hvlogin	vault
+dt_hvmatch	vault
+dt_hvpick	vault
+dt_hvstate	apps_panel apps_panes scopes vault
+dt_hvsyncdone	vault
+dt_hvsyncjob	vault
+dt_hvsyncnow	vault
+dt_hvtake	vault
+dt_hvtick	desktop_basics desktop_windows desktop_pictures desktop_session apps_panel apps_panes apps_reach apps_office apps_write apps_core apps_more uifuzz scopes mailapp contacts contactscmd calapp dav sound net bt vault holdpix hostpix native rtchan onset stale audience appseam inputlat mermaid pdfapp menuedit shots archives traymod upgrade saverload superdrag hoverwant hosted hostfail hostmenus hostkinds hostparts hostedit hostconv hostfield zygote isolation widgetroles keepawake natscale
+dt_hvunlock	vault
+dt_hvuntil	vault
+dt_hvwhy	vault
 dt_wall	desktop_basics desktop_windows desktop_pictures desktop_session apps_panel apps_panes apps_reach apps_office apps_write apps_core apps_more uifuzz scopes mailapp contacts contactscmd calapp dav sound net bt vault holdpix hostpix native rtchan onset stale audience appseam inputlat mermaid pdfapp menuedit shots archives traymod upgrade saverload superdrag hoverwant hosted hostfail hostmenus hostkinds hostparts hostedit hostconv hostfield zygote isolation widgetroles keepawake natscale
 dt_wallbad	desktop_pictures desktop_session
 dt_wallcells	desktop_pictures desktop_session apps_panel apps_panes uifuzz holdpix shots
@@ -3035,13 +3035,13 @@ vaultset_rows	apps_panel apps_panes
 versions_rows	apps_panel apps_panes scopes
 vp_read	apps_panel apps_panes scopes
 vp_scan	apps_panel apps_panes scopes
-vwd_close	vault
-vwd_do	vault
-vwd_done	vault
-vwd_draw	vault
-vwd_job	vault
-vwd_key	vault
-vwd_order	vault
+hvd_close	vault
+hvd_do	vault
+hvd_done	vault
+hvd_draw	vault
+hvd_job	vault
+hvd_key	vault
+hvd_order	vault
 vwp_choose	vault
 vwp_close	vault
 vwp_draw	vault

@@ -104,8 +104,8 @@ DT_TITLEALIGN	4	0	wm/settings.hibr	shared
 DT_TITLEBAR	4	0	wm/settings.hibr	shared
 DT_TITLEBARS	4	0	wm/settings.hibr	shared
 DT_VER	4	0	desktop.hibr	shared
-DT_VWA	4	0	wm/vault.hibr	shared
-DT_VWJOB	4	0	wm/vault.hibr	shared
+DT_HVA	4	0	wm/vault.hibr	shared
+DT_HVJOB	4	0	wm/vault.hibr	shared
 DT_WALLIMGMODE	4	0	wm/picmode.hibr	shared
 DT_WINTRANS	4	0	wm/settings.hibr	shared
 DT_WS	4	0	wm/workspaces.hibr	shared
@@ -291,11 +291,11 @@ DT_TREESTYLE	2	0	widgets/tree.hibr	shared
 DT_TREESTYLES	2	0	widgets/tree.hibr	local
 DT_UPNEW	2	0	wm/restart.hibr	shared
 DT_UPSESSION	2	0	wm/restart.hibr	shared
-DT_VWCLEAR	2	0	wm/vault.hibr	shared
-DT_VWERR	2	0	wm/vault.hibr	shared
-DT_VWITEMS	2	0	wm/vault.hibr	shared
-DT_VWSYNC	2	0	wm/vault.hibr	shared
-DT_VWSYNCED	2	0	wm/vault.hibr	shared
+DT_HVCLEAR	2	0	wm/vault.hibr	shared
+DT_HVERR	2	0	wm/vault.hibr	shared
+DT_HVITEMS	2	0	wm/vault.hibr	shared
+DT_HVSYNC	2	0	wm/vault.hibr	shared
+DT_HVSYNCED	2	0	wm/vault.hibr	shared
 DT_WALLDIMG	2	0	wm/wallpaper.hibr	shared
 DT_WALLDMODE	2	0	wm/wallpaper.hibr	shared
 DT_WALLDPIC	2	0	wm/wallpaper.hibr	shared
@@ -312,7 +312,7 @@ TB_EC	2	0	widgets/textarea.hibr	local
 TB_ER	2	0	widgets/textarea.hibr	local
 TB_SC	2	0	widgets/textarea.hibr	local
 TB_SR	2	0	widgets/textarea.hibr	local
-VW_SESSION	2	0	wm/vault.hibr	shared
+HV_SESSION	2	0	wm/vault.hibr	shared
 BG	1	0	wm/glyphs.hibr	local
 CP_MSLIDE	1	0	widgets/rows.hibr	local
 DTW_C	1	0	wm/winfacts.hibr	local

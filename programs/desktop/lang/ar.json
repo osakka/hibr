@@ -1,6 +1,6 @@
 {
  "dir": "rtl",
- "version": "3.99.24",
+ "version": "3.99.25",
  "language": "ar",
  "name": "العربية",
  "plural": "ar",
@@ -1033,7 +1033,7 @@
   "The vault is synced": "تمت مزامنة الخزنة",
   "The vault is unlocked": "فُتحت الخزنة",
   "The vault was locked meanwhile": "أُقفلت الخزنة في هذه الأثناء",
-  "The vw command is not installed.": "الأمر vw غير مثبّت.",
+  "The hv command is not installed.": "الأمر hv غير مثبّت.",
   "Theme": "السمة",
   "There is a theme called %s already": "توجد سمة باسم %s بالفعل",
   "There is no file %s": "لا يوجد ملف %s",

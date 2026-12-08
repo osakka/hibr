@@ -770,7 +770,7 @@ fn dsv_click(int? id = "", int? r = "", int? c = "", btn = "") {
 fn dsv_signin(int id) {
 	local h
 
-	h := dt_vwhost "${DSV[$id]["url"]}"
+	h := dt_hvhost "${DSV[$id]["url"]}"
 	[ -n "$h" ] || return 1
 	ret "$h"
 }

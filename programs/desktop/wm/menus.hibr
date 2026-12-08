@@ -637,7 +637,7 @@ dt_editmenu() {
 	local sh
 	if [ -n "$who" ] && sh := dt_signhost "$who"; then
 		dt_sep
-		dt_item "Fill Sign-In" l dt_vwfill
+		dt_item "Fill Sign-In" l dt_hvfill
 		dt_rowaccel "${DT_KEYS["signin"]}"
 	fi
 }

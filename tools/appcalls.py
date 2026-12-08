@@ -47,22 +47,22 @@ for _n in """dt_log dt_cut dt_rep dt_isdbl dt_dblclear dt_shortname dt_procfull
         dt_cellpx dt_imgpix dt_imggfx dt_imgm dt_imgwill dt_wallimgmode dt_sysdir
         dt_holdsess dt_ploc dt_pname dt_pnext dt_ptime dt_ptimes dt_watchstart
         dt_watchstop dt_watchlines dt_buson dt_busoff dt_keepstate dt_needs
-        dt_vwstate dt_vwcopy dt_vwlock dt_vwacct dt_vwuntil dt_vwjob dt_vw dt_vwget
-        dt_vwpick dt_vwhost dt_vwmatch dt_vwsyncnow dt_signmark dt_pwlocal
+        dt_hvstate dt_hvcopy dt_hvlock dt_hvacct dt_hvuntil dt_hvjob dt_hv dt_hvget
+        dt_hvpick dt_hvhost dt_hvmatch dt_hvsyncnow dt_signmark dt_pwlocal
         dt_pwitems dt_size dt_fieldedit dt_edit dt_isblank dt_jobname
         dt_isdark dt_hoveron dt_natcell dt_kblabel dt_keyphases dt_appnames
         dt_stale dt_passmark""".split():
     OVERRIDE[_n] = "local"
 # The vault is the desktop's: one lock state, one child running `vw`, so
 # unlocking in Vault unlocks the Browser's fill too. Its state is pushed
-# to read (dt_vwuntil, dt_vwhost: wm/vaultfacts.hibr); everything else is
+# to read (dt_hvuntil, dt_hvhost: wm/vaultfacts.hibr); everything else is
 # asked of it.
-for _n in """dt_vwstate dt_vwcopy dt_vwlock dt_vwacct dt_vwjob dt_vw dt_vwget
-        dt_vwpick dt_vwmatch dt_vwsyncnow dt_vwfill dt_blank""".split():
+for _n in """dt_hvstate dt_hvcopy dt_hvlock dt_hvacct dt_hvjob dt_hv dt_hvget
+        dt_hvpick dt_hvmatch dt_hvsyncnow dt_hvfill dt_blank""".split():
     OVERRIDE[_n] = "request"
 # What changes the desktop itself: asked of it, never done in the app.
 for _n in """dt_changed dt_fopsave dt_fopundo dt_trash dt_fileop dt_locof dt_loccan
-        dt_location dt_locdo dt_locjob dt_context_open dt_panelpane dt_vwdialog dt_chromeoff
+        dt_location dt_locdo dt_locjob dt_context_open dt_panelpane dt_hvdialog dt_chromeoff
         dt_imepre dt_imekey dt_imeflush
         dt_pointer dt_pointerlock dt_ptrlockcan dt_hoverwant dt_sbauto dt_sbcall dt_tile
         dt_place dt_openlink dt_progload dt_progsave dt_deskscan dt_dnd dt_pwdo
@@ -387,8 +387,8 @@ def flips(rows):
 # is conditional -- a title changed, a note on an error, a bell -- or waits on
 # the openers being declared data (dt_isbundle, dt_locof, dt_loccan).
 # 40 with Browser 2.59 (0.99.561): its one-time code fill (bw_otptick >
-# dt_vwget) asks only once a login's code field is found, and its vault
-# state (bw_bar > bw_vaultstate > dt_vwstate) asked each draw of a page with
+# dt_hvget) asks only once a login's code field is found, and its vault
+# state (bw_bar > bw_vaultstate > dt_hvstate) asked each draw of a page with
 # a sign-in form and is kept, refreshed on a timer, from Browser 2.59.1.
 FRAMEASKS = 40
 
@@ -548,6 +548,20 @@ def nextver():
 # names another tag, or a row that did not change, fails as stale -- an
 # exception never outlives the break it admits (ADR 0050).
 BREAKS = {
+    "dt_vw": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwacct": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwcopy": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwdialog": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwfill": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwget": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwhost": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwjob": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwlock": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwmatch": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwpick": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwstate": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwsyncnow": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
+    "dt_vwuntil": ("v0.99.599", "the vault client left hibr for hibr-vault and is hv: the seam is dt_hv* (owner, 2026-12-08)"),
 }
 
 

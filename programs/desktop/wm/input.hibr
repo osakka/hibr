@@ -235,7 +235,7 @@ dt_mouse() {
 			if [ "$1" = left ] && [ -n "${DT[$id]["signin"]}" ] &&
 			   p := dt_hit "$id" $((mr - wr)) $((mc - wa)) &&
 			   [ "$p" = dt-signin ]; then
-				dt_vwfill "$id" || true
+				dt_hvfill "$id" || true
 				return 0
 			fi
 			mo=${DT[$id]["mouse"]}
@@ -1512,7 +1512,7 @@ fn dt_event(k) {
 	# Fill Sign-In, the same way: only a window with a sign-in form of its
 	# own takes it, so the Browser's own fill on the same key still works.
 	if [ -z "$pa" ] && [ -n "$DT_FOCUS" ] && [ -n "${DT[$DT_FOCUS]["signin"]}" ] &&
-	   dt_keyis signin "$k" && dt_vwfill; then
+	   dt_keyis signin "$k" && dt_hvfill; then
 		return 0
 	fi
 	if [ -z "$pa" ]; then

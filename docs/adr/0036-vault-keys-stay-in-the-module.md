@@ -1,6 +1,10 @@
 # 0036 — A vault's keys stay in the module; the client is a script
 
-Status: accepted
+Status: accepted. The client left hibr in 0.99.600 for its own repository
+and package, hibr-vault, and is called `hv` there -- the module `hv.so`
+with `hvk`, the script `hv.hibr` (owner, 2026-12-08); this record keeps
+the names it was written with. Writing items, which the Alternatives below
+refuse, was approved the same day and lands there (hibr Gitea #703).
 
 ## Context
 

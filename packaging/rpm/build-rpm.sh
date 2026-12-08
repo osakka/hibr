@@ -106,7 +106,6 @@ fi
 /usr/bin/hibr
 /usr/bin/desktop
 /usr/bin/catalogue
-/usr/bin/vw
 /usr/bin/contacts
 /usr/bin/please
 /usr/lib/hibr

@@ -123,8 +123,6 @@ python3 tests/pim.py          pim, and dav's CalDAV and CardDAV side
 python3 tests/mail.py         email, against tests/mailserve.py
 python3 tests/dav.py          dav, against tests/davserve.py
 python3 tests/fetch.py        fetch, against tests/fetchserve.py
-python3 tests/vw_crypto.py    the vw module's crypto, against Bitwarden's formats
-python3 tests/vw.py           the vw command, against tests/bwserve.py
 python3 tests/archive.py      archive, against real tarballs, zips and disc images
 python3 tests/mermaid.py      mermaid, the properties every drawing must have
 python3 tests/appmgr.py       the catalogue, against a stand-in index and a copy on disk
@@ -140,7 +138,7 @@ tree; and `contain.py` tries each way out of the contain module that a
 Sheet formula would take.
 
 The stand-ins (`mailserve.py`, `davserve.py`, `fetchserve.py`,
-`bwserve.py`) are servers, not suites, and so are
+hibr-vault's `bwserve.py`, which `vault.py` uses) are servers, not suites, and so are
 `frameserve.py`, Blit's frame socket at wire version 5, which refuses what Blit refuses (`old` for a Blit before 0.3.74, `v3` to import dmabuf frames, `nodma` for none; an `INPUT` route refused ENOENT for no such socket, EACCES for a socket the uid does not own, EBUSY for a second),
 `natserve.py`, Blit's compositor for programs, and `trayitem.py`, a program's
 tray item and its menu on the session bus;

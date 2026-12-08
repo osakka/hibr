@@ -142,7 +142,7 @@ Architecture: $ARCH
 Maintainer: osakka <osakka@gmail.com>
 Installed-Size: $size
 Depends: libc6 (>= $glibc)
-Recommends: libpng16-16t64 | libpng16-16, libturbojpeg0, pkexec, libdbus-1-3
+Recommends: libpng16-16t64 | libpng16-16, libturbojpeg0, pkexec, libdbus-1-3, hibr-vault
 Suggests: libssl3 | libssl1.1, libargon2-1, libavformat62 | libavformat61 | libavformat60 | libavformat59, xvfb, libpoppler-glib8, libldap2 | libldap-2.5-0, blit-compositor (>= 0.3.74)
 Conflicts: pleaser
 Breaks: hibr-retro (<< 0.1.8), hibr-browser (<< 0.5.29), longwire (<< 0.5.40), blit (<< 0.3.74)
@@ -189,6 +189,13 @@ if [ "$1" = configure ] && [ ! -d /usr/share/hibr/desktop/apps ]; then
 	echo "hibr: the shipped copies away, so this is how they come back."
 	echo "hibr: The command was called \`apps\` in 0.99.194 and is"
 	echo "hibr: \`catalogue\` now; there is no \`apps\` any more."
+fi
+# The vault client left in 0.99.600 for a package of its own, hibr-vault,
+# and is called hv; an upgrade does not install a new Recommends, so say
+# where it went, once, to anybody upgrading from a hibr that had vw.
+if [ "$1" = configure ] && [ -n "${2-}" ] && dpkg --compare-versions "$2" lt 0.99.600 && ! command -v hv > /dev/null; then
+	echo "hibr: vw, the Bitwarden/Vaultwarden client, is its own package now and"
+	echo "hibr: is called hv:  apt install hibr-vault   (then hv server URL, hv login EMAIL)"
 fi
 EOF
 cat > "$STAGE/DEBIAN/postrm" <<'EOF'

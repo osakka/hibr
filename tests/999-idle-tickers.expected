@@ -11,7 +11,7 @@ a bare desktop runs 16 tickers a pass:
   dt_ctlpoll
   dt_hudtick
   dt_ptick
-  dt_vwtick
+  dt_hvtick
   dt_kbtick
   dt_pktick
   dt_nattick
@@ -28,7 +28,7 @@ with this tree loaded, 16:
   dt_ctlpoll
   dt_hudtick
   dt_ptick
-  dt_vwtick
+  dt_hvtick
   dt_kbtick
   dt_pktick
   dt_nattick

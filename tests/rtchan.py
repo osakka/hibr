@@ -850,8 +850,8 @@ check("a file is sent the registries it reads and those the shared functions it 
       (files.get("?"), sorted(n for n in files if n.isupper())))
 ku, unknown = hello_from("/elsewhere/apps/nobody-read-this.hibr")
 check("a file the survey never read is sent every registry but a secret",
-      "DT_CH" in unknown and "DT_NOTEHIST" in unknown and "VW_SESSION" not in unknown and "DT_VWITEMS" not in unknown,
-      sorted(n for n in unknown if n.startswith(("DT_CH", "DT_NOTE", "VW", "DT_VW"))))
+      "DT_CH" in unknown and "DT_NOTEHIST" in unknown and "HV_SESSION" not in unknown and "DT_HVITEMS" not in unknown,
+      sorted(n for n in unknown if n.startswith(("DT_CH", "DT_NOTE", "VW", "DT_HV"))))
 bari = result('echo "${DT_BARI["app"]["c"]-}" > %s.pend' % SAID)
 kt, tray = hello_from("/elsewhere/menubar/tray.hibr")
 bj = pyjson.loads(tray.get("DT_BARI", "{}") or "{}")
@@ -885,28 +885,28 @@ check("an app's own process sees an app registered after its hello", got.startsw
 # reaches the next reader: a secret, so the unknown connections do not count.
 def items(d):
     try:
-        return " ".join(pyjson.loads(d.get("DT_VWITEMS", "[]") or "[]"))
+        return " ".join(pyjson.loads(d.get("DT_HVITEMS", "[]") or "[]"))
     except ValueError:
         return "?"
 
 
 k1, v1 = hello_from("/elsewhere/apps/vault.hibr")
-do('DT_VWITEMS=(first)')
+do('DT_HVITEMS=(first)')
 s1 = lines_in(k1, 1.5)
 k1.close()
 t.collect(0.5)
-do('DT_VWITEMS=(second)')
+do('DT_HVITEMS=(second)')
 t.collect(0.3)
-do('DT_VWITEMS=(first)')
+do('DT_HVITEMS=(first)')
 k2, v2 = hello_from("/elsewhere/apps/vault.hibr")
-do('DT_VWITEMS=(second)')
+do('DT_HVITEMS=(second)')
 s2 = lines_in(k2, 1.5)
 check("a registry changed with no reader connected, and back, reaches the next reader",
       items(s1) == "first" and items(v2) == "first" and items(s2) == "second",
-      (s1, v2.get("DT_VWITEMS"), s2))
+      (s1, v2.get("DT_HVITEMS"), s2))
 for k in (kf, ku, kt, k2):
     k.close()
-do('DT_VWITEMS=()')
+do('DT_HVITEMS=()')
 # A launch is good for DT_RTLAUNCHSECS: a token never spent goes void, and
 # one spent after its time is refused.
 do('DT_RTLAUNCHSECS=1')
@@ -942,8 +942,8 @@ do('''json parse DT_CH["990"] '{"text":"sneaky"}' ''')
 sneak = rawlines(ks, 3, b"sneaky")[0]
 # A file is sent what its parts read: a bundle's members share its process.
 kv, vlt = hello_from("/elsewhere/apps/vault.hibr")
-check("a file is sent the registries its parts read", "DT_VWERR" in vlt and "VW_SESSION" in vlt,
-      (vlt.get("?"), sorted(n for n in vlt if n.startswith(("DT_VW", "VW_")))))
+check("a file is sent the registries its parts read", "DT_HVERR" in vlt and "HV_SESSION" in vlt,
+      (vlt.get("?"), sorted(n for n in vlt if n.startswith(("DT_HV", "VW_")))))
 kv.close()
 
 

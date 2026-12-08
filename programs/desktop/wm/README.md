@@ -29,7 +29,7 @@ The app interface's own files, beside `state`, `glyphs`, `lang`, `locale`,
 | `namefacts.hibr` | what things are called, for a list or a button: an opener (`dt_openertitle`), a note's action (`dt_notehist_what`), every app (`dt_appnames`) |
 | `wallfacts.hibr` | what the wallpaper comes to on this terminal, `dt_walldrawn` |
 | `prayerfacts.hibr` | the next prayer as the bar says it, `dt_pbar`, from `prayertimes.hibr`'s times |
-| `vaultfacts.hibr` | when the vault locks itself (`dt_vwuntil`, from the file in the shared `DT_VWRUN`) and the host a sign-in address names (`dt_vwhost`); nothing that reads the session key |
+| `vaultfacts.hibr` | when the vault locks itself (`dt_hvuntil`, from the file in the shared `DT_HVRUN`) and the host a sign-in address names (`dt_hvhost`); nothing that reads the session key |
 | `orders.hibr` | the lists a person arranges, as they stand: the bar's items (`dt_barlist`, and `dt_barreading` for the Menu Bar pane), the Control Strip's modules (`cs_ordered`) and the title bar's buttons (`dt_btnlist`), each answered in a list of the process's own |
 | `servers.hibr` | the WebDAV servers a person has set up, and whether a path is on one |
 | `picmode.hibr` | how a picture is drawn here: pixels, half blocks or characters |

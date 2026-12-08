@@ -8,13 +8,13 @@
 
 strict
 
-app vault "The Bitwarden or Vaultwarden vault's items, found by typing" 1.0.3
+app vault "The Bitwarden or Vaultwarden vault's items, found by typing" 1.0.4
 # part: control-panel/vaultset.hibr
 
 command -v dt_app > /dev/null && dt_app vault "Vault" 20 64 once "⚿"
 
 declare -gA VLT
-# The items the find text matches, as indices into DT_VWITEMS.
+# The items the find text matches, as indices into DT_HVITEMS.
 VLT_M=()
 
 fn vault_open(int id, ...rest) {
@@ -30,7 +30,7 @@ fn vault_match(int id) {
 	local q=${VLT[$id]["find"],,} i=0 it nm us x
 
 	VLT_M=()
-	for it in "${DT_VWITEMS[@]}"; do
+	for it in "${DT_HVITEMS[@]}"; do
 		IFS=$'\t' read -r nm x us <<< "$it"
 		if [ -z "$q" ] || [[ ${nm,,} == *"$q"* || ${us,,} == *"$q"* ]]; then
 			VLT_M+=("$i")
@@ -46,7 +46,7 @@ fn vault_sel(int id) {
 	vault_match "$id"
 	[ "${#VLT_M[@]}" -gt 0 ] || return 1
 	[ "$s" -lt "${#VLT_M[@]}" ] || s=$((${#VLT_M[@]} - 1))
-	IFS=$'\t' read -r nm x us <<< "${DT_VWITEMS[${VLT_M[$s]}]}"
+	IFS=$'\t' read -r nm x us <<< "${DT_HVITEMS[${VLT_M[$s]}]}"
 	ret "$x"
 }
 
@@ -54,12 +54,12 @@ fn vault_draw(int id, int h, int w, int row, int col) {
 	local st f=${VLT[$id]["focus"]} r n s top vis uw nw i it nm x us line e
 
 	dt_wclear "$id"
-	st := dt_vwstate
+	st := dt_hvstate
 	console pen "$DT_INK" "$DT_FACE"
 	case $st in
 	absent)
 		console pen "$DT_DIM" "$DT_FACE"
-		dt_tput "$id" 2 2 "The vw command is not installed."
+		dt_tput "$id" 2 2 "The hv command is not installed."
 		return 0
 		;;
 	none)
@@ -70,10 +70,10 @@ fn vault_draw(int id, int h, int w, int row, int col) {
 		return 0
 		;;
 	locked)
-		dt_vwacct
+		dt_hvacct
 		dt_tput "$id" 2 2 "The vault is locked."
 		console pen "$DT_DIM" "$DT_FACE"
-		dt_tput "$id" 3 2 "${DT_VWA["email"]}"
+		dt_tput "$id" 3 2 "${DT_HVA["email"]}"
 		VLT[$id]["focus"]=unlock
 		dt_dlgbtns "$id" "$h" "$w" unlock unlock "Unlock${GL[ellipsis]}"
 		return 0
@@ -104,7 +104,7 @@ fn vault_draw(int id, int h, int w, int row, int col) {
 	r=3
 	if [ "$n" = 0 ]; then
 		console pen "$DT_DIM" "$DT_FACE"
-		if [ "${#DT_VWITEMS[@]}" = 0 ]; then
+		if [ "${#DT_HVITEMS[@]}" = 0 ]; then
 			dt_tput "$id" "$r" 2 "The vault is empty."
 		else
 			dt_tput "$id" "$r" 2 "Nothing matches."
@@ -112,7 +112,7 @@ fn vault_draw(int id, int h, int w, int row, int col) {
 	fi
 	i=$top
 	while [ "$i" -lt "$n" ] && [ "$r" -lt $((3 + vis)) ]; do
-		it=${DT_VWITEMS[${VLT_M[$i]}]}
+		it=${DT_HVITEMS[${VLT_M[$i]}]}
 		IFS=$'\t' read -r nm x us <<< "$it"
 		line := str pad " ${nm:0:$((nw - 1))}" "$nw"
 		e := str pad "${us:0:$((uw - 1))}" "$uw"
@@ -129,15 +129,15 @@ fn vault_draw(int id, int h, int w, int row, int col) {
 		r=$((r + 1))
 		i=$((i + 1))
 	done
-	e := dt_vwuntil
+	e := dt_hvuntil
 	console pen "$DT_DIM" "$DT_FACE"
-	if [ "$DT_VWJOB" = 1 ]; then
+	if [ "$DT_HVJOB" = 1 ]; then
 		line="Syncing${GL[ellipsis]}"
 	elif [ "$e" -gt 0 ]; then
 		line := dt_clocktext "%H:%M" "$e"
-		line := dt_tr "%s items, unlocked until %s" "${#DT_VWITEMS[@]}" "$line"
+		line := dt_tr "%s items, unlocked until %s" "${#DT_HVITEMS[@]}" "$line"
 	else
-		line := dt_tr "%s items" "${#DT_VWITEMS[@]}"
+		line := dt_tr "%s items" "${#DT_HVITEMS[@]}"
 	fi
 	dt_tput "$id" $((h - 2)) 2 "${line:0:$((w - 4))}"
 	dt_dlgbtns "$id" "$h" "$w" "$f" pass Password user Username code Code lock Lock
@@ -148,10 +148,10 @@ VLT_ORDER=(find pass user code lock)
 fn vault_key(int id, k) {
 	local f=${VLT[$id]["focus"]} d onb=1 res st n x
 
-	st := dt_vwstate
+	st := dt_hvstate
 	case $st in
-	none) [ "$k" = enter ] && dt_vwdialog login > /dev/null; return 0 ;;
-	locked) [ "$k" = enter ] && dt_vwdialog unlock > /dev/null; return 0 ;;
+	none) [ "$k" = enter ] && dt_hvdialog login > /dev/null; return 0 ;;
+	locked) [ "$k" = enter ] && dt_hvdialog unlock > /dev/null; return 0 ;;
 	unlocked) ;;
 	*) return 1 ;;
 	esac
@@ -210,25 +210,25 @@ fn vault_do(int id, what) {
 	local x
 
 	case $what in
-	login) dt_vwdialog login > /dev/null; return 0 ;;
-	unlock) dt_vwdialog unlock > /dev/null; return 0 ;;
-	lock) dt_vwlock; dt_notep low "The vault is locked"; return 0 ;;
+	login) dt_hvdialog login > /dev/null; return 0 ;;
+	unlock) dt_hvdialog unlock > /dev/null; return 0 ;;
+	lock) dt_hvlock; dt_notep low "The vault is locked"; return 0 ;;
 	esac
 	if ! x := vault_sel "$id"; then
 		dt_notep low "Nothing is selected"
 		return 0
 	fi
 	case $what in
-	pass) dt_vwcopy password "$x" ;;
-	user) dt_vwcopy username "$x" ;;
-	code) dt_vwcopy totp "$x" ;;
+	pass) dt_hvcopy password "$x" ;;
+	user) dt_hvcopy username "$x" ;;
+	code) dt_hvcopy totp "$x" ;;
 	esac
 	return 0
 }
 
 vault_menus() {
 	dt_menu "File"
-	dt_item "Sync Now" s dt_vwsyncnow 1
+	dt_item "Sync Now" s dt_hvsyncnow 1
 	dt_item "Lock" l vault_lockmenu
 	dt_sep
 	dt_item "Close Window" w dt_close_focused
@@ -241,7 +241,7 @@ vault_menus() {
 
 # Lock from the menu.
 vault_lockmenu() {
-	dt_vwlock
+	dt_hvlock
 	dt_notep low "The vault is locked"
 }
 

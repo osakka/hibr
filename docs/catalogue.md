@@ -1,7 +1,7 @@
 # The catalogue
 
 `catalogue` fetches, verifies and places what the desktop runs. It is
-installed as a command of its own, the way `vw` is, so it works for somebody who never
+installed as a command of its own, the way `contacts` is, so it works for somebody who never
 starts the desktop.
 
 It is also the **only** route for everything the package does not ship. A
@@ -911,7 +911,7 @@ screen saver, a window of any shape — and is described in
 
 **Catalogue**, on the hibr menu, is this command with a window around
 it — `programs/desktop/system/catalogue.hibr`, the way the Vault accessory
-is a window around `vw`. Anything one can do the other can, because there
+is a window around `hv`. Anything one can do the other can, because there
 is one implementation: the window runs `catalogue` as a child and never
 has a catalogue of its own. It is not called *Applications*: that is
 already the submenu of every app you can open, and two rows of one name on

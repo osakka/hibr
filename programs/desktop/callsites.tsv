@@ -19,7 +19,7 @@ desktop	wm/native.hibr	296	dt_natver	v := "$b" --version 2> /dev/null
 local	wm/powerlist.hibr	47	dt_pwlocal	o=$("$DT_PWCTL" show-session "$XDG_SESSION_ID" -p Remote -p Seat 2> /dev/null)
 desktop	wm/recover.hibr	83	dt_supervise	"$HIBR" "$DT_SELF0" "${DT_SELFARGS[@]}" 2>&"$DT_ERR"
 desktop	wm/recover.hibr	85	dt_supervise	"$HIBR" "$DT_SELF0" "${DT_SELFARGS[@]}"
-desktop	wm/restart.hibr	842	dt_updcheck	v=$("$HIBR" -c 'echo "$HIBR_VERSION"' 2> /dev/null)
+desktop	wm/restart.hibr	844	dt_updcheck	v=$("$HIBR" -c 'echo "$HIBR_VERSION"' 2> /dev/null)
 desktop	wm/rtkinds.hibr	1109	dt_rvbfn	DT_RTFROM=$c "$@"
 desktop	wm/rtserve.hibr	1372	dt_rtmsg	DT_CALLER=$who DT_RTFROM=$c "${a[1]}" "${a[@]:2}" || dt_log "app runtime: $who's ${a[1]} failed"
 desktop	wm/rtserve.hibr	1463	dt_rtanswer	x := "$name" "${args[@]}"
@@ -28,8 +28,8 @@ desktop	wm/rtview.hibr	692	dt_rvthenrun	"${w[@]}"
 desktop	wm/rtview.hibr	1322	dt_rvappfn	"$f" "${args[@]}" && ret -k
 window	wm/seam.hibr	50	dt_appfn	dt_appfn() { local DT_CALLER=$1; ${DT_RTHOST[$1]+dt_rvappfn} "${@:2}" && ret -k; }
 desktop	wm/settings.hibr	780	dt_set	"$f"
-desktop	wm/vault.hibr	108	dt_vw	DT_VWOUT=$(printf '%s\n' "$input" | VW_STDIN=1 "$HIBR" "$DT_VWCMD" "${args[@]}" 2> "$ef")
-desktop	wm/vault.hibr	110	dt_vw	DT_VWOUT=$(VW_STDIN=1 "$HIBR" "$DT_VWCMD" "${args[@]}" 2> "$ef" < /dev/null)
-desktop	wm/vault.hibr	151	dt_vwjobrun	"$f" > /dev/null 2>&1
-desktop	wm/vault.hibr	352	dt_vwget	v=$(VW_STDIN=1 "$HIBR" "$DT_VWCMD" get "$field" "$id" 2> "$ef" < /dev/null) # fork: a password reaches the clipboard through a pipe, never a job's file; one vw reading one item, on a click
-desktop	wm/vault.hibr	370	dt_vwmatch	out=$(VW_STDIN=1 "$HIBR" "$DT_VWCMD" match "$host" 2> "$ef" < /dev/null)
+desktop	wm/vault.hibr	113	dt_hv	DT_HVOUT=$(printf '%s\n' "$input" | HV_STDIN=1 "$HIBR" "$DT_HVCMD" "${args[@]}" 2> "$ef")
+desktop	wm/vault.hibr	115	dt_hv	DT_HVOUT=$(HV_STDIN=1 "$HIBR" "$DT_HVCMD" "${args[@]}" 2> "$ef" < /dev/null)
+desktop	wm/vault.hibr	156	dt_hvjobrun	"$f" > /dev/null 2>&1
+desktop	wm/vault.hibr	357	dt_hvget	v=$(HV_STDIN=1 "$HIBR" "$DT_HVCMD" get "$field" "$id" 2> "$ef" < /dev/null) # fork: a password reaches the clipboard through a pipe, never a job's file; one hv reading one item, on a click
+desktop	wm/vault.hibr	375	dt_hvmatch	out=$(HV_STDIN=1 "$HIBR" "$DT_HVCMD" match "$host" 2> "$ef" < /dev/null)
