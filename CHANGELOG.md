@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.99.597
+
+**`vw register` makes a Vaultwarden account (Gitea #701)**
+
+`vw register EMAIL` creates an account on the configured server, so an account can be made without a browser. The master password is one line of standard input, or is asked for twice at a terminal; it is never an argument.
+
+`vwk new` makes the new account's keys in the module and keeps none of them:
+- the master key: PBKDF2-SHA256 at 600,000 iterations, Vaultwarden's own default;
+- the user key, wrapped under the master key;
+- an RSA-2048 pair, its private half wrapped under the user key. The pair needs OpenSSL 3.
+
+The request carries only those wrapped keys and the password hash, posted to `/identity/accounts/register`. A server with sign-ups off refuses it and says so. `vw register` does not log in; run `vw login EMAIL` afterwards.
+
+`tests/bwserve.py`'s stand-in server now checks a registration's fields, and `tests/vw.py` and `tests/vw_crypto.py` cover it. Logging in with an API key, organisations and their collections, members, attachments and Sends are still not supported (`mods/vw/README.md`).
+
 ## 0.99.596
 
 **A terminal scrolling costs the display less (Gitea #418)**
