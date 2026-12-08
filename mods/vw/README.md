@@ -18,8 +18,13 @@ vw login EMAIL [--recovery] log in, sync, and unlock
 vw unlock [--pin]           unlock -- offline, from the vault kept here
 vw lock                     forget the key
 vw sync                     fetch the vault again
-vw list [TEXT]              id, name and user of every item, or those with TEXT
+vw list [--org ORG] [--collection C] [TEXT]
+                            id, name and user of every item -- your own and
+                            your organisations' -- or those with TEXT
+vw orgs                     the organisations you belong to: id and name
+vw collections [ORG]        the collections you may read: id, organisation, name
 vw get password|username|login|totp|notes|uri|item NAME-OR-ID
+vw get field FIELD NAME-OR-ID   a custom field's value
 vw match HOST               the logins for a site: name, id and user, the same
                             host first
 vw pin set [--keep]|clear   a PIN to unlock with; --keep survives a restart
@@ -76,7 +81,8 @@ with it, the PIN alone unlocks until it is cleared.
 | `vwk hash -e EMAIL -k pbkdf2\|argon2 -i N [-m MiB -p P] [-s]` | read the master password (from the terminal, or one line of standard input with `-s`), derive the master key and keep it; the result is the master password hash the server is sent |
 | `vwk new -e EMAIL -k pbkdf2\|argon2 -i N [-m MiB -p P] [-s]` | a new account's keys, for `vw register`: read the master password (twice on a terminal, once with `-s`), make the user key and wrap it under the master key, make an RSA-2048 pair, wrap its private half (PKCS#8) under the user key. Prints `HASH TAB WRAPPED-USER-KEY TAB PUBLIC-KEY TAB WRAPPED-PRIVATE-KEY` -- the four things a registration sends, none of them a key in the clear -- and keeps nothing. The RSA pair needs OpenSSL 3 (`EVP_PKEY_Q_keygen`) |
 | `vwk open ENCKEY` | open the account's key with the master key just derived, and forget the master key |
-| `vwk dec [-k ITEMKEY] TEXT`, `vwk enc [-k ITEMKEY] TEXT` | decrypt or encrypt one EncString, with the vault's key or an item's own |
+| `vwk org PRIVATEKEY ORGID ORGKEY [ORGID ORGKEY ...]` | open organisations' keys: the account's private key (PKCS#8, an EncString under the vault's key) opens each organisation's 64-byte key, an RSA EncString -- type 4 or 6 (OAEP with SHA-1), 3 or 5 (OAEP with SHA-256), the trailing MAC of 5 and 6 ignored as every client does. Kept in memory by id until `vwk lock`, never printed. One that does not open is named and the rest are kept; the status is then 1. Bound through symbols OpenSSL 1.1 and 3 both export (`d2i_AutoPrivateKey`, `EVP_PKEY_decrypt` and `EVP_PKEY_CTX_ctrl_str` for the padding) |
+| `vwk dec [-o ORGID] [-k ITEMKEY] TEXT`, `vwk enc [-o ORGID] [-k ITEMKEY] TEXT` | decrypt or encrypt one EncString, with the vault's key, an organisation's (`-o`), or an item's own, which is wrapped under whichever of those two it belongs to |
 | `vwk mdec TEXT`, `vwk menc TEXT` | the same under the key the **master password** makes, which exists only between `vwk hash` and `vwk open` -- for the one thing that has to be read before the vault's own key has arrived from the server: a remembered two-factor device |
 | `vwk session new`, `vwk session open KEY WRAPPED` | wrap the open key under a new random key (`KEY TAB WRAPPED`), or open it again |
 | `vwk pin wrap\|open ... [WRAPPED]` | the same, under a key derived from a PIN |
@@ -188,11 +194,27 @@ KDF back from the server as it always does. It does not log in: run `vw
 login EMAIL` after. The password is read by the module, from standard input
 or the terminal, and the request carries only what `vwk new` printed.
 
+## Organisations
+
+An item an organisation owns carries its `organizationId`, and is encrypted
+under that organisation's key -- or behind a key of its own wrapped by it --
+rather than under yours. Each organisation's key reaches you in the sync,
+in `profile.organizations[].key`, wrapped with your RSA public key; the
+private key that opens it is `profile.privateKey`, under your vault's key.
+`vw` opens them all once a command (`vwk org`), so `list`, `get` and `match`
+read an organisation's items as they read your own. The server sends only
+the collections you may read and their items, so `vw` keeps no access rules
+of its own. An organisation you are invited to and not yet confirmed in has
+no key, and is listed by `vw orgs` with nothing to read. One whose key does
+not open is named once, on standard error, and its items are left out.
+
 ## What it does not do yet
 
 - Change anything in the vault: it reads.
-- Log in with an API key; organisations and their collections, members,
-  attachments, Sends, Steam's TOTP, or SSO.
+- Change anything in an organisation, or administer one: members,
+  collections, access (#703, #706).
+- Log in with an API key (#705); attachments (#704); Sends, Steam's TOTP,
+  or SSO.
 - Two-step login through Duo, U2f or WebAuthn, each of which needs a
   browser; the three typed kinds and a recovery code are done.
 

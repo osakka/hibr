@@ -362,5 +362,63 @@ for mode in ("mail", "old"):
     finally:
         srv6.kill()
 
+# --- organisation items (Gitea #702) -----------------------------------------
+#
+# The stand-in's organisations are made with Python's cryptography package:
+# the account's private key under the user key, each organisation's key
+# RSA-OAEP-wrapped to its public key (SHA-1 for one, SHA-256 for the other),
+# items under the organisation key or behind a key of their own wrapped by it.
+for bad in (False, True):
+    srv7, p7 = server("--org-bad" if bad else "--org")
+    try:
+        D7 = tempfile.mkdtemp(prefix="hibr-vw7-")
+        E7 = {"XDG_CONFIG_HOME": os.path.join(D7, "c"), "XDG_DATA_HOME": os.path.join(D7, "d"),
+              "XDG_RUNTIME_DIR": os.path.join(D7, "r")}
+        vw("server", "http://127.0.0.1:%d" % p7, env=E7)
+        out, rc, err = vw("login", "pat@example.com", stdin=PW + "\n", env=E7)
+        E7["VW_SESSION"] = out.split("=", 1)[1] if out.startswith("export VW_SESSION=") else ""
+        out, rc, err = vw("list", env=E7)
+        names = [l.split("\t")[1] for l in out.split("\n") if l]
+        if bad:
+            check("an organisation whose key does not open is named, and everything else still reads",
+                  rc == 0 and err.count("Elsewhere") == 1 and "" not in names
+                  and "Release signing key" in names and "Example Mail" in names, (out, err))
+            continue
+        check("vw list shows an organisation's items beside the account's own",
+              names == ["Example Mail", "Bank", "Wifi", "Release signing key", "Forge agents", "Home router"]
+              and rc == 0, (out, err))
+        out, rc, err = vw("orgs", env=E7)
+        check("vw orgs lists every organisation, an invited one too",
+              [l.split("\t")[1] for l in out.split("\n") if l] == ["ITD Labs", "Family", "Pending"], (out, err))
+        out, rc, err = vw("collections", env=E7)
+        check("vw collections decrypts each collection's name under its organisation's key",
+              [l.split("\t")[2] for l in out.split("\n") if l] == ["release", "household"], (out, err))
+        out, rc, err = vw("collections", "ITD Labs", env=E7)
+        check("and takes an organisation by name", [l.split("\t")[2] for l in out.split("\n") if l] == ["release"],
+              (out, err))
+        out, rc, err = vw("list", "--collection", "release", env=E7)
+        check("vw list --collection lists only that collection's items",
+              [l.split("\t")[1] for l in out.split("\n") if l] == ["Release signing key", "Forge agents"], (out, err))
+        out, rc, err = vw("list", "--org", "Family", env=E7)
+        check("vw list --org lists only that organisation's",
+              [l.split("\t")[1] for l in out.split("\n") if l] == ["Home router"], (out, err))
+        out, rc, err = vw("get", "notes", "Release signing key", env=E7)
+        check("an organisation item behind a key of its own reads, an armoured key's lines intact",
+              out.startswith("-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nlQdG") and out.endswith("-----END PGP PRIVATE KEY BLOCK-----"),
+              (out, err))
+        out, rc, err = vw("get", "password", "Forge agents", env=E7)
+        check("one under the organisation's key (OAEP with SHA-1) reads", out == "f0rge-pw", (out, err))
+        out, rc, err = vw("get", "password", "Home router", env=E7)
+        check("and one whose organisation's key is OAEP with SHA-256", out == "r0uter", (out, err))
+        out, rc, err = vw("get", "field", "passphrase", "Release signing key", env=E7)
+        out2, rc2, err2 = vw("get", "field", "nothing", "Release signing key", env=E7)
+        check("vw get field reads a custom field, and says when there is none",
+              out == "not-a-real-one" and rc2 != 0 and "no field" in err2, (out, err, err2))
+        kept = [p for root, _, fs in os.walk(D7) for p in [os.path.join(root, x) for x in fs]
+                if b"f0rge-pw" in open(p, "rb").read() or b"not-a-real-one" in open(p, "rb").read()]
+        check("nothing decrypted from an organisation is written anywhere", not kept, kept)
+    finally:
+        srv7.kill()
+
 shutil.rmtree(D, True)
-report(50)
+report(62)

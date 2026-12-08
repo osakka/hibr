@@ -154,4 +154,41 @@ if lib:
 else:
     check("an Argon2id account hashes and opens the same way (no libargon2 here: skipped)", True)
 
-report(14)
+# Organisation keys (Gitea #702): wrapped by the cryptography package with
+# RSA-OAEP -- SHA-1 for type 4, SHA-256 for type 3, and a type 6 carrying
+# the MAC no client checks -- and opened by vwk org with the account's
+# private key, which is PKCS#8 under the user key.
+from cryptography.hazmat.primitives.asymmetric import rsa as _rsa, padding as _apad
+from cryptography.hazmat.primitives import hashes as _h, serialization as _ser
+rk = _rsa.generate_private_key(public_exponent=65537, key_size=2048)
+priv = enc(rk.private_bytes(_ser.Encoding.DER, _ser.PrivateFormat.PKCS8, _ser.NoEncryption()), uk)
+
+
+def owrap(data, sha256=False, pub=None, kind=None):
+    h = _h.SHA256() if sha256 else _h.SHA1()
+    ct = (pub or rk.public_key()).encrypt(data, _apad.OAEP(mgf=_apad.MGF1(algorithm=h), algorithm=h, label=None))
+    return "%s.%s" % (kind or ("3" if sha256 else "4"), base64.b64encode(ct).decode())
+
+
+o1, o2, o3 = os.urandom(64), os.urandom(64), os.urandom(64)
+oik = os.urandom(64)
+OPEN = "vwk hash %s -s > /dev/null; vwk open '%s'; " % (KDF, protected)
+out, rc, err = vwk(OPEN + "vwk org '%s' O1 '%s' O2 '%s' O3 '%s' && vwk dec -o O1 '%s'; vwk dec -o O2 '%s'; "
+                   "vwk dec -o O3 '%s'; vwk dec -o O1 -k '%s' '%s'"
+                   % (priv, owrap(o1), owrap(o2, True), owrap(o3, kind="6") + "|" + base64.b64encode(os.urandom(32)).decode(),
+                      enc(b"one", o1), enc(b"two", o2), enc(b"three", o3), enc(oik, o1), enc(b"own key", oik)),
+                   PW + "\n")
+check("vwk org opens type 4, 3 and 6 organisation keys, and dec -o reads under each, an item key too",
+      out.split("\n") == ["one", "two", "three", "own key"] and rc == 0, (out, err))
+other = _rsa.generate_private_key(public_exponent=65537, key_size=2048).public_key()
+out, rc, err = vwk(OPEN + "vwk org '%s' O1 '%s' OX '%s'; echo st=$?; vwk dec -o O1 '%s'; vwk dec -o OX '%s'; echo st=$?"
+                   % (priv, owrap(o1), owrap(os.urandom(64), pub=other), enc(b"one", o1), enc(b"x", o1)), PW + "\n")
+check("a key wrapped to somebody else's public key is refused, named, and the others still open",
+      out.split("\n") == ["st=1", "one", "st=1"] and "OX does not open" in err and "OX is not open" in err, (out, err))
+out, rc, err = vwk(OPEN + "vwk org '%s' O1 '%s'; echo st=$?" % (enc(b"not a key", uk), owrap(o1)), PW + "\n")
+check("a private key that is not one is refused", out == "st=1", (out, err))
+out, rc, err = vwk(OPEN + "vwk org '%s' O1 '%s'; vwk lock; vwk session new > /dev/null; vwk dec -o O1 '%s'; echo st=$?"
+                   % (priv, owrap(o1), enc(b"one", o1)), PW + "\n")
+check("locking forgets the organisations' keys with the user key", out.endswith("st=1") and "one" not in out, (out, err))
+
+report(18)

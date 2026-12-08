@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in Bitwarden / Vaultwarden server for tests/vw.py.
 
-    python3 tests/bwserve.py [--kdf pbkdf2|argon2] [--2fa 0|1|3]
+    python3 tests/bwserve.py [--kdf pbkdf2|argon2] [--2fa 0|1|3] [--org|--org-bad]
+                             [--register new|mail|old]
 
 Prints "port N" and serves, on 127.0.0.1, the few endpoints a client
 needs to log in and sync -- /identity/accounts/prelogin,
@@ -128,6 +129,63 @@ CIPHERS = [
      "name": enc("Wifi", UK), "notes": enc("network: home\npassword: h0me-w1fi", UK), "login": None,
      "secureNote": {"type": 0}, "revisionDate": "2026-10-03T00:00:00Z"},
 ]
+# With --org, Pat is a member of two organisations and invited to a third,
+# the way Vaultwarden's sync shows it (src/db/models/organization.rs
+# to_json for a membership; src/db/models/user.rs for the profile): the
+# account's RSA private key, PKCS#8 under the user key, in profile.privateKey;
+# each confirmed organisation's 64-byte key wrapped with the account's public
+# key in its "key" -- EncString type 4 (RSA-OAEP, SHA-1), as Bitwarden's
+# clients make it, and type 3 (OAEP with SHA-256) for the second -- and an
+# invited one with "key" null. Only the collections Pat may read and their
+# items are sent, as the server filters them. With --org-bad a fourth
+# organisation's key is wrapped to somebody else's public key.
+ORGS, COLLS, ORGCIPHERS, PRIVATE = [], [], [], None
+if "--org" in sys.argv or "--org-bad" in sys.argv:
+    from cryptography.hazmat.primitives.asymmetric import rsa, padding as apad
+    from cryptography.hazmat.primitives import hashes, serialization
+
+    def wrap(pub, data, sha256=False):
+        h = hashes.SHA256() if sha256 else hashes.SHA1()
+        ct = pub.encrypt(data, apad.OAEP(mgf=apad.MGF1(algorithm=h), algorithm=h, label=None))
+        return ("3." if sha256 else "4.") + base64.b64encode(ct).decode()
+
+    RSAK = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    PRIVATE = enc(RSAK.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
+                                     serialization.NoEncryption()), UK)
+    OK1, OK2 = os.urandom(64), os.urandom(64)
+    O1, O2, O3 = ("a0000000-0000-0000-0000-00000000000%d" % n for n in (1, 2, 3))
+    ORGS = [{"id": O1, "name": "ITD Labs", "key": wrap(RSAK.public_key(), OK1), "status": 2, "type": 2,
+             "enabled": True, "object": "profileOrganization"},
+            {"id": O2, "name": "Family", "key": wrap(RSAK.public_key(), OK2, True), "status": 2, "type": 2,
+             "enabled": True, "object": "profileOrganization"},
+            {"id": O3, "name": "Pending", "key": None, "status": 1, "type": 2,
+             "enabled": True, "object": "profileOrganization"}]
+    if "--org-bad" in sys.argv:
+        other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        ORGS.append({"id": "a0000000-0000-0000-0000-000000000004", "name": "Elsewhere",
+                     "key": wrap(other.public_key(), os.urandom(64)), "status": 2, "type": 2,
+                     "enabled": True, "object": "profileOrganization"})
+    C1, C2 = "b0000000-0000-0000-0000-000000000001", "b0000000-0000-0000-0000-000000000002"
+    COLLS = [{"id": C1, "organizationId": O1, "name": enc("release", OK1), "object": "collectionDetails"},
+             {"id": C2, "organizationId": O2, "name": enc("household", OK2), "object": "collectionDetails"}]
+    IK2 = os.urandom(64)
+    ARMOUR = "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nlQdGBGb0throwaway\n=AbCd\n-----END PGP PRIVATE KEY BLOCK-----"
+    ORGCIPHERS = [
+        {"id": "d0000000-0000-0000-0000-000000000001", "type": 2, "organizationId": O1, "collectionIds": [C1],
+         "folderId": None, "key": enc(IK2, OK1), "name": enc("Release signing key", IK2),
+         "notes": enc(ARMOUR, IK2), "login": None, "secureNote": {"type": 0},
+         "fields": [{"name": enc("fingerprint", IK2), "value": enc("A1E3 THROWAWAY", IK2), "type": 0},
+                    {"name": enc("passphrase", IK2), "value": enc("not-a-real-one", IK2), "type": 1}],
+         "revisionDate": "2026-12-08T00:00:00Z"},
+        {"id": "d0000000-0000-0000-0000-000000000002", "type": 1, "organizationId": O1, "collectionIds": [C1],
+         "folderId": None, "key": None, "name": enc("Forge agents", OK1), "notes": None,
+         "login": {"username": enc("agents", OK1), "password": enc("f0rge-pw", OK1), "totp": None,
+                   "uris": [{"uri": enc("https://git.example.com", OK1)}]},
+         "revisionDate": "2026-12-08T00:00:00Z"},
+        {"id": "d0000000-0000-0000-0000-000000000003", "type": 1, "organizationId": O2, "collectionIds": [C2],
+         "folderId": None, "key": None, "name": enc("Home router", OK2), "notes": None,
+         "login": {"username": enc("admin", OK2), "password": enc("r0uter", OK2), "totp": None, "uris": []},
+         "revisionDate": "2026-12-08T00:00:00Z"}]
 TOKENS = {}
 # What /identity/accounts/register accepted, by email, as it was sent; GET /registered.
 REGS = {}
@@ -163,9 +221,10 @@ class H(BaseHTTPRequestHandler):
             STATS["sync"] += 1
             return self.reply(200, {
                 "object": "sync",
-                "profile": {"email": EMAIL, "name": "Pat Doe", "key": PROTECTED, "organizations": []},
+                "profile": {"email": EMAIL, "name": "Pat Doe", "key": PROTECTED, "privateKey": PRIVATE,
+                            "organizations": ORGS},
                 "folders": [{"id": FOLDER, "name": enc("Personal", UK)}],
-                "collections": [], "ciphers": CIPHERS})
+                "collections": COLLS, "ciphers": CIPHERS + ORGCIPHERS})
         self.reply(404, {"message": "not found"})
 
     def do_POST(self):

@@ -51,6 +51,24 @@ static int (*vw_i2dp8)(const void *, unsigned char **);
 static void (*vw_p8free)(void *);
 static void (*vw_pkeyfree)(void *);
 
+static void *(*vw_d2ipriv)(void **, const unsigned char **, long);
+static void *(*vw_pctxnew)(void *, void *);
+static void (*vw_pctxfree)(void *);
+static int (*vw_pdecinit)(void *);
+static int (*vw_pdec)(void *, unsigned char *, size_t *, const unsigned char *, size_t);
+static int (*vw_pctrlstr)(void *, const char *, const char *);
+static void (*vw_pkfree)(void *);
+
+/* An organisation's key, opened from its RSA-wrapped form; held like the user key. */
+typedef struct {
+	char *id;
+	unsigned char k[VW_KEYLEN];
+} vw_okey;
+
+static vw_okey *vw_ok;
+static int vw_okn;
+
+int vw_orgput(const char *id, const unsigned char *k);
 static unsigned char vw_mk[32], vw_uk[VW_KEYLEN];
 static int vw_hasmk, vw_hasuk;
 static time_t vw_used, vw_idle;
@@ -325,6 +343,95 @@ int vw_rsanew(const unsigned char *key, str *pub, str *priv)
 	return rc;
 }
 
+/* Bind the RSA symbols opening an organisation's key needs, exported by OpenSSL 1.1 and 3 alike; 0 when they are there. */
+int vw_rsadload(void)
+{
+	if (vw_pdec)
+		return 0;
+	vw_d2ipriv = (void *(*)(void **, const unsigned char **, long))vw_sym(vw_lib, "d2i_AutoPrivateKey");
+	vw_pctxnew = (void *(*)(void *, void *))vw_sym(vw_lib, "EVP_PKEY_CTX_new");
+	vw_pctxfree = (void (*)(void *))vw_sym(vw_lib, "EVP_PKEY_CTX_free");
+	vw_pdecinit = (int (*)(void *))vw_sym(vw_lib, "EVP_PKEY_decrypt_init");
+	vw_pctrlstr = (int (*)(void *, const char *, const char *))vw_sym(vw_lib, "EVP_PKEY_CTX_ctrl_str");
+	vw_pkfree = (void (*)(void *))vw_sym(vw_lib, "EVP_PKEY_free");
+	vw_pdec = (int (*)(void *, unsigned char *, size_t *, const unsigned char *, size_t))vw_sym(vw_lib, "EVP_PKEY_decrypt");
+	if (!vw_d2ipriv || !vw_pctxnew || !vw_pctxfree || !vw_pdecinit || !vw_pctrlstr || !vw_pkfree || !vw_pdec) {
+		vw_pdec = 0;
+		return -1;
+	}
+	return 0;
+}
+
+/* Decrypt an RSA EncString -- type 3 or 5 (OAEP with SHA-256), 4 or 6 (OAEP with SHA-1), a 5 or 6 carrying a MAC no client checks -- with a DER private key into o; 0 on success. */
+int vw_rsadec(const char *es, const unsigned char *der, size_t dn, str *o)
+{
+	const unsigned char *q = der;
+	const char *b, *e, *md;
+	void *k, *ctx;
+	size_t n;
+	str ct;
+	int rc = -1;
+
+	if (!es[0] || es[1] != '.' || (es[0] != '3' && es[0] != '4' && es[0] != '5' && es[0] != '6'))
+		return -1;
+	md = es[0] == '3' || es[0] == '5' ? "sha256" : "sha1";
+	b = es + 2;
+	e = strchr(b, '|');
+	if (vw_rsadload() < 0)
+		return -1;
+	s_init(&ct);
+	if (b64_dec(&ct, b, e ? (size_t)(e - b) : strlen(b), 1) <= 0) {
+		s_free(&ct);
+		return -1;
+	}
+	if (!(k = vw_d2ipriv(0, &q, (long)dn))) {
+		s_free(&ct);
+		return -1;
+	}
+	if ((ctx = vw_pctxnew(k, 0))) {
+		if (vw_pdecinit(ctx) == 1 && vw_pctrlstr(ctx, "rsa_padding_mode", "oaep") > 0 &&
+		    vw_pctrlstr(ctx, "rsa_oaep_md", md) > 0 && vw_pctrlstr(ctx, "rsa_mgf1_md", md) > 0 &&
+		    vw_pdec(ctx, 0, &n, (unsigned char *)ct.p, ct.n) == 1) {
+			s_grow(o, n);
+			if (vw_pdec(ctx, (unsigned char *)o->p + o->n, &n, (unsigned char *)ct.p, ct.n) == 1) {
+				o->n += n;
+				rc = 0;
+			}
+		}
+		vw_pctxfree(ctx);
+	}
+	vw_pkfree(k);
+	s_free(&ct);
+	return rc;
+}
+
+/* Open each organisation's key with the account's private key, an EncString under the user key; 0 when every one opened. */
+int vw_orgopen(const char *priv, int ac, char **av)
+{
+	str der, ok;
+	int i, bad = 0;
+
+	s_init(&der);
+	if (vw_decs(priv, vw_uk, &der) < 0) {
+		lg(HIBR_LERR, "vwk org: the account's private key does not open with this vault's key");
+		s_free(&der);
+		return -1;
+	}
+	for (i = 0; i + 1 < ac; i += 2) {
+		s_init(&ok);
+		if (vw_rsadec(av[i + 1], (unsigned char *)der.p, der.n, &ok) < 0 || ok.n != VW_KEYLEN ||
+		    vw_orgput(av[i], (unsigned char *)ok.p) < 0) {
+			lg(HIBR_LERR, "vwk org: the key of organisation %s does not open", av[i]);
+			bad = 1;
+		}
+		vw_wipe(ok.p, ok.n);
+		s_free(&ok);
+	}
+	vw_wipe(der.p, der.n);
+	s_free(&der);
+	return bad ? -1 : 0;
+}
+
 /* Read a secret line: from the terminal with echo off, or from standard input with -s. */
 int vw_secret(str *o, int fromin, const char *prompt)
 {
@@ -360,12 +467,59 @@ int vw_secret(str *o, int fromin, const char *prompt)
 	return 0;
 }
 
+/* Forget every organisation's key. */
+void vw_orgdrop(void)
+{
+	int i;
+
+	for (i = 0; i < vw_okn; i++) {
+		vw_wipe(vw_ok[i].k, VW_KEYLEN);
+		free(vw_ok[i].id);
+	}
+	free(vw_ok);
+	vw_ok = 0;
+	vw_okn = 0;
+}
+
 /* Forget every key held. */
 void vw_lockall(void)
 {
 	vw_wipe(vw_mk, sizeof vw_mk);
 	vw_wipe(vw_uk, sizeof vw_uk);
 	vw_hasmk = vw_hasuk = 0;
+	vw_orgdrop();
+}
+
+/* The key of an organisation opened with vwk org, or 0. */
+const unsigned char *vw_orgkey(const char *id)
+{
+	int i;
+
+	for (i = 0; i < vw_okn; i++)
+		if (!strcmp(vw_ok[i].id, id))
+			return vw_ok[i].k;
+	return 0;
+}
+
+/* Hold an organisation's key under its id, replacing one held already; 0 on success. */
+int vw_orgput(const char *id, const unsigned char *k)
+{
+	vw_okey *n;
+	int i;
+
+	for (i = 0; i < vw_okn; i++)
+		if (!strcmp(vw_ok[i].id, id)) {
+			memcpy(vw_ok[i].k, k, VW_KEYLEN);
+			return 0;
+		}
+	if (!(n = realloc(vw_ok, (size_t)(vw_okn + 1) * sizeof *n)))
+		return -1;
+	vw_ok = n;
+	if (!(vw_ok[vw_okn].id = strdup(id)))
+		return -1;
+	memcpy(vw_ok[vw_okn].k, k, VW_KEYLEN);
+	vw_okn++;
+	return 0;
 }
 
 /* Whether the vault is open, locking it first if it has idled too long. */
@@ -523,7 +677,7 @@ int vw_bi(sh *s, int ac, char **av)
 	str o, sec;
 
 	if (ac < 2) {
-		lg(HIBR_LERR, "usage: vwk hash|new|open|dec|enc|session|pin|totp|form|lock|state|idle ...");
+		lg(HIBR_LERR, "usage: vwk hash|new|open|org|dec|enc|session|pin|totp|form|lock|state|idle ...");
 		return 2;
 	}
 	cmd = av[1];
@@ -696,25 +850,49 @@ int vw_bi(sh *s, int ac, char **av)
 		vw_wipe(st, sizeof st);
 		return vw_say(s, &o);
 	}
+	if (!strcmp(cmd, "org")) {
+		if (!vw_open()) {
+			lg(HIBR_LERR, "vwk org: the vault is locked");
+			return HIBR_FAIL;
+		}
+		if (ac < 5 || (ac - 3) % 2) {
+			lg(HIBR_LERR, "usage: vwk org privatekey orgid orgkey [orgid orgkey ...]");
+			return 2;
+		}
+		return vw_orgopen(av[2], ac - 3, av + 3) < 0 ? HIBR_FAIL : HIBR_OK;
+	}
 	if (!strcmp(cmd, "dec") || !strcmp(cmd, "enc")) {
-		const char *ik = 0;
+		const char *ik = 0, *org = 0;
+		const unsigned char *base;
+
 		if (!vw_open()) {
 			lg(HIBR_LERR, "vwk %s: the vault is locked", cmd);
 			return HIBR_FAIL;
 		}
-		if (ac > 4 && !strcmp(av[2], "-k")) {
-			ik = av[3];
-			k = 4;
+		while (k + 1 < ac && av[k][0] == '-') {
+			if (!strcmp(av[k], "-k"))
+				ik = av[k + 1];
+			else if (!strcmp(av[k], "-o"))
+				org = av[k + 1];
+			else
+				break;
+			k += 2;
 		}
 		if (ac != k + 1) {
-			lg(HIBR_LERR, "usage: vwk %s [-k itemkey] text", cmd);
+			lg(HIBR_LERR, "usage: vwk %s [-o orgid] [-k itemkey] text", cmd);
 			return 2;
 		}
-		memcpy(key, vw_uk, VW_KEYLEN);
+		base = vw_uk;
+		if (org && !(base = vw_orgkey(org))) {
+			lg(HIBR_LERR, "vwk %s: organisation %s is not open", cmd, org);
+			return HIBR_FAIL;
+		}
+		memcpy(key, base, VW_KEYLEN);
 		if (ik) {
-			if (vw_decs(ik, vw_uk, &sec) < 0 || sec.n != VW_KEYLEN) {
+			if (vw_decs(ik, base, &sec) < 0 || sec.n != VW_KEYLEN) {
 				lg(HIBR_LERR, "vwk %s: the item's own key does not open", cmd);
 				vw_wipe(key, sizeof key);
+				vw_wipe(sec.p, sec.n);
 				s_free(&sec);
 				return HIBR_FAIL;
 			}
@@ -724,6 +902,7 @@ int vw_bi(sh *s, int ac, char **av)
 		}
 		if (!strcmp(cmd, "dec") ? vw_decs(av[k], key, &o) < 0 : vw_encs((unsigned char *)av[k], strlen(av[k]), key, &o) < 0) {
 			vw_wipe(key, sizeof key);
+			vw_wipe(o.p, o.n);
 			s_free(&o);
 			lg(HIBR_LERR, "vwk %s: does not open with this vault's key", cmd);
 			return HIBR_FAIL;
@@ -826,7 +1005,7 @@ void vw_fini(sh *s)
 }
 
 const hibr_bi vw_bis[] = {
-	{ "vwk", vw_bi, "a Bitwarden vault's keys, in memory only: vwk hash|new|open|dec|enc|session|pin|totp|form|lock|state|idle" },
+	{ "vwk", vw_bi, "a Bitwarden vault's keys, in memory only: vwk hash|new|open|org|dec|enc|session|pin|totp|form|lock|state|idle" },
 	HIBR_BI_END
 };
 

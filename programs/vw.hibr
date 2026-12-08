@@ -17,8 +17,13 @@
 #   vw unlock [--pin]           unlock -- offline, from the vault kept here
 #   vw lock                     forget the key
 #   vw sync                     fetch the vault again
-#   vw list [TEXT]              the items, or those whose name or user has TEXT
+#   vw list [--org ORG] [--collection C] [TEXT]
+#                               the items, or those whose name or user has TEXT,
+#                               organisations' as well as your own
+#   vw orgs                     the organisations: "id TAB name"
+#   vw collections [ORG]        the collections: "id TAB organisation TAB name"
 #   vw get password|username|login|totp|notes|uri|item NAME-OR-ID
+#   vw get field FIELD NAME-OR-ID   a custom field's value
 #   vw match HOST               the logins whose addresses match a site:
 #                               "name TAB id TAB user", the same host first
 #   vw pin set [--keep]|clear   a PIN to unlock with; --keep survives a restart
@@ -51,6 +56,8 @@ DAV_CODE=
 # place in this client that is true (Gitea #156).
 VW_BODY=
 VW_CODE=
+# Whether this command has opened the organisations' keys yet.
+VW_ORGSOPEN=
 # The two-factor providers, by the protocol's own numbers
 # (vaultwarden src/db/models/two_factor.rs). A typed code answers 0, 1, 3
 # and 8; the rest want a browser, and are named rather than half-tried.
@@ -271,24 +278,139 @@ vw_vault() {
 	json parse VV < "$VW_VAULT" || vw_die "$VW_VAULT does not parse"
 }
 
-# One field of item i, decrypted with the item's own key when it has one.
+# Open the key of every organisation the account is a confirmed member of,
+# once a command: each is wrapped with the account's public key, and the
+# private key that opens it is wrapped under the user key.
+vw_orgs() {
+	local i=0 id k
+	local -a a=()
+
+	[ -n "$VW_ORGSOPEN" ] && return 0
+	VW_ORGSOPEN=1
+	while [ -n "${VV["profile"]["organizations"][$i]["id"]+x}" ]; do
+		id=${VV["profile"]["organizations"][$i]["id"]}
+		k=${VV["profile"]["organizations"][$i]["key"]}
+		[ -n "$k" ] && [ "$k" != null ] && a+=("$id" "$k")
+		i=$((i + 1))
+	done
+	[ "${#a[@]}" = 0 ] && return 0
+	k=${VV["profile"]["privateKey"]}
+	if [ -z "$k" ] || [ "$k" = null ]; then
+		echo "vw: the account has no private key, so its organisations' items cannot be read" >&2
+		return 0
+	fi
+	vwk org "$k" "${a[@]}" 2> /dev/null || vw_orgbad "${a[@]}"
+}
+
+# Name each organisation whose key did not open, once; vwk org kept every one that did.
+fn vw_orgbad(...pairs) {
+	local i=0 j id
+	for ((j = 0; j + 1 < ${#pairs[@]}; j += 2)); do
+		id=${pairs[j]}
+		vwk org "${VV["profile"]["privateKey"]}" "$id" "${pairs[j + 1]}" 2> /dev/null && continue
+		i=0
+		while [ -n "${VV["profile"]["organizations"][$i]["id"]+x}" ]; do
+			[ "${VV["profile"]["organizations"][$i]["id"]}" = "$id" ] &&
+				echo "vw: the key of organisation ${VV["profile"]["organizations"][$i]["name"]} ($id) does not open; its items are left out" >&2
+			i=$((i + 1))
+		done
+	done
+}
+
+# One field of item i, decrypted with the item's own key when it has one,
+# under its organisation's key when it is an organisation's, else the
+# account's.
 fn vw_field(int i, path) {
-	local v k=${VV["ciphers"][$i]["key"]} t
-	local -a ks
+	local v k=${VV["ciphers"][$i]["key"]} t org=${VV["ciphers"][$i]["organizationId"]}
+	local -a ks o=()
 
 	IFS=. read -ra ks <<< "$path"
 	case ${#ks[@]} in
 	1) v=${VV["ciphers"][$i]["${ks[0]}"]} ;;
 	2) v=${VV["ciphers"][$i]["${ks[0]}"]["${ks[1]}"]} ;;
+	3) v=${VV["ciphers"][$i]["${ks[0]}"][${ks[1]}]["${ks[2]}"]} ;;
 	*) v=${VV["ciphers"][$i]["${ks[0]}"]["${ks[1]}"][${ks[2]}]["${ks[3]}"]} ;;
 	esac
 	[ -n "$v" ] && [ "$v" != null ] || return 1
-	if [ -n "$k" ] && [ "$k" != null ]; then
-		t := vwk dec -k "$k" "$v" || return 1
-	else
-		t := vwk dec "$v" || return 1
+	if [ -n "$org" ] && [ "$org" != null ]; then
+		vw_orgs
+		o=(-o "$org")
 	fi
+	[ -n "$k" ] && [ "$k" != null ] && o+=(-k "$k")
+	t := vwk dec "${o[@]}" "$v" || return 1
 	ret "$t"
+}
+
+# The id of an organisation named by its id or its name, or a complaint.
+fn vw_orgid(q) {
+	local i=0 id
+
+	while [ -n "${VV["profile"]["organizations"][$i]["id"]+x}" ]; do
+		id=${VV["profile"]["organizations"][$i]["id"]}
+		if [ "$id" = "$q" ] || [ "${VV["profile"]["organizations"][$i]["name"],,}" = "${q,,}" ]; then
+			ret "$id"
+			return 0
+		fi
+		i=$((i + 1))
+	done
+	vw_die "no organisation is called $q"
+}
+
+# A collection's name, decrypted under its organisation's key.
+fn vw_colname(int i) {
+	local t
+
+	vw_orgs
+	t := vwk dec -o "${VV["collections"][$i]["organizationId"]}" "${VV["collections"][$i]["name"]}" || return 1
+	ret "$t"
+}
+
+# The id of a collection named by its id or its name, or a complaint when none or several match.
+fn vw_colid(q) {
+	local i=0 nm hit= n=0
+
+	while [ -n "${VV["collections"][$i]["id"]+x}" ]; do
+		if [ "${VV["collections"][$i]["id"]}" = "$q" ]; then
+			ret "$q"
+			return 0
+		fi
+		nm := vw_colname "$i" || nm=
+		if [ "${nm,,}" = "${q,,}" ]; then
+			hit=${VV["collections"][$i]["id"]}
+			n=$((n + 1))
+		fi
+		i=$((i + 1))
+	done
+	[ "$n" = 1 ] && { ret "$hit"; return 0; }
+	[ "$n" = 0 ] && vw_die "no collection is called $q"
+	vw_die "$n collections are called $q; give its id"
+}
+
+# Whether item i is in a collection.
+fn vw_incol(int i, col) {
+	local j=0
+
+	while [ -n "${VV["ciphers"][$i]["collectionIds"][$j]+x}" ]; do
+		[ "${VV["ciphers"][$i]["collectionIds"][$j]}" = "$col" ] && return 0
+		j=$((j + 1))
+	done
+	return 1
+}
+
+# The value of item i's custom field called nm, or status 1.
+fn vw_custom(int i, nm) {
+	local j=0 n t
+
+	while [ -n "${VV["ciphers"][$i]["fields"][$j]["name"]+x}" ]; do
+		n := vw_field "$i" "fields.$j.name" || n=
+		if [ "$n" = "$nm" ]; then
+			t := vw_field "$i" "fields.$j.value" || t=
+			ret "$t"
+			return 0
+		fi
+		j=$((j + 1))
+	done
+	return 1
 }
 
 # The item a name or an id names: its index, or a complaint when none or several match.
@@ -667,10 +789,23 @@ fn vw_cmd(cmd = "", ...rest) {
 		vw_acct
 		vw_open
 		vw_vault
-		q=${rest[0]-}
+		local fo= fc=
+		local -a qs=()
+		while [ "${#rest[@]}" -gt 0 ]; do
+			case ${rest[0]} in
+			--org) [ "${#rest[@]}" -ge 2 ] || vw_die "usage: vw list [--org ORG] [--collection C] [TEXT]" 2
+				fo := vw_orgid "${rest[1]}"; rest=("${rest[@]:2}") ;;
+			--collection) [ "${#rest[@]}" -ge 2 ] || vw_die "usage: vw list [--org ORG] [--collection C] [TEXT]" 2
+				fc := vw_colid "${rest[1]}"; rest=("${rest[@]:2}") ;;
+			*) qs+=("${rest[0]}"); rest=("${rest[@]:1}") ;;
+			esac
+		done
+		q=${qs[*]-}
 		i=0
 		while [ -n "${VV["ciphers"][$i]["id"]+x}" ]; do
-			nm := vw_field "$i" name
+			if [ -n "$fo" ] && [ "${VV["ciphers"][$i]["organizationId"]}" != "$fo" ]; then i=$((i + 1)); continue; fi
+			if [ -n "$fc" ] && ! vw_incol "$i" "$fc"; then i=$((i + 1)); continue; fi
+			if ! nm := vw_field "$i" name; then i=$((i + 1)); continue; fi
 			us := vw_field "$i" login.username || us=
 			if [ -z "$q" ] || [[ ${nm,,} == *"${q,,}"* || ${us,,} == *"${q,,}"* ]]; then
 				printf '%s\t%s\t%s\n' "${VV["ciphers"][$i]["id"]}" "$nm" "$us"
@@ -678,8 +813,43 @@ fn vw_cmd(cmd = "", ...rest) {
 			i=$((i + 1))
 		done
 		;;
+	orgs)
+		vw_acct
+		vw_vault
+		i=0
+		while [ -n "${VV["profile"]["organizations"][$i]["id"]+x}" ]; do
+			printf '%s\t%s\n' "${VV["profile"]["organizations"][$i]["id"]}" "${VV["profile"]["organizations"][$i]["name"]}"
+			i=$((i + 1))
+		done
+		;;
+	collections)
+		vw_acct
+		vw_open
+		vw_vault
+		local fo=
+		[ "${#rest[@]}" -le 1 ] || vw_die "usage: vw collections [ORG]" 2
+		[ "${#rest[@]}" = 1 ] && fo := vw_orgid "${rest[0]}"
+		i=0
+		while [ -n "${VV["collections"][$i]["id"]+x}" ]; do
+			if [ -z "$fo" ] || [ "${VV["collections"][$i]["organizationId"]}" = "$fo" ]; then
+				nm := vw_colname "$i" || vw_die "a collection's name does not open"
+				printf '%s\t%s\t%s\n' "${VV["collections"][$i]["id"]}" "${VV["collections"][$i]["organizationId"]}" "$nm"
+			fi
+			i=$((i + 1))
+		done
+		;;
 	get)
-		[ "${#rest[@]}" = 2 ] || vw_die "usage: vw get password|username|login|totp|notes|uri|item NAME-OR-ID" 2
+		if [ "${rest[0]-}" = field ]; then
+			[ "${#rest[@]}" = 3 ] || vw_die "usage: vw get field FIELD NAME-OR-ID" 2
+			vw_acct
+			vw_open
+			vw_vault
+			i := vw_find "${rest[2]}"
+			f := vw_custom "$i" "${rest[1]}" || vw_die "it has no field called ${rest[1]}"
+			printf '%s\n' "$f"
+			return 0
+		fi
+		[ "${#rest[@]}" = 2 ] || vw_die "usage: vw get password|username|login|totp|notes|uri|item|field NAME-OR-ID" 2
 		vw_acct
 		vw_open
 		vw_vault
@@ -758,7 +928,7 @@ fn vw_cmd(cmd = "", ...rest) {
 		[ -r "$VW_VAULT" ] && printf 'synced %(%F %T)T\n' "$(stat -c %Y "$VW_VAULT" 2> /dev/null || stat -f %m "$VW_VAULT" 2> /dev/null || echo 0)"
 		;;
 	*)
-		sed -n '3,26s/^# \{0,1\}//p' "$0" >&2
+		sed -n '3,31s/^# \{0,1\}//p' "$0" >&2
 		return 2
 		;;
 	esac
