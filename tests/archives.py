@@ -17,6 +17,7 @@ if len(sys.argv) > 1:
     sx.HIBR = os.path.abspath(sys.argv[1])
 
 PLAN = 77
+SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
 D = tempfile.mkdtemp(prefix="hibr-arc-")
 W = os.path.join(D, "work")
 CACHE = os.path.join(D, "cache")
@@ -131,10 +132,12 @@ def browse(name, env=None, why=""):
     check("%s opens as a folder%s" % (name, why),
           sc.find(name + ":/") is not None and sc.find("proj") is not None, sc)
     t.keys([b"\r"], settle=0.3)
-    sc = t.until("README.md", 150)
+    sc = t.until(lambda s: s.find("README.md") is not None
+                 and s.find("sub") is not None, int(150 * SLOW))
     check("%s: its folders go in" % name,
           sc.find("sub") is not None and sc.find("README.md") is not None, sc)
-    down = [b"\x1b[B"] if sc.find("sub")[0] < sc.find("README.md")[0] else []
+    sub, readme = sc.find("sub"), sc.find("README.md")
+    down = [b"\x1b[B"] if sub and readme and sub[0] < readme[0] else []
     t.keys(down + [b"\r"], settle=0.3)
     waitfor(lambda: "hello" in opened())
     check("%s: a member opens as a copy of itself" % name,

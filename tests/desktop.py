@@ -6214,7 +6214,7 @@ def jenv(prog):
 
 
 t1 = Term(SESSION, env=jenv("dpa"), cols=80, settle=2.0)
-sc = t1.screen()
+sc = t1.until("Home", tries=int(40 * (4 if os.environ.get("ASAN_OPTIONS") else 1)))
 check("a plain desktop starts, ready to be joined",
       sc.find("Home") is not None, sc)
 
@@ -6266,14 +6266,16 @@ for _ in range(20):
 # A window's own titlebar context menu gets a "Move to" submenu (Slice C):
 # open Files from the desktop's own Home icon, right-click its titlebar,
 # and hand it to the joined display by name.
+sc = t1.until("Home", tries=int(40 * (4 if os.environ.get("ASAN_OPTIONS") else 1)))
 hp = sc.find("Home")
-t1.send(press(hp[0], hp[1]))
-t1.send(press(hp[0], hp[1]))
+if hp is not None:
+    t1.send(press(hp[0], hp[1]))
+    t1.send(press(hp[0], hp[1]))
 sc = t1.screen()
 tb = sc.find("┤ Files [~] ├")
 check("double-clicking home opens Files, with a titlebar to right-click",
       tb is not None, sc)
-t1.send(press(tb[0], tb[1], 2))
+t1.send(press(tb[0] if tb else 0, tb[1] if tb else 0, 2))
 sc = t1.screen()
 check("the titlebar's own context menu gets a Move to Display submenu",
       sc.find("Move to Display") is not None, sc)
