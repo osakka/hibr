@@ -199,11 +199,20 @@ try:
         e.update(env or {})
         t = Term(sess, env=e, settle=1.0, rows=rows, cols=cols)
         shots = []
-        for feed, until in phases:
+        for ph in phases:
+            feed, until = ph[0], ph[1]
+            # A third item says the phase picks a row: the click is made
+            # again while the row is not the selected one, and the phase is
+            # met only once the row has stayed selected with no listing
+            # under way -- Files relists (fb_lsdone) after the text is
+            # there and puts the selection back on the first row.
+            pick = len(ph) > 2 and ph[2] and callable(feed)
+            again = feed
             if callable(feed):
                 feed = feed(t.screen())
             if feed:
                 t.keys(list(feed), settle=0.4)
+            sent, held = time.time(), 0
             # Each phase waits for its condition: a listing is a job in
             # Files' own process, which a loaded gate can hold past ten
             # seconds -- and a phase that went on without it sent its keys
@@ -212,10 +221,22 @@ try:
             # and that is said, with the session's log, rather than passed
             # over.
             met = until is None
-            for _ in range(240):
+            for _ in range(int(240 * sx.Panel.SLOW)):
                 sc = t.screen()
-                if until is None or (until(sc) if callable(until) else
-                                     sc.find(until) is not None):
+                ok = until is None or (until(sc) if callable(until) else
+                                       sc.find(until) is not None)
+                if pick:
+                    ok = ok and not any("Loading" in sc.row(r) for r in range(sc.rows))
+                    held = held + 1 if ok else 0
+                    if held >= 4:
+                        met = True
+                        break
+                    if not ok and time.time() - sent > 1.5:
+                        keys = again(sc)
+                        if keys:
+                            t.keys(list(keys), settle=0.4)
+                        sent = time.time()
+                elif ok:
                     met = True
                     break
                 t.collect(0.25)
@@ -244,6 +265,21 @@ try:
                 if c >= 0:
                     return [press(r, c + 1), release(r, c + 1)]
             return []
+        return f
+
+    def selected(text, minc=0):
+        """Whether the row showing text is the selected one: its cell has a
+        background of its own, which the rows above and below it do not."""
+        def f(sc):
+            for r in range(sc.rows):
+                c = sc.row(r).find(text, minc)
+                if c < 0:
+                    continue
+                if r < 1 or r + 1 >= sc.rows:
+                    return False
+                bg = sc.style(r, c)["bg"]
+                return bg != sc.style(r - 1, c)["bg"] and bg != sc.style(r + 1, c)["bg"]
+            return False
         return f
 
     def click(text, dr=0, dc=1):
@@ -333,9 +369,9 @@ try:
     shots = drun('dt_new "Files" 12 44 2 2 files "%s"\n'
                  'dt_new "Files" 12 44 2 50 files "dav://t/sub"' % LOCAL, [
         ([], lambda sc: onright("b c.txt")(sc) and onleft("up.txt")(sc)),
-        (click("up.txt"), None),
+        (click("up.txt"), selected("up.txt"), True),
         ([b"\x1bc"], None),
-        (click("b c.txt"), None),
+        (click("b c.txt"), selected("b c.txt"), True),
         ([b"\x1bv"], lambda sc: server("sub/up.txt") is not None and
          sc.find("up.txt", ) is not None),
     ])
@@ -345,9 +381,9 @@ try:
     shots = drun('dt_new "Files" 12 44 2 50 files "dav://t/sub"\n'
                  'dt_new "Files" 12 44 2 2 files "%s"' % LOCAL, [
         ([], lambda sc: onright("b c.txt")(sc) and onleft("up.txt")(sc)),
-        (right("b c.txt"), None),
+        (right("b c.txt"), selected("b c.txt", 48), True),
         ([b"\x1bc"], None),
-        (click("up.txt"), None),
+        (click("up.txt"), selected("up.txt"), True),
         ([b"\x1bv"], lambda sc: os.path.exists(os.path.join(LOCAL, "b c.txt"))),
     ])
     check("and a remote one pasted into a local folder comes down",
@@ -356,10 +392,10 @@ try:
 
     shots = drun('dt_new "Files" 16 50 2 2 files "dav://t/sub"', [
         ([], "up.txt"),
-        (click("up.txt"), None),
+        (click("up.txt"), selected("up.txt"), True),
         ([b"n", b"\x15"] + [c.encode() for c in "moved.txt"] + [b"\r"],
          lambda sc: server("sub/moved.txt") is not None and sc.find("moved.txt") is not None),
-        (click("moved.txt"), None),
+        (click("moved.txt"), selected("moved.txt"), True),
         ([b"\x1b[3~"], "cannot be undone"),
         ([b"y"], lambda sc: server("sub/moved.txt") is None),
     ])
@@ -434,9 +470,9 @@ try:
                    'dt_new "Files" 12 44 2 50 files "%s"' % LOCAL
     shots = drun(down(), [
         ([], "big.bin"),
-        (click("big.bin"), None),
+        (click("big.bin"), selected("big.bin"), True),
         ([b"\x1bc"], None),
-        (click("up.txt"), None),
+        (click("up.txt"), selected("up.txt"), True),
         ([b"\x1bv"], sent),
         (click("Stop"), lambda sc: sc.find("Copying to") is None and
          sc.find("Preparing") is None),
@@ -450,9 +486,9 @@ try:
     shots = drun('dt_new "Files" 12 44 2 2 files "%s"\n'
                  'dt_new "Files" 12 44 2 50 files "dav://slow/sub"' % LOCAL, [
         ([], onright("b c.txt")),
-        (click("bigup.bin"), None),
+        (click("bigup.bin"), selected("bigup.bin"), True),
         ([b"\x1bc"], None),
-        (right("b c.txt"), None),
+        (right("b c.txt"), selected("b c.txt", 48), True),
         ([b"\x1bv"], sent),
         (click("Stop"), lambda sc: sc.find("Copying to") is None),
     ])
@@ -492,9 +528,9 @@ try:
     shots = drun('dt_new "Files" 12 44 2 2 files "dav://t"\n'
                  'dt_new "Files" 12 44 2 50 files "%s"' % LOCAL, [
         ([], onleft("sub/")),
-        (click("sub"), None),
+        (click("sub"), selected("sub"), True),
         ([b"\x1bc"], None),
-        (click("up.txt"), None),
+        (click("up.txt"), selected("up.txt"), True),
         ([b"\x1bv"], lambda sc: os.path.exists(os.path.join(LOCAL, "sub", "b c.txt"))),
     ])
     down = os.path.join(LOCAL, "sub", "b c.txt")
