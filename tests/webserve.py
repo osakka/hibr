@@ -100,8 +100,15 @@ webserve on GET /staff me -g staff
 webserve on GET /ops me -g ops
 webserve on POST /post post
 webserve static /static "$D/static"
+feed() { webserve stream; }
+webserve on GET /feed feed
+webserve on GET /feed/staff feed -g staff
+webserve events "$D/ev$TIGHT"
 if [ "$TIGHT" = c ]; then
   webserve limit sessions 2
+elif [ "$TIGHT" = s ]; then
+  webserve limit sessionstreams 2; webserve limit streams 4; webserve limit slow 500
+  webserve limit beat 1; webserve limit eventlog 4096
 elif [ "$TIGHT" = t ]; then
   webserve limit head 512; webserve limit body 64; webserve limit secs 1
   webserve limit idle 2; webserve limit sessions 2
@@ -123,6 +130,7 @@ def start(port, tight="", **more):
     err = open(os.path.join(D, "err%s" % tight), "w")
     p = subprocess.Popen([sx.HIBR, os.path.join(D, "app.hibr")], env=env,
                          stdout=subprocess.DEVNULL, stderr=err, cwd=D)
+    p.tight = tight
     PROCS.append(p)
     for _ in range(100):
         try:
@@ -647,9 +655,279 @@ try:
     rc, out, err = hb("webserve page /nonexistent M")
     check("webserve page outside a request still answers, with a 500, and fails",
           rc != 0 and out.startswith("HTTP/1.1 500"), (rc, out[:40], err))
+
+    # Event streams (Gitea #711): an answer that stays open, with the events
+    # another process appends, to whoever may see them, until the session ends,
+    # the reader goes or is too slow, or the app says every stream is to end.
+    class Stream:
+        """An open event stream, read as it comes: its status, then each event."""
+
+        def __init__(self, port, path, jar=None, last=None, rcvbuf=0):
+            self.s = socket.socket()
+            if rcvbuf:
+                self.s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, rcvbuf)
+            self.s.settimeout(10)
+            self.s.connect(("127.0.0.1", port))
+            h = "GET %s HTTP/1.1\r\nHost: t\r\nAccept: text/event-stream\r\n" % path
+            if jar:
+                h += "Cookie: %s\r\n" % "; ".join("%s=%s" % kv for kv in jar.items())
+            if last:
+                h += "Last-Event-ID: %s\r\n" % last
+            self.s.sendall((h + "\r\n").encode())
+            self.buf = b""
+            self.closed = False
+            self.status = 0
+            head = self.until(lambda: b"\r\n\r\n" in self.buf, 10)
+            if head:
+                first = self.buf.split(b"\r\n", 1)[0].decode(errors="replace")
+                m = re.match(r"HTTP/1\.1 (\d+)", first)
+                self.status = int(m.group(1)) if m else 0
+                self.head, _, self.buf = self.buf.partition(b"\r\n\r\n")
+
+        def until(self, cond, secs):
+            end = time.time() + secs
+            while not cond():
+                left = end - time.time()
+                if left <= 0 or self.closed:
+                    return cond()
+                self.s.settimeout(min(left, 0.2))
+                try:
+                    d = self.s.recv(65536)
+                    if not d:
+                        self.closed = True
+                    self.buf += d
+                except socket.timeout:
+                    pass
+                except OSError:
+                    self.closed = True
+            return True
+
+        def events(self):
+            out = []
+            for blk in self.buf.decode(errors="replace").split("\n\n"):
+                ev = {"data": []}
+                for ln in blk.split("\n"):
+                    if ln.startswith(":") or not ln:
+                        continue
+                    k, _, v = ln.partition(": ")
+                    if k == "data":
+                        ev["data"].append(v)
+                    else:
+                        ev[k] = v
+                if "event" in ev:
+                    ev["data"] = "\n".join(ev["data"])
+                    out.append(ev)
+            return out
+
+        def wait(self, name, secs=10, n=1):
+            self.until(lambda: len([e for e in self.events() if e["event"] == name]) >= n, secs)
+            return [e for e in self.events() if e["event"] == name]
+
+        def gone(self, secs=10):
+            self.until(lambda: self.closed, secs)
+            return self.closed
+
+        def close(self):
+            self.s.close()
+
+
+    def emit(evdir, name, data, *opt):
+        r = subprocess.run([sx.HIBR, "-c", 'mod load "$1/webserve.so"; webserve events "$2"; webserve limit eventlog 4096; id := webserve event "$3" "$4" "${@:5}"; echo "$id"',
+                            "x", MODS, evdir, name, data] + list(opt), capture_output=True, text=True, timeout=20)
+        return r.stdout.strip(), r.returncode, r.stderr
+
+
+    def marks(evdir):
+        try:
+            return sorted(os.listdir(os.path.join(evdir, "streams")))
+        except OSError:
+            return []
+
+
+    SP = freeport()
+    start(SP, "s", HIBR_WSTESTMS="40")
+    EV = os.path.join(D, "evs")
+    a1, a2, b1 = Client(SP), Client(SP), Client(SP)
+    a1.login("al", "pw1"), a2.login("al", "pw1"), b1.login("a,b", "pw2")
+    s1 = Stream(SP, "/feed", a1.jar)
+    s2 = Stream(SP, "/feed", b1.jar)
+    check("a logged-in GET of a stream route answers 200 with an event stream that stays open",
+          s1.status == 200 and b"text/event-stream" in s1.head and not s1.closed and s2.status == 200, s1.head)
+    eid, rc, err = emit(EV, "queue", "first line\nsecond line")
+    e1, e2 = s1.wait("queue"), s2.wait("queue")
+    check("an event from another process reaches two open streams, with its id and every line of its data",
+          rc == 0 and e1 and e2 and e1[0]["data"] == "first line\nsecond line" and e1[0].get("id") == eid
+          and e2[0]["id"] == eid, (eid, err, e1, e2))
+    emit(EV, "board", "ops only", "-g", "ops")
+    emit(EV, "board", "for al", "-u", "al")
+    emit(EV, "board", "everyone")
+    b_al, b_ab = s1.wait("board", n=2), s2.wait("board", n=2)
+    check("an event for a group or a user reaches only the streams whose session may see it",
+          [e["data"] for e in b_al] == ["for al", "everyone"] and [e["data"] for e in b_ab] == ["ops only", "everyone"],
+          (b_al, b_ab))
+    st, hd, bd = raw(SP, b"GET /feed HTTP/1.1\r\nHost: t\r\n\r\n")
+    st2, hd2, bd2 = Client(SP).req("GET", "/me")
+    s3 = Stream(SP, "/feed/staff", b1.jar)
+    check("a stream without access gets the refusal a page gets: a login first, then the group",
+          st == st2 and st in (303, 401) and s3.status == 403, (st, st2, s3.status))
+    s3.close()
+
+
+    def sid_of(c):
+        return "s-" + hashlib.sha256(c.jar["ws_sid"].encode()).hexdigest()
+
+
+    def csrf_of(c, tight):
+        f = os.path.join(D, "sess" + tight, "s-" + hashlib.sha256(c.jar["ws_sid"].encode()).hexdigest())
+        return [l.split("\t")[1] for l in open(f).read().splitlines() if l.startswith("csrf\t")][0]
+
+
+    s4 = Stream(SP, "/feed", a2.jar)
+    st, _, _ = a2.req("POST", "/logout", form={"csrf": csrf_of(a2, "s")})
+    check("a stream whose session logs out ends, and the others stay open",
+          st == 303 and s4.gone(5) and not s1.closed and not s2.closed, (st, s4.closed))
+    check("and it says so first, with an expired event a page answers by going to the login",
+          [e["event"] for e in s4.events()][-1:] == ["expired"], s4.buf[-120:])
+
+    # A reader that stops reading: its socket fills, it is dropped once the
+    # slow-reader bound (500 ms here) has passed, and the others, read as they
+    # go, still get everything.
+    def waitmarks(c, n, secs=10):
+        end = time.time() + secs
+        while time.time() < end:
+            if len([x for x in marks(EV) if x.startswith(sid_of(c) + ".")]) <= n:
+                return True
+            time.sleep(0.05)
+        return False
+
+
+    slow = Stream(SP, "/feed", b1.jar)
+    slow.s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    big = "x" * 100000
+    mine0 = len([x for x in marks(EV) if x.startswith(sid_of(b1) + ".")])
+    for n in range(100):
+        emit(EV, "bulk", big)
+        s1.until(lambda: False, 0.05)
+        s2.until(lambda: False, 0.05)
+        if waitmarks(b1, mine0 - 1, 0.01):
+            break
+    emit(EV, "after", "still here")
+    dropped = waitmarks(b1, mine0 - 1, 5)
+    errs = open(os.path.join(D, "errs")).read()
+    check("a reader that stops reading is dropped, and the streams being read still get every event",
+          dropped and "took more than 500 ms" in errs and s1.wait("after", 20) and s2.wait("after", 20)
+          and not s1.closed and not s2.closed, (dropped, marks(EV), errs[-300:]))
+    slow.close()
+
+    # The limits: two streams a session, four in all; a beat every second.
+    x1 = Stream(SP, "/feed", a1.jar)
+    x2 = Stream(SP, "/feed", a1.jar)
+    check("past the streams a session may have open, the next is refused with 429",
+          x1.status == 200 and x2.status == 429, (x1.status, x2.status))
+    x2.close()
+    c3 = Client(SP)
+    c3.login("bo", "pw3")
+    y1, y2 = Stream(SP, "/feed", c3.jar), Stream(SP, "/feed", c3.jar)
+    check("past the streams open in all, the next is refused with 503", y1.status == 200 and y2.status == 503,
+          (y1.status, y2.status, marks(EV)))
+    y1.close(), y2.close(), x1.close()
+    waitmarks(a1, 1), waitmarks(c3, 0)
+    beat0 = s1.buf.count(b": \n\n")
+    s1.until(lambda: s1.buf.count(b": \n\n") >= beat0 + 2, 5)
+    check("an open stream gets a sign of life at the beat (a second here)", s1.buf.count(b": \n\n") >= beat0 + 2,
+          s1.buf[-200:])
+
+    # Coming back: from the id last seen, exactly the events after it; from one
+    # the log no longer keeps, a reset to start again from.
+    mid = s1.wait("after")[0]["id"]
+    emit(EV, "queue", "missed one")
+    emit(EV, "queue", "and another")
+    s1.wait("queue", 10, 3)
+    r1 = Stream(SP, "/feed", a1.jar, last=mid)
+    r1.wait("queue", 5, 2)
+    check("a stream opened with the Last-Event-ID it saw last gets exactly the events since, in order",
+          r1.status == 200 and [e["data"] for e in r1.events()] == ["missed one", "and another"],
+          (mid, r1.status, r1.buf[:300], sorted(os.listdir(EV)), [open(os.path.join(EV, f), "rb").read(40) for f in ("log", "log.old") if os.path.exists(os.path.join(EV, f))]))
+    r1.close()
+    waitmarks(a1, 1)
+    r2 = Stream(SP, "/feed", a1.jar, last="1.5")
+    check("one from an event the log no longer keeps is told to start again (a reset event)",
+          r2.wait("reset", 5) and not [e for e in r2.events() if e["event"] != "reset"], r2.buf[:200])
+    r2.close()
+    waitmarks(a1, 1)
+    # The log turns over past its bound (4096 bytes here); a reader goes on into
+    # the new log, and one coming back reads across both.
+    for n in range(5):
+        emit(EV, "turn", "t%d %s" % (n, "y" * 1500))
+    tn = s1.wait("turn", 10, 5)
+    r3 = Stream(SP, "/feed", a1.jar, last=tn[0]["id"])
+    r3.wait("turn", 5, 4)
+    check("past its bound the log turns over: a reader goes on into the new log, and one coming back reads across both",
+          [e["data"][:2] for e in tn] == ["t0", "t1", "t2", "t3", "t4"] and tn[0]["id"].split(".")[0] != tn[4]["id"].split(".")[0]
+          and [e["data"][:2] for e in r3.events()] == ["t1", "t2", "t3", "t4"], ([e["id"] for e in tn], [e["data"][:2] for e in r3.events()]))
+    r3.close()
+    waitmarks(a1, 1)
+    st = raw(SP, b"HEAD /feed HTTP/1.1\r\nHost: t\r\nCookie: ws_sid=%s\r\n\r\n" % a1.jar["ws_sid"].encode(), 5)
+    check("a HEAD of a stream route answers the headers and ends", st[0] == 200 and not st[2], st)
+
+    # A burst from one process across many turnovers: a stream sends every
+    # event in order, and wherever it could not -- more than a log behind --
+    # it says reset first; nothing goes missing silently.
+    sb = Stream(SP, "/feed", a1.jar, rcvbuf=2048)
+    burst = subprocess.Popen([sx.HIBR, "-c", 'mod load "$1/webserve.so"; webserve events "$2"; webserve limit eventlog 4096; '
+                              'for ((i = 0; i < 300; i++)); do webserve event seq "$i $3" > /dev/null; sleep 0.02; done', "x", MODS, EV,
+                              "z" * 300], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    end = time.time() + 60
+    while time.time() < end and not any(e["event"] == "seq" and e["data"].startswith("299 ") for e in sb.events()):
+        sb.s.settimeout(0.2)
+        try:
+            d = sb.s.recv(1024)
+            if not d:
+                break
+            sb.buf += d
+        except socket.timeout:
+            pass
+        time.sleep(0.02)
+    burst.wait(90)
+    seen, silent, last = [], [], -1
+    pending_reset = False
+    for e in sb.events():
+        if e["event"] == "reset":
+            pending_reset = True
+        elif e["event"] == "seq":
+            n = int(e["data"].split()[0])
+            if n != last + 1 and not pending_reset:
+                silent.append((last, n))
+            seen.append(n)
+            last, pending_reset = n, False
+    check("a burst across many turnovers arrives in order, and any gap in it comes after a reset, never silently",
+          seen and seen[-1] == 299 and seen == sorted(seen) and not silent, (len(seen), silent[:5]))
+    sb.close()
+    waitmarks(a1, 1)
+
+    # A restart: what the app runs before listen ends every open stream, and the
+    # pages reconnect to the new one.
+    rc = subprocess.run([sx.HIBR, "-c", 'mod load "$1/webserve.so"; webserve events "$2"; webserve streams end', "x", MODS, EV],
+                        capture_output=True, text=True, timeout=20).returncode
+    check("webserve streams end ends every open stream, which is what a restarted app runs",
+          rc == 0 and s1.gone(5) and s2.gone(5), (rc, s1.closed, s2.closed))
+    end = time.time() + 5
+    while marks(EV) and time.time() < end:
+        time.sleep(0.05)
+    check("and no stream leaves its mark behind", marks(EV) == [], marks(EV))
+    s5 = Stream(SP, "/feed", a1.jar)
+    srv = [p for p in PROCS if getattr(p, "tight", None) == "s"][0]
+    srv.kill()
+    srv.wait()
+    check("a stream ends once the server that opened it has gone (within a beat)", s5.status == 200 and s5.gone(5),
+          (s5.status, s5.closed))
+    rc, out, err = hb("webserve events %s/evn; webserve event 'two words' x" % D)
+    rc2, out2, err2 = hb("webserve stream")
+    check("an event's name is one word, and a stream is only a route's answer", rc == 2 and rc2 != 0, (err, err2))
+
 finally:
     for p in PROCS:
         p.kill()
         p.wait()
 
-report(73)
+report(92)

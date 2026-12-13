@@ -13,12 +13,14 @@ int b_json(sh *s, int ac, char **av);
 
 char *ws_sdir, *ws_stpre, *ws_stroot, *ws_lgpath, *ws_lgnext, *ws_lopath,
 	*ws_lgtmpl;
-long ws_lim[10] = { WS_HEADMAX, WS_HEADN, WS_BODYMAX, WS_SECS, WS_IDLE,
-		    WS_LIFE, WS_SESSN, WS_LOGINS, WS_LOGINSECS, WS_LOGINADDRS };
+long ws_lim[WS_NLIM] = { WS_HEADMAX, WS_HEADN, WS_BODYMAX, WS_SECS, WS_IDLE,
+			 WS_LIFE, WS_SESSN, WS_LOGINS, WS_LOGINSECS, WS_LOGINADDRS,
+			 WS_STREAMS, WS_SESSSTREAMS, WS_SLOW, WS_BEAT, WS_EVLOG };
 
 static const char *ws_limnm[] = { "head", "headers", "body", "secs", "idle",
 				  "life", "sessions", "logins", "loginsecs",
-				  "loginaddrs", 0 };
+				  "loginaddrs", "streams", "sessionstreams", "slow",
+				  "beat", "eventlog", 0 };
 
 /* The login page when the script names none: a form, its token, and what went wrong. */
 static const char ws_lgdef[] =
@@ -508,7 +510,11 @@ int ws_serve(sh *s)
 			lg(HIBR_LDBG, "webserve: the session ended while this request ran");
 	}
 	k = r->fn;
+	ws_curq = &q;
+	ws_cure = have ? &e : 0;
 	hibr_run(s, k);
+	ws_curq = 0;
+	ws_cure = 0;
 	if (!ws_sent) {
 		lg(HIBR_LERR, "webserve: %s answered nothing for %s %s", r->fn,
 		   q.meth, q.path);
@@ -713,7 +719,7 @@ int ws_limit(int ac, char **av)
 	long v;
 
 	if (ac != 4) {
-		lg(HIBR_LERR, "usage: webserve limit head|headers|body|secs|idle|life|sessions|logins|loginsecs|loginaddrs VALUE");
+		lg(HIBR_LERR, "usage: webserve limit head|headers|body|secs|idle|life|sessions|logins|loginsecs|loginaddrs|streams|sessionstreams|slow|beat|eventlog VALUE");
 		return 2;
 	}
 	v = strtol(av[3], &e, 10);
@@ -920,7 +926,15 @@ int ws_bi(sh *s, int ac, char **av)
 		return ws_ldap(ac, av);
 	if (!strcmp(sub, "limit"))
 		return ws_limit(ac, av);
-	lg(HIBR_LERR, "usage: webserve on|static|login|logout|sessions|ldap|limit|serve|page|json|reply|error|escape");
+	if (!strcmp(sub, "events"))
+		return ws_events(ac, av);
+	if (!strcmp(sub, "event"))
+		return ws_event(s, ac, av);
+	if (!strcmp(sub, "stream"))
+		return ws_stream(s, ac, av);
+	if (!strcmp(sub, "streams"))
+		return ws_streams(ac, av);
+	lg(HIBR_LERR, "usage: webserve on|static|login|logout|sessions|ldap|limit|serve|page|json|reply|error|escape|events|event|stream|streams");
 	return 2;
 }
 
@@ -944,6 +958,7 @@ void ws_fini(sh *s)
 	}
 	v_free(&ws_routes);
 	ws_keep(&ws_sdir, 0);
+	ws_keep(&ws_edir, 0);
 	ws_keep(&ws_stpre, 0);
 	ws_keep(&ws_stroot, 0);
 	ws_keep(&ws_lgpath, 0);

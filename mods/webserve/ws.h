@@ -22,6 +22,24 @@
 #define WS_LOGINADDRS 50
 #endif
 
+/* An event stream's bounds, after the request's in ws_lim: streams open in
+   all, for one session, how long a slow reader is waited for (ms), the
+   beat (s), and how large the event log grows before it turns over. */
+#ifndef WS_LSTREAMS
+#define WS_LSTREAMS 10
+#define WS_LSESSSTREAMS 11
+#define WS_LSLOW 12
+#define WS_LBEAT 13
+#define WS_LEVLOG 14
+#define WS_NLIM 15
+#define WS_STREAMS 200
+#define WS_SESSSTREAMS 8
+#define WS_SLOW 5000
+#define WS_BEAT 25
+#define WS_EVLOG 1048576
+#define WS_RETRYMS 3000
+#endif
+
 /* The cookies webserve sets: the session, and the token a login form
    carries before there is a session. */
 #ifndef WS_SID
@@ -65,7 +83,16 @@ extern char *ws_sdir, *ws_stpre, *ws_stroot, *ws_lgpath, *ws_lgnext,
 	*ws_lopath, *ws_lgtmpl;
 extern char *ws_lurl, *ws_luser, *ws_lgbase, *ws_lfind, *ws_lfilter, *ws_lsvc, *ws_lsvcpw;
 void ws_svcforget(void);
-extern long ws_lim[10];
+extern long ws_lim[WS_NLIM];
+extern char *ws_edir;
+extern ws_req *ws_curq;
+extern ws_sess *ws_cure;
+int ws_events(int ac, char **av);
+int ws_event(sh *s, int ac, char **av);
+int ws_streams(int ac, char **av);
+int ws_stream(sh *s, int ac, char **av);
+void ws_keep(char **at, const char *v);
+int ws_fail(sh *s, int status, const char *text, const char *extra);
 int ws_rtake(const char *user, const char *remote, long *retry);
 void ws_rgive(const char *user, const char *remote, int how);
 extern int ws_sent, ws_head;

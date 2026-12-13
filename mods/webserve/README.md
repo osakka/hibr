@@ -213,9 +213,75 @@ piece of the path that is empty, starts with a dot, or is `..` (encoded or
 not) is a 404, and so is anything whose real path, links followed, is not
 under `DIR`.
 
+## Event streams
+
+A page that has to change while it is open -- a queue, a board -- gets
+server-sent events (Gitea #711): one answer that stays open, sending each
+event the app announces from anywhere, a route or another process.
+
+```text
+webserve events /srv/app/events          # once, before listen: where events are kept
+webserve streams end                     # at start: ends a previous run's streams
+feed() { webserve stream; }              # a route answered with a stream
+webserve on GET /feed feed               # the same login and -g rules as any route
+listen -f 127.0.0.1:8080 'webserve serve'
+
+webserve event queue "$(json emit Q)"    # from anywhere: every stream that may see it
+webserve event board "moved" -g ops      # only sessions in the group ops
+webserve event note "for you" -u mira    # only mira's
+```
+
+In the page, `new EventSource("/feed")` and a listener for each name.
+
+- **An event** is a name (one word) and data (any text; each line becomes a
+  `data:` line). `webserve event` appends it to `log` in the events folder,
+  under the folder's lock, and binds its id. It reaches the streams that are
+  open; it is not kept for a stream opened later, except as below.
+- **`webserve stream [-e NAME]...`** answers the route's request with
+  `text/event-stream` and goes on sending every event the session may see --
+  only those NAMEs, given `-e`. A stream holds its connection's process, so
+  it is the route's last command. It ends when its session logs out or
+  expires -- saying so first with an `expired` event, since the reconnect
+  will meet the login and `EventSource` does not follow that -- when the
+  reader closes or stops reading, when the server that opened it has gone
+  (noticed within a `beat`), and on `webserve streams end`; every other end
+  is clean, so the browser reconnects after `retry` (3 s).
+- **An open stream is not use of its session.** A board left open past
+  `idle` with nothing else asked of the server ends with `expired`, as the
+  session does; a page that should keep its session fetches something now
+  and then.
+- **Coming back.** An event's id is the log's generation and where the event ends in it. A browser
+  reconnecting sends the last id it saw as `Last-Event-ID`, and the stream
+  sends every event since; from an id the log no longer keeps, it sends a
+  `reset` event first, which a page answers by fetching its state whole.
+- **Each stream is a process.** That is `listen -f`'s shape: an idle
+  stream waits in the kernel on inotify (Linux; a second's poll elsewhere,
+  and on Linux too past `fs.inotify.max_user_instances`, which is 128 on
+  many systems -- logged as a warning when it happens). Measured on
+  0.99.602, an idle stream took no CPU at all over 30 s and holds 180 kB of
+  its own memory (2 MB resident, the rest shared with the server),
+  and a reader that stops reading stalls only its own process -- it is
+  waited for `slow` ms, then dropped with a warning, and nobody else, no
+  other stream nor whoever sent the event, waits for it.
+- **The log turns over** past `eventlog` bytes, to `log.old` -- a limit of
+  whatever process appends, so it is set where `webserve event` runs; a stream reads
+  across the turn, and one coming back can resume from either file.
+
+| name | default | |
+|---|---|---|
+| `streams` | 200 | streams open in all, then 503 |
+| `sessionstreams` | 8 | streams one session may have open, then 429 |
+| `slow` | 5000 | ms a stream waits for a reader that has stopped reading, then drops it |
+| `beat` | 25 | seconds between signs of life (`:` comment lines), which also notice a closed reader |
+| `eventlog` | 1048576 | bytes the event log holds before it turns over |
+
+Open streams are counted by mark files in the folder's `streams/`, each
+locked by its stream for as long as it lives, so a stream killed outright
+is not counted: its lock went with it.
+
 ## Not here
 
-Keep-alive, chunked uploads, file uploads, server-sent events, bearer
+Keep-alive, chunked uploads, file uploads, bearer
 tokens and PAM. Two things a script must know it is not given:
 
 - **static files need no login**: they are served before any session is
@@ -225,6 +291,10 @@ tokens and PAM. Two things a script must know it is not given:
 only modules that compute may be.
 
 ## Tests
+
+`HIBR_WSTESTMS` holds each batch a stream reads from the log that many ms
+before sending it -- for the suite alone, to make the turnover window
+certain: without it a stream that keeps up reads too fast to meet one.
 
 `tests/webserve.py`, against `tests/ldapserve.py`, a stand-in directory
 that logs every bind and search it is sent, which is how a refused login

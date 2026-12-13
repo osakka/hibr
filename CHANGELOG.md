@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.99.602
+
+**webserve sends server-sent events** (Gitea #711, for Worca's queue and board).
+
+A page that must change while it is open now gets one answer that stays open, and the app announces each change from anywhere -- a route, or another process:
+
+- `webserve events DIR` names the folder events are kept in (0700, like the sessions folder);
+- `webserve event NAME DATA [-g GROUP] [-u USER]` appends one, under the folder's lock, and binds its id;
+- `webserve stream [-e NAME]...` answers a route with `text/event-stream`, sending each event the session may see;
+- `webserve streams end` ends every open stream, which a restarted app runs before `listen`.
+
+A stream is a route like any other, so it gets the same login and group refusals a page gets. It ends when:
+- its session logs out or expires, after an `expired` event, since the reconnect would meet the login;
+- the reader goes;
+- the server that opened it has gone;
+- the reader stops reading: a reader is waited for `slow` ms, then dropped with a warning, and no other stream waits for it.
+
+An open stream does not count as use of its session.
+
+An event's id is the log's generation and where the event ends in it. A browser coming back with `Last-Event-ID` gets exactly the events since, across a turnover of the log. From an id the log no longer keeps, it gets a `reset` event to fetch its state whole.
+
+Five new limits: `streams` (200), `sessionstreams` (8), `slow` (5000 ms), `beat` (25 s) and `eventlog` (1 MB).
+
+Each stream is its own `listen -f` child and waits on inotify. Measured: no CPU over 30 idle seconds, and 180 kB of its own memory. Elsewhere, or past the system's inotify limit, it polls once a second.
+
+A new log is written with its generation and then renamed into place. Before that, a stream that opened it mid-write read generation 0 and replayed the log; one run in five of the resume check caught it.
+
+New tests: 19 checks in `tests/webserve.py`. Two control runs show the checks test what they claim:
+- with `slow` set very high, the slow-reader check fails;
+- with the turnover drain taken out, the burst and turnover checks fail 3 runs out of 3, showing silent gaps. `HIBR_WSTESTMS`, for the suite alone, holds a stream's sends long enough to meet a turnover.
+
 ## 0.99.601
 
 **What a builtin prints goes out as it ends, so a `while read` relay is live** (Gitea #712, ADR 0066; the owner, 2026-12-13).

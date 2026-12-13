@@ -442,5 +442,21 @@ finally:
     srv2.terminate()
     srv.wait()
     srv2.wait()
+    # A sync job the last desktop started can outlive it and write its
+    # "synced" stamp after the scratch folder has been swept; wait for this
+    # suite's own (their arguments name D), bounded, before ending.
+    end = time.time() + 20
+    while time.time() < end:
+        mine = []
+        for pid in os.listdir("/proc"):
+            try:
+                if pid.isdigit() and os.stat("/proc/" + pid).st_uid == os.getuid() and \
+                        D.encode() in open("/proc/%s/cmdline" % pid, "rb").read():
+                    mine.append(pid)
+            except OSError:
+                pass
+        if not mine:
+            break
+        time.sleep(0.2)
 
 report(53)
