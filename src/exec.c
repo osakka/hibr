@@ -20,6 +20,16 @@ extern volatile sig_atomic_t jc_chld;
 char *xnum(sh *s, long v);
 char *xone(sh *s, word *w);
 
+/* What a builtin printed goes out as it ends (autoflush, on by default, as bash writes): asked of the buffer first, so a command that printed nothing costs no call. */
+void ex_flushout(void)
+{
+#ifdef __GLIBC__
+	if (stdout->_IO_write_ptr == stdout->_IO_write_base)
+		return;
+#endif
+	fflush(stdout);
+}
+
 /* Translate a wait status into a shell exit code. */
 int wstat(int w)
 {
@@ -2399,6 +2409,8 @@ int ex_cmd(sh *s, node *n)
 				s->decl += dcl;
 				if (st == HIBR_OK)
 					st = b->fn(s, ac, av);
+				if (s->sopt & O_AUTOFLUSH)
+					ex_flushout();
 				s->decl -= dcl;
 				s->amask = oam;
 				if (st == HIBR_OK)

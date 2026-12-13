@@ -57,7 +57,11 @@ see [0017](adr/0017-one-namespace-for-options.md). In a filename glob a
 leading dot is matched only where the pattern spells one out, as in bash:
 `!(x)` lists no dotfiles, and `@(.env|*.sh)` lists `.env`.
 `patsub_replacement` is on, as in bash 5.2: an unquoted `&` in the
-replacement of `${x/p/r}` is the text that matched.
+replacement of `${x/p/r}` is the text that matched. **[hibr]** `autoflush`
+is on too: what a builtin prints goes out as it ends, even into a pipe, so
+a `while read` loop relaying lines is live, as in bash; `set +o autoflush`
+lets output wait in the buffer instead -- see
+[0066](adr/0066-builtin-output-goes-out-as-the-command-ends.md).
 
 `set -n` (`set -o noexec`) stops execution **from the next command**, not the
 next line, so nothing after it on the same line runs — and the `set +n` that

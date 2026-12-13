@@ -1027,6 +1027,8 @@ unsigned sh_optbit(const char *nm)
 		return O_EXECFAIL;
 	if (!strcmp(nm, "allexport"))
 		return O_ALLEXP;
+	if (!strcmp(nm, "autoflush"))
+		return O_AUTOFLUSH;
 	if (!strcmp(nm, "nocasematch"))
 		return O_NOCASEMATCH;
 	if (!strcmp(nm, "inherit_errexit"))
@@ -1088,7 +1090,7 @@ const char *sh_optnames[] = { "errexit", "nounset", "xtrace", "noclobber",
 			      "expand_aliases", "pipefail", "inherit_errexit",
 			      "agent", "checkfirst", "keepgoing", "logtime",
 			      "noglob", "patsub_replacement", "execfail",
-			      "allexport", "braceexpand", "hashall", 0 };
+			      "allexport", "braceexpand", "hashall", "autoflush", 0 };
 
 /* Read one option by name, or -1 when there is no such option. */
 int sh_optget(sh *s, const char *nm)

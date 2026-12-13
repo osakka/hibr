@@ -752,7 +752,7 @@ int main(int ac, char **av)
 		lg(HIBR_LDBG, "no PATH was given; the default is set, not exported, as bash's is");
 		hibr_set(&s, "PATH", HIBR_DEFPATH, 0);
 	}
-	s.sopt |= O_PATSUB;
+	s.sopt |= O_PATSUB | O_AUTOFLUSH;
 	tr_init(&s);
 	s.t0 = (long)time(0);
 	srand((unsigned)(s.t0 ^ (long)getpid()));

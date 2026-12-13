@@ -8,7 +8,7 @@
 #define HIBR_ABI 17u
 #endif
 #ifndef HIBR_VER
-#define HIBR_VER "0.99.600"
+#define HIBR_VER "0.99.601"
 #endif
 #ifndef HIBR_OK
 #define HIBR_OK 0
@@ -175,6 +175,9 @@
 #endif
 #ifndef O_ALLEXP
 #define O_ALLEXP 65536u
+#endif
+#ifndef O_AUTOFLUSH
+#define O_AUTOFLUSH 131072u
 #endif
 
 #ifndef J_STR

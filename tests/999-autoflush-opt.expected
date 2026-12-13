@@ -1,0 +1,6 @@
+0
+shopt -s autoflush
+shopt -u autoflush
+late
+w a
+autoflush       on

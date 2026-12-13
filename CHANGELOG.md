@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.99.601
+
+**What a builtin prints goes out as it ends, so a `while read` relay is live** (Gitea #712, ADR 0066; the owner, 2026-12-13).
+
+Before this, output into a pipe waited in stdio's buffer until the shell forked or exited. So `producer | while read -r l; do echo "x $l"; done` passed nothing on until the producer ended; in bash every line arrives at once. Odin found it in a service relaying fifty runners' output, which had to run in bash.
+
+It is now an option, `autoflush`, as the owner asked: on by default, like bash; `set +o autoflush` (`shopt -u autoflush`) lets output wait in the buffer.
+
+Cost, measured on 20,000 iterations: 0.15% more instructions on a loop that prints nothing. A loop that echoes into a pipe costs 1.5% more and makes 20,000 writes, as bash does.
+
+New tests: `999-autoflush` compares three relays with bash, and `999-autoflush-opt` records the option.
+
 ## 0.99.600
 
 **The vault client is its own package now, hibr-vault, and it is called `hv`** (owner, 2026-12-08)
