@@ -1,0 +1,8 @@
+0
+small under large: [1 ]
+small on top of large: []
+partial overlap: []
+three windows: [1 ]
+after the small one moves clear: []
+after it moves back: [1 ]
+a window left out of the list (hidden) covers nothing: []

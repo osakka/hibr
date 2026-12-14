@@ -1,0 +1,8 @@
+0
+focused, uncovered: 1000
+focused, covered: 5000
+not focused: 5000
+period follows the setting: 2000
+one scan, one sample: 1
+a scan five periods on, five samples: 6 6
+the history stays within its maximum: 120

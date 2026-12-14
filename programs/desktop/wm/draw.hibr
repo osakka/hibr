@@ -169,6 +169,7 @@ DT_MENUAT=0
 # Which windows may be left as they are when their app says nothing has
 # changed, and what geometry that answer was worked out for.
 DT_ALONE=
+DT_COVERED=
 DT_ALONEFOR=
 DT_FORCEONCE=
 # The windows a move asks to be drawn whole this frame, " id id ", and the
@@ -231,7 +232,7 @@ DT_OVERDREW=
 # (Gitea #418). Worked out once per arrangement, not per frame: five windows
 # is ten comparisons and the answer only changes when something moves.
 fn dt_alone(...rest) {
-	local sig= id a b ar ac ah aw br bc bh bw ok out= look quiet= old new
+	local sig= id a b ar ac ah aw br bc bh bw ok out= cov= look quiet= old new
 	local -a w alone
 
 	# The look goes in the same signature as the geometry, so a theme or a
@@ -322,6 +323,32 @@ fn dt_alone(...rest) {
 		[ -n "$ok" ] && out="$out$a "
 	done
 	DT_ALONE=$out
+	# Windows wholly inside a window above them (the list is bottom to top):
+	# nothing of theirs shows, so an app may sample them less often.
+	for a in "${w[@]}"; do
+		ar=$((DT[$a]["row"]))
+		ac=$((DT[$a]["col"]))
+		ah=$((DT[$a]["h"] + 1))
+		aw=$((DT[$a]["w"] + 2))
+		ok=
+		for b in "${w[@]}"; do
+			if [ "$a" = "$b" ]; then
+				ok=1
+				continue
+			fi
+			[ -n "$ok" ] || continue
+			br=$((DT[$b]["row"]))
+			bc=$((DT[$b]["col"]))
+			bh=$((DT[$b]["h"] + 1))
+			bw=$((DT[$b]["w"] + 2))
+			if [ $((br <= ar)) = 1 ] && [ $((bc <= ac)) = 1 ] &&
+			   [ $((ar + ah <= br + bh)) = 1 ] && [ $((ac + aw <= bc + bw)) = 1 ]; then
+				cov="$cov$a "
+				break
+			fi
+		done
+	done
+	DT_COVERED=$cov
 	DT_ALONEFOR=$sig
 	# Whether every window is clear of every other. The wallpaper used to
 	# repaint on every frame unless this held, because a shadow cast twice

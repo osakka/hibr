@@ -147,15 +147,33 @@ fn tasks_spark(int id, key, int w) {
 # Linux, the darwin module's host_statistics(3) on macOS. Without either,
 # the graphs stay flat at 0 rather than reading something the platform
 # does not offer.
-fn tasks_sysstat(int id) {
+fn tasks_sysstat(int id, int steps = 1) {
 	local v
 
 	# lib/sysstat's formulas, About's too: the two windows used to count
 	# CPU two ways and disagree on the same machine (Gitea #354).
 	v := sy_cpupct "tasks$id" && TK[$id]["syscpu"]=$v
 	v := sy_mempct && TK[$id]["sysmem"]=$v
-	tasks_pushhist "$id" cpuh "${TK[$id]["syscpu"]:-0}"
-	tasks_pushhist "$id" memh "${TK[$id]["sysmem"]:-0}"
+	# One sample for every TK_SCANMS the scan stood for, so a graph's width
+	# is a span of time whatever period the window is being scanned at.
+	while [ "$steps" -gt 0 ]; do
+		tasks_pushhist "$id" cpuh "${TK[$id]["syscpu"]:-0}"
+		tasks_pushhist "$id" memh "${TK[$id]["sysmem"]:-0}"
+		steps=$((steps - 1))
+	done
+}
+
+# How long this window waits between scans: the period set in Control Panel
+# while it is focused and not wholly covered, five times that otherwise
+# (Gitea #667: the scan of every process was 2.5% of a core, idle, for a
+# window nobody was looking at). A hidden window is not drawn and scans
+# nothing.
+fn tasks_period(int id) {
+	if [ "$DT_FOCUS" = "$id" ] && [[ " ${DT_COVERED-} " != *" $id "* ]]; then
+		ret "$TK_SCANMS"
+	else
+		ret $((TK_SCANMS * 5))
+	fi
 }
 
 # CLK_TCK is 100 on every Linux this was run on; getconf forks, and the
@@ -614,7 +632,7 @@ fn tasks_cmdline(int pid) {
 # of 1 left two rows of real dead space at the bottom of every window,
 # under the graph and above dt_win's own border, reported live.
 fn tasks_draw(int id, int h, int w, int row, int col) {
-	local i x r t n vis top sel by dir now full mk
+	local i x r t n vis top sel by dir now full mk period steps
 	local lp ln lo lc lm k
 	local pidw=6 ownerw=8 owner pidtxt namew cpu mem line pl ow
 	local showgraph=1 graphh=2 leftw rightw lbl spark
@@ -623,11 +641,16 @@ fn tasks_draw(int id, int h, int w, int row, int col) {
 	tasks_follow "$id" || :
 	by=${TK[$id]["by"]}
 	dir=${TK[$id]["dir"]:-desc}
+	period := tasks_period "$id"
 	if [ -z "${TK[$id]["scant"]}" ] ||
-	   [ $((now - TK[$id]["scant"])) -ge "$TK_SCANMS" ]; then
+	   [ $((now - TK[$id]["scant"])) -ge "$period" ]; then
+		steps=1
+		[ -n "${TK[$id]["scant"]}" ] && steps=$(((now - TK[$id]["scant"] + TK_SCANMS / 2) / TK_SCANMS))
+		[ "$steps" -lt 1 ] && steps=1
+		[ "$steps" -gt "$TK_HISTMAX" ] && steps=$TK_HISTMAX
 		tasks_scan "$id"
 		tasks_sort "$id" "$by" "$dir"
-		tasks_sysstat "$id"
+		tasks_sysstat "$id" "$steps"
 		TK[$id]["scant"]=$now
 		TK[$id]["sortby"]="$by $dir"
 	elif [ "${TK[$id]["sortby"]}" != "$by $dir" ]; then
@@ -776,7 +799,7 @@ fn tasks_draw(int id, int h, int w, int row, int col) {
 	k := tasks_drawkey "$id"
 	TK[$id]["drawn"]=$k
 	TK[$id]["draws"]=$((${TK[$id]["draws"]:-0} + 1))
-	dt_want "$TK_SCANMS"
+	dt_want "$period"
 }
 
 # Everything a drawing of this window was made from, but the list itself:
@@ -794,12 +817,13 @@ fn tasks_drawkey(int id) {
 # that change once a scan. The dt_want that asks for the next scan is in
 # _draw, which this skips, so it is asked for here as well.
 fn tasks_dirty(int id) {
-	local now left k
+	local now left k period
 
 	tasks_follow "$id" && return 0
 	[ -n "${TK[$id]["scant"]}" ] || return 0
 	now := dt_ms
-	left=$((TK_SCANMS - (now - TK[$id]["scant"])))
+	period := tasks_period "$id"
+	left=$((period - (now - TK[$id]["scant"])))
 	[ "$left" -gt 0 ] || return 0
 	k := tasks_drawkey "$id"
 	[ "$k" = "${TK[$id]["drawn"]}" ] || return 0
