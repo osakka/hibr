@@ -106,6 +106,7 @@ MODDIR ?= $(PREFIX)/lib/hibr
 # Apple Silicon and leave Intel broken in the same way.
 SYSDIR ?= $(if $(filter /usr,$(PREFIX)),/var/lib/hibr,$(PREFIX)/var/lib/hibr)
 SHAREDIR ?= $(PREFIX)/share/hibr
+DEVDIR ?= $(SHAREDIR)/src
 # The root helpers Control Panel > Administrative Access and Date & Time run
 # through pkexec, and the polkit policy naming them (Gitea #406). polkit
 # reads policies from /usr/share/polkit-1/actions alone, so only an install
@@ -384,6 +385,20 @@ install-extras: all
 		cp "programs/desktop/$$f" "$(DESTDIR)$(DESKDIR)/$$f" || exit 1; \
 	done < $(B)/extras.txt
 
+# What a module built outside this tree needs to build and test against an
+# installed hibr, under $(DEVDIR) laid out as its HIBR_SRC expects: the
+# headers, the shared module sources, the test harness the Python suites
+# import, and build/hibr and build/mods pointing at the installed shell and
+# modules (hibr-dev, Gitea #710).
+install-dev:
+	install -d $(DESTDIR)$(DEVDIR)/include $(DESTDIR)$(DEVDIR)/mods $(DESTDIR)$(DEVDIR)/tests $(DESTDIR)$(DEVDIR)/build
+	install -m 644 include/hibr.h $(DESTDIR)$(DEVDIR)/include/hibr.h
+	install -m 644 mods/b64.c mods/b64.h mods/fetch.h $(DESTDIR)$(DEVDIR)/mods
+	install -m 644 mods/inspect/inspect.h $(DESTDIR)$(DEVDIR)/mods/inspect.h
+	install -m 644 tests/screen.py $(DESTDIR)$(DEVDIR)/tests/screen.py
+	ln -sfn $(PREFIX)/bin/hibr $(DESTDIR)$(DEVDIR)/build/hibr
+	ln -sfn $(MODDIR) $(DESTDIR)$(DEVDIR)/build/mods
+
 install: all
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(MODDIR) $(DESTDIR)$(PREFIX)/include/hibr
 	install -m 755 $(BIN) $(DESTDIR)$(PREFIX)/bin/hibr
@@ -496,7 +511,7 @@ ifneq ($(POLKITDIR),)
 endif
 	rm -f $(DESTDIR)$(PREFIX)/bin/please
 	rm -rf $(DESTDIR)$(MODDIR) $(DESTDIR)$(PREFIX)/include/hibr \
-		$(DESTDIR)$(DESKDIR)
+		$(DESTDIR)$(DESKDIR) $(DESTDIR)$(DEVDIR)
 # Only if nothing was installed into it. What a catalogue put there is an
 # administrator's, not this Makefile's to delete -- `catalogue --system
 # remove` is how that goes.
@@ -505,4 +520,4 @@ endif
 clean:
 	rm -rf $(B)
 
-.PHONY: all clean strip check check-all census asan next-version install install-extras uninstall FORCE
+.PHONY: all clean strip check check-all census asan next-version install install-dev install-extras uninstall FORCE

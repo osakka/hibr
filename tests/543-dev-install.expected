@@ -1,0 +1,10 @@
+0
+make: 0
+include/hibr.h: placed
+mods/b64.c: placed
+mods/b64.h: placed
+mods/fetch.h: placed
+mods/inspect.h: placed
+tests/screen.py: placed
+build/hibr -> /usr/local/bin/hibr
+build/mods -> /usr/local/lib/hibr

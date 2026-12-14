@@ -211,4 +211,35 @@ fakeroot dpkg-deb --build --root-owner-group "$STAGE" "$OUT/$PKG.deb" > /dev/nul
 rm -rf "$STAGE"
 echo "== $OUT/$PKG.deb"
 
+# hibr-dev: what a module built outside this tree needs to build and test
+# (Gitea #710) -- `make install-dev`, so the layout is the Makefile's one.
+# Same commit, same version: it depends on exactly this hibr.
+DEVPKG=hibr-dev_${VER}-${REV}_${ARCH}
+DEVSTAGE=$OUT/$DEVPKG
+rm -rf "$DEVSTAGE"
+mkdir -p "$DEVSTAGE/DEBIAN"
+make -s PREFIX=/usr DESTDIR="$DEVSTAGE" install-dev > /dev/null
+devsize=$(du -sk "$DEVSTAGE/usr" | cut -f1)
+install -d "$DEVSTAGE/usr/share/doc/hibr-dev"
+install -m 644 LICENSE "$DEVSTAGE/usr/share/doc/hibr-dev/copyright"
+cat > "$DEVSTAGE/DEBIAN/control" <<EOF
+Package: hibr-dev
+Version: $VER-$REV
+Architecture: $ARCH
+Maintainer: osakka <osakka@gmail.com>
+Installed-Size: $devsize
+Depends: hibr (= $VER-$REV)
+Section: devel
+Priority: optional
+Homepage: https://github.com/osakka/hibr
+Description: headers, shared sources and test harness for hibr modules
+ What a module built outside the hibr tree needs, under
+ /usr/share/hibr/src laid out as its HIBR_SRC expects: include/hibr.h,
+ the shared module sources in mods/, tests/screen.py, and build/hibr and
+ build/mods pointing at the installed shell and modules.
+EOF
+fakeroot dpkg-deb --build --root-owner-group "$DEVSTAGE" "$OUT/$DEVPKG.deb" > /dev/null
+rm -rf "$DEVSTAGE"
+echo "== $OUT/$DEVPKG.deb"
+
 
