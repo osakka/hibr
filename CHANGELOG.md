@@ -2,6 +2,7 @@
 
 ## 2026-12-14
 
+- #632: sound and hosted: a deadline each that is not scaled for a loaded sanitizer gate. I could not run anything to verify this. The one `box run` I tried (hosted.py) died with "the reply ended without an answer", so there are no before/after numbers under load either.  - **`tests/sound.py`:**   - The wait for "the change reaches the slow mixer while the desktop runs" now scales with `SLOW`. It is derived from the stand-in mixer's own delay (`SLOWMIX`, 5 s, also used to build the stand-in), with 8 times that to spare, and the final mixer wait scales too.   - On a normal run the try [cut]
 - #695: tests: 999-tls-serve read an empty answer twice in the 0.99.582 gate. `999-tls-serve` now waits for the server itself and fails with a message when it can't, but I have no run of it. Neither alone nor under eight spinners is measured, and the cause of the empty answers is not established.  `box run tests/run.sh 999-tls-serve` failed with "mcpc: tools/call: the reply ended without an answer; it may have run". The ticket note I tried to post was rejected with an authorization error from site-tools.  Changes in `tests/999-tls-serve.t`: - **`-n 5` removed:** it counte [cut]
 
 ## 0.99.602

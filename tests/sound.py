@@ -41,6 +41,8 @@ D = tempfile.mkdtemp(prefix="hibr-snd-")
 SENV = dict(os.environ, XDG_RUNTIME_DIR=RT, LC_ALL="C")
 SENV.pop("PULSE_SERVER", None)
 procs = []
+SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOWMIX = 5
 
 
 def pa(*a):
@@ -700,8 +702,8 @@ try:
     slow = os.path.join(D, "slowbin")
     os.makedirs(slow, exist_ok=True)
     open(os.path.join(slow, "amixer"), "w").write(
-        "#!/bin/sh\ncase \" $* \" in *\" sset \"*) sleep 5 ;; esac\nexec %s \"$@\"\n"
-        % os.path.join(bindir, "amixer"))
+        "#!/bin/sh\ncase \" $* \" in *\" sset \"*) sleep %d ;; esac\nexec %s \"$@\"\n"
+        % (SLOWMIX, os.path.join(bindir, "amixer")))
     os.chmod(os.path.join(slow, "amixer"), 0o755)
     # By the wall clock, which is what a person feels: the harness counts a
     # stall in processor time by default so load cannot trip it, and a
@@ -723,10 +725,12 @@ try:
     before = open(state).read().split()[1]
     # Waited for, not timed: the desktop stays up until the mixer has the
     # change -- five seconds of its own, and more on a loaded gate -- the
-    # bound only what a mixer that never takes it is given.
-    sc = srun([b"\x1b="], env=senv, tries=240,
+    # bound only what a mixer that never takes it is given: the mixer's own
+    # SLOWMIX seconds with 8 times that to spare, a quarter second a try,
+    # and the whole of it scaled by SLOW for a loaded sanitizer gate (#632).
+    sc = srun([b"\x1b="], env=senv, tries=int(SLOWMIX * 8 * 4 * SLOW),
               until=lambda sc: open(state).read().split()[1] != before)
-    lvl = mixer(lambda l: l[1] != before, 1)
+    lvl = mixer(lambda l: l[1] != before, SLOWMIX * SLOW)
     check("and the change reaches the slow mixer while the desktop runs",
           lvl[1] != before, (before, lvl))
     # Three mutes pressed over that slow mixer: one in flight, the next two

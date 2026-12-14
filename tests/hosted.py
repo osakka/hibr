@@ -25,6 +25,7 @@ MOD = tree("build/mods/console.so")
 # The sanitizer build runs several times slower, so a wait for a process to
 # end widens with it, as the other suites' do.
 SLOW = 4 if "ASAN_OPTIONS" in os.environ else 1
+RTENDSECS = 5
 WM = tree("programs/desktop/desktop.hibr")
 CLOCK = tree("programs/desktop/apps/Accessories/clock.hibr")
 CALC = tree("programs/desktop/apps/Accessories/calc.hibr")
@@ -264,7 +265,12 @@ do(t, "dt_del $H")
 gone = waitfor(t, '! dt_iswin "$H"', 3 * SLOW)
 check("a close the app never answers lets the window go after DT_HOLDMS",
       gone and "did not answer the close" in log(t), log(t)[-600:])
-deadline = time.time() + 12 * SLOW
+# Worst case, in DT_RTENDSECS (rtview.hibr's default, 5 s): the window goes
+# after DT_HOLDMS, the process DT_RTENDSECS after that, the busy grace
+# (DT_RTENDBUSY) gives it DT_RTENDSECS again, and the sweep that ends it runs
+# once every DT_RTENDSECS -- three periods, three more for the first two,
+# and the hold. Scaled by SLOW for a loaded sanitizer gate (#632).
+deadline = time.time() + (6 * RTENDSECS + 3) * SLOW
 while time.time() < deadline and hpid and not ended(hpid):
     t.collect(0.2)
 check("and the process is ended DT_RTENDSECS later",
