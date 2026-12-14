@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14
+
+- #695: tests: 999-tls-serve read an empty answer twice in the 0.99.582 gate. `999-tls-serve` now waits for the server itself and fails with a message when it can't, but I have no run of it. Neither alone nor under eight spinners is measured, and the cause of the empty answers is not established.  `box run tests/run.sh 999-tls-serve` failed with "mcpc: tools/call: the reply ended without an answer; it may have run". The ticket note I tried to post was rejected with an authorization error from site-tools.  Changes in `tests/999-tls-serve.t`: - **`-n 5` removed:** it counte [cut]
+
 ## 0.99.602
 
 **webserve sends server-sent events** (Gitea #711, for Worca's queue and board).

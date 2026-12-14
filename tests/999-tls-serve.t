@@ -19,7 +19,12 @@ for n in a b; do
 		-out "$d/c$n.pem" -subj /CN=localhost \
 		-addext subjectAltName=DNS:localhost -days 2 > /dev/null 2>&1
 done
-port=$(( 20000 + $$ % 20000 ))
+port=$(python3 -c '
+import socket
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+print(s.getsockname()[1])' 2> /dev/null)
+[ -n "$port" ] || exit 1
 
 listen -s "$d/missing.pem" "$d/ka.pem" "$port" true 2> /dev/null
 echo "no such certificate: refused at once, status $?"
@@ -33,13 +38,17 @@ fn tls_h(peer) {
 	printf 'HTTP/1.1 200 OK\r\nContent-Length: %s\r\nConnection: close\r\n\r\n%s' "$(( ${#line} + 3 ))" "[$line]" >&1
 	printf '\n' >&1
 }
-( listen -f -n 5 -s "$d/ca.pem" "$d/ka.pem" "$port" tls_h ) 2> /dev/null &
+( listen -f -s "$d/ca.pem" "$d/ka.pem" "$port" tls_h ) 2> /dev/null &
 srv=$!
+need sys || { echo "the sys module did not load"; exit 1; }
 i=0
-while [ "$i" -lt 50 ] && ! (exec 9<>"/dev/tcp/127.0.0.1/$port") 2> /dev/null; do
-	sys sleepms 100 2> /dev/null || /bin/sleep 1
+up=0
+while [ "$i" -lt 50 ]; do
+	if (exec 9<>"/dev/tcp/127.0.0.1/$port") 2> /dev/null; then up=1; break; fi
+	sys sleepms 100
 	i=$((i + 1))
 done
+[ "$up" = 1 ] || { echo "the server never listened on its port"; kill "$srv" 2> /dev/null; exit 1; }
 # that probe was the first connection: plain, so the relay's handshake fails
 
 ask() {
@@ -76,5 +85,6 @@ case $got in
 *) echo "plain text to the TLS port: no answer" ;;
 esac
 echo "and it still serves: $(ask /two)"
+kill "$srv" 2> /dev/null
 wait "$srv" 2> /dev/null
 rm -rf "$d"
