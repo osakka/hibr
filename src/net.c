@@ -12,7 +12,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <sys/ioctl.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -525,11 +528,45 @@ int net_unix(const char *path)
 	return fd_high(fd);
 }
 
-/* Close every descriptor but a and b and the standard three, in a freshly
-   forked helper, so it holds nobody else's terminal, pipe or socket: a
-   relay that kept the shell's descriptors kept every other connection's
-   end open, and a pipe's reader never saw its end (Gitea #465). */
-void hibr_closerest(int a, int b)
+/* Close the descriptors lo..hi with close_range(2); 1 when it did, 0 when
+   the kernel has none or refuses it. An empty range is done. */
+static int fd_range(int lo, int hi)
+{
+	if (lo > hi)
+		return 1;
+#if defined(__linux__) && defined(SYS_close_range)
+	return syscall(SYS_close_range, (unsigned)lo, (unsigned)hi, 0) == 0;
+#else
+	return 0;
+#endif
+}
+
+/* Close every descriptor above the standard three but the two kept, as the
+   gaps around them; 1 when every gap closed. */
+static int fd_gaps(int a, int b)
+{
+	int k[2], n = 0, lo = 3, i, t;
+
+	if (a > 2)
+		k[n++] = a;
+	if (b > 2 && b != a)
+		k[n++] = b;
+	if (n == 2 && k[0] > k[1]) {
+		t = k[0];
+		k[0] = k[1];
+		k[1] = t;
+	}
+	for (i = 0; i < n; i++) {
+		if (!fd_range(lo, k[i] - 1))
+			return 0;
+		lo = k[i] + 1;
+	}
+	return fd_range(lo, INT_MAX);
+}
+
+/* Close what the descriptor folder at path lists but the two kept; 0 when
+   the folder cannot be opened. */
+static int fd_listed(const char *path, int a, int b)
 {
 	DIR *d;
 	struct dirent *e;
@@ -538,9 +575,9 @@ void hibr_closerest(int a, int b)
 	long fd;
 	int dfd;
 
-	d = opendir("/dev/fd");
+	d = opendir(path);
 	if (!d)
-		return;
+		return 0;
 	dfd = dirfd(d);
 	while ((e = readdir(d))) {
 		if (e->d_name[0] < '0' || e->d_name[0] > '9')
@@ -553,6 +590,31 @@ void hibr_closerest(int a, int b)
 	for (i = 0; i < fds.n; i++)
 		close((int)(long)fds.p[i]);
 	v_free(&fds);
+	return 1;
+}
+
+/* Close every descriptor but a and b and the standard three, in a freshly
+   forked helper, so it holds nobody else's terminal, pipe or socket: a
+   relay that kept the shell's descriptors kept every other connection's
+   end open, and a pipe's reader never saw its end (Gitea #465). No one
+   mounted path is relied on: close_range(2) first, then the descriptor
+   folder under /proc or /dev, then every number up to the limit (#726). */
+void hibr_closerest(int a, int b)
+{
+	struct rlimit rl;
+	long fd, max;
+
+	if (fd_gaps(a, b))
+		return;
+	if (fd_listed("/proc/self/fd", a, b) || fd_listed("/dev/fd", a, b))
+		return;
+	max = getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY ?
+		(long)rl.rlim_cur : sysconf(_SC_OPEN_MAX);
+	if (max < 0 || max > 1048576)
+		max = 1048576;
+	for (fd = 3; fd < max; fd++)
+		if (fd != a && fd != b)
+			close((int)fd);
 }
 
 /* Make a relay its own: a session of its own, so the terminal's interrupt

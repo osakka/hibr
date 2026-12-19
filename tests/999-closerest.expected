@@ -1,0 +1,31 @@
+0
+without [nothing]:
+7 20
+7 20
+20
+7
+without [range]:
+7 20
+7 20
+20
+7
+without [proc,dev]:
+7 20
+7 20
+20
+7
+without [range,proc]:
+7 20
+7 20
+20
+7
+without [range,dev]:
+7 20
+7 20
+20
+7
+without [range,proc,dev]:
+7 20
+7 20
+20
+7
