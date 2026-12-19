@@ -128,7 +128,8 @@ def regfile(text):
     return "dt_regload %s\n" % path
 
 
-def run(session, feed=(), wait=1.2, env=None, pre="", cell=(0, 0), caps=None):
+def run(session, feed=(), wait=1.2, env=None, pre="", cell=(0, 0), caps=None,
+        until=None):
     """Run a session on top of the window manager and return the last screen.
 
     cell is the pixel size of a cell, as a terminal fills in ws_xpixel and
@@ -147,6 +148,8 @@ def run(session, feed=(), wait=1.2, env=None, pre="", cell=(0, 0), caps=None):
     if not t.idle:
         t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
     t.keys(feed)
+    if until is not None:
+        t.until(until, 60)
     t.quit(b"qy", wait)
     os.unlink(path)
     sc = t.screen()
@@ -7194,12 +7197,9 @@ sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=icons\n",
             feed=[press(a[0] - 1, a[1]), release(a[0] - 1, a[1])])
 check("and a click on an icon selects the one drawn there",
       sc.find("2 of 4") is not None, sc)
-z = None
-for _ in range(3):
-    sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=details\n")
-    z = sc.find("Size")
-    if z is not None:
-        break
+sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=details\n",
+            until=lambda s: s.find("Size") is not None)
+z = sc.find("Size")
 check("Files in details view draws its Size heading to click", z is not None, sc)
 sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=details\n",
             feed=[press(z[0], z[1]), release(z[0], z[1])] if z else [])
