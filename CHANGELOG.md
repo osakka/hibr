@@ -2,6 +2,7 @@
 
 ## 2026-12-19
 
+- #723: desktop_session: TypeError at tests/desktop.py:7200 (sc.find(...)[i] returns None) under CPU load. I could not run the 10-run before/after loads, so this is not verified under load. The box was busy on both attempts ("all 1 boxes of hibr-product are busy"). The only run that got through was the first. It reported `command -v python3 make tcc cc openssl` as python3, make, tcc and openssl present and `cc` missing, so the suite died on `cc` before running any check.  The patch itself is done: - **Fix:** the `sc.find("Size")` lookup that feeds `z` at `tests/desktop.py:~7200` is now retried up to  [cut]
 - #720: desktop_session under CPU load: tests/desktop.py:6470 dies with a TypeError (`cp` is None) instead of failing a check. I fixed the second crash site, `tests/desktop.py:6606`. I did not measure the before and after counts the ticket asks for, so that criterion is still open.  - **The fix:** after the right-click on the display's rectangle, the check now waits with `t1.until` for "Detach" and "Identify". After choosing Identify, it waits with `t2.until` for the display's name box. A missing rectangle or a missing "Identify" now fails a named check and closes the session, not a `TypeError`. The check count is uncha [cut]
 
 ## 2026-12-14

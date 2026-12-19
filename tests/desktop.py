@@ -7194,10 +7194,15 @@ sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=icons\n",
             feed=[press(a[0] - 1, a[1]), release(a[0] - 1, a[1])])
 check("and a click on an icon selects the one drawn there",
       sc.find("2 of 4") is not None, sc)
-sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=details\n")
-z = sc.find("Size")
+z = None
+for _ in range(3):
+    sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=details\n")
+    z = sc.find("Size")
+    if z is not None:
+        break
+check("Files in details view draws its Size heading to click", z is not None, sc)
 sc, _ = run(FBM, env=XY, pre=APPS + "FB_DEFAULTVIEW=details\n",
-            feed=[press(z[0], z[1]), release(z[0], z[1])])
+            feed=[press(z[0], z[1]), release(z[0], z[1])] if z else [])
 check("and a click on a heading sorts by the column under it",
       re.search(r"Size[\u25b2\u25bc]", sc.text()) is not None, sc)
 sc, _ = run('dt_filepick save "Save As" "All files:*" "%s" new.txt : 0' % FBD,
@@ -11082,4 +11087,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1138)
+report(1139)
