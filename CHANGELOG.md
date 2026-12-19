@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-19
+
+- #720: desktop_session under CPU load: tests/desktop.py:6470 dies with a TypeError (`cp` is None) instead of failing a check. I fixed the second crash site, `tests/desktop.py:6606`. I did not measure the before and after counts the ticket asks for, so that criterion is still open.  - **The fix:** after the right-click on the display's rectangle, the check now waits with `t1.until` for "Detach" and "Identify". After choosing Identify, it waits with `t2.until` for the display's name box. A missing rectangle or a missing "Identify" now fails a named check and closes the session, not a `TypeError`. The check count is uncha [cut]
+
 ## 2026-12-14
 
 - #667: Task Manager's own process costs 2.5% of a core while it is open. Both 604 tests pass (2 passed, 0 failed). The skip is an unrelated test that needs bash.  I added `tests/604-tasks-covered.t` with its `.expected`. It calls the real `dt_alone` with real `DT[...]` geometry and checks `DT_COVERED`:  - A small window under a larger one is covered. - The larger window and the top window are not covered. - A partial overlap is not covered. - Three windows give the right set. - `DT_COVERED` is recomputed when a window moves clear and again when it moves back. - A win [cut]

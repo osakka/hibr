@@ -6465,12 +6465,20 @@ check("a client that gives up before the answer lands does not kill the desktop"
 # separate hibr-menu equivalent -- this pane is the one place for all
 # of it.
 t1.send(press(0, 1))
-sc = t1.screen()
+sc = t1.until("Control Panel")
 cp = sc.find("Control Panel")
-t1.send(press(cp[0], cp[1]))
-sc = t1.screen()
+check("the hibr menu lists Control Panel", cp is not None, sc)
+if cp is None:
+    t1.close()
+    report()
+t1.send(press(*cp))
+sc = t1.until("Displays")
 dpy = sc.find("Displays")
-t1.send(press(dpy[0], dpy[1]))
+if dpy is None:
+    check("the Control Panel lists the Displays pane", False, sc)
+    t1.close()
+    report()
+t1.send(press(*dpy))
 # The pane is drawn by the Control Panel's own process, after the frame the
 # click's marker names: wait for the thing, bounded (eight suites at once
 # read the pane before it was drawn, 2026-12-05).
@@ -6590,15 +6598,22 @@ check("...and the bar follows the new primary onto the other terminal",
 # open (joined is t2's own display) avoids the flash landing under the
 # pane list or the dropdown this same window also draws.
 lbl3 = sc.find_from(joined, canvas0)
+if lbl3 is None:
+    check("right-clicking a rectangle offers Detach and Identify", False, sc)
+    t1.close()
+    report()
 t1.send(press(lbl3[0], lbl3[1], 2))
-sc = t1.screen()
+sc = t1.until(lambda s: s.find("Detach") is not None and s.find("Identify") is not None)
 check("right-clicking a rectangle offers Detach and Identify",
       sc.find("Detach") is not None and sc.find("Identify") is not None, sc)
 ident = sc.find("Identify")
+if ident is None:
+    t1.close()
+    report()
 t1.send(press(ident[0], ident[1]))
-t2.collect(0.3)
+sc2 = t2.until("│ %s │" % joined)
 check("choosing Identify flashes the display's own name on its own screen",
-      t2.screen().find("│ %s │" % joined) is not None, sc)
+      sc2.find("│ %s │" % joined) is not None, sc2)
 
 # Detach, on a third display joined just for this, so the two the checks
 # below still use stay attached: right-click its rectangle, choose Detach,
@@ -11067,4 +11082,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1137)
+report(1138)
