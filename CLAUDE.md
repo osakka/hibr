@@ -2611,10 +2611,10 @@ went in the shell.
   and then clones `RET`'s map under it, JSON types and all; `v_setp` frees
   whatever map was there first, so binding a map over a map does not leak
   (`tests/995-bind-map.t`, leak-checked).
-- **`${M[k]+x}` is empty when `M[k]` holds only a map.** Ask about a field
-  the record always has -- `${MC[$id]["focus"]+x}` -- or a window that
-  should close on a job's callback never does. A core fix (an entry with a
-  map counts as set) is possible and has not been made.
+- **An entry that holds a map is set, and empty as a value** (since
+  0.99.604). Before it, `${M[k]+x}` and `[[ -v M[k] ]]` were empty for one,
+  so a window that should close on a job's callback never did. `xgetset` is
+  the one answer for both, and an empty JSON `{}` or `[]` counts too.
 - **A job's callback used to run inside a frame**, from `_draw` or `_idle`,
   where closing a window had to go through `dt_wantclose`: the frame still
   had the window in its list and drew into a pane that was gone ("console

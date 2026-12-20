@@ -149,7 +149,6 @@ Where hibr is deliberately different:
 | `"${x:-the machine's zone}"` does not parse | an apostrophe inside `${…}`'s own text is just a character |
 | `echo a=~` expands the tilde | only a real assignment does: `x=~`, `PATH=~/bin:~/x` |
 | `declare d` leaves `d` unset until assigned | a declared name is set at once, to the empty string, so `${d-x}` is empty and `[[ -v d ]]` true; `local x` alone still leaves it unset |
-| `${m[k]+x}` is `x` when the entry exists | empty when the entry holds only a map (a JSON object or array); ask `json type`, or about a field the entry always has |
 
 A script runs a command at a time, as it is read, as in bash: a syntax
 error late in a file stops it there, after the lines before it have run.
@@ -178,13 +177,14 @@ leaves `R` empty here, as `cmd | read x` leaves `x` empty in bash.
 
 ## `set -e` reaches into your functions
 
-In bash, everything a condition runs -- a function called from `if`, a
-`{ }` group before `||` -- is exempt from `set -e`. In hibr only the tested
-command itself is ([ADR 0002](adr/0002-errexit-is-scoped.md)): a command
-that fails inside the function or the group stops the script, however the
-call was tested. Two rules follow.
+In bash, a function called from a condition -- `if f`, `f || …` -- runs
+with `set -e` off. In hibr it does not
+([ADR 0002](adr/0002-errexit-is-scoped.md)): a command that fails inside
+the function stops the script, however the call was tested. A `{ }` group
+or a `( )` in a tested position is exempt, as in bash, but a function
+called inside it is not.
 
-**A predicate ends with `|| return 1`.** A function whose answer is its
+So **a predicate ends with `|| return 1`.** A function whose answer is its
 status must not end on a bare test, or a "no" stops the script:
 
 ```sh
@@ -200,10 +200,6 @@ echo "not reached"
 small
 hibr: errexit: command failed with status 1
 ```
-
-**A `{ }` group tested with `||` stops at its first failure**, rather than
-running on as bash's does. Test the step that may fail, and end the group
-with the report: `{ step1 && step2; } || report` does what it says.
 
 ## Reach for this, not that
 
@@ -490,8 +486,8 @@ error: null
 ```
 
 `json get` on an array or an object gives back its JSON text, not a list;
-to walk one, use the map. A path cannot name a key that has a dot in it,
-but a subscript can: `${doc["a.b"]}`.
+to walk one, use the map. A key holding a dot is quoted in a path, as in
+jq: `json type doc '.models["gpt-4.1"]'`.
 
 ```sh
 json parse doc '{"user":{"name":"ana","roles":["admin","dev"]}}'
@@ -851,8 +847,6 @@ what it would do.
 - An unquoted literal key is looked up as a variable first: write
   `${m["row"]}`, not `${m[row]}`, unless the array was made with
   `declare -A`.
-- `${m[k]+x}` is empty when the entry holds a map; ask
-  `t := json type m .k`, or about a field that is always there.
 - `local id=$1 b=${m[$id]}` cannot see `id`; put `local id=$1` on its own
   line, or declare the parameter in an `fn` signature.
 - A string of tokens is not a list: `for k in $keys` splits and globs;

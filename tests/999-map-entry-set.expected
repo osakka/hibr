@@ -1,0 +1,16 @@
+0
+[x] [x] [x] [] [] [dflt] []
+[x] [x] [x] [x] []
+-v sees a map entry
+-v misses a missing one
+set -u reads it empty: []
+push x y z
+pop z, left x y
+quoted key w: a s k-1
+sort apple fig pear
+reverse sort pear fig apple
+len 3
+contains fig
+uniq b
+{"tags":["x","y z"]}
+no stray variable: m has 3 keys

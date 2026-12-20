@@ -391,6 +391,8 @@ const char *bi_getk(sh *s, const char *nm)
 int bi_argk(const char *nm)
 {
 	switch (*nm) {
+	case 'a':
+		return !strcmp(nm, "arr") ? 1 : 0;
 	case 'u':
 		return !strcmp(nm, "unset") ? 1 : 0;
 	case 'c':
@@ -1627,7 +1629,7 @@ int t_isset(sh *s, const char *w, const char *mk)
 	int set;
 
 	br = bi_keys(s, nm, mk, ks, &ke);
-	set = br ? xgetk(s, nm, (char **)ks->p, (int)ks->n) != 0 :
+	set = br ? xgetset(s, nm, (char **)ks->p, (int)ks->n) != 0 :
 		   v_find(s, nm) != 0;
 	vb_put(s, ks);
 	return set;

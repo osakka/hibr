@@ -285,6 +285,7 @@ char *xkey(sh *s, const char *nm, char *t);
 int xassoc(sh *s, const char *nm);
 const char *xbyname(sh *s, const char *r);
 const char *xgetk(sh *s, const char *nm, char **ks, int nk);
+const char *xgetset(sh *s, const char *nm, char **ks, int nk);
 char *xkey_q(sh *s, const char *nm, char *t, const char *mk);
 char *xsubend(const char *r, const char *mk);
 const char *ax_qend(const char *p);

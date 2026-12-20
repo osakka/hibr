@@ -3324,6 +3324,10 @@ int ex_cond(sh *s, node *n)
 	}
 	vb_put(s, items);
 	ar_rel(s->xa, m);
+	if (s->quit || s->stop) {
+		lg(HIBR_LDBG, "[[ ]] stopped the shell: its status stands, whatever ! made of the answer (Gitea #734)");
+		return s->st = s->st ? s->st : 1;
+	}
 	return s->st = c.bad ? 2 : (v ? 0 : 1);
 }
 
@@ -3456,6 +3460,7 @@ int ex(sh *s, node *n)
 	case N_CMD:
 		return ex_chk(s, ex_cmd(s, n), t);
 	case N_SEQ:
+		s->tst = t;
 		while (n->r && n->r->k == N_SEQ) {
 			ex(s, n->l);
 			s->tst = t;
@@ -3501,7 +3506,9 @@ int ex(sh *s, node *n)
 			rd_undo(&sv);
 			return s->st = HIBR_FAIL;
 		}
+		s->tst = t;
 		st = ex(s, n->l);
+		s->tst = 0;
 		rd_undo(&sv);
 		return st;
 	case N_IF:

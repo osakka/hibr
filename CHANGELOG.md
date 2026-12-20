@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.99.604
+
+Fixes, three of them from Worca:
+- **`set -e` and a `{ }` group in a tested position** (Gitea #732): `{ a && b; } || report` and `if { … }; then` no longer stop the script at a failure inside the group, as in bash, and as a `( )` already did. A sequence lost its tested state for its first command only, so `! { false; echo b; }` and a tested pipeline whose stage was a group stopped too. A function called from such a group still keeps errexit (ADR 0002).
+- **`set -u` and `!` inside `[[ ]]`** (Gitea #734): `[[ ! -n $nope ]]` stopped the script and exited 0, since the negated answer replaced the stop's status. It exits as bash does now: 1 from a script, 127 under `-c`. A checker that died used to read as a pass.
+- **A JSON path can name a key that holds a dot** (Gitea #733): quote it, as jq does: `json type D '.models["gpt-4.1"]'`, or `.models."gpt-4.1"`. Every verb that takes a path reads it this way.
+- **An entry that holds a map is set**: `${m[k]+x}`, `${m[k]-default}` and `[[ -v m[k] ]]` answered "unset" for one, empty JSON `{}` and `[]` included, and `set -u` refused to read it.
+- **`arr` reaches a nested entry**: `arr push m[a]["tags"] x` appends to it, and `sort`, `pop` and the rest work in the same way. Before, it made a variable named `m[a][tags]` and said nothing.
+
+`docs/llm.md`, the page for a language model writing hibr, is rewritten from the habits found in about 28,000 lines that models wrote: JSON pasted together, `$( )` around builtins and the script's own functions, and outside programs for what is built in. It opens with a whole script, and an agent given nothing else wrote three tools from it without those habits.
+
 ## 0.99.603
 
 **A PostgreSQL client, the `pg` module** (Gitea #730, for Worca).

@@ -107,7 +107,8 @@ found
 ## `arr`
 
 Arrays are maps with numeric keys, so these work on anything an ordinary
-subscript reaches.
+subscript reaches: `var` may be a nested entry, `arr push m[a]["tags"] x`
+as well as `arr push a x`, and a quoted key in it is a literal key.
 
 | form | does |
 |---|---|
@@ -245,7 +246,9 @@ reaches into it and no query language is needed to read a field.
 | `json type var path` | `string number boolean null array object` |
 
 A path is jq-flavoured: `.` the root, `.meta.stars` a field, `.tags[1]` an
-element.
+element, and a key holding a dot quoted, as jq writes it:
+`.models["gpt-4.1"]` or `.models."gpt-4.1"`, a backslash taking the next
+character (`["a\"b"]`).
 
 **Every one of them fills the result slot and goes quiet while one is
 bound**, which `json get` has always done and the other four have since

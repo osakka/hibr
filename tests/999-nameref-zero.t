@@ -1,7 +1,8 @@
 # An element read through a nameref is the element of what the reference
 # reaches, and key 0 is no exception: an entry holding only fields has no
-# value of its own, so it reads empty and unset, never as the name the
-# reference holds (Gitea #595). A scalar is still its own element 0 through
+# value of its own, so it reads empty -- and set, since 0.99.604, as any
+# entry holding a map is -- never as the name the reference holds
+# (Gitea #595). A scalar is still its own element 0 through
 # a nameref, as in bash, and a reference that reaches no scalar -- to
 # nothing, to itself, to an element -- has no element 0 to give.
 

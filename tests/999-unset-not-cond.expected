@@ -1,0 +1,8 @@
+0
+status 127 for [[ ! -n $nope ]]
+status 127 for [[ ! $nope ]]
+status 127 for [[ ! ( -n $nope ) ]]
+status 127 for [[ -n x && ! -n $nope ]]
+status 127 for if [[ ! -n $nope ]]; then echo t; fi
+status 127 for f(){ [[ ! -n $nope ]]; }; f || echo r
+a default is not unbound

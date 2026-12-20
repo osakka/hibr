@@ -220,6 +220,20 @@ void j_val(struct jp *j, ent *e)
 		j->bad = 1;
 }
 
+/* Read a quoted path key, as jq writes one: "a.b", a backslash taking the next character. */
+const char *j_pquote(const char *p, str *b)
+{
+	p++;
+	while (*p && *p != '"') {
+		if (*p == '\\' && p[1])
+			p++;
+		s_ch(b, *p++);
+	}
+	if (*p == '"')
+		p++;
+	return p;
+}
+
 /* Split a jq-style path into subscript keys. */
 int j_path(sh *s, const char *p, char ***out)
 {
@@ -237,6 +251,10 @@ int j_path(sh *s, const char *p, char ***out)
 		if (*p == '[') {
 			p++;
 			b.n = 0;
+			if (*p == '"') {
+				lg(HIBR_LDBG, "json: a quoted key in a path is the key whole, dots and all (Gitea #733)");
+				p = j_pquote(p, &b);
+			}
 			while (*p && *p != ']')
 				s_ch(&b, *p++);
 			if (*p == ']')
@@ -245,6 +263,8 @@ int j_path(sh *s, const char *p, char ***out)
 			continue;
 		}
 		b.n = 0;
+		if (*p == '"')
+			p = j_pquote(p, &b);
 		while (*p && *p != '.' && *p != '[')
 			s_ch(&b, *p++);
 		v_add(k, ar_dup(s->xa, b.p ? b.p : "", b.n));

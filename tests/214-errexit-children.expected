@@ -9,6 +9,7 @@ status 1
 errexit         on
 status 0
 -- set -e; if { false; echo X; } | cat; then echo tested; fi
+X
 tested
 status 0
 -- set -e; if false | false; then :; else echo "tested, else"; fi
@@ -18,6 +19,7 @@ status 0
 after !
 status 0
 -- set -e; ! { false; echo X; } | cat; echo "after ! pipeline"
+X
 after ! pipeline
 status 0
 -- set -e; ( false; echo X ); echo after

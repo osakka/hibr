@@ -320,6 +320,22 @@ const char *xgetk(sh *s, const char *nm, char **ks, int nk)
 	return v;
 }
 
+/* A subscripted value, or empty for an entry that holds a map, which is set though it has no scalar (Gitea #733's sibling). */
+const char *xgetset(sh *s, const char *nm, char **ks, int nk)
+{
+	const char *v = xgetk(s, nm, ks, nk);
+	ent *e;
+
+	if (v)
+		return v;
+	e = v_path(s, nm, ks, nk, 0);
+	if (e && (e->map || e->ty == J_OBJ || e->ty == J_ARR)) {
+		lg(HIBR_LTRC, "%s[...] holds a map: it is set, and empty as a value", nm);
+		return "";
+	}
+	return 0;
+}
+
 /* Append text to the buffer with a uniform quoting mask. */
 void xput(str *b, str *m, const char *t, size_t n, int q)
 {
@@ -1203,7 +1219,7 @@ void xvar(sh *s, part *p, str *b, str *m)
 				xajoin(s, p->t, ks, nk, xstar(ks, nk) ?
 				       xsep(s, p->q || s->strict) : " ", 0) : 0;
 		else
-			v = xgetk(s, p->t, ks, nk);
+			v = xgetset(s, p->t, ks, nk);
 		if (!all && !v && s->uset && xucheck(p->op) &&
 		    (v_find(s, p->t) || nk > 1 || strcmp(ks[0], "0"))) {
 			str nm;

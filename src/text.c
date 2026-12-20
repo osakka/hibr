@@ -407,6 +407,49 @@ void arr_uniq(vec *in, vec *out)
 
 /* arr: a write the variable refused -- it is readonly -- fails the
    command rather than being reported and answering 0 (Gitea #457). */
+/* Replace an array, or a nested entry's elements when keys lead to one. */
+void arr_put(sh *s, const char *nm, char **ks, int nk, vec *vals)
+{
+	char **kk;
+	ent *e;
+	size_t i;
+
+	if (!nk) {
+		v_arr(s, nm, vals);
+		return;
+	}
+	v_delp(s, nm, ks, nk);
+	e = v_path(s, nm, ks, nk, 1);
+	if (e)
+		e->ty = J_ARR;
+	kk = ar_alloc(s->xa, ((size_t)nk + 1) * sizeof *kk);
+	memcpy(kk, ks, (size_t)nk * sizeof *kk);
+	for (i = 0; i < vals->n; i++) {
+		kk[nk] = xnum(s, (long)i);
+		v_setp(s, nm, kk, nk + 1, (char *)vals->p[i]);
+	}
+}
+
+/* The key after the highest numeric key of a nested entry. */
+long arr_nextp(sh *s, const char *nm, char **ks, int nk)
+{
+	vec *kl = vb_get(s);
+	long best = -1, k;
+	size_t i;
+	char *end;
+
+	v_list(s, nm, ks, nk, kl, 1);
+	for (i = 0; i < kl->n; i++) {
+		k = strtol((char *)kl->p[i], &end, 10);
+		if (*end || end == (char *)kl->p[i] || k < 0)
+			continue;
+		if (k > best)
+			best = k;
+	}
+	vb_put(s, kl);
+	return best + 1;
+}
+
 int b_arr(sh *s, int ac, char **av)
 {
 	int r;
@@ -426,7 +469,8 @@ int b_arr1(sh *s, int ac, char **av)
 	const char *nm = ac > 2 ? av[2] : "";
 	vec *vals;
 	size_t i;
-	int rc = HIBR_OK;
+	int rc = HIBR_OK, nk = 0;
+	char **ks = 0;
 
 	if (ac < 3) {
 		lg(HIBR_LERR, "usage: arr len|push|pop|sort|uniq|reverse|contains|map|filter var ...");
@@ -440,16 +484,33 @@ int b_arr1(sh *s, int ac, char **av)
 			      "first: arr %s NAME %s", sub, nm, sub, nm);
 		return 2;
 	}
+	if (strchr(nm, '[')) {
+		vec *kv = vb_get(s);
+		char *ke, *nd = ar_dup(s->xa, nm, strlen(nm));
+		char *br = bi_keys(s, nd, s->amask ? s->amask[2] : 0, kv, &ke);
+
+		if (!br) {
+			lg(HIBR_LERR, "arr %s: `%s': not a valid name", sub, nm);
+			vb_put(s, kv);
+			return 2;
+		}
+		nk = (int)kv->n;
+		ks = ar_alloc(s->xa, ((size_t)nk + 1) * sizeof *ks);
+		memcpy(ks, kv->p, (size_t)nk * sizeof *ks);
+		vb_put(s, kv);
+		nm = nd;
+		lg(HIBR_LDBG, "arr %s reaches %s's nested entry %d deep", sub, nm, nk);
+	}
 	if (!strcmp(sub, "len")) {
 		vals = vb_get(s);
-		v_list(s, nm, 0, 0, vals, 0);
+		v_list(s, nm, ks, nk, vals, 0);
 		rc = sx_num(s, ac > 3 ? av[3] : 0, (long)vals->n);
 		vb_put(s, vals);
 		return rc;
 	}
 	if (!strcmp(sub, "contains")) {
 		vals = vb_get(s);
-		v_list(s, nm, 0, 0, vals, 0);
+		v_list(s, nm, ks, nk, vals, 0);
 		rc = HIBR_FAIL;
 		for (i = 0; i < vals->n && ac > 3; i++)
 			if (!strcmp((char *)vals->p[i], av[3])) {
@@ -467,6 +528,21 @@ int b_arr1(sh *s, int ac, char **av)
 			lg(HIBR_LERR, "%s: readonly variable", nm);
 			return HIBR_FAIL;
 		}
+		if (nk) {
+			char **kk = ar_alloc(s->xa, ((size_t)nk + 1) * sizeof *kk);
+			memcpy(kk, ks, (size_t)nk * sizeof *kk);
+			next = arr_nextp(s, nm, ks, nk);
+			if (ac == 3 && !v_path(s, nm, ks, nk, 0)) {
+				ent *e = v_path(s, nm, ks, nk, 1);
+				if (e)
+					e->ty = J_ARR;
+			}
+			for (i = 3; i < (size_t)ac; i++) {
+				kk[nk] = xnum(s, next++);
+				v_setp(s, nm, kk, nk + 1, av[i]);
+			}
+			return HIBR_OK;
+		}
 		next = v_arrnext(s, nm);
 		if (ac == 3 && !v_find(s, nm)) {
 			vec empty = { 0, 0, 0 };
@@ -478,7 +554,7 @@ int b_arr1(sh *s, int ac, char **av)
 		return HIBR_OK;
 	}
 	vals = vb_get(s);
-	v_list(s, nm, 0, 0, vals, 0);
+	v_list(s, nm, ks, nk, vals, 0);
 	for (i = 0; i < vals->n; i++)
 		vals->p[i] = xs((char *)vals->p[i]);
 	if (!strcmp(sub, "pop")) {
@@ -488,7 +564,7 @@ int b_arr1(sh *s, int ac, char **av)
 			char *last = (char *)vals->p[--vals->n];
 			sx_out(s, ac > 3 ? av[3] : 0, last);
 			free(last);
-			v_arr(s, nm, vals);
+			arr_put(s, nm, ks, nk, vals);
 		}
 	} else if (!strcmp(sub, "sort")) {
 		int num = 0, rev = 0;
@@ -507,18 +583,18 @@ int b_arr1(sh *s, int ac, char **av)
 				vals->p[i] = vals->p[vals->n - 1 - i];
 				vals->p[vals->n - 1 - i] = t;
 			}
-		v_arr(s, nm, vals);
+		arr_put(s, nm, ks, nk, vals);
 	} else if (!strcmp(sub, "reverse")) {
 		for (i = 0; i < vals->n / 2; i++) {
 			void *t = vals->p[i];
 			vals->p[i] = vals->p[vals->n - 1 - i];
 			vals->p[vals->n - 1 - i] = t;
 		}
-		v_arr(s, nm, vals);
+		arr_put(s, nm, ks, nk, vals);
 	} else if (!strcmp(sub, "uniq")) {
 		vec *out = vb_get(s);
 		arr_uniq(vals, out);
-		v_arr(s, nm, out);
+		arr_put(s, nm, ks, nk, out);
 		vb_put(s, out);
 	} else if (!strcmp(sub, "map") || !strcmp(sub, "filter")) {
 		vec *out = vb_get(s);
@@ -552,7 +628,7 @@ int b_arr1(sh *s, int ac, char **av)
 			}
 			s_free(&cmd);
 		}
-		v_arr(s, nm, out);
+		arr_put(s, nm, ks, nk, out);
 		for (i = 0; i < out->n; i++)
 			free(out->p[i]);
 		vb_put(s, out);

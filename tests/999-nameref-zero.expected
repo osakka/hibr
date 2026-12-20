@@ -1,11 +1,11 @@
 0
-0: [] set=[] def=[d] colon=[d] len=[0]
-1: [] set=[] def=[d] colon=[d] len=[0]
--v m[0]: unset
+0: [] set=[x] def=[] colon=[d] len=[0]
+1: [] set=[x] def=[] colon=[d] len=[0]
+-v m[0]: set
 arith m[0]: 1
 field: [x] keys: [t]
-direct: [] set=[]
-global ref: [] set=[]
+direct: [] set=[x]
+global ref: [] set=[x]
 a value at 0: [val] set=[x] len=[3]
 indexed: [p] [q] set=[x] len=[1]
 associative: [z] [w]
@@ -15,4 +15,4 @@ sparse, no 0: [u] set=[]
 to itself: [u] set=[]
 to nothing: [u] set=[] len=[0]
 to an element: [u] set=[]
-under -u: refused
+under -u: []
