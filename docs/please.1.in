@@ -1,0 +1,134 @@
+.TH PLEASE 1 "" "hibr @VERSION@" "User Commands"
+.SH NAME
+please \- run a command as root or as another user, through polkit
+.SH SYNOPSIS
+.B please
+.RB [ \-u
+.IR user ]
+.I command
+.RI [ arg ...]
+.br
+.B please
+.RB [ \-u
+.IR user ]
+.B \-s
+.SH DESCRIPTION
+.B please
+does
+.BR sudo (8)'s
+job through polkit:
+.BR pkexec (1)
+runs hibr's own helper under the action
+.BR org.hibr.run ,
+so who may run a command as another user, and with whose password, is
+decided in the desktop's Control Panel > Administrative Access, beside every
+other action a package asks polkit about. There is no sudoers file. hibr
+itself is never setuid;
+.B pkexec
+is the one that is.
+.PP
+The command runs in the folder you are in, with your terminal's
+.B TERM
+and your
+.BR LANG .
+Everything else is pkexec's clean environment, with the system's own
+.BR PATH .
+A folder the user cannot enter is replaced by their home folder, then by
+.IR / .
+.PP
+On macOS, which has no polkit,
+.B please
+is
+.B sudo
+underneath:
+.B please
+.I command
+is
+.B sudo \-\-
+.IR command ,
+.B \-u
+is sudo's own, and
+.B please \-s
+is
+.BR "sudo \-i" .
+sudoers decides who may there.
+.PP
+Where hibr has a narrower job to do as root it has an action of its own, so
+a group can be allowed that one thing without being given root: setting the
+clock
+.RB ( org.hibr.settime ),
+installing a language
+.RB ( org.hibr.locale ),
+installing for every user with
+.B catalogue \-\-system
+.RB ( org.hibr.catalogue )
+and the login screen's settings
+.RB ( org.hibr.loginscreen ).
+.SH OPTIONS
+.TP
+.BI \-u " user"
+Run as
+.I user
+rather than root.
+.TP
+.B \-s
+Open a login shell: root's, or the user's with
+.BR \-u .
+.TP
+.BR \-h ", " \-\-help
+Print the usage and exit with status 2.
+.TP
+.B \-\-
+End the options; what follows is the command.
+.SH WHO MAY
+By default
+.B org.hibr.run
+asks for an administrator's password and remembers it for a few minutes, as
+sudo does. Control Panel > Administrative Access lists it as
+.IR "Run a command as another user" ,
+and offers what it offers every action: an administrator's password each
+time or remembered, your own password each time or remembered, no password
+for you alone, no password for the members of one group (sudo's
+.BR NOPASSWD ),
+or never. The pane writes these as one polkit rules file, and never offers
+a choice for its own action, so nothing chosen there can lock you out of
+it.
+.SH EXIT STATUS
+The command's own status; 126 when the password was refused or the request
+cancelled; 127 when the command could not be run at all, or
+.B pkexec
+or hibr's helper is missing; 2 for a usage error. On macOS the status is
+sudo's.
+.SH FILES
+.TP
+.I @HELPDIR@/hibr\-run
+The helper
+.B pkexec
+runs as the target user.
+.TP
+.I /usr/share/polkit\-1/actions/org.hibr.policy
+The actions hibr declares, where
+.B make install
+was given a polkit folder or a package installed them.
+.SH NOTES
+.B pkexec
+is a package of its own on Debian since polkit 122. The hibr packages
+recommend it, but apt adds a new recommendation only on a fresh install, so
+an existing machine may need
+.BR "apt\-get install pkexec" .
+.PP
+An unrelated sudo alternative, packaged as
+.BR pleaser ,
+also installs
+.IR /usr/bin/please ;
+the hibr packages declare a conflict with it, so the two are never
+installed together.
+.SH SEE ALSO
+.BR hibr (1),
+.BR desktop (1),
+.BR catalogue (1),
+.BR pkexec (1),
+.BR polkit (8),
+.BR sudo (8).
+The full page is
+https://github.com/osakka/hibr/blob/main/docs/please.md

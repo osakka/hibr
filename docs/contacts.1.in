@@ -1,0 +1,96 @@
+.TH CONTACTS 1 "" "hibr @VERSION@" "User Commands"
+.SH NAME
+contacts \- find and write cards in the desktop's address book from a script
+.SH SYNOPSIS
+.B contacts find
+.I text
+.br
+.B contacts put
+.RB [ \-u
+.IR uid ]
+.RB [ \-\-name
+.IR name ]
+.RB [ \-\-phone
+.IR number ]...
+.RB [ \-\-note
+.IR line ]...
+.br
+.B contacts sync
+.SH DESCRIPTION
+.B contacts
+reads and writes the hibr desktop's own address book with no window and no
+desktop running: the server chosen for contacts in Control Panel >
+Calendar & Contacts, kept on this machine and synced as the Contacts app
+syncs it. A card put here is in the Contacts app and on the server; a card
+added anywhere else is found here once it has been synced.
+.SH COMMANDS
+.TP
+.BI find " text"
+Print every card whose name, a phone or a line of its note contains
+.IR text ,
+in any case. It reads only the copy kept on this machine, cards still
+waiting to go up included, and never touches the network. When that copy is
+older than the desktop's sync interval it says how old on standard error,
+and still answers.
+.TP
+.B put \-\-name \fIname\fR \fR[\fB\-\-phone \fInumber\fR]... [\fB\-\-note \fIline\fR]...
+Make a new card, queue it, sync to send it, and print its uid.
+.TP
+.B put \-u \fIuid\fR \fR[\fB\-\-name \fIname\fR] [\fB\-\-phone \fInumber\fR]... [\fB\-\-note \fIline\fR]...
+Change that card, and print its uid. A card that had no uid is given one,
+and the new one is printed.
+.TP
+.B sync
+Bring the copy kept here up to date with every chosen server now.
+.SH OUTPUT
+.B find
+prints one line a card, sorted by name, its fields separated by tabs: the
+uid, the name, then
+.BI phone: number
+for each phone and
+.BI note: line
+for each line of the note, empty lines left out. No field is ever empty. A
+backslash, a tab, a newline or a return inside a value is written as
+.BR \e\e ,
+.BR \et ,
+.B \en
+or
+.BR \er ,
+so a line is always exactly one card. A card with no full name shows its
+first email, or failing that its uid.
+.SH BOUNDS
+Every sync is bounded, so a server that is off costs seconds: it must take
+a connection within 3 seconds, a server that stops answering is given 10
+seconds of silence a request, and a sync another program is already running
+is waited for up to 10 seconds, after which
+.B put
+leaves its card queued.
+.SH EXIT STATUS
+0 on success; 1 for a usage error or a failure, with a line on standard
+error saying which; 2 when no address book is chosen, or none of the
+servers chosen keeps one.
+.SH FILES
+.TP
+.I ~/.config/hibr/desktop.json
+The desktop's settings, read as data for the servers chosen and the sync
+interval only.
+.TP
+.I ~/.local/share/hibr/pim/
+One folder for each server's copy, written only by the sync.
+.SH ENVIRONMENT
+.TP
+.B DT_CONF
+Another settings file, as for the desktop.
+.TP
+.B HIBR_CONNTIMEO
+The bound on taking a connection, in milliseconds.
+.TP
+.B HIBR_DAV_TIMEOUT
+The bound on a request's silence, in seconds.
+.SH SEE ALSO
+.BR desktop (1),
+.BR hibr (1).
+Servers and their logins are kept with the dav module's
+.BR "dav server set" .
+The full page is
+https://github.com/osakka/hibr/blob/main/docs/contacts.md

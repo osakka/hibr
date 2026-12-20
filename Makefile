@@ -121,13 +121,32 @@ MANDIR ?= $(PREFIX)/share/man
 DESKDIR = $(SHAREDIR)/desktop
 SHCFLAGS = $(CFLAGS) -DHIBR_MODDIR=\"$(MODDIR)\" -DHIBR_SYSDIR=\"$(SYSDIR)\"
 
-all: $(BIN) $(MODS) $(B)/hibr.1 $(B)/desktop.1
+MANPAGES = $(B)/hibr.1 $(B)/desktop.1 $(B)/catalogue.1 $(B)/contacts.1 $(B)/please.1
+
+all: $(BIN) $(MODS) $(MANPAGES)
 
 # The manual page, with the version and the module directory filled in from
 # the same places the binary takes them, so neither can go stale in it.
-$(B)/hibr.1: docs/hibr.1.in include/hibr.h $(B)/.moddir | $(B)/mods
+# Its list of modules is asked of this build's own modules, each one's
+# description as `mod avail` reads it, so a module added or renamed is in
+# the page with no list to keep. A root shell searches only the installed
+# directory, so built as root the list is a pointer to `mod avail` instead.
+$(B)/hibr.1: docs/hibr.1.in include/hibr.h $(B)/.moddir $(BIN) $(MODS) | $(B)/mods
+	env HOME=/nonexistent XDG_DATA_HOME=/nonexistent HIBR_SYSDIR=/nonexistent \
+	    HIBR_MODPATH=$(B)/mods $(BIN) -c 'x := mod avail; printf "%s\n" "$$x"' 2> /dev/null | \
+	    awk -F '\t' -v p="$(B)/mods/" 'index($$5, p) == 1 { d = $$8; gsub(/\\/, "\\e", d); \
+		c = substr(d, 1, 1); if (c == "." || c == "\047") d = "\\&" d; \
+		print ".TP"; print ".B " $$1; print d }' > $@.mods
+	[ -s $@.mods ] || printf '%s\n' '.PP' '.B mod avail' 'names them.' > $@.mods
+	awk -v f=$@.mods '/^@MODULES@$$/ { while ((getline l < f) > 0) print l; next } { print }' \
+	    docs/hibr.1.in | sed -e "s|@VERSION@|$$(sed -n 's/^#define HIBR_VER "\(.*\)"/\1/p' include/hibr.h)|" \
+	    -e 's|@MODDIR@|$(MODDIR)|' > $@
+	rm -f $@.mods
+
+# The catalogue's, contacts' and please's, with where each looks.
+$(B)/catalogue.1 $(B)/contacts.1 $(B)/please.1: $(B)/%.1: docs/%.1.in include/hibr.h $(B)/.moddir | $(B)/mods
 	sed -e "s|@VERSION@|$$(sed -n 's/^#define HIBR_VER "\(.*\)"/\1/p' include/hibr.h)|" \
-	    -e 's|@MODDIR@|$(MODDIR)|' docs/hibr.1.in > $@
+	    -e 's|@HELPDIR@|$(HELPDIR)|' -e 's|@SYSDIR@|$(SYSDIR)|' $< > $@
 
 # And the desktop's, with the version and where the desktop is installed
 # (Gitea #344).
@@ -142,8 +161,8 @@ $(B)/mods:
 # a change of PREFIX, MODDIR or SYSDIR has to force a rebuild; this stamp
 # only changes when one of the values does.
 $(B)/.moddir: FORCE | $(B)/mods
-	@echo '$(MODDIR) $(SYSDIR)' | cmp -s - $@ 2>/dev/null || \
-		echo '$(MODDIR) $(SYSDIR)' > $@
+	@echo '$(MODDIR) $(SYSDIR) $(HELPDIR)' | cmp -s - $@ 2>/dev/null || \
+		echo '$(MODDIR) $(SYSDIR) $(HELPDIR)' > $@
 FORCE:
 
 $(BIN): $(SRC) include/hibr.h include/pri.h include/re.h mods/lint.h $(B)/.moddir $(B)/.recheck | $(B)/mods
@@ -415,6 +434,8 @@ install: all
 	install -d $(DESTDIR)$(MANDIR)/man1
 	install -m 644 $(B)/hibr.1 $(DESTDIR)$(MANDIR)/man1/hibr.1
 	install -m 644 $(B)/desktop.1 $(DESTDIR)$(MANDIR)/man1/desktop.1
+	install -m 644 $(B)/catalogue.1 $(DESTDIR)$(MANDIR)/man1/catalogue.1
+	install -m 644 $(B)/contacts.1 $(DESTDIR)$(MANDIR)/man1/contacts.1
 	install -d $(DESTDIR)$(SHAREDIR)/calendars
 	install -m 644 mods/hcal/calendars/*.json $(DESTDIR)$(SHAREDIR)/calendars
 	install -d $(DESTDIR)$(SHAREDIR)/salat
@@ -497,6 +518,7 @@ ifneq ($(POLKITDIR)$(filter Darwin,$(UNAME)),)
 	sed -e '1s|@HIBR@|$(PREFIX)/bin/hibr|' -e 's|@HELPDIR@|$(HELPDIR)|' \
 		programs/please.hibr > $(DESTDIR)$(PREFIX)/bin/please
 	chmod 755 $(DESTDIR)$(PREFIX)/bin/please
+	install -m 644 $(B)/please.1 $(DESTDIR)$(MANDIR)/man1/please.1
 endif
 
 uninstall:
@@ -508,6 +530,9 @@ uninstall:
 		$(DESTDIR)$(PREFIX)/bin/apps $(DESTDIR)$(SHAREDIR)/apps.hibr \
 		$(DESTDIR)$(MANDIR)/man1/hibr.1 \
 		$(DESTDIR)$(MANDIR)/man1/desktop.1 \
+		$(DESTDIR)$(MANDIR)/man1/catalogue.1 \
+		$(DESTDIR)$(MANDIR)/man1/contacts.1 \
+		$(DESTDIR)$(MANDIR)/man1/please.1 \
 		$(DESTDIR)$(PREFIX)/share/applications/hibr-open.desktop \
 		$(DESTDIR)$(PREFIX)/share/applications/hibr-mimeapps.list
 ifneq ($(POLKITDIR),)

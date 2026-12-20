@@ -124,8 +124,7 @@ install -m 644 LICENSE "$STAGE/usr/share/doc/hibr/copyright"
 install -m 644 COPYING "$STAGE/usr/share/doc/hibr/COPYING"
 install -m 644 TRADEMARKS "$STAGE/usr/share/doc/hibr/TRADEMARKS"
 gzip -9n < CHANGELOG.md > "$STAGE/usr/share/doc/hibr/changelog.gz"
-gzip -9nf "$STAGE/usr/share/man/man1/hibr.1"
-gzip -9nf "$STAGE/usr/share/man/man1/desktop.1"
+gzip -9nf "$STAGE"/usr/share/man/man1/*.1
 
 # Breaks: packages that ship a module, at the last version built for an
 # older module ABI -- 16, before 0.99.430 -- which this shell refuses to

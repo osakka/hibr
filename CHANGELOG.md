@@ -11,6 +11,8 @@ Fixes, three of them reported by Worca:
 - **`arr` on a nested entry**: `arr push m["a"]["tags"] x` and the rest work; before, they made a variable named `m[a][tags]` and said nothing.
 - **`arr` keeps JSON types and places**: `sort`, `pop`, `reverse`, `uniq` and `filter` turned every number and boolean into a string, at the top level as well, a nested entry keeps its place among its siblings, an entry holding a scalar makes it element 0 as `a+=(x)` does, and a readonly variable is refused before anything changes, where a nested sort emptied it first.
 
+Manual pages: `catalogue(1)`, `contacts(1)` and `please(1)` are new, installed beside `hibr(1)` and `desktop(1)` (`please(1)` where `please` itself is). `hibr(1)` lists the modules this build carries, each with its own description, generated from the modules at build time so the list cannot go stale, and its See Also names guides by their address in the source rather than by paths that were never installed.
+
 `docs/llm.md`, the page for a language model writing hibr, is rewritten from the habits found in about 28,000 lines that models wrote: JSON pasted together, `$( )` around builtins and the script's own functions, and outside programs for what is built in. It opens with a whole script.
 
 ## 0.99.603

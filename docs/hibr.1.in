@@ -214,6 +214,19 @@ Print the version and the module ABI, and exit.
 .TP
 .BR \-h ", " \-\-help
 Print a summary of these options, and exit.
+.SH MODULES
+Everything beyond the shell itself is a module, loaded on demand: by
+.B need
+.IR name ,
+or the first time a command it provides is run, and never by a shell that
+uses none. The modules that come with this build:
+@MODULES@
+.PP
+.B mod avail
+lists every module the search path reaches, its own included; each
+module's documentation is its
+.I mods/NAME/README.md
+in the source.
 .SH ENVIRONMENT
 .TP
 .B HIBR_MODPATH
@@ -495,15 +508,33 @@ echo "$sum ${doc[meta][stars]}"
 .RE
 .SH SEE ALSO
 .BR desktop (1),
+.BR catalogue (1),
+.BR contacts (1),
+.BR please (1),
 .BR bash (1),
 .BR dash (1).
-The guides that come with the source:
-.I docs/language.md
-(the language, and every deliberate difference from bash),
-.I docs/builtins.md
-(every builtin),
-.I docs/llm.md
-(the whole of it on one page),
-.I docs/grammar.md
-(the formal grammar).
-Online at https://github.com/osakka/hibr.
+.PP
+The guides are not installed with the package; they are in the source, at
+https://github.com/osakka/hibr/tree/main/docs:
+.TP
+.I language.md
+the language, and every deliberate difference from bash;
+.TP
+.I builtins.md
+every builtin;
+.TP
+.I data.md
+maps, JSON, text and arrays;
+.TP
+.I llm.md
+the language on one page, written for a model writing hibr;
+.TP
+.I grammar.md
+the formal grammar;
+.TP
+.I adr/
+each decision record.
+.PP
+A module's own page is
+.br
+https://github.com/osakka/hibr/blob/main/mods/NAME/README.md

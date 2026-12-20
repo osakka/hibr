@@ -1,0 +1,210 @@
+.TH CATALOGUE 1 "" "hibr @VERSION@" "User Commands"
+.SH NAME
+catalogue \- fetch, verify and place what the hibr desktop runs
+.SH SYNOPSIS
+.B catalogue
+.RB [ \-\-system ]
+.RB [ \-j ]
+.RB [ \-\-from
+.IR dir ]
+.RB [ \-\-verified ]
+.I command
+.RI [ arg ...]
+.SH DESCRIPTION
+.B catalogue
+installs applications, Control Panel panes, menu bar items, Control Strip
+modules, screen savers, themes, colour schemes, languages, glyph sets,
+commands, libraries and modules for the hibr desktop, from an index served
+over HTTPS. It is the only route for anything the package does not ship,
+and works for somebody who never starts the desktop.
+.PP
+An app is a folder of plain files, and installing one is placing a file
+where the desktop already looks; a bundle is only how it travels. Nothing
+registers and nothing compiles. A running desktop is told about each change
+and picks it up without a restart.
+.PP
+The index defaults to https://osakka.github.io/hibr\-apps, a git repository
+served as a page, so it can be read in a browser before anything is
+fetched.
+.SH COMMANDS
+.TP
+.BR list " [\fItext\fR]"
+What the index offers, or what matches
+.IR text ,
+with the version offered and the scope it is installed in:
+.B user
+for yours,
+.B system
+for one an administrator installed for the machine,
+.B shipped
+for one the package carries, blank for one you do not have. A module built
+for another machine is not listed.
+.TP
+.B installed
+Everything installed here, with its scope and what it brought with it.
+.TP
+.BI owns " path"
+What a file is and who put it there: yours, an app's part, the machine's,
+or the copy hibr ships.
+.TP
+.BR check " [\fB\-\-repair\fR]"
+The record against the files, both ways: a claim with no file, and a file
+nothing claims.
+.B \-\-repair
+makes the record true and removes nothing.
+.TP
+.BI info " name"
+Everything the index says about one entry, and whether its signature checks
+out.
+.TP
+.BI show " name"
+Fetch it, verify it and print it, without placing it: read an app before
+you run it.
+.TP
+.BI install " name" \fR...
+Fetch, verify and place. A name is
+.IR kind / name ,
+or a bare name where only one kind has it.
+.TP
+.BI install " kind" /
+Every entry of that kind:
+.B catalogue install apps/
+is a whole desktop.
+.TP
+.B remove \fR[\fB\-f\fR] [\fB\-y\fR|\fB\-k\fR] \fIname\fR...
+Take one away;
+.B \-f
+even if a window of it is open; for a bundle,
+.B \-y
+takes its members too and
+.B \-k
+keeps them.
+.TP
+.B purge \fR[\fB\-y\fR] [\fB\-\-dry\-run\fR]
+Take away modules fetched for something that is gone and that nothing
+installed needs now. A module asked for by name is never purged.
+.TP
+.BR update " [\fIname\fR...]"
+Everything out of date \(em a newer version, bytes that changed under the
+same version, or an entry that moved \(em or just these. Of everything, a
+copy you changed by hand since it was placed is kept and named, and a copy
+it placed that hides a newer one hibr ships is taken away; a file it never
+placed is named and left alone.
+.TP
+.BR index " [\fIurl\fR]"
+Say which index is in force, or set it. An
+.B http://
+address is accepted with a warning.
+.TP
+.B refresh
+Fetch the index again now.
+.TP
+.B help
+The list of commands.
+.PP
+.B uninstall
+is
+.BR remove ,
+.B upgrade
+is
+.BR update ,
+.B read
+is
+.B show
+and
+.B owner
+is
+.BR owns .
+.SH OPTIONS
+.TP
+.B \-\-system
+Install into, remove from or list the machine's own scope,
+.BR $HIBR_SYSDIR ,
+one copy for every user, which only root can write; through polkit's
+.B org.hibr.catalogue
+action when not run as root. An index that cannot be verified is refused
+there.
+.TP
+.BR \-j ", " \-\-json
+On
+.BR list ,
+.B installed
+and
+.BR info ,
+answer JSON instead of columns; on
+.BR update ,
+one line of JSON for each thing done, as it happens.
+.TP
+.BI \-\-from " dir"
+On
+.BR install ,
+.BR update ,
+.BR list ,
+.B info
+and
+.BR show ,
+read a copy of the catalogue laid out as served
+.RI ( index.json ,
+.IR index.json.asc ,
+.IR bundles/ )
+instead of fetching one. Everything is checked as a fetch is.
+.TP
+.B \-\-verified
+An index that cannot be verified \(em no gpg, no signature, a bad one or
+one by another key \(em ends the run, for every kind and every verb.
+.SH WHERE THINGS LAND
+Each kind is read by the desktop from four scopes, first found wins: your
+own files in
+.IR ~/.config/hibr ,
+then the system scope,
+.IR $HIBR_SYSDIR ,
+then what you installed,
+.IR $XDG_DATA_HOME/hibr ,
+then the copy the package ships. A file you wrote by hand wins over any
+install, and an update never overwrites it. A module lands in
+.IR $XDG_DATA_HOME/hibr/mods ,
+which the shell searches when something asks for a module by name, never
+for a mistyped command.
+.SH TRUST
+TLS says which server the index came from, and each bundle's sha256 says it
+was not changed on the way. Who wrote it is the signature on the index,
+which covers every bundle through those hashes. A module, the one kind that
+is native code rather than a file you can read, is refused outright from an
+index that cannot be verified; a script is installed into your own scope
+with a warning, unless
+.B \-\-verified
+is given. Before anything is unpacked, every path in a bundle is checked,
+and one that would land outside its place is refused.
+.SH EXIT STATUS
+0 on success; 2 for a usage error; 1 for anything else, with a line on
+standard error saying what.
+.SH ENVIRONMENT
+.TP
+.B HIBR_APPS_URL
+The index, over the one set with
+.BR "catalogue index" .
+.TP
+.B HIBR_SYSDIR
+The system scope.
+.TP
+.B XDG_DATA_HOME
+Where your installs go
+.RI ( ~/.local/share
+when unset).
+.SH FILES
+.TP
+.I ~/.config/hibr/apps.json
+The index set with
+.BR "catalogue index" .
+.TP
+.I $XDG_DATA_HOME/hibr/
+What you installed, and the record of it.
+.TP
+.I @SYSDIR@/
+The system scope's root.
+.SH SEE ALSO
+.BR desktop (1),
+.BR hibr (1),
+.BR please (1).
+The full page is
+https://github.com/osakka/hibr/blob/main/docs/catalogue.md
