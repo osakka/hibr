@@ -32,9 +32,11 @@ ENV = dict(os.environ)
 ENV.setdefault("V", "1")
 # One locale for every suite, as run.sh sets for itself: a gate started from
 # a service or an agent has LANG=C, where bash and awk count bytes.
+# The character type alone: the desktop shows an LC_ALL as overriding the rest.
 if subprocess.run(["locale", "charmap"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                   text=True).stdout.strip() != "UTF-8":
-    ENV["LC_ALL"] = "C.UTF-8"
+    ENV.pop("LC_ALL", None)
+    ENV["LC_CTYPE"] = "C.UTF-8"
 # The shell's own variables from whoever started the gate are not the
 # suites': each sets what it needs, and one inherited is a module found
 # that should be gone, or a suite talking to the owner's held desktop

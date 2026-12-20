@@ -7156,7 +7156,7 @@ XYLOCD = tempfile.mkdtemp(prefix="hibr-xyloc-")
 XYLOCF = os.path.join(XYLOCD, "locale.conf")
 open(XYLOCF, "w").write("LANG=en_GB.UTF-8\n")
 XYLOC = dict(XY, PATH=tree("tests/locfake") + ":" + os.environ["PATH"],
-             DT_LOCFILES=XYLOCF, LOCFAKE_FILE=XYLOCF)
+             DT_LOCFILES=XYLOCF, LOCFAKE_FILE=XYLOCF, LC_ALL="")
 # The pane's rows come once its process has read the system's languages,
 # so the screen is read when the row's dropdown is there.
 DROPAT = lambda s: "\u25be" in s.row(2)
