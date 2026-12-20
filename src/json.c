@@ -482,8 +482,8 @@ int b_json(sh *s, int ac, char **av)
 	struct jp j;
 	var *v;
 	ent *e, root;
-	char **ks;
-	int nk, pretty = 0, i = 2, force = 0;
+	char **ks, **pk = 0, *tn;
+	int nk, np = 0, pretty = 0, i = 2, force = 0;
 	char *txt;
 	str o;
 	const char *sub = ac > 1 ? av[1] : "";
@@ -543,18 +543,40 @@ int b_json(sh *s, int ac, char **av)
 		lg(HIBR_LDBG, "json parsed into %s", av[2]);
 		return HIBR_OK;
 	}
-	v = v_find(s, av[2]);
+	tn = av[2];
+	if (strcmp(sub, "set") && strchr(av[2], '[')) {
+		vec *kv = vb_get(s);
+		char *ke, *br;
+
+		tn = ar_dup(s->xa, av[2], strlen(av[2]));
+		br = bi_keys(s, tn, s->amask ? s->amask[2] : 0, kv, &ke);
+		if (!br) {
+			lg(HIBR_LERR, "json %s: `%s': not a valid name", sub, av[2]);
+			vb_put(s, kv);
+			return 2;
+		}
+		np = (int)kv->n;
+		pk = ar_alloc(s->xa, ((size_t)np + 1) * sizeof *pk);
+		memcpy(pk, kv->p, (size_t)np * sizeof *pk);
+		vb_put(s, kv);
+		lg(HIBR_LDBG, "json %s reads %s from %d keys in, as a path would", sub, tn, np);
+	}
+	v = v_find(s, tn);
 	if (!strcmp(sub, "emit")) {
 		for (; i < ac; i++)
 			if (!strcmp(av[i], "-p"))
 				pretty = 1;
-		if (!v) {
+		e = v && np ? v_path(s, tn, pk, np, 0) : 0;
+		if (!v || (np && !e)) {
 			lg(HIBR_LERR, "json: %s is not set", av[2]);
 			return HIBR_FAIL;
 		}
 		s_init(&o);
-		j_out(&o, v->map, v->n, v->v, !v->map && v->am && !v->ty ?
-		      ((v->at & A_ASSOC) ? J_OBJ : J_ARR) : v->ty, pretty, 0);
+		if (e)
+			j_out(&o, e->map, e->n, e->s, e->ty, pretty, 0);
+		else
+			j_out(&o, v->map, v->n, v->v, !v->map && v->am && !v->ty ?
+			      ((v->at & A_ASSOC) ? J_OBJ : J_ARR) : v->ty, pretty, 0);
 		if (!s->bind)
 			printf("%s\n", o.p ? o.p : "null");
 		hibr_set(s, "RET", o.p ? o.p : "null", 0);
@@ -566,6 +588,14 @@ int b_json(sh *s, int ac, char **av)
 		return 2;
 	}
 	nk = j_path(s, av[3], &ks);
+	if (np) {
+		char **kk = ar_alloc(s->xa, ((size_t)np + (size_t)nk + 1) * sizeof *kk);
+
+		memcpy(kk, pk, (size_t)np * sizeof *kk);
+		memcpy(kk + np, ks, (size_t)nk * sizeof *kk);
+		ks = kk;
+		nk += np;
+	}
 	if (!strcmp(sub, "set")) {
 		if (ac < 5) {
 			lg(HIBR_LERR, "json set: a value is required");
@@ -586,7 +616,7 @@ int b_json(sh *s, int ac, char **av)
 		lg(HIBR_LERR, "json: %s is not set", av[2]);
 		return HIBR_FAIL;
 	}
-	e = nk ? v_path(s, av[2], ks, nk, 0) : 0;
+	e = nk ? v_path(s, tn, ks, nk, 0) : 0;
 	if (nk && !e)
 		return HIBR_FAIL;
 	if (!strcmp(sub, "get")) {

@@ -9,3 +9,9 @@ len 1
 m1.5 q"x
 {"models":{"m1.5":["low"],"q\"x":1,"gpt-4.1":5,"o3.mini":{"x":"y"}},"a":{"b":2}}
 unquoted is two keys: []
+target array
+target len 1
+target get 1
+m1.5 q"x gpt-4.1 o3.mini
+{"b":2}
+a missing target: 1

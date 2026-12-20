@@ -1,0 +1,10 @@
+0
+-- eval
+hibr: errexit: command failed with status 1
+status 1
+-- source
+hibr: errexit: command failed with status 1
+status 1
+-- a function in a tested loop
+hibr: errexit: command failed with status 1
+status 1

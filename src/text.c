@@ -1,5 +1,6 @@
 #include "pri.h"
 #include <ctype.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -382,11 +383,10 @@ int ax_ncmp(const void *a, const void *b)
 	return x < y ? -1 : x > y ? 1 : ax_cmp(a, b);
 }
 
-/* The first of each distinct value in order, found through a hash of them rather than by comparing each with all before it (Gitea #464). */
-void arr_uniq(vec *in, vec *out)
+/* The first of each distinct value in order, as indices, found through a hash of them rather than by comparing each with all before it (Gitea #464). */
+void arr_uniqi(vec *in, vec *ix)
 {
-	size_t cap, i, h;
-	char **tab;
+	size_t cap, i, h, *tab;
 
 	for (cap = 16; cap < in->n * 2; cap <<= 1)
 		;
@@ -395,61 +395,128 @@ void arr_uniq(vec *in, vec *out)
 	for (i = 0; i < in->n; i++) {
 		for (h = vh((char *)in->p[i]) & (cap - 1); tab[h];
 		     h = (h + 1) & (cap - 1))
-			if (!strcmp(tab[h], (char *)in->p[i]))
+			if (!strcmp((char *)in->p[tab[h] - 1], (char *)in->p[i]))
 				break;
 		if (tab[h])
 			continue;
-		tab[h] = (char *)in->p[i];
-		v_add(out, in->p[i]);
+		tab[h] = i + 1;
+		v_add(ix, (void *)(intptr_t)i);
 	}
 	free(tab);
 }
 
-/* arr: a write the variable refused -- it is readonly -- fails the
-   command rather than being reported and answering 0 (Gitea #457). */
-/* Replace an array, or a nested entry's elements when keys lead to one. */
-void arr_put(sh *s, const char *nm, char **ks, int nk, vec *vals)
+vec *arr_sv;
+int arr_num;
+
+/* Order two indices by the values they name, as text or as numbers, and by place when equal. */
+int arr_icmp(const void *a, const void *b)
 {
+	size_t i = (size_t)(intptr_t)*(void *const *)a;
+	size_t j = (size_t)(intptr_t)*(void *const *)b;
+	int r = arr_num ? ax_ncmp(&arr_sv->p[i], &arr_sv->p[j]) :
+			  ax_cmp(&arr_sv->p[i], &arr_sv->p[j]);
+
+	return r ? r : (i < j ? -1 : i > j);
+}
+
+/* The values below a path, copied, and each one's JSON type beside it. */
+void arr_get(sh *s, const char *nm, char **ks, int nk, vec *vals, vec *tys)
+{
+	const char *vn = nm;
+	var *v = v_findr(s, &vn);
+	ent *e = 0, *m = 0;
+	size_t i;
+
+	v_list(s, nm, ks, nk, vals, 0);
+	if (v && !nk)
+		m = v->map;
+	else if (v && (e = v_path(s, nm, ks, nk, 0)))
+		m = e->map;
+	for (i = 0; i < vals->n; i++) {
+		vals->p[i] = xs((char *)vals->p[i]);
+		v_add(tys, (void *)(intptr_t)(m ? m->ty : (e ? e->ty : 0)));
+		if (m)
+			m = m->nx;
+	}
+}
+
+/* Put values back under a path, each with its type; a nested entry is emptied where it stands, so it keeps its place among its siblings. */
+int arr_put(sh *s, const char *nm, char **ks, int nk, vec *vals, vec *tys)
+{
+	const char *vn = nm;
+	var *v = v_findr(s, &vn);
 	char **kk;
 	ent *e;
 	size_t i;
 
 	if (!nk) {
 		v_arr(s, nm, vals);
-		return;
-	}
-	v_delp(s, nm, ks, nk);
-	e = v_path(s, nm, ks, nk, 1);
-	if (e)
+	} else {
+		if (v && (v->at & A_WATCH) && v_watchask(s, nm, ks[0], 0))
+			return HIBR_FAIL;
+		e = v_path(s, nm, ks, nk, 1);
+		if (!e)
+			return HIBR_FAIL;
+		mp_free(e->map);
+		e->map = 0;
+		e->n = 0;
+		free(e->s);
+		e->s = xs("");
 		e->ty = J_ARR;
+		if (v)
+			v->am = 1;
+	}
 	kk = ar_alloc(s->xa, ((size_t)nk + 1) * sizeof *kk);
-	memcpy(kk, ks, (size_t)nk * sizeof *kk);
+	if (nk)
+		memcpy(kk, ks, (size_t)nk * sizeof *kk);
 	for (i = 0; i < vals->n; i++) {
 		kk[nk] = xnum(s, (long)i);
-		v_setp(s, nm, kk, nk + 1, (char *)vals->p[i]);
+		if (nk)
+			v_setp(s, nm, kk, nk + 1, (char *)vals->p[i]);
+		if (tys && i < tys->n && (e = v_path(s, nm, kk, nk + 1, 0)))
+			e->ty = (short)(intptr_t)tys->p[i];
 	}
+	return HIBR_OK;
 }
 
-/* The key after the highest numeric key of a nested entry. */
-long arr_nextp(sh *s, const char *nm, char **ks, int nk)
+
+/* Append to a nested entry: one that holds a scalar makes it element 0 first, as a+=(...) does. */
+int arr_pushp(sh *s, const char *nm, char **ks, int nk, int ac, char **av)
 {
-	vec *kl = vb_get(s);
-	long best = -1, k;
-	size_t i;
-	char *end;
+	char **kk = ar_alloc(s->xa, ((size_t)nk + 1) * sizeof *kk);
+	ent *e = v_path(s, nm, ks, nk, 0);
+	long next = 0;
+	int i;
 
-	v_list(s, nm, ks, nk, kl, 1);
-	for (i = 0; i < kl->n; i++) {
-		k = strtol((char *)kl->p[i], &end, 10);
-		if (*end || end == (char *)kl->p[i] || k < 0)
-			continue;
-		if (k > best)
-			best = k;
+	memcpy(kk, ks, (size_t)nk * sizeof *kk);
+	if (e && !e->map && e->ty != J_ARR && e->ty != J_OBJ && e->s) {
+		char *sv = xs(e->s);
+		short ty = e->ty;
+
+		lg(HIBR_LDBG, "%s[...] was a scalar, and is element 0 now", nm);
+		free(e->s);
+		e->s = xs("");
+		e->ty = J_ARR;
+		kk[nk] = "0";
+		v_setp(s, nm, kk, nk + 1, sv);
+		free(sv);
+		if ((e = v_path(s, nm, kk, nk + 1, 0)))
+			e->ty = ty;
+		next = 1;
+	} else if (e) {
+		next = v_nextk(e->map);
+	} else if (ac == 3 && (e = v_path(s, nm, ks, nk, 1))) {
+		e->ty = J_ARR;
 	}
-	vb_put(s, kl);
-	return best + 1;
+	for (i = 3; i < ac; i++) {
+		kk[nk] = xnum(s, next++);
+		v_setp(s, nm, kk, nk + 1, av[i]);
+	}
+	return HIBR_OK;
 }
 
+/* arr: a write the variable refused -- it is readonly -- fails the
+   command rather than being reported and answering 0 (Gitea #457). */
 int b_arr(sh *s, int ac, char **av)
 {
 	int r;
@@ -467,10 +534,12 @@ int b_arr1(sh *s, int ac, char **av)
 {
 	const char *sub = ac > 1 ? av[1] : "";
 	const char *nm = ac > 2 ? av[2] : "";
-	vec *vals;
+	vec *vals, *tys, *ix, *ov, *ot;
 	size_t i;
 	int rc = HIBR_OK, nk = 0;
 	char **ks = 0;
+	const char *vn;
+	var *v;
 
 	if (ac < 3) {
 		lg(HIBR_LERR, "usage: arr len|push|pop|sort|uniq|reverse|contains|map|filter var ...");
@@ -520,29 +589,26 @@ int b_arr1(sh *s, int ac, char **av)
 		vb_put(s, vals);
 		return rc;
 	}
+	if (strcmp(sub, "push") && strcmp(sub, "pop") && strcmp(sub, "sort") &&
+	    strcmp(sub, "reverse") && strcmp(sub, "uniq") && strcmp(sub, "map") &&
+	    strcmp(sub, "filter")) {
+		lg(HIBR_LERR, "arr: %s: unknown operation", sub);
+		return 2;
+	}
+	if ((!strcmp(sub, "map") || !strcmp(sub, "filter")) && ac < 4) {
+		lg(HIBR_LERR, "usage: arr %s var command [arg...]", sub);
+		return 2;
+	}
+	vn = nm;
+	if ((v = v_findr(s, &vn)) && v->ro) {
+		lg(HIBR_LDBG, "arr %s refuses a readonly variable before changing anything", sub);
+		lg(HIBR_LERR, "%s: readonly variable", nm);
+		return HIBR_FAIL;
+	}
 	if (!strcmp(sub, "push")) {
-		var *v;
 		long next;
-		const char *vn = nm;
-		if ((v = v_findr(s, &vn)) && v->ro) {
-			lg(HIBR_LERR, "%s: readonly variable", nm);
-			return HIBR_FAIL;
-		}
-		if (nk) {
-			char **kk = ar_alloc(s->xa, ((size_t)nk + 1) * sizeof *kk);
-			memcpy(kk, ks, (size_t)nk * sizeof *kk);
-			next = arr_nextp(s, nm, ks, nk);
-			if (ac == 3 && !v_path(s, nm, ks, nk, 0)) {
-				ent *e = v_path(s, nm, ks, nk, 1);
-				if (e)
-					e->ty = J_ARR;
-			}
-			for (i = 3; i < (size_t)ac; i++) {
-				kk[nk] = xnum(s, next++);
-				v_setp(s, nm, kk, nk + 1, av[i]);
-			}
-			return HIBR_OK;
-		}
+		if (nk)
+			return arr_pushp(s, nm, ks, nk, ac, av);
 		next = v_arrnext(s, nm);
 		if (ac == 3 && !v_find(s, nm)) {
 			vec empty = { 0, 0, 0 };
@@ -554,58 +620,16 @@ int b_arr1(sh *s, int ac, char **av)
 		return HIBR_OK;
 	}
 	vals = vb_get(s);
-	v_list(s, nm, ks, nk, vals, 0);
-	for (i = 0; i < vals->n; i++)
-		vals->p[i] = xs((char *)vals->p[i]);
-	if (!strcmp(sub, "pop")) {
-		if (!vals->n) {
-			rc = HIBR_FAIL;
-		} else {
-			char *last = (char *)vals->p[--vals->n];
-			sx_out(s, ac > 3 ? av[3] : 0, last);
-			free(last);
-			arr_put(s, nm, ks, nk, vals);
-		}
-	} else if (!strcmp(sub, "sort")) {
-		int num = 0, rev = 0;
-		for (i = 3; i < (size_t)ac; i++) {
-			if (!strcmp(av[i], "-n"))
-				num = 1;
-			if (!strcmp(av[i], "-r"))
-				rev = 1;
-		}
-		if (vals->n > 1)
-			qsort(vals->p, vals->n, sizeof *vals->p,
-			      num ? ax_ncmp : ax_cmp);
-		if (rev)
-			for (i = 0; i < vals->n / 2; i++) {
-				void *t = vals->p[i];
-				vals->p[i] = vals->p[vals->n - 1 - i];
-				vals->p[vals->n - 1 - i] = t;
-			}
-		arr_put(s, nm, ks, nk, vals);
-	} else if (!strcmp(sub, "reverse")) {
-		for (i = 0; i < vals->n / 2; i++) {
-			void *t = vals->p[i];
-			vals->p[i] = vals->p[vals->n - 1 - i];
-			vals->p[vals->n - 1 - i] = t;
-		}
-		arr_put(s, nm, ks, nk, vals);
-	} else if (!strcmp(sub, "uniq")) {
-		vec *out = vb_get(s);
-		arr_uniq(vals, out);
-		arr_put(s, nm, ks, nk, out);
-		vb_put(s, out);
+	tys = vb_get(s);
+	ix = vb_get(s);
+	ov = vb_get(s);
+	ot = vb_get(s);
+	arr_get(s, nm, ks, nk, vals, tys);
+	if (!strcmp(sub, "uniq")) {
+		arr_uniqi(vals, ix);
 	} else if (!strcmp(sub, "map") || !strcmp(sub, "filter")) {
-		vec *out = vb_get(s);
 		str cmd;
 		int keep = !strcmp(sub, "filter");
-		if (ac < 4) {
-			lg(HIBR_LERR, "usage: arr %s var command [arg...]", sub);
-			vb_put(s, out);
-			rc = 2;
-			goto done;
-		}
 		for (i = 0; i < vals->n; i++) {
 			size_t j;
 			s_init(&cmd);
@@ -619,26 +643,70 @@ int b_arr1(sh *s, int ac, char **av)
 			if (keep) {
 				hibr_run(s, cmd.p);
 				if (s->st == 0)
-					v_add(out, xs((char *)vals->p[i]));
+					v_add(ix, (void *)(intptr_t)i);
 			} else {
 				const char *r;
 				sx_bind1(s, cmd.p);
 				r = hibr_get(s, "RET");
-				v_add(out, xs(r ? r : ""));
+				v_add(ov, xs(r ? r : ""));
+				v_add(ot, (void *)(intptr_t)0);
 			}
 			s_free(&cmd);
 		}
-		arr_put(s, nm, ks, nk, out);
-		for (i = 0; i < out->n; i++)
-			free(out->p[i]);
-		vb_put(s, out);
 	} else {
-		lg(HIBR_LERR, "arr: %s: unknown operation", sub);
-		rc = 2;
+		for (i = 0; i < vals->n; i++)
+			v_add(ix, (void *)(intptr_t)i);
 	}
+	if (!strcmp(sub, "pop")) {
+		if (!ix->n) {
+			rc = HIBR_FAIL;
+			goto done;
+		}
+		ix->n--;
+		sx_out(s, ac > 3 ? av[3] : 0, (char *)vals->p[ix->n]);
+	} else if (!strcmp(sub, "sort")) {
+		int rev = 0;
+		arr_num = 0;
+		for (i = 3; i < (size_t)ac; i++) {
+			if (!strcmp(av[i], "-n"))
+				arr_num = 1;
+			if (!strcmp(av[i], "-r"))
+				rev = 1;
+		}
+		arr_sv = vals;
+		if (ix->n > 1)
+			qsort(ix->p, ix->n, sizeof *ix->p, arr_icmp);
+		arr_sv = 0;
+		if (rev)
+			for (i = 0; i < ix->n / 2; i++) {
+				void *t = ix->p[i];
+				ix->p[i] = ix->p[ix->n - 1 - i];
+				ix->p[ix->n - 1 - i] = t;
+			}
+	} else if (!strcmp(sub, "reverse")) {
+		for (i = 0; i < ix->n / 2; i++) {
+			void *t = ix->p[i];
+			ix->p[i] = ix->p[ix->n - 1 - i];
+			ix->p[ix->n - 1 - i] = t;
+		}
+	}
+	if (strcmp(sub, "map"))
+		for (i = 0; i < ix->n; i++) {
+			size_t k = (size_t)(intptr_t)ix->p[i];
+			v_add(ov, xs((char *)vals->p[k]));
+			v_add(ot, tys->p[k]);
+		}
+	lg(HIBR_LDBG, "arr %s writes %lu values back with their types", sub, (unsigned long)ov->n);
+	rc = arr_put(s, nm, ks, nk, ov, ot);
 done:
 	for (i = 0; i < vals->n; i++)
 		free(vals->p[i]);
+	for (i = 0; i < ov->n; i++)
+		free(ov->p[i]);
 	vb_put(s, vals);
+	vb_put(s, tys);
+	vb_put(s, ix);
+	vb_put(s, ov);
+	vb_put(s, ot);
 	return rc;
 }

@@ -96,6 +96,7 @@ void v_pos(sh *s, int ac, char **av);
 void v_free_el(var *v);
 void v_arr(sh *s, const char *k, vec *vals);
 long v_arrnext(sh *s, const char *nm);
+long v_nextk(ent *m);
 void arr_uniq(vec *in, vec *out);
 void v_setel(sh *s, const char *k, long i, const char *val);
 const char *v_getel(sh *s, const char *k, long i);

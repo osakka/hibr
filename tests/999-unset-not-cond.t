@@ -5,5 +5,10 @@ for c in '[[ ! -n $nope ]]' '[[ ! $nope ]]' '[[ ! ( -n $nope ) ]]' '[[ -n x && !
 	"${HIBR:-bash}" -c "set -u; $c; echo end" 2> /dev/null
 	echo "status $? for $c"
 done
+f=${TMPDIR:-/tmp}/hibr-unset-not-$$.hibr
+printf 'set -u\n[[ ! -n $nope ]]\necho end\n' > "$f"
+"${HIBR:-bash}" "$f" 2> /dev/null
+echo "status $? from a script file"
+rm -f "$f"
 set -u
 [[ ! -n ${nope-} ]] && echo "a default is not unbound"

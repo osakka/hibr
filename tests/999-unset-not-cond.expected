@@ -5,4 +5,5 @@ status 127 for [[ ! ( -n $nope ) ]]
 status 127 for [[ -n x && ! -n $nope ]]
 status 127 for if [[ ! -n $nope ]]; then echo t; fi
 status 127 for f(){ [[ ! -n $nope ]]; }; f || echo r
+status 1 from a script file
 a default is not unbound

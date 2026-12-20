@@ -320,19 +320,23 @@ const char *xgetk(sh *s, const char *nm, char **ks, int nk)
 	return v;
 }
 
-/* A subscripted value, or empty for an entry that holds a map, which is set though it has no scalar (Gitea #733's sibling). */
+/* A subscripted value, or empty for an entry that holds a map, which is set though it has no scalar; one walk, and xgetk's own rules only for key 0 and a negative key. */
 const char *xgetset(sh *s, const char *nm, char **ks, int nk)
 {
-	const char *v = xgetk(s, nm, ks, nk);
 	ent *e;
 
-	if (v)
-		return v;
+	if (!nk)
+		return xgetk(s, nm, ks, nk);
 	e = v_path(s, nm, ks, nk, 0);
+	if (e && e->s)
+		return e->s;
 	if (e && (e->map || e->ty == J_OBJ || e->ty == J_ARR)) {
 		lg(HIBR_LTRC, "%s[...] holds a map: it is set, and empty as a value", nm);
 		return "";
 	}
+	if (nk == 1 && ((ks[0][0] == '0' && !ks[0][1]) ||
+			(ks[0][0] == '-' && isdigit((unsigned char)ks[0][1]))))
+		return xgetk(s, nm, ks, nk);
 	return 0;
 }
 

@@ -98,9 +98,10 @@ usage: tool.hibr [options] [args...]
   -h, --help         show this help
 ```
 
-`$0` and `${BASH_SOURCE[0]}` are the script's path as it was run, so its
-own folder is `${BASH_SOURCE[0]%/*}`; a library beside it is read with
-`. "${BASH_SOURCE[0]%/*}/lib.hibr"`. A word given to `args` that starts
+`$0` and `${BASH_SOURCE[0]}` are the script's path as it was run, which
+has no `/` at all when it was run as `hibr tool.hibr`, so its own folder is
+`here=${BASH_SOURCE[0]%/*}; [[ $here == "${BASH_SOURCE[0]}" ]] && here=.`,
+and a library beside it is `. "$here/lib.hibr"`. A word given to `args` that starts
 with `-` is read as an option; put `--` before values that may.
 
 ## The habits that make hibr scripts bad
@@ -180,9 +181,10 @@ leaves `R` empty here, as `cmd | read x` leaves `x` empty in bash.
 In bash, a function called from a condition -- `if f`, `f || …` -- runs
 with `set -e` off. In hibr it does not
 ([ADR 0002](adr/0002-errexit-is-scoped.md)): a command that fails inside
-the function stops the script, however the call was tested. A `{ }` group
-or a `( )` in a tested position is exempt, as in bash, but a function
-called inside it is not.
+the function stops the script, however the call was tested, and so does
+one inside code run by `eval` or `.`. The script's own syntax in a tested
+position -- a `{ }` group, a `( )`, a loop, a `case` -- is exempt, as in
+bash, but a function called inside it is not.
 
 So **a predicate ends with `|| return 1`.** A function whose answer is its
 status must not end on a bare test, or a "no" stops the script:
@@ -487,7 +489,25 @@ error: null
 
 `json get` on an array or an object gives back its JSON text, not a list;
 to walk one, use the map. A key holding a dot is quoted in a path, as in
-jq: `json type doc '.models["gpt-4.1"]'`.
+jq: `json type doc '.models["gpt-4.1"]'`. A key held in a variable is
+never pasted into a path -- a `"` in it would end the quote early, the same
+mistake as pasting a value into JSON. Name it as a subscript of the
+target instead, where the shell's quoting keeps it whole; every verb that
+takes a path takes a target this way:
+
+```sh
+json parse doc '{"models":{"gpt-4.1":{"ctx":1048576}}}'
+k=gpt-4.1
+t := json type doc["models"]["$k"] .ctx
+echo "$t"
+json set doc["models"]["$k"] .ctx 2000000
+json emit doc
+```
+
+```output
+number
+{"models":{"gpt-4.1":{"ctx":2000000}}}
+```
 
 ```sh
 json parse doc '{"user":{"name":"ana","roles":["admin","dev"]}}'

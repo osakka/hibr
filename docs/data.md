@@ -107,8 +107,12 @@ found
 ## `arr`
 
 Arrays are maps with numeric keys, so these work on anything an ordinary
-subscript reaches: `var` may be a nested entry, `arr push m[a]["tags"] x`
-as well as `arr push a x`, and a quoted key in it is a literal key.
+subscript reaches: `var` may be a nested entry, `arr push m["a"]["tags"] x`
+as well as `arr push a x`, and a quoted key in it is a literal key. A
+nested entry stays where it is among its siblings, every element keeps its
+JSON type through `sort`, `pop`, `reverse`, `uniq` and `filter`, an entry
+holding a scalar makes it element 0 as `a+=(x)` does, and a readonly
+variable is refused before anything changes.
 
 | form | does |
 |---|---|
@@ -248,7 +252,10 @@ reaches into it and no query language is needed to read a field.
 A path is jq-flavoured: `.` the root, `.meta.stars` a field, `.tags[1]` an
 element, and a key holding a dot quoted, as jq writes it:
 `.models["gpt-4.1"]` or `.models."gpt-4.1"`, a backslash taking the next
-character (`["a\"b"]`).
+character (`["a\"b"]`). `var` may itself be subscripted, for every verb: `json type
+doc["models"]["$k"] .` reads the entry the shell's subscripts name, so a
+key held in a variable is never pasted into a path, where a `"` in it would
+end the quote.
 
 **Every one of them fills the result slot and goes quiet while one is
 bound**, which `json get` has always done and the other four have since

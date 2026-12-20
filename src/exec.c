@@ -2825,7 +2825,7 @@ int ex_sub(sh *s, node *n, int t)
 }
 
 /* Execute a while or until loop. */
-int ex_loop(sh *s, node *n)
+int ex_loop(sh *s, node *n, int t)
 {
 	int st = 0, c;
 
@@ -2841,6 +2841,7 @@ int ex_loop(sh *s, node *n)
 		}
 		if (n->k == N_UNTIL ? c == 0 : c != 0)
 			break;
+		s->tst = t;
 		st = ex(s, n->r);
 		if (s->brk) {
 			s->brk--;
@@ -2858,7 +2859,7 @@ int ex_loop(sh *s, node *n)
 }
 
 /* Execute a for loop over a word list or the positional parameters. */
-int ex_for(sh *s, node *n)
+int ex_for(sh *s, node *n, int t)
 {
 	amark m = ar_mark(s->xa);
 	vec o = { 0, 0, 0 };
@@ -2878,6 +2879,7 @@ int ex_for(sh *s, node *n)
 			st = 1;
 			break;
 		}
+		s->tst = t;
 		st = ex(s, n->r);
 		if (s->brk) {
 			s->brk--;
@@ -2897,7 +2899,7 @@ int ex_for(sh *s, node *n)
 }
 
 /* Execute a case statement. */
-int ex_case(sh *s, node *n)
+int ex_case(sh *s, node *n, int t)
 {
 	amark m = ar_mark(s->xa);
 	char *sub = xone(s, n->w);
@@ -2916,6 +2918,7 @@ int ex_case(sh *s, node *n)
 				continue;
 		}
 		lg(HIBR_LTRC, "case: clause matched %s", sub);
+		s->tst = t;
 		st = ex(s, cl->r);
 		if (cl->f == 1)
 			continue;
@@ -2930,7 +2933,7 @@ int ex_case(sh *s, node *n)
 }
 
 /* Execute a C-style for loop. */
-int ex_cfor(sh *s, node *n)
+int ex_cfor(sh *s, node *n, int t)
 {
 	word *wi = n->w, *wc = wi ? wi->nx : 0, *wstep = wc ? wc->nx : 0;
 	int st = 0;
@@ -2951,6 +2954,7 @@ int ex_cfor(sh *s, node *n)
 			if (!go)
 				break;
 		}
+		s->tst = t;
 		st = ex(s, n->r);
 		if (s->brk) {
 			s->brk--;
@@ -3372,7 +3376,7 @@ void sel_show(vec *o, int cols)
 
 /* Run a select loop: show the numbered menu, read a choice into the variable
    and REPLY, and run the body until it breaks or input ends. */
-int ex_select(sh *s, node *n)
+int ex_select(sh *s, node *n, int t)
 {
 	amark m = ar_mark(s->xa);
 	vec o = { 0, 0, 0 };
@@ -3421,6 +3425,7 @@ int ex_select(sh *s, node *n)
 		k = atol(line.p);
 		v_assign(s, n->s, k >= 1 && (size_t)k <= o.n ? (char *)o.p[k - 1] : "", 0, 1);
 		s_free(&line);
+		s->tst = t;
 		st = ex(s, n->r);
 		if (s->brk) {
 			s->brk--;
@@ -3535,9 +3540,9 @@ int ex(sh *s, node *n)
 			return s->st = HIBR_FAIL;
 		}
 		ex_loops++;
-		st = n->k == N_FOR ? ex_for(s, n) :
-		     n->k == N_CFOR ? ex_cfor(s, n) :
-		     n->k == N_SELECT ? ex_select(s, n) : ex_loop(s, n);
+		st = n->k == N_FOR ? ex_for(s, n, t) :
+		     n->k == N_CFOR ? ex_cfor(s, n, t) :
+		     n->k == N_SELECT ? ex_select(s, n, t) : ex_loop(s, n, t);
 		ex_loops--;
 		rd_undo(&sv);
 		return st;
@@ -3571,7 +3576,7 @@ int ex(sh *s, node *n)
 			rd_undo(&sv);
 			return s->st = HIBR_FAIL;
 		}
-		st = ex_case(s, n);
+		st = ex_case(s, n, t);
 		rd_undo(&sv);
 		return st;
 	case N_FUNC:

@@ -14,3 +14,11 @@ contains fig
 uniq b
 {"tags":["x","y z"]}
 no stray variable: m has 3 keys
+{"tags":["a","b"],"n":[1,2,3],"u":[1,true],"name":"x"}
+popped 3
+{"tags":["a","b"],"n":[2,1],"u":[1,true],"name":"x"}
+{"x":["KA","KC"],"y":1}
+[1,2,3]
+scalar one two
+readonly sort: 1, still [1]
+readonly push: 1, still [1]

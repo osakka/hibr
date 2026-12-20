@@ -2,14 +2,15 @@
 
 ## 0.99.604
 
-Fixes, three of them from Worca:
-- **`set -e` and a `{ }` group in a tested position** (Gitea #732): `{ a && b; } || report` and `if { … }; then` no longer stop the script at a failure inside the group, as in bash, and as a `( )` already did. A sequence lost its tested state for its first command only, so `! { false; echo b; }` and a tested pipeline whose stage was a group stopped too. A function called from such a group still keeps errexit (ADR 0002).
-- **`set -u` and `!` inside `[[ ]]`** (Gitea #734): `[[ ! -n $nope ]]` stopped the script and exited 0, since the negated answer replaced the stop's status. It exits as bash does now: 1 from a script, 127 under `-c`. A checker that died used to read as a pass.
-- **A JSON path can name a key that holds a dot** (Gitea #733): quote it, as jq does: `json type D '.models["gpt-4.1"]'`, or `.models."gpt-4.1"`. Every verb that takes a path reads it this way.
-- **An entry that holds a map is set**: `${m[k]+x}`, `${m[k]-default}` and `[[ -v m[k] ]]` answered "unset" for one, empty JSON `{}` and `[]` included, and `set -u` refused to read it.
-- **`arr` reaches a nested entry**: `arr push m[a]["tags"] x` appends to it, and `sort`, `pop` and the rest work in the same way. Before, it made a variable named `m[a][tags]` and said nothing.
+Fixes, three of them reported by Worca:
+- **`set -e` in a tested `{ }` group, loop, `case` or `select`** (Gitea #732): `{ a && b; } || report`, `if { …; }; then` and `while …; do …; done || report` no longer stop at a failure inside, as in bash; `if` and `( )` already did not. A sequence lost its tested state for its first command only, which is also how `! { false; echo b; }` and a tested pipeline whose stage was a group came to stop. A function called inside still keeps errexit, and so does code run by `eval` or `.`, which bash exempts (ADR 0002, now saying so).
+- **`set -u` and `!` inside `[[ ]]`** (Gitea #734): `[[ ! -n $nope ]]` stopped the script and exited 0, since the negated answer replaced the stop's status, so a checker that died read as a pass. It exits as bash does: 1 from a script, 127 under `-c`.
+- **A JSON path can name a key that holds a dot** (Gitea #733): quoted, as jq writes it, `.models["gpt-4.1"]` or `.models."gpt-4.1"`. And every `json` verb takes a subscripted target as `set` and `parse` did, `json type doc["models"]["$k"] .`, which is the way to reach a key held in a variable: pasted into a path, a `"` in it would end the quote.
+- **An entry that holds a map is set**: `${m[k]+x}`, `${m[k]-default}`, `[[ -v m[k] ]]` and `set -u` treated one as unset, empty JSON `{}` and `[]` included. The desktop's check before clearing a native window's popup key was never true because of it.
+- **`arr` on a nested entry**: `arr push m["a"]["tags"] x` and the rest work; before, they made a variable named `m[a][tags]` and said nothing.
+- **`arr` keeps JSON types and places**: `sort`, `pop`, `reverse`, `uniq` and `filter` turned every number and boolean into a string, at the top level as well, a nested entry keeps its place among its siblings, an entry holding a scalar makes it element 0 as `a+=(x)` does, and a readonly variable is refused before anything changes, where a nested sort emptied it first.
 
-`docs/llm.md`, the page for a language model writing hibr, is rewritten from the habits found in about 28,000 lines that models wrote: JSON pasted together, `$( )` around builtins and the script's own functions, and outside programs for what is built in. It opens with a whole script, and an agent given nothing else wrote three tools from it without those habits.
+`docs/llm.md`, the page for a language model writing hibr, is rewritten from the habits found in about 28,000 lines that models wrote: JSON pasted together, `$( )` around builtins and the script's own functions, and outside programs for what is built in. It opens with a whole script.
 
 ## 0.99.603
 

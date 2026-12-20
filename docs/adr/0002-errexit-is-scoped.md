@@ -40,6 +40,16 @@ go on. A command that fails inside the body is still caught, which is
 this decision; the `ERR` trap follows the same rule
 (`tests/998-errexit-return.t`).
 
+**The script's own syntax follows bash; other code does not** (0.99.604,
+Gitea #732). A `{ }` group, a loop, a `case` or a `select` in a tested
+position is exempt, as `if` and `( )` already were: `{ a && b; } || report`
+reports rather than stops. Code that `eval` or `.` runs is code from
+elsewhere, as a function body is, and keeps errexit wherever the call is
+tested -- the several-frames-down case this decision exists for. A sequence
+used to lose its tested state for its first command only, which is how the
+group came to differ (`tests/999-errexit-group.t` against bash,
+`tests/999-errexit-eval.t` for the two that do not).
+
 ## Consequences
 
 `set -e` means what it appears to mean, and a function called from inside `if`

@@ -989,22 +989,14 @@ void v_arrput(sh *s, const char *k, vec *vals, vec *keys, long nx)
 	s_free(&ix);
 }
 
-/* The index an append to an array takes: one past its highest numeric key, a scalar becoming element 0 first, as a+=(x) does. Keys are compared as digit strings -- longer is larger, then byte order -- and only the largest converted, since a strtol per key per append made pushing quadratic in libc. */
-long v_arrnext(sh *s, const char *nm)
+/* The key after the highest numeric key in a chain of entries. Keys are compared as digit strings -- longer is larger, then byte order -- and only the largest converted, since a strtol per key per append made pushing quadratic in libc. */
+long v_nextk(ent *m)
 {
-	var *v = v_findr(s, &nm);
 	ent *e;
 	const char *k, *best = 0;
 	size_t n, bn = 0;
 
-	if (!v)
-		return 0;
-	if (!v->map && !v->am && v->v) {
-		lg(HIBR_LDBG, "%s was a scalar, and is element 0 now", nm);
-		v_setel(s, nm, 0, ar_dup(s->xa, v->v, strlen(v->v)));
-		return 1;
-	}
-	for (e = v->map; e; e = e->nx) {
+	for (e = m; e; e = e->nx) {
 		k = e->k;
 		while (*k == '0' && k[1] >= '0' && k[1] <= '9')
 			k++;
@@ -1018,6 +1010,21 @@ long v_arrnext(sh *s, const char *nm)
 		}
 	}
 	return best ? strtol(best, 0, 10) + 1 : 0;
+}
+
+/* The index an append to an array takes: one past its highest numeric key, a scalar becoming element 0 first, as a+=(x) does. */
+long v_arrnext(sh *s, const char *nm)
+{
+	var *v = v_findr(s, &nm);
+
+	if (!v)
+		return 0;
+	if (!v->map && !v->am && v->v) {
+		lg(HIBR_LDBG, "%s was a scalar, and is element 0 now", nm);
+		v_setel(s, nm, 0, ar_dup(s->xa, v->v, strlen(v->v)));
+		return 1;
+	}
+	return v_nextk(v->map);
 }
 
 /* Replace a variable with an array of values. */
