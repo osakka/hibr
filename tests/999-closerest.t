@@ -4,6 +4,9 @@
 # (Gitea #726). It tries close_range(2), then /proc/self/fd, then /dev/fd,
 # then every number up to the limit; the fixture module reports what the
 # helper still holds, and tests/nofd.c, preloaded, takes each way away.
+# A sanitizer build refuses to start with anything preloaded before its own
+# runtime unless told otherwise.
+[ -z "${ASAN_OPTIONS-}" ] || export ASAN_OPTIONS=$ASAN_OPTIONS:verify_asan_link_order=0
 d=/tmp/hibr-closerest-$$
 mkdir -p "$d"
 if (tools/tccld -shared -fPIC -Iinclude -o "$d/closerest.so" tests/closerest.c ||
