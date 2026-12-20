@@ -21,7 +21,7 @@ It uses libpq, opened on the first connect, so hibr does not need it to build or
 **`hibr-dev`** (Gitea #710): the header, the shared module sources and the test harness as a package, so a module kept outside this tree builds and tests without a checkout. hibr-vault was built and tested against it.
 
 Fixes:
-- Task Manager stops drawing while other windows cover it (Gitea #667); it cost 2.5% of a core. The first version of this never reached Task Manager's own process.
+- Task Manager looks at the processes a fifth as often while it is covered or another window has the keyboard (Gitea #667); it cost 2.5% of a core all the time. The first version of this never reached Task Manager's own process.
 - A helper process closes the descriptors it inherits even where `/dev/fd` is missing (Gitea #726).
 
 In the tests:
