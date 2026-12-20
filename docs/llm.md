@@ -1,16 +1,59 @@
 # hibr, for a language model
 
-hibr is a small shell that runs the bash you already write, and adds a few
-things bash does not have. This page is the whole of what you need to write
-it well: the rules where it differs from bash, then each addition with an
-example. Every example below was run by hibr and its output pasted back
-under it; `tests/531-doc-examples.t` runs them again on every build and fails when
-one stops matching.
+hibr is a shell that runs the bash you already write. It also has, built
+in, most of what a bash script reaches for an outside program to do: JSON,
+HTTP, regular expressions, text and arrays, sockets, hashes and base64, CSV
+and PostgreSQL. A script that knows this is shorter and faster, and it is
+safer, because a value never has to survive being pasted into another
+language's text.
 
-Run a script with `hibr script` or a `#!/usr/bin/env hibr` line;
-`hibr -c 'cmd'` and `hibr -n script` (parse only) work as in bash.
-`hibr --explain script` checks a script for the mistakes below without
-running it.
+Read this page before writing hibr. It says where hibr differs from bash,
+what to reach for in place of a program, and how to check what you wrote.
+Every example on it was run by hibr and its output pasted under it, and
+`tests/531-doc-examples.t` runs them all again on every build.
+
+## How to work
+
+1. Write the script as bash, then go through **Reach for this, not that**
+   below and replace each outside program that has a hibr answer.
+2. `hibr -n script` parses it without running anything.
+3. `hibr --explain script` names the common mistakes without running
+   anything, and exits 1 if it found one. Fix everything it reports.
+4. `hibr --plan script` runs the script's own logic but refuses every
+   write, connection and program it is not sure only reads, and lists each
+   one. Use it before the first real run of anything that changes things.
+5. Run it. A script that a program, not a person, will read should run
+   with `hibr --agent`, which reports errors as one line of JSON each.
+
+When you are unsure what something does, run it: `hibr -c '...'` takes a
+second. Inside the shell, `help` lists every builtin with one line each,
+but `help NAME` does not describe one command. For a builtin's full
+reference, read `docs/builtins.md`; for a module, its
+`mods/NAME/README.md`. Both are in the source tree at
+https://github.com/osakka/hibr; the installed package does not include
+them.
+
+## The habits that make hibr scripts bad
+
+These five turned up when about 28,000 lines of hibr that language models
+wrote were searched for them, most of each in one or two repositories. The
+counts come from a rough search and are a size, not a measurement. Each
+section later on this page shows the right way in full.
+
+- **Building JSON by pasting strings**, as in
+  `"{\"name\":\"$name\"}"`: about 330 times. A quote, a backslash or a
+  newline in the value makes invalid JSON or a different document. Build a
+  map, or use `json set`, and let `json emit` write it.
+- **`$( )` around a builtin or one of the script's own functions**: about
+  290 times. Each one starts a child process, and anything the function
+  changes is lost when it ends. `x := cmd` takes a builtin's answer or a
+  program's output with no child; a function answers with `ret`.
+- **Running a second `hibr -c` to read JSON** that another command printed.
+  Parse it where you are: `out := cmd; json parse R "$out"`.
+- **Outside programs for what is built in**: `sed`, `grep`, `cut`, `wc`,
+  `head`, `base64`, `curl` and `jq`, each a process per call.
+- **`cmd | while read`** where `while read ...; done < <(cmd)` keeps the
+  loop's variables in this shell.
 
 ## Write bash, and mind these differences
 
@@ -21,7 +64,7 @@ Where hibr is deliberately different:
 
 | bash | hibr |
 |---|---|
-| `set -e` is switched off inside a function called from a condition (`if f`, `f \|\| …`) | only the tested pipeline is exempt; a failure inside a function it calls still stops |
+| `set -e` is switched off inside a function called from a condition (`if f`, `f \|\| …`) | only the tested pipeline is exempt; a failure inside a function it calls still stops the script |
 | a failing `((expr))` trips `set -e` | `((expr))` never trips `set -e`; its status is a value |
 | `pipefail` is an option | any failing stage fails the pipeline for `set -e`; there is no `pipefail`, and `PIPESTATUS` holds each stage's status |
 | `=~` captures into `BASH_REMATCH` | the same, and into `M` too: `${M[1]}` is shorter; `match` fills only `M` |
@@ -31,11 +74,12 @@ Where hibr is deliberately different:
 | `{$a,$b}` brace-expands | brace expansion is literal-only |
 | `**` needs `shopt -s globstar` | `**` is always on, and never follows symlinked directories |
 | `extglob` is an option | extended patterns always work, in `case`, `[[ ]]` and filename globs alike |
-| `${#s}` counts bytes in some locales | `${#s}` and `${s:i:n}` count characters |
+| `${#s}` counts bytes in some locales | `${#s}` and `${s:i:n}` count characters; `bytes len` counts bytes |
 | unquoted expansions split and glob | the same by default; `set -S` or `strict expansion` stops it |
 | `"${x:-the machine's zone}"` does not parse | an apostrophe inside `${…}`'s own text is just a character |
 | `echo a=~` expands the tilde | only a real assignment does: `x=~`, `PATH=~/bin:~/x` |
 | `declare d` leaves `d` unset until assigned | a declared name is set at once, to the empty string, so `${d-x}` is empty and `[[ -v d ]]` true; `local x` alone still leaves it unset |
+| `${m[k]+x}` is `x` when the entry exists | empty when the entry holds only a map (a JSON object or array); ask `json type`, or about a field the entry always has |
 
 A script runs a command at a time, as it is read, as in bash: a syntax
 error late in a file stops it there, after the lines before it have run.
@@ -58,7 +102,100 @@ status 2
 
 Other things that are the same as bash but catch people out: a quoted
 `"$x"` never splits; leading zeros are octal in arithmetic (`$((08))` is an
-error); `local a=$1 b=${m[$a]}` cannot see the `a` it is declaring.
+error); `local a=$1 b=${m[$a]}` cannot see the `a` it is declaring; and
+the last stage of a pipeline runs in a child, so `cmd | json parse R`
+leaves `R` empty here, as `cmd | read x` leaves `x` empty in bash.
+
+## Reach for this, not that
+
+Each line replaces a program, and with it a fork, with something already
+in the shell. A module loads itself the first time its command is used;
+`need NAME` at the top of a script says so up front and fails cleanly
+where it is missing.
+
+| instead of | write |
+|---|---|
+| `jq -r .a.b`, `python3 -c 'import json…'` | `json parse R "$text"` then `${R[a][b]}`, or `json get R .a.b` |
+| `"{\"k\":\"$v\"}"` | `json parse R '{}'; json set R .k "$v"; body := json emit R` |
+| `curl`, `wget` | `need fetch`; `r := fetch post URL -H … -d "$body"`, then `${r[status]}` and `${r[body]}` |
+| `nc`, `socat` | `exec {fd}<>/dev/tcp/host/port`, `/dev/tls/…`, `/dev/unix/path`; `listen port handler` to serve |
+| `psql`, `sqlite3` | `need pg` ([mods/pg](../mods/pg/README.md)), or `need db` for a local column store |
+| `sed 's/a/b/g'` | `y := rsub -g "$x" a b`, or `${x//a/b}` for a plain pattern |
+| `grep -q PAT` | `match "$line" 'PAT'` or `[[ $line =~ PAT ]]` |
+| `grep PAT file` | `while IFS= read -r l; do match "$l" 'PAT' && …; done < file`, or `lines grep PAT file` |
+| `cut -d: -f1`, `awk '{print $2}'` | `IFS=: read -r a _ <<< "$l"`, `read -r _ b _ <<< "$l"`, `str split "$l" : parts` |
+| `wc -l < file`, `head -n 5` | `mapfile -t L < file` then `${#L[@]}`; `mapfile -t -n 5 L < file` |
+| `wc -c` | `n := bytes len "$x"` (`${#x}` counts characters) |
+| `tr a-z A-Z` | `${x^^}`, `${x,,}`, `u := str upper "$x"` |
+| `cat file` into a variable | `x=$(< file)`: read in the shell, no `cat` |
+| `basename`, `dirname` | `${f##*/}`, `${f%/*}` |
+| `base64`, `base64 -d` | `need bytes`; `e := bytes b64 "$x"`, `d := bytes unb64 "$e"` |
+| `sha256sum file` | `h := bytes sha256 -f file` |
+| `date +%s`, `date +%F` | `$EPOCHSECONDS`, `$EPOCHREALTIME`, `printf '%(%F)T' -1` |
+| `sleep 0.1` in a loop | `need sys` once, then `sleepms 100`; to wait for something, wait for it (`read -t`, `pg notice`) |
+| `bc`, `awk` for decimals | `need math`; `r := math "1.5 * 4 / 3"` |
+| `seq 1 10` | `for ((i = 1; i <= 10; i++))` |
+| `tar`, `unzip` | `need archive` ([mods/archive](../mods/archive/README.md)) |
+| a CSV parser | `need csv`; `r := csv read -H file.csv`, then `${r[0][name]}` |
+| `getopt`, a hand-written option loop | `opt` and `args` (below) |
+
+## The result slot: `ret` and `:=`
+
+`x := cmd` runs a command and binds its answer, with no subshell. A
+builtin answers what it would have printed; a program on the PATH binds its
+standard output, trailing newlines removed, as `$(…)` does
+([ADR 0038](adr/0038-the-slot-takes-a-programs-output-too.md)). A function
+answers with `ret`, which ends it, like `return`, and puts a value in the
+slot. What a function prints still goes to the screen, and `x := f` does
+not capture it: hand the value back with `ret`, or `ret -k` to pass on what
+the function's last command left, a map included.
+
+```sh
+fn half(int n) { ret $((n / 2)); }
+h := half 42
+echo "$h"
+up := str upper "shout"
+echo "$up"
+m[k] := half 10
+echo "${m[k]}"
+p := expr 6 \* 7
+echo "$p"
+fn shout(str s) { str upper "$s" u; ret -k; }
+s := shout hi
+echo "$s"
+```
+
+```output
+21
+SHOUT
+5
+42
+HI
+```
+
+`$( )` around a function is the wrong tool twice over: it starts a child
+process, and whatever the function changed dies with the child. And a
+function that answers with `ret` prints nothing, so `$( )` gets nothing:
+
+```sh
+n=0
+fn next() { n=$((n + 1)); ret "$n"; }
+a := next
+b := next
+c=$(next)
+echo "a=$a b=$b c=[$c] n=$n"
+fn loud(s) { echo "${s^^}"; }
+v := loud hi
+echo "v=[$v]"
+```
+
+```output
+a=1 b=2 c=[] n=2
+HI
+v=[]
+```
+
+`loud` printed `HI` while `v := loud hi` ran, and `v` stayed empty. Use `$( )` only where you want a child process.
 
 ## Functions with real signatures
 
@@ -100,42 +237,6 @@ col=[] row=1
 col=[7] row=2
 col=[] row=3
 fruit: 3 -> apple pear fig
-```
-
-## The result slot: `ret` and `:=`
-
-`ret` ends the function, like `return`, and puts a value in the slot;
-`x := cmd` runs a builtin or function and binds that value, with no
-subshell and no fork. For a program on the PATH it binds the program's
-standard output, trailing newlines removed, as `$(…)` does (since 0.99.89,
-[ADR 0038](adr/0038-the-slot-takes-a-programs-output-too.md)). A function is not
-captured: what it prints still goes to the screen, and it hands a value
-back with `ret`. One that never calls `ret` binds empty, as a program that
-prints nothing does; if its last command left a value, standard error names
-the function once. `ret -k` passes on what the last command left, a map
-included.
-
-```sh
-fn half(int n) { ret $((n / 2)); }
-h := half 42
-echo "$h"
-up := str upper "shout"
-echo "$up"
-m[k] := half 10
-echo "${m[k]}"
-p := expr 6 \* 7
-echo "$p"
-fn shout(str s) { str upper "$s" u; ret -k; }
-s := shout hi
-echo "$s"
-```
-
-```output
-21
-SHOUT
-5
-42
-HI
 ```
 
 ## Maps, nested
@@ -182,6 +283,143 @@ with a numeric `row` reaches the wrong entry without an error.
 `unset m["$k"]` removes the key held in `$k`; bash's `unset 'm[$k]'`
 removes a key literally named `$k` here.
 
+## JSON, read and written
+
+A parsed document is an ordinary nested map, with each value's JSON type
+kept beside it: read it with subscripts, or with `json get` and a path.
+
+```sh
+json parse doc '{"name":"hibr","tags":["shell","c"],"meta":{"stars":42,"ok":true}}'
+echo "${doc[meta][stars]} ${doc[tags][1]}"
+json get doc .meta.stars n
+echo "$n"
+json type doc .meta.ok
+json keys doc . top
+echo "$top"
+json set doc .meta.stars 43
+json set doc .meta.note 007 -s
+json emit doc
+```
+
+```output
+42 c
+42
+boolean
+name tags meta
+{"name":"hibr","tags":["shell","c"],"meta":{"stars":43,"ok":true,"note":"007"}}
+```
+
+**To make JSON, never paste a value into JSON text.** Start from `{}` and
+set each field: `json set` escapes the value, keeps a number a number and
+`true` a boolean, and makes the objects and arrays a path names. `-s` keeps
+a numeric-looking value a string. `x := json emit` takes the text without
+a fork.
+
+```sh
+name='lab "x"'
+json parse req '{}'
+json set req .name "$name"
+json set req .port 8080
+json set req .debug false
+json set req .tags[0] web
+json set req .env.HOME /root
+body := json emit req
+echo "$body"
+```
+
+```output
+{"name":"lab \"x\"","port":8080,"debug":false,"tags":["web"],"env":{"HOME":"/root"}}
+```
+
+A map the script filled itself emits too, but every value it holds is a
+string there, since an assignment does not say what type it meant:
+
+```sh
+declare -A c=([image]=debian [cpus]=2)
+c[env][LANG]=C.UTF-8
+json emit c
+```
+
+```output
+{"image":"debian","cpus":"2","env":{"LANG":"C.UTF-8"}}
+```
+
+To read what a command prints, bind it or redirect it. Piping into
+`json parse` parses in the pipeline's last stage, a child, and the
+variable is gone with it:
+
+```sh
+out := printf '{"id":7}'
+json parse a "$out"
+json parse b < <(printf '{"id":8}')
+printf '{"id":9}' | json parse c
+echo "a=${a[id]} b=${b[id]} c=[${c[id]}]"
+```
+
+```output
+a=7 b=8 c=[]
+```
+
+`json get` on an array or an object gives back its JSON text, not a list;
+to walk one, use the map. A path cannot name a key that has a dot in it,
+but a subscript can: `${doc["a.b"]}`.
+
+```sh
+json parse doc '{"user":{"name":"ana","roles":["admin","dev"]}}'
+json get doc .user.roles r
+echo "$r"
+for role in "${doc[user][roles][@]}"; do echo "role: $role"; done
+n := json len doc .user.roles
+echo "$n roles"
+```
+
+```output
+["admin","dev"]
+role: admin
+role: dev
+2 roles
+```
+
+## HTTP, as client and server
+
+`fetch` is an HTTP client in the shell: kept connections, redirects,
+logins, cookies, gzip, and TLS checked against the system's certificates.
+Bound with `:=` it hands back a map of `status`, `type`, `headers` and
+`body`. Here it talks to a server the script starts itself with `listen`,
+which calls a handler for each connection with the connection as its
+standard input and output:
+
+```sh
+port=$(( 20000 + $$ % 20000 ))
+fn answer(peer) {
+  local line out='{"id":7,"ok":true}'
+  while IFS= read -r line && [ -n "${line%$'\r'}" ]; do :; done
+  printf 'HTTP/1.1 201 Created\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s' "${#out}" "$out"
+}
+listen -f "$port" answer & server=$!
+need fetch
+json parse req '{}'
+json set req .name 'lab "x"'
+body := json emit req
+until r := fetch post "http://127.0.0.1:$port/items" -H 'Content-Type: application/json' -d "$body" 2> /dev/null; do sleep 0.1; done
+echo "status ${r[status]}"
+json parse made "${r[body]}"
+echo "id ${made[id]}, ok ${made[ok]}"
+kill "$server"
+```
+
+```output
+status 201
+id 7, ok true
+```
+
+`fetch URL` alone prints the body; `-o file` writes it to a file. For a
+real web application, `need webserve` gives routes, templates, JSON
+replies, static files, logins against LDAP, sessions and server-sent
+events on top of `listen` -- see
+[mods/webserve](../mods/webserve/README.md) and
+[Networking](networking.md).
+
 ## Text and arrays, in-process
 
 ```sh
@@ -212,6 +450,27 @@ starts ends contains repeat`. `arr`: `len push pop sort uniq reverse contains ma
 filter`. `arr sort` compares as text unless given `-n` (numbers) and
 reverses with `-r`: `arr sort a -n`. `str pad` and `str width` count
 display columns; lengths and slices count characters.
+
+Reading a file is a redirection, not a program:
+
+```sh
+printf 'alpha 1\nbeta 22\ngamma 333\n' > data.txt
+mapfile -t L < data.txt
+echo "${#L[@]} lines, first: ${L[0]}"
+total=0
+while read -r name n; do
+  total=$((total + n))
+done < data.txt
+echo "total $total"
+whole=$(< data.txt)
+echo "${#whole} characters, the last newline dropped"
+```
+
+```output
+3 lines, first: alpha 1
+total 356
+25 characters, the last newline dropped
+```
 
 ## Regular expressions
 
@@ -247,50 +506,11 @@ re='^[^ ]+ ([A-Z]+) (.*)$'
 ERROR|disk full
 ```
 
-## JSON, with its types kept
-
-```sh
-json parse doc '{"name":"hibr","tags":["shell","c"],"meta":{"stars":42,"ok":true}}'
-json get doc .meta.stars n
-echo "$n"
-json type doc .meta.ok
-json keys doc . top
-echo "$top"
-json set doc .meta.stars 43
-json set doc .meta.note 007 -s
-json emit doc
-```
-
-```output
-42
-boolean
-name tags meta
-{"name":"hibr","tags":["shell","c"],"meta":{"stars":43,"ok":true,"note":"007"}}
-```
-
-A parsed document is an ordinary nested map: `${doc[meta][stars]}` works
-too. `-s` keeps a numeric-looking value a string. `json get` on an array or
-an object gives back its JSON text, not a list; to walk one, use the map:
-
-```sh
-json parse doc '{"user":{"name":"ana","roles":["admin","dev"]}}'
-json get doc .user.roles r
-echo "$r"
-roles=("${doc[user][roles][@]}")
-str join roles , j
-echo "$j"
-```
-
-```output
-["admin","dev"]
-admin,dev
-```
-
 ## Errors: `try` and `fail`
 
 ```sh
-fn fetch(str what) { fail "cannot reach $what"; }
-try fetch example.com
+fn reach(str what) { fail "cannot reach $what"; }
+try reach example.com
 echo "ERR=$ERR ERRMSG=$ERRMSG"
 try true
 echo "ERR=$ERR"
@@ -351,9 +571,35 @@ client got: pong
 ```
 
 `/dev/tcp/host/port`, `/dev/udp/…`, `/dev/tls/…` and `/dev/unix/path` all
-open with ordinary redirections; `listen port handler` serves, calling the
-handler per connection with the socket as its standard input and output.
-TLS verifies certificates unless `HIBR_TLS_INSECURE=1`.
+open with ordinary redirections. `listen port handler` serves, calling the
+handler per connection with the socket as its standard input and output
+and the peer as `$1`; `-f` forks a child per connection, `-s CERT KEY`
+serves TLS, and `ADDR:PORT` binds one address. TLS as a client verifies
+certificates unless `HIBR_TLS_INSECURE=1`.
+
+## Modules for scripts
+
+A module is a builtin that lives in a file of its own and loads the first
+time it is named. These are the ones a script is most likely to want; each
+README has the whole of it.
+
+| module | for |
+|---|---|
+| [`fetch`](../mods/fetch/README.md) | HTTP and HTTPS requests |
+| [`webserve`](../mods/webserve/README.md) | a web application served by `listen` |
+| [`pg`](../mods/pg/README.md) | PostgreSQL: parameters beside the statement, typed rows, transactions, notifications |
+| [`db`](../mods/db/README.md) | a small column store in one file |
+| `csv` | CSV as RFC 4180 has it, whole or a row at a time |
+| `bytes` | lengths in bytes, hex, base64, SHA-256, random bytes |
+| `math` | floating point |
+| [`archive`](../mods/archive/README.md) | tar, tar.gz, zip and ISO images: list, read, extract, create |
+| `sys` | `sleepms`, file modes, process groups |
+| [`dav`](../mods/dav/README.md), [`email`](../mods/email/README.md) | WebDAV; IMAP, POP3 and SMTP |
+| `lines` | slices, searches and exact edits of files by line |
+
+`mod avail` lists every module installed, and `mod list` the loaded ones.
+A program on the PATH with the same name as a module's builtin is shadowed
+only once that module is loaded.
 
 ## Strict checks, per file
 
@@ -377,7 +623,8 @@ local is fine: 1
 defined twice in it is refused, a function creating a global without
 `local` is refused, and expansions stop splitting and globbing. Name some
 to take only those (`strict functions vars`). To split on purpose, say so:
-`read -ra words <<< "$list"`.
+`read -ra words <<< "$list"`. A global a function is meant to set is
+declared at the top of the file: `declare -g RESULT`.
 
 ## Agent mode
 
@@ -430,7 +677,8 @@ syntax error. It also catches `for f in $(ls)`, `[ $x = y ]`, `unset
 `f` never calls `ret` (`bind-no-ret`), and, in a desktop app, a `$( )`, a
 backquote or a `<( )` inside a callback the desktop runs between frames
 (`callback-forks`; a `# fork: reason` comment on the line says why it is
-cheap there).
+cheap there). It does not yet catch JSON built from strings, or `$( )`
+around a builtin: those are yours to look for.
 
 ## A dry run
 
@@ -459,28 +707,26 @@ the script needed a result it could not have. With `--agent` each record is
 a line of JSON keyed `plan`. `--explain` reads the text; `--plan` follows
 what it would do.
 
-## Modules
-
-`need name` loads a module that provides a name, or says it cannot;
-`mod load path.so` loads one by path; `mod list` shows what is loaded.
-Modules add builtins and protocols, and a script that uses none pays
-nothing for them. A module's builtin also loads itself the first time a
-command names it, in a script as at the prompt, unless `HIBR_MODULES=off`;
-`need` says so up front and fails cleanly where the module is missing. For
-HTTP, `need fetch` gives `fetch [METHOD] URL`:
-the body printed, or with `r := fetch URL` a map of `status`, `type`,
-`headers` and `body` (see [Networking](networking.md)).
-
 ## Mistakes to avoid
 
-- `x := f` for a function does not capture what `f` prints -- that still
-  goes to the screen and `x` is empty; hand the value back with `ret`, or
-  `ret -k` after a builtin.
+- JSON made by pasting a value into text. Use `json set` and `json emit`.
+- `x=$(f)` for a function of your own: a child process, the function's
+  changes lost, and nothing at all when `f` answers with `ret`. Write
+  `x := f`.
+- `x := f` for a function that prints: the output goes to the screen and
+  `x` is empty. End `f` with `ret`, or `ret -k` after a builtin.
 - `ret "$v"; return 1` never reaches the `return`: `ret` has already ended
-  the function with status 0.
+  the function with status 0. For a failure, `return 1` alone, or `fail`.
+- `cmd | json parse R` and `cmd | while read …; done` that sets variables:
+  the last stage is a child. Bind first, or use `< <(cmd)`.
 - An unquoted literal key is looked up as a variable first: write
-  `${m["row"]}`, not `${m[row]}`.
+  `${m["row"]}`, not `${m[row]}`, unless the array was made with
+  `declare -A`.
+- `${m[k]+x}` is empty when the entry holds a map; ask
+  `t := json type m .k`, or about a field that is always there.
 - `local id=$1 b=${m[$id]}` cannot see `id`; put `local id=$1` on its own
-  line.
+  line, or declare the parameter in an `fn` signature.
 - A string of tokens is not a list: `for k in $keys` splits and globs;
   hold the list in an array and write `"${keys[@]}"`.
+- A `Content-Length`, or any length, written by hand. Measure it:
+  `${#out}` for characters, `bytes len` for bytes.
