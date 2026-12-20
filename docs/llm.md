@@ -33,6 +33,76 @@ reference, read `docs/builtins.md`; for a module, its
 https://github.com/osakka/hibr; the installed package does not include
 them.
 
+## A script, start to finish
+
+The shape most tools want: `strict` for the file, `set -euo checkfirst`,
+the modules it needs said up front, a one-line comment above each
+function, typed parameters, results through `:=`, and its own arguments
+declared with `opt` and `args`, which give `-h` and a refusal with status 2
+for nothing more:
+
+```sh
+cat > tool.hibr <<'E'
+#!/usr/bin/env hibr
+# tool -- what this script does, in one line.
+strict
+set -euo checkfirst
+need fetch
+
+declare -g ITEMS_URL="http://127.0.0.1:1/items"
+
+# Whether a name is one this tool accepts.
+fn valid(str name) {
+	[[ $name =~ ^[a-z][a-z0-9-]*$ ]] || return 1
+}
+
+# The request body for one item, as JSON.
+fn body(str name, int count) {
+	local req text
+	json parse req '{"tags":[]}'
+	json set req .name "$name"
+	json set req .count "$count"
+	text := json emit req
+	ret "$text"
+}
+
+opt . "Make an item"
+opt -n --count count int=1 "How many"
+opt -d --dry dry "Print the request, send nothing"
+args "$@"
+[ "${#ARGS[@]}" = 1 ] || { echo "tool: name one item" >&2; exit 2; }
+name=${ARGS[0]}
+valid "$name" || { echo "tool: not a name: $name" >&2; exit 2; }
+b := body "$name" "$count"
+if [ "$dry" = 1 ]; then echo "$b"; exit 0; fi
+r := fetch post "$ITEMS_URL" -H 'Content-Type: application/json' -d "$b" || exit 1
+[ "${r[status]}" = 201 ] || { echo "tool: the server said ${r[status]}" >&2; exit 1; }
+echo "made $name"
+E
+"$HIBR" --explain tool.hibr; echo "explain: $?"
+"$HIBR" tool.hibr --dry --count 3 shelf-1
+"$HIBR" tool.hibr --dry 'Bad Name'; echo "status $?"
+"$HIBR" tool.hibr -h
+```
+
+```output
+explain: 0
+{"tags":[],"name":"shelf-1","count":3}
+tool: not a name: Bad Name
+status 2
+usage: tool.hibr [options] [args...]
+  Make an item
+
+  -n, --count COUNT  How many (int, default 1)
+  -d, --dry          Print the request, send nothing
+  -h, --help         show this help
+```
+
+`$0` and `${BASH_SOURCE[0]}` are the script's path as it was run, so its
+own folder is `${BASH_SOURCE[0]%/*}`; a library beside it is read with
+`. "${BASH_SOURCE[0]%/*}/lib.hibr"`. A word given to `args` that starts
+with `-` is read as an option; put `--` before values that may.
+
 ## The habits that make hibr scripts bad
 
 These five turned up when about 28,000 lines of hibr that language models
@@ -106,6 +176,35 @@ error); `local a=$1 b=${m[$a]}` cannot see the `a` it is declaring; and
 the last stage of a pipeline runs in a child, so `cmd | json parse R`
 leaves `R` empty here, as `cmd | read x` leaves `x` empty in bash.
 
+## `set -e` reaches into your functions
+
+In bash, everything a condition runs -- a function called from `if`, a
+`{ }` group before `||` -- is exempt from `set -e`. In hibr only the tested
+command itself is ([ADR 0002](adr/0002-errexit-is-scoped.md)): a command
+that fails inside the function or the group stops the script, however the
+call was tested. Two rules follow.
+
+**A predicate ends with `|| return 1`.** A function whose answer is its
+status must not end on a bare test, or a "no" stops the script:
+
+```sh
+set -e
+fn big(int n) { [[ $n -gt 5 ]] || return 1; }
+if big 3; then echo big; else echo small; fi
+fn bad(int n) { [[ $n -gt 5 ]]; }
+if bad 3; then echo big; else echo small; fi
+echo "not reached"
+```
+
+```output
+small
+hibr: errexit: command failed with status 1
+```
+
+**A `{ }` group tested with `||` stops at its first failure**, rather than
+running on as bash's does. Test the step that may fail, and end the group
+with the report: `{ step1 && step2; } || report` does what it says.
+
 ## Reach for this, not that
 
 Each line replaces a program, and with it a fork, with something already
@@ -133,7 +232,7 @@ where it is missing.
 | `sha256sum file` | `h := bytes sha256 -f file` |
 | `date +%s`, `date +%F` | `$EPOCHSECONDS`, `$EPOCHREALTIME`, `printf '%(%F)T' -1` |
 | `sleep 0.1` in a loop | `need sys` once, then `sleepms 100`; to wait for something, wait for it (`read -t`, `pg notice`) |
-| `bc`, `awk` for decimals | `need math`; `r := math "1.5 * 4 / 3"` |
+| `bc`, `awk` for decimals | `need math`; `r := math "1.5 * 4 / 3"` gives `2`, and `52 / 3` gives `17.3333333333333`: a whole result has no point |
 | `seq 1 10` | `for ((i = 1; i <= 10; i++))` |
 | `tar`, `unzip` | `need archive` ([mods/archive](../mods/archive/README.md)) |
 | a CSV parser | `need csv`; `r := csv read -H file.csv`, then `${r[0][name]}` |
@@ -197,6 +296,12 @@ v=[]
 
 `loud` printed `HI` while `v := loud hi` ran, and `v` stayed empty. Use `$( )` only where you want a child process.
 
+A bare `ret` binds one empty element, not an empty list, and `ret` always
+succeeds. A function that hands back a list that may be empty, or a value
+and a failure together, fills a global the file declares
+(`declare -ga FOUND`) and returns its status. `x := prog` binds a
+program's output even when it fails, and `$?` is still its status.
+
 ## Functions with real signatures
 
 ```sh
@@ -221,7 +326,9 @@ parameters: `fn f() { ...; }`. Parameters become locals, in order. A
 missing argument without a default, a surplus one, or one of the wrong type
 fails the call with status 2 and the body never runs; `...rest` collects
 the remainder into an array. Types: `int num str path arr map any`; a type
-ending in `?` also accepts empty.
+ending in `?` also accepts empty. A typed variable is `declare int n`,
+which refuses a value that does not fit; `local int n` is not one -- it
+makes two locals, `int` and `n`, and checks nothing.
 
 ```sh
 fn at(int? col = "", int row = 1) { echo "col=[$col] row=$row"; }
@@ -358,6 +465,28 @@ echo "a=${a[id]} b=${b[id]} c=[${c[id]}]"
 
 ```output
 a=7 b=8 c=[]
+```
+
+`json set` stores text: `json set r .env '{}'` makes the string `"{}"`,
+not an object. An empty object or array goes in the document you parse to
+start (`json parse r '{"env":{},"tags":[]}'`). A key of digits after a dot
+is an object key; only `[n]` makes an array. To ask whether a key is
+there, bind its type: missing is empty with status 1, and a JSON `null`
+is `null`.
+
+```sh
+json parse r '{"env":{},"error":null}'
+json set r .codes.200 ok
+json set r .list[0] x
+t := json type r .missing; echo "missing: [$t] status $?"
+t := json type r .error; echo "error: $t"
+json emit r
+```
+
+```output
+missing: [] status 1
+error: null
+{"env":{},"error":null,"codes":{"200":"ok"},"list":["x"]}
 ```
 
 `json get` on an array or an object gives back its JSON text, not a list;
