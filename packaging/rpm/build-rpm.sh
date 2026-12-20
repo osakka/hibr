@@ -77,6 +77,7 @@ Suggests:       libssl.so.3()(64bit)
 Suggests:       libargon2.so.1()(64bit)
 Suggests:       libpoppler-glib.so.8()(64bit)
 Suggests:       libldap.so.2()(64bit)
+Suggests:       libpq.so.5()(64bit)
 Suggests:       (libavformat.so.62()(64bit) or libavformat.so.61()(64bit) or libavformat.so.60()(64bit) or libavformat.so.59()(64bit))
 Suggests:       /usr/bin/Xvfb
 

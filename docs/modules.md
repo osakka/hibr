@@ -251,6 +251,11 @@ lists every one, file by file:
   against an LDAP directory, sessions kept as files and CSRF tokens. It is
   what Worca's web interface is built on. See
   [`mods/webserve/README.md`](../mods/webserve/README.md).
+- **`pg`** is a PostgreSQL client (0.99.603) through libpq, opened on
+  first use: values beside the statement, rows with their types,
+  transactions that undo themselves on an error, and notices. TLS is
+  checked and the environment decides nothing. See
+  [`mods/pg/README.md`](../mods/pg/README.md).
 - **`dav`** is a WebDAV client over `fetch`: servers, listings and
   conditional uploads. See [`mods/dav/README.md`](../mods/dav/README.md).
 - **`prompt`** builds the prompt out of segments; see

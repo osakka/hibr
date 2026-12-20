@@ -65,6 +65,7 @@ SUITE_MODS = {
     "archives": ["archive", "inflate"],
     "fetch": ["fetch", "inflate"],
     "webserve": ["webserve", "sha256"],
+    "pgmod": ["pg"],
     "web": ["web"],
     "media": ["media"],
     "sound": ["media"],

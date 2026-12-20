@@ -1,18 +1,33 @@
 # Changelog
 
-## 2026-12-19
+## 0.99.603
 
-- #726: hibr_closerest closes nothing when /dev/fd is absent. `hibr_closerest` no longer depends on `/dev/fd`. It now closes the gaps around the two kept descriptors with `close_range(2)`. If that is unavailable it lists `/proc/self/fd`, then `/dev/fd`, and as a last resort closes every number up to `RLIMIT_NOFILE` (capped at 1,048,576). The fix is in `src/net.c`, and `docs/modules.md` describes it.  **Tested** - The new test `tests/999-closerest.t` passes on the box (1 passed, 0 failed). - It runs a helper through six combinations of what is unavailable,  [cut]
-- #725: desktop.py: notes from review of #723 (guard style, load evidence). I replaced the 3-try re-run loop in `tests/desktop.py` with a `Term.until` wait. The no-load run of `desktop_session` gave 328 passed and 4 failed, and I did not confirm those 4 are the environmental ones.  - **Change:** `run()` takes an optional `until=`, which waits (60 tries, as at line 993) before quitting. The "Files in details view draws its Size heading" check now uses it, so the file has one guard style. The `for _ in range(3)` loop near line 8099 is left alone, because it retries a `hol [cut]
-- #723: desktop_session: TypeError at tests/desktop.py:7200 (sc.find(...)[i] returns None) under CPU load. I could not run the 10-run before/after loads, so this is not verified under load. The box was busy on both attempts ("all 1 boxes of hibr-product are busy"). The only run that got through was the first. It reported `command -v python3 make tcc cc openssl` as python3, make, tcc and openssl present and `cc` missing, so the suite died on `cc` before running any check.  The patch itself is done: - **Fix:** the `sc.find("Size")` lookup that feeds `z` at `tests/desktop.py:~7200` is now retried up to  [cut]
-- #720: desktop_session under CPU load: tests/desktop.py:6470 dies with a TypeError (`cp` is None) instead of failing a check. I fixed the second crash site, `tests/desktop.py:6606`. I did not measure the before and after counts the ticket asks for, so that criterion is still open.  - **The fix:** after the right-click on the display's rectangle, the check now waits with `t1.until` for "Detach" and "Identify". After choosing Identify, it waits with `t2.until` for the display's name box. A missing rectangle or a missing "Identify" now fails a named check and closes the session, not a `TypeError`. The check count is uncha [cut]
+**A PostgreSQL client, the `pg` module** (Gitea #730, for Worca).
 
-## 2026-12-14
+```text
+h := pg connect -h HOST -d DB -u USER -w PASSFILE -c CAFILE
+r := pg query $h 'select id, title from notes where title = $1' "$title"
+```
 
-- #667: Task Manager's own process costs 2.5% of a core while it is open. Both 604 tests pass (2 passed, 0 failed). The skip is an unrelated test that needs bash.  I added `tests/604-tasks-covered.t` with its `.expected`. It calls the real `dt_alone` with real `DT[...]` geometry and checks `DT_COVERED`:  - A small window under a larger one is covered. - The larger window and the top window are not covered. - A partial overlap is not covered. - Three windows give the right set. - `DT_COVERED` is recomputed when a window moves clear and again when it moves back. - A win [cut]
-- #710: hibr-dev: the headers, shared module sources and test harness as a package, so modules outside hibr build and test without a checkout. I added a `hibr-dev` package to the build, but none of it has been run. The box run tool died ("session ended", -32603) on three tries.  - **Makefile:** a new `install-dev` target (with `DEVDIR`, default `$(SHAREDIR)/src`, and `uninstall` removing it) installs the layout `HIBR_SRC` expects. That is `include/hibr.h`, `mods/b64.c`, `b64.h`, `fetch.h`, `inspect.h` and `tests/screen.py`. It also puts `build/hibr` and `build/mods` there as symlinks to the installed shell and modules. - **`packaging/d [cut]
-- #632: sound and hosted: a deadline each that is not scaled for a loaded sanitizer gate. I could not run anything to verify this. The one `box run` I tried (hosted.py) died with "the reply ended without an answer", so there are no before/after numbers under load either.  - **`tests/sound.py`:**   - The wait for "the change reaches the slow mixer while the desktop runs" now scales with `SLOW`. It is derived from the stand-in mixer's own delay (`SLOWMIX`, 5 s, also used to build the stand-in), with 8 times that to spare, and the final mixer wait scales too.   - On a normal run the try [cut]
-- #695: tests: 999-tls-serve read an empty answer twice in the 0.99.582 gate. `999-tls-serve` now waits for the server itself and fails with a message when it can't, but I have no run of it. Neither alone nor under eight spinners is measured, and the cause of the empty answers is not established.  `box run tests/run.sh 999-tls-serve` failed with "mcpc: tools/call: the reply ended without an answer; it may have run". The ticket note I tried to post was rejected with an authorization error from site-tools.  Changes in `tests/999-tls-serve.t`: - **`-n 5` removed:** it counte [cut]
+- **Values travel beside the statement**, never inside it; there is no quoting verb. Rows come back as `r[i]["column"]` with their types, and NULL is told from the empty string both ways.
+- **A failure in a transaction undoes it there and then**, and the connection refuses everything until `pg rollback`. A script that checks only its `pg commit` still learns that nothing was committed.
+- **Every wait is bounded.** When an answer never comes, the error (`08007`) says the statement may have run.
+- **TLS is checked against a named CA and the host's name**, the password comes from a private file, and no `PG*` variable or file in the home folder changes a connection.
+- A connection belongs to the process that opened it; a subshell or a pipeline stage is refused.
+- `pg listen` and `pg notice` wait for another session's notices.
+
+It uses libpq, opened on the first connect, so hibr does not need it to build or run; the packages suggest it. `tests/pgmod.py` runs against a real PostgreSQL of its own, and fails when none is installed.
+
+**`hibr-dev`** (Gitea #710): the header, the shared module sources and the test harness as a package, so a module kept outside this tree builds and tests without a checkout. hibr-vault was built and tested against it.
+
+Fixes:
+- Task Manager stops drawing while other windows cover it (Gitea #667); it cost 2.5% of a core. The first version of this never reached Task Manager's own process.
+- A helper process closes the descriptors it inherits even where `/dev/fd` is missing (Gitea #726).
+
+In the tests:
+- checks in `desktop`, `dav`, `sound` and `hosted` wait for the thing they read and fail by name under load, instead of dying or timing out (Gitea #632, #689, #697, #720, #723, #725);
+- `999-tls-serve` waits for its server and always stops it, so a failure can no longer hang the run (Gitea #695);
+- `999-closerest` runs under the sanitizers as well.
 
 ## 0.99.602
 

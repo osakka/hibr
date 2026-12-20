@@ -46,7 +46,7 @@ MODS = $(B)/mods/sys.so $(B)/mods/http.so $(B)/mods/ls.so $(B)/mods/prompt.so \
        $(B)/mods/hvi.so $(B)/mods/mon.so \
        $(B)/mods/sysinfo.so $(B)/mods/pty.so \
        $(B)/mods/term.so $(B)/mods/hold.so $(B)/mods/img.so \
-       $(B)/mods/lint.so $(B)/mods/db.so $(B)/mods/md.so $(B)/mods/pim.so $(B)/mods/html.so $(B)/mods/email.so $(B)/mods/math.so $(B)/mods/web.so \
+       $(B)/mods/lint.so $(B)/mods/db.so $(B)/mods/pg.so $(B)/mods/md.so $(B)/mods/pim.so $(B)/mods/html.so $(B)/mods/email.so $(B)/mods/math.so $(B)/mods/web.so \
        $(B)/mods/dav.so $(B)/mods/media.so $(B)/mods/auth.so $(B)/mods/csv.so $(B)/mods/lines.so $(B)/mods/uni.so $(B)/mods/lang.so $(B)/mods/hcal.so $(B)/mods/salat.so \
        $(B)/mods/archive.so $(B)/mods/mermaid.so \
        $(B)/mods/pdf.so $(B)/mods/fetch.so $(B)/mods/webserve.so $(B)/mods/copy.so \
@@ -271,6 +271,12 @@ WEBSERVE_SRC = $(wildcard mods/webserve/*.c) mods/sha256.c
 
 $(B)/mods/webserve.so: $(WEBSERVE_SRC) include/hibr.h mods/webserve/ws.h mods/sha256.h | $(B)/mods
 	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ $(WEBSERVE_SRC) $(DLLIB)
+
+# pg: a PostgreSQL client over libpq, dlopened on first use (Gitea #730).
+PG_SRC = $(wildcard mods/pg/*.c)
+
+$(B)/mods/pg.so: $(PG_SRC) include/hibr.h mods/pg/pg.h | $(B)/mods
+	$(CC) $(CFLAGS) $(SOFLAGS) -o $@ $(PG_SRC) $(DLLIB)
 
 DAV_SRC = $(wildcard mods/dav/*.c)
 
