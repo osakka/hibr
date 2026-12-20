@@ -39,18 +39,21 @@ set -eu
 
 HIBR_GH=https://github.com/osakka/hibr
 FORMULA_REPO=https://git.uk.home.arpa/itdlabs/homebrew-hibr
-# The forge needs its site CA and the agents account, set for this
+# The forge needs its site CA and the lab account, set for this
 # script's own git calls and never in anybody's git config (Gitea #631).
 # The helper reads the password from its file; it is never copied.
 FORGE=https://git.uk.home.arpa/
 FORGE_CA=${FORGE_CA:-$HOME/.site-ca.pem}
-FORGE_USER=${FORGE_USER:-agents}
-FORGE_PWFILE=${FORGE_PWFILE:-$HOME/.forge-agents-password}
-export GIT_CONFIG_COUNT=3 GIT_TERMINAL_PROMPT=0
+FORGE_USER=${FORGE_USER:-lab}
+FORGE_PWFILE=${FORGE_PWFILE:-$HOME/.config/cix/lab-forge.token}
+export GIT_CONFIG_COUNT=4 GIT_TERMINAL_PROMPT=0
 export GIT_CONFIG_KEY_0="http.${FORGE}.sslCAInfo" GIT_CONFIG_VALUE_0="$FORGE_CA"
 export GIT_CONFIG_KEY_1="credential.${FORGE%/}.username" GIT_CONFIG_VALUE_1="$FORGE_USER"
-export GIT_CONFIG_KEY_2="credential.${FORGE%/}.helper"
-export GIT_CONFIG_VALUE_2="!f() { echo \"password=\$(cat '$FORGE_PWFILE')\"; }; f"
+# An empty helper first: the person's own store is neither asked nor handed
+# the token to keep.
+export GIT_CONFIG_KEY_2="credential.${FORGE%/}.helper" GIT_CONFIG_VALUE_2=
+export GIT_CONFIG_KEY_3="credential.${FORGE%/}.helper"
+export GIT_CONFIG_VALUE_3="!f() { echo \"password=\$(cat '$FORGE_PWFILE')\"; }; f"
 UNIT="$HOME/.config/systemd/user"
 CRONTAG="# hibr-homebrew-sync"
 VERBOSE=0
