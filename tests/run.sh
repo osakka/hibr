@@ -32,8 +32,10 @@ done
 
 # One locale for every run: bash, awk and the tests count characters, and
 # under LANG=C, as a shell started by a service has, five of them count bytes.
-LC_ALL=C.UTF-8
-export LC_ALL
+case $(locale charmap 2>/dev/null) in
+UTF-8|utf8) ;;
+*) LC_ALL=C.UTF-8; export LC_ALL ;;
+esac
 
 if [ ! -x "$HIBR" ]; then
 	echo "no shell at $HIBR -- run make first" >&2

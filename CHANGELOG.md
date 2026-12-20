@@ -9,7 +9,7 @@ h := pg connect -h HOST -d DB -u USER -w PASSFILE -c CAFILE
 r := pg query $h 'select id, title from notes where title = $1' "$title"
 ```
 
-- **Values travel beside the statement**, never inside it; there is no quoting verb. Rows come back as `r[i]["column"]` with their types, and NULL is told from the empty string both ways.
+- **Values travel beside the statement**, never inside it; there is no quoting verb. Rows come back as `r[i]["column"]` with their types, and NULL is told from the empty string both ways. Two columns of one name are refused.
 - **A failure in a transaction undoes it there and then**, and the connection refuses everything until `pg rollback`. A script that checks only its `pg commit` still learns that nothing was committed.
 - **Every wait is bounded.** When an answer never comes, the error (`08007`) says the statement may have run.
 - **TLS is checked against a named CA and the host's name**, the password comes from a private file, and no `PG*` variable or file in the home folder changes a connection.

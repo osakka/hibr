@@ -193,11 +193,14 @@ try:
             "pg query -p nosuch $h 'select 1'; echo \"$? $PG_STATE\"; pg query $h 'select $1::text'; echo \"$? $PG_STATE\"")
     said("a parameter list that does not fit is refused", r, "1 07001\n" * 6 + "1 08P01\n")
     r = run("pg query $h \"select 7::int8 i, -1.50::numeric n, 1e30::float8 f, 'NaN'::float8 x, '-Infinity'::float8 y, true b, false c, "
-            "'2026-12-20'::date d, '{\\\"k\\\":1}'::jsonb j, '007' s, 1 i\"; "
+            "'2026-12-20'::date d, '{\\\"k\\\":1}'::jsonb j, '007' s\"; "
             "r := pg query $h 'select true b, null::int n, 3 k'; json type r '[0].b'; json type r '[0].n'; json type r '[0].k'; json emit r")
-    said("each column keeps its type, and a repeated name its value", r,
-         '{"i":7,"n":-1.50,"f":1e+30,"x":"NaN","y":"-Infinity","b":true,"c":false,"d":"2026-12-20","j":"{\\"k\\": 1}","s":"007","i#2":1}\n'
+    said("each column keeps its type", r,
+         '{"i":7,"n":-1.50,"f":1e+30,"x":"NaN","y":"-Infinity","b":true,"c":false,"d":"2026-12-20","j":"{\\"k\\": 1}","s":"007"}\n'
          'boolean\nnull\nnumber\n[{"b":true,"n":null,"k":3}]\n')
+    r = run("pg query $h 'select 1 id, 2 id'; echo \"$? $PG_STATE\"; pg query $h 'select 1 id, 2 id2'; pg begin $h; pg query $h 'create table gone(i int)'; "
+            "pg query $h 'select 1 id, 2 id'; pg commit $h; echo \"$? $PG_STATE\"; pg query $h 'select to_regclass($1) is null n' gone")
+    said("two columns of one name are refused, and undo a transaction like any failure", r, '1 42701\n{"id":1,"id2":2}\n1 25P02\n{"n":true}\n')
     r = run("r := pg query $h 'select 1 where false'; echo \"$? ${#r[@]} $PG_ROWS\"; json emit r; pg query $h 'select 1 where false'; echo \"$?\"; "
             "r := pg query $h 'update t set b = b'; echo \"$? ${#r[@]} $PG_ROWS\"")
     said("no rows is an empty list and not a failure", r, "0 0 0\n[]\n0\n0 0 1\n")
@@ -405,4 +408,4 @@ finally:
         subprocess.run([os.path.join(BIN, "pg_ctl"), "-D", DATA, "-m", "immediate", "-w", "stop"], stdout=subprocess.DEVNULL)
     shutil.rmtree(D, ignore_errors=True)
 
-report(53)
+report(54)

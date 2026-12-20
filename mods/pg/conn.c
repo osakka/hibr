@@ -131,12 +131,11 @@ int pg_dial(sh *s, pq_conn *c, const char *host, long ms)
 pg_cx *pg_connect(sh *s, int ac, char **av)
 {
 	const char *host = 0, *port = "5432", *db = 0, *user = 0, *pwf = 0, *ca = 0;
-	const char *k[32], *v[32];
 	long cms = PG_CONNMS, sms = PG_STMTMS;
-	int i, n = 0, plain = 0, sock, ok;
+	int i, plain = 0, sock, ok;
 	pq_conn *c;
 	pg_cx *x;
-	vec env = { 0, 0, 0 };
+	vec env = { 0, 0, 0 }, k = { 0, 0, 0 }, v = { 0, 0, 0 };
 	str pw, opt;
 
 	for (i = 0; i < ac; i++) {
@@ -196,7 +195,7 @@ pg_cx *pg_connect(sh *s, int ac, char **av)
 		return 0;
 	}
 	s_fmt(&opt, "-c statement_timeout=%ld", sms);
-#define PG_OPT(a, b) (k[n] = (a), v[n++] = (b))
+#define PG_OPT(a, b) (v_add(&k, (void *)(a)), v_add(&v, (void *)(b)))
 	PG_OPT("host", host);
 	PG_OPT("port", port);
 	PG_OPT("dbname", db);
@@ -218,12 +217,14 @@ pg_cx *pg_connect(sh *s, int ac, char **av)
 	PG_OPT("keepalives_interval", "10");
 	PG_OPT("keepalives_count", "3");
 	PG_OPT("tcp_user_timeout", "60000");
+	PG_OPT(0, 0);
 #undef PG_OPT
-	k[n] = v[n] = 0;
 	pg_envout(&env);
-	c = pq_start(k, v, 0);
+	c = pq_start((const char *const *)k.p, (const char *const *)v.p, 0);
 	ok = c && pg_dial(s, c, host, cms) == HIBR_OK;
 	pg_envback(&env);
+	v_free(&k);
+	v_free(&v);
 	if (pw.p)
 		memset(pw.p, 0, pw.n);
 	s_free(&pw);

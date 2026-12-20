@@ -29,7 +29,6 @@ char *(*pq_fname)(const pq_res *, int);
 unsigned (*pq_ftype)(const pq_res *, int);
 char *(*pq_value)(const pq_res *, int, int);
 int (*pq_isnull)(const pq_res *, int, int);
-char *(*pq_cmdtag)(pq_res *);
 char *(*pq_cmdrows)(pq_res *);
 int (*pq_txn)(const pq_conn *);
 pq_note *(*pq_notifies)(pq_conn *);
@@ -67,7 +66,6 @@ int pg_lib(sh *s)
 		{ "PQftype", (void **)&pq_ftype },
 		{ "PQgetvalue", (void **)&pq_value },
 		{ "PQgetisnull", (void **)&pq_isnull },
-		{ "PQcmdStatus", (void **)&pq_cmdtag },
 		{ "PQcmdTuples", (void **)&pq_cmdrows },
 		{ "PQtransactionStatus", (void **)&pq_txn },
 		{ "PQnotifies", (void **)&pq_notifies },
@@ -104,7 +102,7 @@ long pg_now(void)
 	return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
-/* Wait for the connection to be readable, or writable too with wr, until end (negative: for ever): 1 ready, 0 out of time, -1 a trap is waiting and trap asked to be told. */
+/* Wait for the connection to be readable, or writable too with wr, until end (negative: for ever): 1 ready, 0 out of time, -1 a trap is waiting and trap asked to be told, which is looked at once a second as well, for a signal that came just before the wait. */
 int pg_wait(pq_conn *c, int wr, long end, int trap)
 {
 	struct pollfd p;
@@ -121,7 +119,9 @@ int pg_wait(pq_conn *c, int wr, long end, int trap)
 		left = end < 0 ? -1 : end - pg_now();
 		if (end >= 0 && left < 0)
 			left = 0;
-		r = poll(&p, 1, left > 60000 ? 60000 : (int)left);
+		if (left < 0 || left > 1000)
+			left = trap ? 1000 : left > 60000 ? 60000 : left;
+		r = poll(&p, 1, (int)left);
 		if (r > 0)
 			return 1;
 		if (r < 0 && errno != EINTR)

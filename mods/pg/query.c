@@ -59,12 +59,24 @@ void pg_lose(pg_cx *x)
 	pg_drop(x);
 }
 
+/* Undo the open transaction here and now, so its locks go, and refuse more until the script has said so too. */
+void pg_undo(pg_cx *x)
+{
+	pq_res *b = 0;
+
+	if (pg_round(x, "rollback", 0, 0, pg_now() + x->ms + PG_GRACEMS, &b) == 1 && pq_txn(x->c) == PQ_TIDLE)
+		x->failed = 1;
+	else
+		pg_lose(x);
+	if (b)
+		pq_clear(b);
+}
+
 /* Run one statement and answer its result, or 0 with the failure reported. A failure inside a transaction rolls it back here and now, and the connection refuses more until the script has said so too. */
 pq_res *pg_exec(sh *s, pg_cx *x, const char *sql, int n, const char *const *vals)
 {
-	pq_res *r = 0, *b = 0;
+	pq_res *r = 0;
 	const char *q, *m, *d;
-	char st[6];
 	str why;
 	int k;
 
@@ -105,22 +117,15 @@ pq_res *pg_exec(sh *s, pg_cx *x, const char *sql, int n, const char *const *vals
 		s_free(&why);
 		return 0;
 	}
-	snprintf(st, sizeof st, "%s", q);
 	m = pq_rfield(r, PQ_DMESSAGE);
 	d = pq_rfield(r, PQ_DDETAIL);
 	if (d)
-		lg(HIBR_LDBG, "pg: %s: %s", st, d);
+		lg(HIBR_LDBG, "pg: %s: %s", q, d);
 	if (pq_status(x->c) == PQ_BAD)
 		pg_lose(x);
-	else if (pq_txn(x->c) == PQ_TINERROR) {
-		if (pg_round(x, "rollback", 0, 0, pg_now() + x->ms + PG_GRACEMS, &b) == 1 && pq_txn(x->c) == PQ_TIDLE)
-			x->failed = 1;
-		else
-			pg_lose(x);
-		if (b)
-			pq_clear(b);
-	}
-	pg_err(s, st, "%s", m ? m : "the statement failed");
+	else if (pq_txn(x->c) == PQ_TINERROR)
+		pg_undo(x);
+	pg_err(s, q, "%s", m ? m : "the statement failed");
 	pq_clear(r);
 	return 0;
 }
@@ -133,24 +138,34 @@ int pg_isnum(const char *t)
 	return isdigit((unsigned char)*t) != 0;
 }
 
-/* One row as a map of its columns, each value typed; a name already taken gets #2, #3 and so on, so no column is lost. */
+/* The name two of a result's columns share, or 0: a map can hold only one of them. */
+const char *pg_twice(pq_res *r)
+{
+	const char *t = 0;
+	ent *m = 0;
+	unsigned n = 0;
+	int i, nf = pq_nfields(r);
+
+	for (i = 0; i < nf && !t; i++) {
+		if (mp_find(m, pq_fname(r, i)))
+			t = pq_fname(r, i);
+		else
+			mp_add(&m, &n, pq_fname(r, i));
+	}
+	mp_free(m);
+	return t;
+}
+
+/* One row as a map of its columns, each value typed. */
 ent *pg_row(pq_res *r, int row, unsigned *n)
 {
 	ent *m = 0, *e;
 	const char *v;
-	str k;
-	int i, j, nf = pq_nfields(r);
+	int i, nf = pq_nfields(r);
 
 	*n = 0;
-	s_init(&k);
 	for (i = 0; i < nf; i++) {
-		k.n = 0;
-		s_cat(&k, pq_fname(r, i));
-		for (j = 2; mp_find(m, k.p); j++) {
-			k.n = 0;
-			s_fmt(&k, "%s#%d", pq_fname(r, i), j);
-		}
-		e = mp_add(&m, n, k.p);
+		e = mp_add(&m, n, pq_fname(r, i));
 		if (pq_isnull(r, row, i)) {
 			e->s = xs("");
 			e->ty = J_NULL;
@@ -170,7 +185,6 @@ ent *pg_row(pq_res *r, int row, unsigned *n)
 		}
 		e->s = xs(v);
 	}
-	s_free(&k);
 	return m;
 }
 
@@ -178,6 +192,7 @@ ent *pg_row(pq_res *r, int row, unsigned *n)
 int pg_query(sh *s, pg_cx *x, const char *sql, int n, const char *const *vals)
 {
 	pq_res *r = pg_exec(s, x, sql, n, vals);
+	const char *two;
 	unsigned rn;
 	int i, nt;
 	ent *m, *e;
@@ -186,6 +201,14 @@ int pg_query(sh *s, pg_cx *x, const char *sql, int n, const char *const *vals)
 
 	if (!r)
 		return HIBR_FAIL;
+	two = pg_twice(r);
+	if (two) {
+		if (pq_txn(x->c) == PQ_TINTRANS)
+			pg_undo(x);
+		pg_err(s, "42701", "two columns are named %s: give one another name with AS (the statement did run)", two);
+		pq_clear(r);
+		return HIBR_FAIL;
+	}
 	nt = pq_ntuples(r);
 	if (s->bind) {
 		hibr_retn(s, 0, 0);
@@ -221,10 +244,10 @@ int pg_query(sh *s, pg_cx *x, const char *sql, int n, const char *const *vals)
 	return HIBR_OK;
 }
 
-/* pg begin, commit and rollback. Commit reads the server's own word for what it did: a COMMIT it answers with ROLLBACK committed nothing. */
+/* pg begin, commit and rollback. */
 int pg_verb(sh *s, pg_cx *x, const char *verb)
 {
-	int t = pq_txn(x->c), ok;
+	int t = pq_txn(x->c);
 	pq_res *r;
 
 	if (!strcmp(verb, "begin")) {
@@ -245,10 +268,7 @@ int pg_verb(sh *s, pg_cx *x, const char *verb)
 	r = pg_exec(s, x, verb, 0, 0);
 	if (!r)
 		return HIBR_FAIL;
-	ok = strcmp(verb, "commit") || !strcmp(pq_cmdtag(r), "COMMIT");
 	pq_clear(r);
-	if (!ok)
-		return pg_err(s, "25P02", "nothing was committed: the server rolled the transaction back");
 	pg_ok(s, 0);
 	return HIBR_OK;
 }

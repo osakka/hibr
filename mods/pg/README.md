@@ -67,7 +67,8 @@ Bound, the rows are a list of maps, `r[i]["column"]`; printed, each is a
 line of JSON. Numbers and booleans keep their type, so `json emit r` writes
 them bare, booleans as `true` and `false`; NULL is empty text whose type is
 null; `NaN` and the infinities, dates, `jsonb` and everything else are text.
-A second column of the same name is `name#2`. No rows is an empty list and
+Two columns of one name are refused (`42701`), since a map holds one: name one
+with `AS`. No rows is an empty list and
 status 0. The whole result is held in memory: ask for what you need.
 
 ## Transactions
@@ -77,7 +78,7 @@ so its locks are gone at once, and the connection refuses everything
 (`25P02`) until the script has said `pg rollback` -- or `pg commit`, which
 fails. A script that checks only its commit therefore still learns that
 nothing was committed. It holds for a transaction begun with `pg query $h
-begin` as well.
+begin` as well, and a savepoint does not survive a failure either.
 
 To share work between processes, let the server do it:
 

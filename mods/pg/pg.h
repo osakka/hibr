@@ -75,7 +75,6 @@ extern char *(*pq_fname)(const pq_res *, int);
 extern unsigned (*pq_ftype)(const pq_res *, int);
 extern char *(*pq_value)(const pq_res *, int, int);
 extern int (*pq_isnull)(const pq_res *, int, int);
-extern char *(*pq_cmdtag)(pq_res *);
 extern char *(*pq_cmdrows)(pq_res *);
 extern int (*pq_txn)(const pq_conn *);
 extern pq_note *(*pq_notifies)(pq_conn *);
