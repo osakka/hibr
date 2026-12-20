@@ -112,8 +112,7 @@ fi
 /usr/lib/hibr
 /usr/share/hibr
 /usr/include/hibr
-/usr/share/man/man1/hibr.1.gz
-/usr/share/man/man1/desktop.1.gz
+/usr/share/man/man1/*.1.gz
 /usr/share/applications/hibr-open.desktop
 /usr/share/applications/hibr-mimeapps.list
 /usr/share/doc/hibr

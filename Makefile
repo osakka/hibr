@@ -127,17 +127,20 @@ all: $(BIN) $(MODS) $(MANPAGES)
 
 # The manual page, with the version and the module directory filled in from
 # the same places the binary takes them, so neither can go stale in it.
-# Its list of modules is asked of this build's own modules, each one's
-# description as `mod avail` reads it, so a module added or renamed is in
-# the page with no list to keep. A root shell searches only the installed
-# directory, so built as root the list is a pointer to `mod avail` instead.
-$(B)/hibr.1: docs/hibr.1.in include/hibr.h $(B)/.moddir $(BIN) $(MODS) | $(B)/mods
-	env HOME=/nonexistent XDG_DATA_HOME=/nonexistent HIBR_SYSDIR=/nonexistent \
-	    HIBR_MODPATH=$(B)/mods $(BIN) -c 'x := mod avail; printf "%s\n" "$$x"' 2> /dev/null | \
-	    awk -F '\t' -v p="$(B)/mods/" 'index($$5, p) == 1 { d = $$8; gsub(/\\/, "\\e", d); \
-		c = substr(d, 1, 1); if (c == "." || c == "\047") d = "\\&" d; \
-		print ".TP"; print ".B " $$1; print d }' > $@.mods
-	[ -s $@.mods ] || printf '%s\n' '.PP' '.B mod avail' 'names them.' > $@.mods
+# Its list of modules is read from each module's own descriptor, the
+# HIBR_MODULE line in its source, for the modules this build makes, so a
+# module added or renamed is in the page with no list to keep -- and it is
+# the same whoever builds it: a shell asked as root would search only the
+# installed directory, which is how the package's first page came out empty.
+$(B)/hibr.1: docs/hibr.1.in include/hibr.h $(B)/.moddir $(wildcard mods/*.c mods/*/*.c) | $(B)/mods
+	awk '/^HIBR_MODULE(_P)?\(/ { s = ""; on = 1 } \
+	    on { s = s $$0 " "; if (index($$0, ");")) { on = 0; n = 0; t = s; \
+		while (match(t, /"[^"]*"/)) { q[++n] = substr(t, RSTART + 1, RLENGTH - 2); \
+		    t = substr(t, RSTART + RLENGTH) } \
+		print q[1] "\t" q[3] } }' $(wildcard mods/*.c mods/*/*.c) | sort | \
+	    awk -F '\t' -v want=" $(notdir $(basename $(MODS))) " 'index(want, " " $$1 " ") { \
+		d = $$2; gsub(/\\/, "\\e", d); c = substr(d, 1, 1); \
+		if (c == "." || c == "\047") d = "\\&" d; print ".TP"; print ".B " $$1; print d }' > $@.mods
 	awk -v f=$@.mods '/^@MODULES@$$/ { while ((getline l < f) > 0) print l; next } { print }' \
 	    docs/hibr.1.in | sed -e "s|@VERSION@|$$(sed -n 's/^#define HIBR_VER "\(.*\)"/\1/p' include/hibr.h)|" \
 	    -e 's|@MODDIR@|$(MODDIR)|' > $@
