@@ -10225,14 +10225,21 @@ def wsonstrip(sc):
     return None
 
 
-sc, _ = run("DT_WSN=4\n", pre=CSWS)
+# The switcher runs in a process of its own (ADR 0050), so its new width is on
+# the strip a frame before its last number is: each step waits for what it reads.
+path = scratch("desktop-wsstrip.hibr")
+open(path, "w").write("%s. %s\n%s\ndt_open\nDT_WSN=4\ndt_run\ndt_close\n" % (load(MOD), WM, fixture(CSWS)))
+t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
+sc = t.until(wsonstrip, 60)
 w = wsonstrip(sc)
 check("the workspace switcher on the strip shows the numbers", w is not None, sc)
 lit = None
 if w:
-    sc, _ = run("DT_WSN=4\n", [press(w[0], w[1] + 4), release(w[0], w[1] + 4), 0.3],
-                pre=CSWS)
+    t.keys([press(w[0], w[1] + 4), release(w[0], w[1] + 4)])
+    sc = t.until(lambda x: x.style(w[0], w[1] + 4).get("bold") is True, 60)
     lit = sc.style(w[0], w[1] + 4).get("bold")
+t.quit(b"qy", 1.2)
+os.unlink(path)
 check("and a click on one goes to that workspace, which it lights", lit is True,
       (w, sc.row(w[0]) if w else sc))
 
