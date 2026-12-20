@@ -1005,8 +1005,6 @@ int sh_optfix(const char *nm)
 	    !strcmp(nm, "expand_aliases") || !strcmp(nm, "sourcepath") ||
 	    !strcmp(nm, "braceexpand") || !strcmp(nm, "hashall"))
 		return O_FIXON;
-	if (!strcmp(nm, "pipefail"))
-		return O_FIXOFF;
 	return 0;
 }
 
@@ -1029,6 +1027,8 @@ unsigned sh_optbit(const char *nm)
 		return O_ALLEXP;
 	if (!strcmp(nm, "autoflush"))
 		return O_AUTOFLUSH;
+	if (!strcmp(nm, "pipefail"))
+		return O_PIPEFAIL;
 	if (!strcmp(nm, "nocasematch"))
 		return O_NOCASEMATCH;
 	if (!strcmp(nm, "inherit_errexit"))

@@ -25,12 +25,9 @@ noclobber       off
 -- options that do not move say so --
 hibr: extglob is always on in hibr and cannot be changed
 unset extglob: 1
-hibr: pipefail is always off in hibr and cannot be changed
-set pipefail: 1
 extglob         on
 globstar        on
 expand_aliases  on
-pipefail        off
 -- nullglob and failglob --
 nullglob count: 0
 without it: 1

@@ -187,8 +187,9 @@ as the positional parameters, so a name there is `$1` and never a file to
 open. `$-` is the letters of the options now on, then `i`, then `c` or `s`
 for how the shell was started: `case $- in *i*) …` is the question
 `/etc/skel/.bashrc` asks, and it is answered here now. Options that cannot move — `extglob`, `globstar`,
-`expand_aliases`, `sourcepath` always on, `pipefail` always off — say so rather than
-appearing to succeed. See [0017](adr/0017-one-namespace-for-options.md).
+`expand_aliases`, `sourcepath` always on — say so rather than appearing to
+succeed. `pipefail` is bash's: a pipeline's status is its rightmost stage
+that failed, or 0 when none did. See [0017](adr/0017-one-namespace-for-options.md).
 **[hibr]** `set -o checkfirst`, or `hibr --checkfirst`, parses a whole
 script, `-c` text, standard input or sourced file before running any of it,
 so one that does not parse runs nothing; without it each command runs as it

@@ -100,9 +100,9 @@ take every subscript literally, as in bash.
 **`set -e` does not switch off inside a function you call from a
 condition.** In bash, `if f; then` quietly stops `set -e` checking anything
 inside `f`; in hibr a failure in there still stops the script. And under
-`set -e` a pipeline stops the script if any part of it fails, so there is no
-`pipefail` to remember; `$?` is still the last stage's status, as in bash,
-and `PIPESTATUS` holds every stage's:
+`set -e` a pipeline stops the script if any part of it fails, with or
+without `pipefail`; `$?` is still the last stage's status, as in bash,
+unless `set -o pipefail` is on, and `PIPESTATUS` holds every stage's:
 
 ```sh
 false | true; echo "status $?, stages ${PIPESTATUS[*]}"

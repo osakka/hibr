@@ -31,7 +31,8 @@ but `help NAME` does not describe one command. For a builtin's full
 reference, read `docs/builtins.md`; for a module, its
 `mods/NAME/README.md`. Both are in the source tree at
 https://github.com/osakka/hibr; the installed package does not include
-them.
+them. This page describes hibr 0.99.604 and later: `hibr --version` says
+which one you have, and an older one lacks some of what is here.
 
 ## A script, start to finish
 
@@ -76,7 +77,7 @@ valid "$name" || { echo "tool: not a name: $name" >&2; exit 2; }
 b := body "$name" "$count"
 if [ "$dry" = 1 ]; then echo "$b"; exit 0; fi
 r := fetch post "$ITEMS_URL" -H 'Content-Type: application/json' -d "$b" || exit 1
-[ "${r[status]}" = 201 ] || { echo "tool: the server said ${r[status]}" >&2; exit 1; }
+[ "${r["status"]}" = 201 ] || { echo "tool: the server said ${r["status"]}" >&2; exit 1; }
 echo "made $name"
 E
 "$HIBR" --explain tool.hibr; echo "explain: $?"
@@ -102,7 +103,8 @@ usage: tool.hibr [options] [args...]
 has no `/` at all when it was run as `hibr tool.hibr`, so its own folder is
 `here=${BASH_SOURCE[0]%/*}; [[ $here == "${BASH_SOURCE[0]}" ]] && here=.`,
 and a library beside it is `. "$here/lib.hibr"`. A word given to `args` that starts
-with `-` is read as an option; put `--` before values that may.
+with `-` is read as an option, so whoever runs the script types `--`
+before values that may (`tool -- -dash`); the script passes `"$@"` as it is.
 
 ## The habits that make hibr scripts bad
 
@@ -137,7 +139,7 @@ Where hibr is deliberately different:
 |---|---|
 | `set -e` is switched off inside a function called from a condition (`if f`, `f \|\| …`) | only the tested pipeline is exempt; a failure inside a function it calls still stops the script |
 | a failing `((expr))` trips `set -e` | `((expr))` never trips `set -e`; its status is a value |
-| `pipefail` is an option | any failing stage fails the pipeline for `set -e`; there is no `pipefail`, and `PIPESTATUS` holds each stage's status |
+| `set -e` stops only when a pipeline's last stage fails, unless `pipefail` is on | any failing stage stops it, with or without `pipefail`; `set -o pipefail` makes `$?` and `if` see the rightmost failing stage, as in bash, so `set -euo pipefail` works as written |
 | `=~` captures into `BASH_REMATCH` | the same, and into `M` too: `${M[1]}` is shorter; `match` fills only `M` |
 | functions return data by printing it | `ret value` sets the result slot; `x := f args` binds it without a fork |
 | an indexed array is a list | arrays are sparse ordered maps; subscripts chain: `${m[a][b]}` |
@@ -212,9 +214,9 @@ where it is missing.
 
 | instead of | write |
 |---|---|
-| `jq -r .a.b`, `python3 -c 'import json…'` | `json parse R "$text"` then `${R[a][b]}`, or `json get R .a.b` |
+| `jq -r .a.b`, `python3 -c 'import json…'` | `json parse R "$text"` then `${R["a"]["b"]}`, or `json get R .a.b` |
 | `"{\"k\":\"$v\"}"` | `json parse R '{}'; json set R .k "$v"; body := json emit R` |
-| `curl`, `wget` | `need fetch`; `r := fetch post URL -H … -d "$body"`, then `${r[status]}` and `${r[body]}` |
+| `curl`, `wget` | `need fetch`; `r := fetch post URL -H … -d "$body"`, then `${r["status"]}` and `${r["body"]}` |
 | `nc`, `socat` | `exec {fd}<>/dev/tcp/host/port`, `/dev/tls/…`, `/dev/unix/path`; `listen port handler` to serve |
 | `psql`, `sqlite3` | `need pg` ([mods/pg](../mods/pg/README.md)), or `need db` for a local column store |
 | `sed 's/a/b/g'` | `y := rsub -g "$x" a b`, or `${x//a/b}` for a plain pattern |
@@ -224,7 +226,7 @@ where it is missing.
 | `wc -l < file`, `head -n 5` | `mapfile -t L < file` then `${#L[@]}`; `mapfile -t -n 5 L < file` |
 | `wc -c` | `n := bytes len "$x"` (`${#x}` counts characters) |
 | `tr a-z A-Z` | `${x^^}`, `${x,,}`, `u := str upper "$x"` |
-| `cat file` into a variable | `x=$(< file)`: read in the shell, no `cat` |
+| `cat file` into a variable | `x=$(< file)`: read in the shell, no `cat` and no child process |
 | `basename`, `dirname` | `${f##*/}`, `${f%/*}` |
 | `base64`, `base64 -d` | `need bytes`; `e := bytes b64 "$x"`, `d := bytes unb64 "$e"` |
 | `sha256sum file` | `h := bytes sha256 -f file` |
@@ -233,7 +235,7 @@ where it is missing.
 | `bc`, `awk` for decimals | `need math`; `r := math "1.5 * 4 / 3"` gives `2`, and `52 / 3` gives `17.3333333333333`: a whole result has no point |
 | `seq 1 10` | `for ((i = 1; i <= 10; i++))` |
 | `tar`, `unzip` | `need archive` ([mods/archive](../mods/archive/README.md)) |
-| a CSV parser | `need csv`; `r := csv read -H file.csv`, then `${r[0][name]}` |
+| a CSV parser | `need csv`; `r := csv read -H file.csv`, then `${r[0]["name"]}` |
 | `getopt`, a hand-written option loop | `opt` and `args` (below) |
 
 ## The result slot: `ret` and `:=`
@@ -253,8 +255,8 @@ h := half 42
 echo "$h"
 up := str upper "shout"
 echo "$up"
-m[k] := half 10
-echo "${m[k]}"
+m["k"] := half 10
+echo "${m["k"]}"
 p := expr 6 \* 7
 echo "$p"
 fn shout(str s) { str upper "$s" u; ret -k; }
@@ -347,14 +349,14 @@ fruit: 3 -> apple pear fig
 ## Maps, nested
 
 ```sh
-h[users][omar][role]=admin
-h[users][omar][shell]=hibr
-h[users][ana][role]=dev
-echo "${h[users][omar][role]}"
+h["users"]["omar"]["role"]=admin
+h["users"]["omar"]["shell"]=hibr
+h["users"]["ana"]["role"]=dev
+echo "${h["users"]["omar"]["role"]}"
 echo "${!h[users][@]}"
 echo "${#h[users][omar][@]}"
 cfg=([host]=localhost [port]=8080)
-echo "${cfg[host]}:${cfg[port]}"
+echo "${cfg["host"]}:${cfg["port"]}"
 h["content-type"]=text/plain
 echo "${h["content-type"]}"
 ```
@@ -395,7 +397,7 @@ kept beside it: read it with subscripts, or with `json get` and a path.
 
 ```sh
 json parse doc '{"name":"hibr","tags":["shell","c"],"meta":{"stars":42,"ok":true}}'
-echo "${doc[meta][stars]} ${doc[tags][1]}"
+echo "${doc["meta"]["stars"]} ${doc["tags"][1]}"
 json get doc .meta.stars n
 echo "$n"
 json type doc .meta.ok
@@ -416,9 +418,11 @@ name tags meta
 
 **To make JSON, never paste a value into JSON text.** Start from `{}` and
 set each field: `json set` escapes the value, keeps a number a number and
-`true` a boolean, and makes the objects and arrays a path names. `-s` keeps
-a numeric-looking value a string. `x := json emit` takes the text without
-a fork.
+`true` a boolean, and makes the objects and arrays a path names. **A value
+that came from a person or a program -- a name, an image, an environment
+value -- takes `-s`**, or `007` becomes the number 7 and `true` a boolean.
+`x := json emit` takes the text without a fork. `json parse doc < file`
+reads a file and `json emit doc > file` writes one, with a newline.
 
 ```sh
 name='lab "x"'
@@ -458,7 +462,7 @@ out := printf '{"id":7}'
 json parse a "$out"
 json parse b < <(printf '{"id":8}')
 printf '{"id":9}' | json parse c
-echo "a=${a[id]} b=${b[id]} c=[${c[id]}]"
+echo "a=${a["id"]} b=${b["id"]} c=[${c["id"]}]"
 ```
 
 ```output
@@ -469,8 +473,11 @@ a=7 b=8 c=[]
 not an object. An empty object or array goes in the document you parse to
 start (`json parse r '{"env":{},"tags":[]}'`). A key of digits after a dot
 is an object key; only `[n]` makes an array. To ask whether a key is
-there, bind its type: missing is empty with status 1, and a JSON `null`
-is `null`.
+there, bind its type, `t := json type doc["models"]["$k"] .` -- `.` is the
+entry itself: missing is empty with status 1 and says nothing, and a JSON
+`null` is `null`. `arr push doc["tags"] "$tag"` appends to an array in a
+document and keeps the other values' types; under `set -u`, read an
+optional field as `${reply["error"]-}`.
 
 ```sh
 json parse r '{"env":{},"error":null}'
@@ -513,7 +520,7 @@ number
 json parse doc '{"user":{"name":"ana","roles":["admin","dev"]}}'
 json get doc .user.roles r
 echo "$r"
-for role in "${doc[user][roles][@]}"; do echo "role: $role"; done
+for role in "${doc["user"]["roles"][@]}"; do echo "role: $role"; done
 n := json len doc .user.roles
 echo "$n roles"
 ```
@@ -547,9 +554,9 @@ json parse req '{}'
 json set req .name 'lab "x"'
 body := json emit req
 until r := fetch post "http://127.0.0.1:$port/items" -H 'Content-Type: application/json' -d "$body" 2> /dev/null; do sleep 0.1; done
-echo "status ${r[status]}"
-json parse made "${r[body]}"
-echo "id ${made[id]}, ok ${made[ok]}"
+echo "status ${r["status"]}"
+json parse made "${r["body"]}"
+echo "id ${made["id"]}, ok ${made["ok"]}"
 kill "$server"
 ```
 
@@ -822,8 +829,9 @@ syntax error. It also catches `for f in $(ls)`, `[ $x = y ]`, `unset
 `f` never calls `ret` (`bind-no-ret`), and, in a desktop app, a `$( )`, a
 backquote or a `<( )` inside a callback the desktop runs between frames
 (`callback-forks`; a `# fork: reason` comment on the line says why it is
-cheap there). It does not yet catch JSON built from strings, or `$( )`
-around a builtin: those are yours to look for.
+cheap there). It does not yet catch JSON built from strings, `$( )`
+around a builtin, or a predicate that ends on a bare test under `set -e`:
+those are yours to look for.
 
 ## A dry run
 

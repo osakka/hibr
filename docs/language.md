@@ -651,9 +651,10 @@ status 1
 ```
 
 **[hibr]** `set -e` is scoped to the tested pipeline: its exemption does not
-reach into the bodies of functions that pipeline calls, and there is no
-`pipefail`, because any failing stage fails the pipeline —
-[0002](adr/0002-errexit-is-scoped.md). A pipeline stage, a `( )` and a
+reach into the bodies of functions that pipeline calls, and any failing
+stage fails the pipeline for it, whether `pipefail` is on or not —
+[0002](adr/0002-errexit-is-scoped.md). `set -o pipefail` is bash's, and
+changes what `$?` and a condition see: the rightmost failing stage's status. A pipeline stage, a `( )` and a
 background job each keep errexit, as bash's do, so `{ false; echo X; } |
 cat` stops at `false`; only `$( )` drops it, unless `inherit_errexit` is on.
 A function's own `return N` is its answer rather than a failure, so

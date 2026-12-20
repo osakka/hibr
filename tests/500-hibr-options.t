@@ -35,9 +35,7 @@ shopt noclobber
 echo "-- options that do not move say so --"
 shopt -u extglob
 echo "unset extglob: $?"
-shopt -s pipefail
-echo "set pipefail: $?"
-shopt extglob globstar expand_aliases pipefail
+shopt extglob globstar expand_aliases
 
 echo "-- nullglob and failglob --"
 shopt -s nullglob

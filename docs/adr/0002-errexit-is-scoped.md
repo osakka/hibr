@@ -14,7 +14,10 @@ asked for. This is the most common way `set -e` scripts fail silently.
 
 Exemption applies only to the pipeline being tested, not to the bodies of
 functions it calls. Any failing stage of a pipeline fails the pipeline, so
-there is no separate `pipefail` option to remember. An interactive shell
+`pipefail` is not needed for `set -e`. Since 0.99.604 it is an option all
+the same, bash's own, deciding what `$?` and a condition read: refusing it
+stopped every script that opened with `set -euo pipefail` on its first
+line, which is how most bash scripts open. An interactive shell
 abandons the current line rather than exiting.
 
 **Forked children keep it** (0.99.231, Gitea #270). A pipeline stage, a

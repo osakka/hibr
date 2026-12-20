@@ -26,8 +26,9 @@ Extended patterns — `?(…) *(…) +(…) @(…) !(…)` — are always availa
 `case`, in `[[ ]]`, and in filename globbing. There is nothing to switch on.
 
 Options that cannot move say so. `shopt -u extglob` fails with a message rather
-than appearing to succeed; so does `shopt -s pipefail`, which
-[0002](0002-errexit-is-scoped.md) rules out.
+than appearing to succeed. `shopt -s pipefail` did too until 0.99.604, when
+it became bash's option (see [0002](0002-errexit-is-scoped.md)): a refusal
+there ended every `set -euo pipefail` script on its first line.
 
 ## Consequences
 

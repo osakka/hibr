@@ -179,6 +179,9 @@
 #ifndef O_AUTOFLUSH
 #define O_AUTOFLUSH 131072u
 #endif
+#ifndef O_PIPEFAIL
+#define O_PIPEFAIL 262144u
+#endif
 
 #ifndef J_STR
 #define J_STR 0

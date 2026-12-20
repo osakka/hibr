@@ -316,7 +316,9 @@ went in the shell.
 
 1. **errexit is scoped.** Exemption applies only to the tested pipeline, not to
    bodies of functions it calls. Any failing pipeline stage fails the pipeline
-   for errexit (no `pipefail` flag). Interactive shells abandon the line.
+   for errexit, with or without `pipefail`, which since 0.99.604 is bash's
+   option for `$?` and `if` (it was refused before, and every `set -euo
+   pipefail` script died on its first line). Interactive shells abandon the line.
    A pipeline stage, a `( )` and a background job keep errexit, and a
    stage or subshell is exempt exactly when its status is tested; a child
    that stops is quiet (`errx` 2) and its parent reports once. `!` never

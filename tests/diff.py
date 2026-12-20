@@ -25,7 +25,6 @@ REF = "bash"
 DELIBERATE = [
     (re.compile(r"\{[^}]*,[^}]*\}|\{[0-9a-z]+\.\.[0-9a-z]+"),
      "brace expansion is literal-only -- 0007"),
-    (re.compile(r"\bpipefail\b"), "no pipefail -- 0002"),
     (re.compile(r"\*\*"), "globstar is always on -- 0008"),
     (re.compile(r"\$\{[^}]*:\?"), "our fatal-expansion status is 1, bash's 127"),
     (re.compile(r"\bset -u\b"), "same"),

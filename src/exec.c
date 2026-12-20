@@ -936,6 +936,19 @@ int ex_psone(sh *s, int st)
 	return st;
 }
 
+/* A pipeline's status under pipefail: its rightmost stage that failed, as bash has it, or the last stage's when none did. */
+int ex_pfail(sh *s, int st)
+{
+	int i;
+
+	for (i = ex_psn - 1; i >= 0; i--)
+		if (ex_psv[i]) {
+			lg(HIBR_LTRC, "pipefail: stage %d of %d failed with %d", i + 1, ex_psn, ex_psv[i]);
+			return s->st = ex_psv[i];
+		}
+	return st;
+}
+
 /* Keep stage i of n's status for PIPESTATUS; stage 0 starts a new set. */
 void ex_psat(sh *s, int i, int n, int v)
 {
@@ -3498,6 +3511,8 @@ int ex(sh *s, node *n)
 	case N_PIPE:
 		s->ln = n->ln;
 		st = ex_pipe(s, n, t);
+		if (s->sopt & O_PIPEFAIL)
+			st = ex_pfail(s, st);
 		ex_chk(s, st ? st : s->pfs, t);
 		return st;
 	case N_BG:

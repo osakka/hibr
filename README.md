@@ -221,7 +221,8 @@ indexed in [the decisions](docs/adr/README.md). The ones met first:
 
 - [`set -e` is scoped](docs/adr/0002-errexit-is-scoped.md): a failure inside
   a function called from a condition still stops the script, and a failing
-  stage of a pipeline fails it, so there is no `pipefail`.
+  stage of a pipeline fails it, `pipefail` or not; `set -o pipefail` gives
+  `$?` bash's rightmost failing stage.
 - [A quoted subscript is a literal key](docs/adr/0006-arrays-are-sparse-maps.md),
   `h["content-type"]`; arrays are sparse maps, and maps nest.
 - [Regex captures go to `M`](docs/adr/0004-regex-captures-go-to-M.md), and
