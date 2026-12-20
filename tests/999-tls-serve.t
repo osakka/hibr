@@ -13,7 +13,14 @@ command -v openssl > /dev/null 2>&1 && command -v python3 > /dev/null 2>&1 || {
 	echo "and it still serves: [GET /two HTTP/1.1]"
 	exit 0
 }
+# This build's sys, for its sleep, and before any server is started: run.sh
+# unsets the module path, and a test that ends early must leave no server
+# behind -- one holds the output run.sh is reading, and the whole run waits.
+HIBR_MODPATH=$PWD/build/mods
+need sys || { echo "the sys module did not load"; exit 1; }
 d=$(mktemp -d) || exit 1
+srv=
+trap '[ -n "$srv" ] && kill "$srv" 2> /dev/null; rm -rf "$d"' EXIT
 for n in a b; do
 	openssl req -x509 -newkey rsa:2048 -nodes -keyout "$d/k$n.pem" \
 		-out "$d/c$n.pem" -subj /CN=localhost \
@@ -40,15 +47,14 @@ fn tls_h(peer) {
 }
 ( listen -f -s "$d/ca.pem" "$d/ka.pem" "$port" tls_h ) 2> /dev/null &
 srv=$!
-need sys || { echo "the sys module did not load"; exit 1; }
 i=0
 up=0
 while [ "$i" -lt 50 ]; do
 	if (exec 9<>"/dev/tcp/127.0.0.1/$port") 2> /dev/null; then up=1; break; fi
-	sys sleepms 100
+	sleepms 100
 	i=$((i + 1))
 done
-[ "$up" = 1 ] || { echo "the server never listened on its port"; kill "$srv" 2> /dev/null; exit 1; }
+[ "$up" = 1 ] || { echo "the server never listened on its port"; exit 1; }
 # that probe was the first connection: plain, so the relay's handshake fails
 
 ask() {
@@ -87,4 +93,4 @@ esac
 echo "and it still serves: $(ask /two)"
 kill "$srv" 2> /dev/null
 wait "$srv" 2> /dev/null
-rm -rf "$d"
+srv=

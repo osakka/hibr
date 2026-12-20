@@ -701,3 +701,7 @@ DT_CHROMEGWAS=
 fn dt_barput(int col, t) {
 	console put -p bar 0 $((col - DT_PRIMARY_COL)) "$t"
 }
+
+# What of this file's state every app process that reads it is sent (ADR
+# 0050, wm/rtwire.hibr): Task Manager scans less often while it is covered.
+dt_share DT_COVERED

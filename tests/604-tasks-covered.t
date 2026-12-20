@@ -2,6 +2,7 @@
 # it in the stacking order is covered; a partial overlap, the top window and
 # the larger of two are not; and it is worked out again when a window moves.
 declare -gA DT
+fn dt_share(...names) { return 0; }
 . programs/desktop/wm/draw.hibr > /dev/null
 fn console(...a) { return 0; }
 fn dt_win_set(id, row, col, h, w) {

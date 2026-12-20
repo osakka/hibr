@@ -39,7 +39,9 @@ if seam.returncode:
     said = [l for l in (seam.stdout + seam.stderr).splitlines() if l.startswith("seamcalls:")]
     fails += ["FAIL " + l for l in said] or ["FAIL tools/seamcalls.py --check exited %d" % seam.returncode]
 if state.returncode:
-    fails.append((state.stdout + state.stderr).strip().splitlines()[-1])
+    said = (state.stdout + state.stderr).strip().splitlines()
+    fails += [l for l in said if l.startswith("FAIL")] or said[-1:] or \
+        ["FAIL tools/appstate.py exited %d" % state.returncode]
 # Whether each installable can run in a process of its own (ADR 0050,
 # Decision 8): the tree's half -- a call by a platform prefix to a function
 # no file defines, and calls into a separate installable held to a count
