@@ -3511,7 +3511,7 @@ int ex(sh *s, node *n)
 	case N_PIPE:
 		s->ln = n->ln;
 		st = ex_pipe(s, n, t);
-		if (s->sopt & O_PIPEFAIL)
+		if ((s->sopt & O_PIPEFAIL) && !(st == 124 && s->pfs == 124))
 			st = ex_pfail(s, st);
 		ex_chk(s, st ? st : s->pfs, t);
 		return st;
