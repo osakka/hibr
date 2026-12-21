@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.99.607
+
+Switching windows and changing a shortcut, on Blit and any terminal that
+reports keys going up (the kitty keyboard protocol). **The switcher
+chooses the moment Super or Alt is let go**, as a desktop's switcher does:
+it waited for the keys to pause for 700 ms (Gitea #391's stand-in for a
+release no terminal used to report), so every Super-Tab ended in a pause.
+The console keeps which modifiers are down from the events it reads and
+reports the watched one going up as `modup` (`console modwatch`); a
+terminal that cannot report it keeps the pause, and a switcher whose
+release never comes closes after `DT_SWHOLDMS` (8 s) with no key at all.
+A tap is caught too: a release read before the switcher opened answers
+`up` and the switch is made at once. **Cycle and Cycle Back are the
+desktop's before any window's**, like the edit keys: a window its app's
+own process draws was asked about Super-Tab first, and the switch waited
+for that process's answer, up to 150 ms and every time.
+
+**A shortcut's capture**: the "Press a key for ..." note stays up until a
+key comes, shown whatever the notification rules say -- it was a low
+note, gone after 2.5 s or never shown, while the capture stayed armed with
+no end, so a key pressed long after, for something else, was taken as the
+shortcut. The capture now lives exactly as long as its note, 15 s at most
+(`DT_NOTEHELDMS`), escape ends it with "Not changed", and a refusal says
+so as an ordinary note. And a key that works a Shortcuts row -- enter,
+space, + -- holds what follows it for the pane's answer (`DT_HOLDMS` at
+most, order only): the capture is started by the Control Panel's own
+process, and a chord typed right after enter reached the desktop before
+the capture had, doing what it always does there. And a chord held long enough to
+repeat no longer answers its own question: taking a key another action
+has asks "give it to ...?", and any key but y answers no -- Blit sends a
+held chord's repeats as `:2` events, which the capture now drops for as
+long as the key it took is held. Every step of a capture is in
+`desktop.log` now (`shortcuts: ...`), so the next report can be read from
+it.
+
+The release is waited for only once the terminal has sent a modifier key
+of its own (`console modwatch` answers `none` before), so a terminal that
+speaks the protocol without them keeps the pause rather than an 8 s wait.
+Cycle before the window honours Shortcuts in Terminals (off, a window
+keeps it) and never takes a plain key; Keys to the Game still has every
+key. The other desktop chords still go to the window first. The Switcher
+Pause row now matters only where no release is reported.
+
 ## 0.99.606
 
 `hibr --explain` names a predicate that a "no" would end the script with

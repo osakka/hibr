@@ -602,6 +602,7 @@ void cn_onfatal(int n)
 		if (cn_kbdon)
 			cn_wr(cn_fd, cn_kbdpop, sizeof cn_kbdpop - 1);
 		cn_kbdon = 0;
+		cn_modseen = 0;
 		if (cn_ptrset)
 			cn_wr(cn_fd, cn_ptroff, sizeof cn_ptroff - 1);
 		cn_ptrset = 0;
@@ -1113,6 +1114,7 @@ void cn_close(sh *s)
 		if (cn_own)
 			close(cn_fd);
 		cn_kbdon = 0;
+		cn_modseen = 0;
 		cn_own = 0;
 		cn_fd = -1;
 		cn_on = 0;
@@ -1135,6 +1137,7 @@ void cn_close(sh *s)
 	if (cn_kbdon)
 		cn_wr(cn_fd, cn_kbdpop, sizeof cn_kbdpop - 1);
 	cn_kbdon = 0;
+		cn_modseen = 0;
 	if (cn_ptrset)
 		cn_wr(cn_fd, cn_ptroff, sizeof cn_ptroff - 1);
 	cn_ptrset = 0;

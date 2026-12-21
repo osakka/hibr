@@ -44,6 +44,9 @@ declare -gA DT_RVLATE DT_RVBUSY DT_RVMARK
 # \x1f is a declined key's own action, run in its place in that order.
 DT_RVHOLD=
 DT_RVHOLDK=
+# Set while the hold is for order alone (a pane row's working key): its
+# answer, or its time running out, runs nothing of the desktop's own.
+DT_RVHOLDO=
 DT_RVHELD=()
 # The key whose decline runs the desktop's own action, while the one call
 # that does that is made (wm/input.hibr); empty for every other call.
@@ -156,7 +159,9 @@ fn dt_rvrelate(int id) {
 fn dt_rvunhold(seq, st = 1) {
 	[ "$DT_RVHOLD" = "$seq" ] || return 0
 	DT_RVHOLD=
-	if [ "$st" != 0 ]; then
+	if [ -n "$DT_RVHOLDO" ]; then
+		DT_RVHOLDO=
+	elif [ "$st" != 0 ]; then
 		DT_RVHELD=($'\x1f'"$DT_RVHOLDK" "${DT_RVHELD[@]}")
 		dt_log "hosted: key $DT_RVHOLDK declined; the desktop's own action runs"
 	fi

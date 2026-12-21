@@ -4330,6 +4330,22 @@ went in the shell.
   status (the jobs ticker asks for a pass while one runs), a descriptor
   the entry watches, and the engine's pipe watched from a window's opening.
 
+- **A terminal that reports releases makes a pause a stand-in, and a key
+  that is held repeats** (0.99.607). The switcher chose after a 700 ms
+  pause because no terminal used to say a modifier went up; Blit says it,
+  so `console modwatch` reports `modup` and the pause stays only where no
+  modifier key of the terminal's own has ever been seen (`cn_modseen`) --
+  armed on the protocol alone, a terminal that sends chords without
+  modifier events would have held the switcher 8 s. And the other half:
+  a held chord's `:2` repeats arrive as presses, and a capture's "give it
+  to ...?" answers no to any key but y, so the repeat of the very chord
+  being given cancelled it -- the capture drops the taken key's repeats
+  (`DT_KEYCAPLAST`). A capture lives as long as its held note
+  (`dt_noteheld`): a low note gone in 2.5 s, or filtered away, left a
+  capture armed for ever that took some later key. A pane's row-working
+  key holds what follows for the pane's answer, order only (`DT_RVHOLDO`),
+  since the capture is told back by the pane's own process.
+
 ## Testing discipline
 
 - Tests with a `.expected` file are **recorded** (first line exit status, then

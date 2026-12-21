@@ -1781,6 +1781,38 @@ int m_console(sh *s, int ac, char **av)
 			return cn_kbdon ? HIBR_OK : HIBR_FAIL;
 		return cn_kphases(!strcmp(av[2], "on")) ? HIBR_OK : HIBR_FAIL;
 	}
+	/* Watch the modifiers in MASK (kitty's bits: alt 2, ctrl 4, super 8)
+	   for letting go: the next time the last of them goes up, the key
+	   read is `modup`, once. Answers `held` while they are down, `up`
+	   when they already are, and `none` where the terminal reports no
+	   releases -- the caller then keeps a pause in its place. `off`
+	   stops watching. */
+	if (!strcmp(sub, "modwatch")) {
+		extern unsigned cn_modsnow, cn_modwatch;
+		unsigned m;
+		const char *a;
+
+		if (ac < 3) {
+			lg(HIBR_LERR, "usage: console modwatch MASK|off");
+			return 2;
+		}
+		m = strcmp(av[2], "off") ? (unsigned)strtoul(av[2], 0, 10) & 63 : 0;
+		if (!m || !cn_kbdon || !cn_modseen) {
+			cn_modwatch = 0;
+			a = m ? "none" : "off";
+		} else if (cn_modsnow & m) {
+			cn_modwatch = m;
+			a = "held";
+		} else {
+			cn_modwatch = 0;
+			a = "up";
+		}
+		lg(HIBR_LDBG, "console: modwatch %u: %s", m, a);
+		hibr_ret(s, a);
+		if (!s->bind)
+			printf("%s\n", a);
+		return HIBR_OK;
+	}
 	if (!strcmp(sub, "keyinfo")) {
 		static const char *const ph[] = { "press", "press", "repeat", "release" };
 		s_init(&k);

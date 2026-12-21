@@ -531,7 +531,7 @@ DT_INANS=
 # a press, a release or the wheel, never the pointer moving.
 fn dt_answerable(k = "") {
 	case $k in
-	"" | "mouse "*drag* | "mouse rel "*) return 1 ;;
+	"" | "mouse "*drag* | "mouse rel "* | modup) return 1 ;;
 	esac
 	return 0
 }

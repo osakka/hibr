@@ -1173,9 +1173,9 @@ fn dt_mbtnev(k) {
 	*) return 1 ;;
 	esac
 	ch := dt_keynorm "${mods}button$n"
-	if [ "$act" = press ] && [ -n "$DT_KEYCAP" ]; then
+	if [ "$act" = press ] && dt_keycapping; then
 		an=$DT_KEYCAP
-		DT_KEYCAP=
+		dt_keycapend
 		dt_keytake "$an" "$ch"
 		return 0
 	fi
@@ -1198,7 +1198,7 @@ fn dt_mbtnev(k) {
 }
 
 fn dt_event(k) {
-	local an ev px pa
+	local an ev px pa ki
 
 	# The pointer lock (Gitea #379) first: a held pointer's reports are
 	# its window's alone, the display giving the pointer back is the end
@@ -1213,7 +1213,23 @@ fn dt_event(k) {
 		dt_ptrunlock
 		return 0
 		;;
+	# The modifier the switcher was opened with has gone up: choose now
+	# (console modwatch). Never a key of its own to anything else.
+	modup)
+		[ -z "$DT_SW" ] || dt_swcommit
+		return 0
+		;;
 	esac
+	# The key a capture just took, still held: its repeats are not keys of
+	# their own -- one would answer the "give it to" question as no, or do
+	# what the key was just given. Any other key ends the watch.
+	if [ -n "$DT_KEYCAPLAST" ] && [ "${k#mouse }" = "$k" ]; then
+		if [ "$k" = "$DT_KEYCAPLAST" ]; then
+			ki := console keyinfo 2> /dev/null || ki=
+			[ "${ki%% *}" != repeat ] || return 0
+		fi
+		DT_KEYCAPLAST=
+	fi
 	# A window that asked for a key's whole life: its repeats and releases
 	# go straight to it, before any shortcut can read one as a press.
 	if [ -n "$DT_PHASEWIN" ]; then
@@ -1326,7 +1342,7 @@ fn dt_event(k) {
 	"mouse wheel"* | "mouse "*-wheel*) DT_LASTDRAG=0; DT_LASTMOVE=1 ;;
 	*) DT_LASTDRAG=0; DT_LASTMOVE=0 ;;
 	esac
-	if [ -n "$DT_KEYCAP" ]; then
+	if dt_keycapping; then
 		case $k in
 		# A mouse event does not cancel: a shortcut row already selected
 		# from an earlier attempt arms capture on the very first click
@@ -1338,10 +1354,11 @@ fn dt_event(k) {
 		# just armed, before the intended key was ever pressed. Only
 		# escape cancels; a stray click while capturing is absorbed.
 		"mouse "*) ;;
-		escape) DT_KEYCAP=; dt_notep low "Cancelled" ;;
+		escape) dt_keycapend; dt_log "shortcuts: capture cancelled"; dt_note "Not changed" ;;
 		*)
 			an=$DT_KEYCAP
-			DT_KEYCAP=
+			dt_keycapend
+			DT_KEYCAPLAST=$k
 			# A key that moves around the panel ends the capture
 			# unchanged and then moves, as it would have: the arrow
 			# pressed to go on to the next row goes on to it.
@@ -1538,6 +1555,17 @@ fn dt_event(k) {
 			return 0
 		fi
 	fi
+	# Cycle and Cycle Back are the desktop's before any window's, like the
+	# edit keys above: switching windows is never an app's to take, and a
+	# window its app's own process draws would otherwise hold the switch
+	# for that process's answer (Gitea #391).
+	# Shortcuts in Terminals off says a window keeps the desktop's chords,
+	# and a plain key is never taken from a window.
+	if [ -z "$pa" ] && [ "$DT_TERMKEEP" = 1 ] && [ -n "$DT_FOCUS" ] && ! dt_keyplain "$k" &&
+	   { dt_keyis cycle "$k" || dt_keyis cycleback "$k"; }; then
+		dt_keyrest "$k"
+		return 0
+	fi
 	case $k in
 	"paste "*)
 		# The host terminal's own paste is the Paste key's, through the
@@ -1620,9 +1648,9 @@ fn dt_keyrest(k) {
 	if dt_keyin "${DT_KEYS[quit]}" "$knorm"; then
 		dt_quitconfirm
 	elif dt_keyin "${DT_KEYS[cycle]}" "$knorm"; then
-		dt_swstart 1
+		dt_swstart 1 "$k"
 	elif dt_keyis cycleback "$k"; then
-		dt_swstart -1
+		dt_swstart -1 "$k"
 	elif dt_keyin "${DT_KEYS[close]}" "$knorm"; then
 		dt_close_focused
 	elif dt_keyin "${DT_KEYS[quitapp]}" "$knorm"; then

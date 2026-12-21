@@ -607,6 +607,9 @@ DT_CYCLE="${DT_CYCLE-workspace}"
 # window anyone means to cycle to.
 DT_SWITCHER="${DT_SWITCHER-1}"
 DT_SWMS="${DT_SWMS-700}"
+# How long a switcher waiting for its modifier to go up stays open with no
+# key at all -- a bound, never the way it is meant to end.
+DT_SWHOLDMS="${DT_SWHOLDMS-8000}"
 DT_SWSKIP="${DT_SWSKIP-stickies}"
 
 # Settings are a script of the user's own, written by the desktop whenever

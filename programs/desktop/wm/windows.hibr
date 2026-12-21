@@ -1298,9 +1298,13 @@ fn dt_swok(int id) {
 }
 
 # Cycle (d 1) or Cycle Back (d -1): open the switcher on the window that
-# has the focus, and step from it.
-fn dt_swstart(int d) {
-	local ids id i=0
+# has the focus, and step from it. Where the terminal reports a key going
+# up (the kitty protocol), the switcher chooses the moment the modifier
+# key was pressed with goes up, as a desktop's switcher does; elsewhere a
+# pause of DT_SWMS stands in for it.
+DT_SWREL=
+fn dt_swstart(int d, key = "") {
+	local ids id i=0 m=0 w=none
 	local -a il
 
 	if [ "${DT_SWITCHER:-1}" != 1 ]; then
@@ -1317,7 +1321,15 @@ fn dt_swstart(int d) {
 		i=$((i + 1))
 	done
 	DT_SW=1
+	case $key in *super-*) m=$((m | 8)) ;; esac
+	case $key in *alt-*) m=$((m | 2)) ;; esac
+	case $key in *ctrl-*) m=$((m | 4)) ;; esac
+	[ "$m" = 0 ] || w := console modwatch "$m" 2> /dev/null || w=none
+	DT_SWREL=$w
 	dt_swstep "$d"
+	# Already let go -- a quick tap -- before the switcher opened: the
+	# window it steps to is the choice.
+	[ "$w" != up ] || dt_swcommit
 }
 
 # Step the switcher to the next window it stops on, d rows on, round the
@@ -1342,13 +1354,23 @@ fn dt_swstep(int d) {
 
 # Go to the window the switcher stands on.
 dt_swcommit() {
+	dt_swunwatch
 	DT_SW=
 	[ "$MB_OPEN" = app ] && dt_mdo
 	return 0
 }
 
+# Stop watching for the modifier going up.
+dt_swunwatch() {
+	[ -n "$DT_SWREL" ] || return 0
+	[ "$DT_SWREL" != held ] || console modwatch off > /dev/null 2>&1
+	DT_SWREL=
+	return 0
+}
+
 # Put the switcher away with nothing chosen.
 dt_swend() {
+	dt_swunwatch
 	DT_SW=
 	[ "$MB_OPEN" = app ] && dt_mclose
 	return 0
@@ -1362,11 +1384,18 @@ dt_swtick() {
 
 	[ -n "$DT_SW" ] || return 0
 	if [ "$MB_OPEN" != app ]; then
+		dt_swunwatch
 		DT_SW=
 		return 0
 	fi
 	now := dt_ms
-	left=$((DT_SWAT + ${DT_SWMS:-700} - now))
+	# Waiting for the modifier to go up, the pause is only a bound in case
+	# the release never comes (the terminal lost the focus between).
+	if [ "$DT_SWREL" = held ]; then
+		left=$((DT_SWAT + DT_SWHOLDMS - now))
+	else
+		left=$((DT_SWAT + ${DT_SWMS:-700} - now))
+	fi
 	if [ "$left" -le 0 ]; then
 		dt_swcommit
 		dt_want 1

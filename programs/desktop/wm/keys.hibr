@@ -208,6 +208,7 @@ dt_keepsend() {
 fn dt_keyset(what, key) {
 	[ -n "$key" ] && key := dt_keynorm "$key"
 	dt_keyput "$what" "$key"
+	dt_log "shortcuts: $what is now ${key:-nothing}"
 }
 
 # Store what's whole list of chords and keep it.
@@ -297,18 +298,46 @@ fn dt_keyblit(key) {
 # this when a row is activated, with add when its + was: the key then joins
 # the row's others rather than replacing them. dt_event's own DT_KEYCAP
 # check takes the very next key, of any kind, and hands it to dt_keytake.
+# The capture lives as long as its note: the note stays up until a key
+# comes, escape cancels, or DT_NOTEHELDMS passes, and then a key is a key
+# again -- a capture nobody finished never takes a key pressed long after.
 DT_KEYCAPADD=
+DT_KEYCAPNOTE=
+# The key a capture took, whose repeats while it is held are dropped.
+DT_KEYCAPLAST=
 fn dt_keycap(what, add = "") {
 	local l
 
+	dt_keycapend
 	DT_KEYCAP=$what
 	DT_KEYCAPADD=$add
 	l := dt_keylabel "$what"
 	if [ -n "$add" ]; then
-		dt_notep low "Press another key for %s…" "$l"
+		DT_KEYCAPNOTE := dt_noteheld "Press another key for %s…" "$l"
 	else
-		dt_notep low "Press a key for %s…" "$l"
+		DT_KEYCAPNOTE := dt_noteheld "Press a key for %s…" "$l"
 	fi
+	dt_log "shortcuts: capturing a key for $what${add:+ (another)}"
+}
+
+# Whether a capture is waiting for its key: armed, and its note still up.
+dt_keycapping() {
+	[ -n "$DT_KEYCAP" ] || return 1
+	if [ -z "${DT_NOTEQ[$DT_KEYCAPNOTE]+x}" ]; then
+		dt_log "shortcuts: the capture for $DT_KEYCAP ran out; nothing changed"
+		DT_KEYCAP=
+		DT_KEYCAPNOTE=
+		return 1
+	fi
+	return 0
+}
+
+# End a capture, its note with it.
+dt_keycapend() {
+	DT_KEYCAP=
+	dt_noteheldgo "$DT_KEYCAPNOTE"
+	DT_KEYCAPNOTE=
+	return 0
 }
 
 # The key captured for what: asked about if another action holds it --
@@ -319,12 +348,13 @@ fn dt_keytake(what, key) {
 	local owner l ol
 
 	l := dt_keylabel "$what"
+	dt_log "shortcuts: $key pressed for $what"
 	if dt_keynav "$key"; then
-		dt_notep low "%s moves around the Control Panel, so it cannot be a shortcut" "$key"
+		dt_note "%s moves around the Control Panel, so it cannot be a shortcut" "$key"
 		return 0
 	fi
 	if dt_keyblit "$key"; then
-		dt_notep low "Blit keeps %s for itself, so it cannot be a shortcut" "$key"
+		dt_note "Blit keeps %s for itself, so it cannot be a shortcut" "$key"
 		return 0
 	fi
 	if owner := dt_keyowner "$key" "$what"; then

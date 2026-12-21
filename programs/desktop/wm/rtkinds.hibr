@@ -602,6 +602,21 @@ dt_rvpfn() {
 			DT_RVHOLD=$x
 			DT_RVHOLDK=${2-}
 			dt_want "$DT_HOLDMS"
+		elif [ -z "$DT_RVHOLD" ]; then
+			# A key that works a row -- enter, space, + -- may start
+			# something that takes the very next key (a shortcut's
+			# capture, told back by the pane): what follows waits for
+			# the pane's answer, DT_HOLDMS at most, so the next key
+			# reaches what the row started and never goes past it.
+			# Order only: nothing of the desktop's own waits on it.
+			case ${2-} in
+			enter | " " | + | insert)
+				DT_RVHOLD=$x
+				DT_RVHOLDK=
+				DT_RVHOLDO=1
+				dt_want "$DT_HOLDMS"
+				;;
+			esac
 		fi
 		dt_rvxinput "$p" "$k" "${1-}"
 		dt_rvxsend "$c" "$x" "${p}_key" "$@"

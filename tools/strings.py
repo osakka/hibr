@@ -48,7 +48,7 @@ SINKS = {
     # call today passes interpolated text, so they add no key here and
     # fourteen templates to #202's count instead.
     "dt_notify": [1], "dt_notifyp": [2],
-    "dt_notep": [2], "dt_confirm": [1], "dt_button": [4],
+    "dt_notep": [2], "dt_noteheld": [1], "dt_confirm": [1], "dt_button": [4],
     "dt_buttons": "pairs:6", "dt_dlgbtns": "pairs:6", "dt_check": [5],
     "dt_new": [1], "dt_retitle": [2], "dt_iconadd": [3],
     # dt_wintitle's first argument is the app's own name, which is a key it

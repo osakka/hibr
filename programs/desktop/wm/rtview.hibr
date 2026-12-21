@@ -1177,7 +1177,7 @@ dt_rvtick() {
 				fi
 			fi
 			if [ "$DT_RVHOLD" = "$s" ]; then
-				dt_rvkrevoke "$s"
+				[ -n "$DT_RVHOLDO" ] || dt_rvkrevoke "$s"
 				dt_rvunhold "$s" 1
 			fi
 			dt_rvklate "$s" "$now"

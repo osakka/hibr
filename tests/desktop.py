@@ -3216,12 +3216,12 @@ SWS = ('dt_new "Alpha" 8 30 3 4\ndt_new "Bravo" 8 30 6 14\n'
        'dt_new "Charlie" 8 30 9 24\n')
 
 
-def swopen(feed, pre="", session=SWS):
+def swopen(feed, pre="", session=SWS, caps=None):
     """The screen while the switcher is still open: read before quitting."""
     path = scratch("desktop-sw.hibr")
     open(path, "w").write(fixture("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
                           % (load(MOD), WM, "DT_SWMS=4000\n" + pre, session)))
-    t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5)
+    t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.5, caps=caps)
     t.keys(feed)
     t.collect(0.3)
     sc = t.screen()
@@ -3257,6 +3257,22 @@ check("a pause goes to the highlighted window, and the list goes",
 sc, _ = run(SWS, [b"\x1b\t", b"\x1b", 1.0], pre="DT_SWMS=4000")
 check("escape puts it away and goes nowhere",
       sc.find("\u2524 Charlie \u251c") is not None and not swlit(sc, "Alpha"), sc)
+# Where the terminal reports a key going up (the kitty protocol, as Blit
+# speaks it), the switcher chooses the moment the modifier goes up -- not
+# after a pause -- and stays open for as long as it is held (Gitea #391).
+KALT, KTAB, KTABUP, KALTUP = (b"\x1b[57443;3u", b"\x1b[9;3u", b"\x1b[9;3:3u",
+                              b"\x1b[57443;1:3u")
+sc = swopen([KALT, KTAB, KTABUP, KALTUP, 0.6], caps=["kbd"])
+check("letting alt go chooses at once, though the pause is four seconds",
+      sc.find("\u2524 Alpha \u251c") is not None and not swlit(sc, "Alpha"), sc)
+# A terminal that speaks the protocol but has sent no modifier key of its
+# own is not waited on for a release: the pause chooses, as before.
+sc = swopen([KTAB, KTABUP, 1.5], pre="DT_SWMS=400", caps=["kbd"])
+check("and a terminal that never said a modifier went down keeps the pause",
+      sc.find("\u2524 Alpha \u251c") is not None and not swlit(sc, "Alpha"), sc)
+sc = swopen([KALT, KTAB, KTABUP, 1.5], pre="DT_SWMS=400", caps=["kbd"])
+check("and while alt is held it stays open past the pause, the window lit",
+      swlit(sc, "Alpha"), sc)
 SWSK = SWS.replace('dt_new "Bravo" 8 30 6 14\n', 'dt_new "Bravo" 8 30 6 14 skapp\n')
 sc = swopen([b"\x1b\t", b"\x1b\t"],
             pre="skapp_draw() { :; }\ndt_app skapp Bravo 8 30\nDT_SWSKIP=skapp\n",
@@ -11094,4 +11110,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1139)
+report(1142)

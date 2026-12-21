@@ -244,6 +244,44 @@ dt_noteq() {
 	ret "$id"
 }
 
+# A note that stays while something waits on the person -- a shortcut being
+# captured -- shown whatever a sender's rules say, since what it asks for
+# is the very next key, and taken back by dt_noteheldgo. Never in the
+# history: it is a question, not news. Gone on its own after DT_NOTEHELDMS
+# at most, and whoever waits reads that as the wait ending.
+DT_NOTEHELDMS="${DT_NOTEHELDMS-15000}"
+fn dt_noteheld(text, ...rest) {
+	local id=$DT_NOTE_NEXT
+
+	text := dt_tr "$text" "${rest[@]}"
+	DT_NOTE_NEXT=$((DT_NOTE_NEXT + 1))
+	DT_NOTEQ[$id]["prio"]=normal
+	DT_NOTEQ[$id]["text"]=$text
+	DT_NOTEQ[$id]["from"]=Desktop
+	DT_NOTEQ[$id]["created"] := dt_ms
+	DT_NOTEQ[$id]["argvn"]=0
+	DT_NOTEQ[$id]["held"]=1
+	DT_NOTEQ_ORDER+=("$id")
+	[ -n "$DT_NOTEDUE" ] || DT_NOTEDUE=$((${EPOCHREALTIME/./} / 1000))
+	dt_want 30
+	ret "$id"
+}
+
+# Take a held note back.
+fn dt_noteheldgo(id = "") {
+	local i
+	local -a keep
+
+	[ -n "$id" ] || return 0
+	unset DT_NOTEQ["$id"]
+	for i in "${DT_NOTEQ_ORDER[@]}"; do
+		[ "$i" = "$id" ] || keep+=("$i")
+	done
+	DT_NOTEQ_ORDER=("${keep[@]}")
+	dt_want 30
+	return 0
+}
+
 # A note, stacked with whatever others are already showing, gone on its
 # own after DT_NOTEMS -- inert, the same as this always worked, every
 # existing call site untouched by anything dt_notify adds.
@@ -360,7 +398,7 @@ fn dt_notehist_add(int id) {
 # A note that was cut, or opened, does not time out: it waits to be
 # clicked, or its mark would be gone before anybody could use it.
 dt_note_draw() {
-	local id now age w h r c t n=0 top bar f used i k ar ac arows acols gx
+	local id now age life w h r c t n=0 top bar f used i k ar ac arows acols gx
 	local wmin wmax hmin hmax hopen
 	local col vl fr follow= ncap
 
@@ -390,13 +428,15 @@ dt_note_draw() {
 	now := dt_ms
 	for id in "${DT_NOTEQ_ORDER[@]}"; do
 		age=$((now - ${DT_NOTEQ[$id]["created"]}))
+		life=$DT_NOTEMS
+		[ -z "${DT_NOTEQ[$id]["held"]-}" ] || life=$DT_NOTEHELDMS
 		if [ -z "${DT_NOTEQ[$id]["cut"]}${DT_NOTEQ[$id]["open"]}" ] &&
-		   [ "$age" -ge "$DT_NOTEMS" ]; then
+		   [ "$age" -ge "$life" ]; then
 			unset "DT_NOTEQ[$id]"
 			continue
 		fi
 		keep+=("$id")
-		[ "$age" -lt "$DT_NOTEMS" ] && dt_want $((DT_NOTEMS - age))
+		[ "$age" -lt "$life" ] && dt_want $((life - age))
 	done
 	DT_NOTEQ_ORDER=("${keep[@]}")
 	for id in "${!DT_NOTERECT[@]}"; do unset DT_NOTERECT["$id"]; done

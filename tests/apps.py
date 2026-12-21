@@ -1196,6 +1196,25 @@ sc = cprun(reach("shortcuts", "Copy") + [b"+", b"\x1bk"])
 check("and + on a row adds the next key beside the one it has",
       "alt-c alt-k" in brow(sc, "Copy"), sc)
 
+# Blit's own bytes, enter and the chord in one read: the chord waits for
+# the pane's answer, so it reaches the capture enter started, never past it.
+sc = cprun(reach("shortcuts", "Copy") + [b"\x1b[13u\x1b[13;1:3u\x1b[57443;3u"
+                                          b"\x1b[107;3u\x1b[107;3:3u\x1b[57443;1:3u"])
+check("a chord typed hard on the heels of enter is the one captured",
+      "alt-k" in brow(sc, "Copy") and "alt-c" not in brow(sc, "Copy"), sc)
+# Paste's alt-v, held: its repeat is not an answer to "give it to Copy?",
+# which any key but y would be.
+sc = cprun(reach("shortcuts", "Copy") + [b"\r", 0.4, b"\x1b[57443;3u\x1b[118;3u", 0.3,
+                                          b"\x1b[118;3:2u\x1b[118;3:2u", 0.3,
+                                          b"\x1b[118;3:3u\x1b[57443;1:3u", 0.3, b"y", 1.5])
+check("a chord held long enough to repeat still gets its question answered",
+      "alt-v" in brow(sc, "Copy") and "alt-v" not in brow(sc, "Paste"), sc)
+# A capture nobody finished ends with its note: a key long after is a key.
+sc = cprun(reach("shortcuts", "Copy") + [b"\r", 2.5, b"\x1bk"],
+           env={"DT_NOTEHELDMS": "1200"})
+check("and a capture left waiting runs out, the key after it taking nothing",
+      "alt-c" in brow(sc, "Copy") and "alt-k" not in brow(sc, "Copy"), sc)
+
 KB_CP = reach("shortcuts", "Control Panel")
 sc = cprun(KB_CP + [b"\r", b"z"])
 check("activating an app's Shortcuts row starts capture, and the very next "
@@ -7182,4 +7201,4 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(844)
+report(847)

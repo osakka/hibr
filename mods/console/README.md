@@ -647,6 +647,15 @@ held, so a report made while the last one said Super was down reads
 healed by the next key, or by the terminal saying it lost the keyboard where
 it was asked to (`console keyphases on`).
 
+The same events say which modifiers are down now, and `console modwatch
+MASK` watches some of them -- kitty's bits, alt 2, ctrl 4, super 8 -- for
+going up: the next time the last of them is let go, `console key` reads
+`modup`, once. It answers `held`, `up` when the release was read before the
+watch began, or `none` before this terminal has sent a modifier key's own
+event, since only then is a release known to come. The desktop's window
+switcher chooses on it, and keeps its pause where the answer is `none`
+(Gitea #391).
+
     console pixels on       # and where the pointer is in pixels
 
 SGR-Pixels (`1016`, Gitea #370) is asked for only by a program that says so,

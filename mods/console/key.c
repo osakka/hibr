@@ -1086,6 +1086,14 @@ unsigned cn_kcode, cn_kbase, cn_kmods;
    which the desktop opens its menu on (Gitea #516). Any other key or a
    click in between makes it a chord's modifier instead. */
 unsigned cn_suptap;
+/* The modifiers held now, as the kitty protocol's events say them (shift 1,
+   alt 2, ctrl 4, super 8, hyper 16, meta 32), and those a caller watches
+   for letting go (`console modwatch`): the window switcher, which chooses
+   the moment the modifier it was opened with goes up (Gitea #391). */
+unsigned cn_modsnow, cn_modwatch;
+/* Whether this terminal has sent a modifier key's own event: only then is
+   a release known to come, so only then is one worth waiting for. */
+int cn_modseen;
 /* The text a key's event carries, kitty's flag 16: what it types on this
    layout, AltGr's characters, a capital under caps lock, a keypad digit. */
 unsigned cn_ktext[4];
@@ -1100,6 +1108,14 @@ int cn_ktn;
    legacy form is put in front: `super-`. A code past the Unicode
    private-use start is a key with no character -- a lone modifier, a
    media key -- and is taken with nothing to report. */
+/* The kitty modifier bit of a modifier key's own code, left or right. */
+unsigned cn_modbit(unsigned code)
+{
+	static const unsigned bit[] = { 1, 4, 2, 8, 16, 32 };
+
+	return code >= 57441 && code <= 57452 ? bit[(code - 57441) % 6] : 0;
+}
+
 int cn_csiu(unsigned code, int m, str *o)
 {
 	static const char *const mods[] = { "left-shift", "left-ctrl", "left-alt",
@@ -1336,6 +1352,31 @@ int cn_dec(const char *p, size_t n, str *o, size_t *used, int last)
 		if (p[i] == 'u' || p[i] == 'Z' || cn_final(p[i]) ||
 		    (p[i] == '~' && cn_tilde(par[0])))
 			cn_supdown = np > 1 && par[1] > 0 && ((par[1] - 1) & 8);
+		if (p[i] == 'u' || p[i] == 'Z' || cn_final(p[i]) ||
+		    (p[i] == '~' && cn_tilde(par[0]))) {
+			unsigned was = cn_modsnow;
+
+			cn_modsnow = np > 1 && par[1] > 0 ? (unsigned)(par[1] - 1) & 63 : 0;
+			if (p[i] == 'u' && par[0] >= 57441 && par[0] <= 57452) {
+				unsigned mb = cn_modbit((unsigned)par[0]);
+
+				cn_modseen = 1;
+				if (ev == 3)
+					cn_modsnow &= ~mb;
+				else
+					cn_modsnow |= mb;
+				/* The watched modifier let go: one report, and the
+				   watch is over. */
+				if (cn_modwatch && (was & cn_modwatch) &&
+				    !(cn_modsnow & cn_modwatch)) {
+					*used = (size_t)i + 1;
+					cn_modwatch = 0;
+					cn_suptap = 0;
+					s_cat(o, "modup");
+					return 1;
+				}
+			}
+		}
 		/* Super pressed and let go with nothing between: a tap. Its
 		   press and a repeat are held, its release says `super`. */
 		if (!cn_phases && p[1] == '[' && p[i] == 'u' &&
@@ -1452,7 +1493,7 @@ static int cn_hovernext(void)
 	str nx;
 	size_t used = 0;
 	int r, h;
-	unsigned tap;
+	unsigned tap, mnow, mw;
 	int sup;
 
 	if (cn_pend.n <= (size_t)cn_pendo)
@@ -1460,10 +1501,14 @@ static int cn_hovernext(void)
 	s_init(&nx);
 	tap = cn_suptap;
 	sup = cn_supdown;
+	mnow = cn_modsnow;
+	mw = cn_modwatch;
 	r = cn_dec(cn_pend.p + cn_pendo, cn_pend.n - (size_t)cn_pendo, &nx,
 		   &used, 0);
 	cn_suptap = tap;
 	cn_supdown = sup;
+	cn_modsnow = mnow;
+	cn_modwatch = mw;
 	h = r == 1 && cn_ishover(nx.p, nx.n);
 	s_free(&nx);
 	return h;

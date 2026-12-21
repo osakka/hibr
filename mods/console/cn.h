@@ -403,7 +403,7 @@ int cn_gotlock(int state);
 void cn_lock(int on, int r, int c);
 void cn_gotmpix(int yes);
 void cn_pixapply(void);
-extern int cn_kbdon, cn_phases, cn_kev;
+extern int cn_kbdon, cn_phases, cn_kev, cn_modseen;
 extern unsigned cn_kcode, cn_kbase, cn_kmods;
 int cn_kphases(int on);
 int cn_wmuted(int fd);
