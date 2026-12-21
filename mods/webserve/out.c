@@ -1,6 +1,7 @@
 #include "ws.h"
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 int ws_sent, ws_head;
 
@@ -36,7 +37,11 @@ const char *ws_why(int status)
 	case 404: return "Not Found";
 	case 405: return "Method Not Allowed";
 	case 408: return "Request Timeout";
+	case 409: return "Conflict";
+	case 410: return "Gone";
 	case 413: return "Content Too Large";
+	case 422: return "Unprocessable Content";
+	case 429: return "Too Many Requests";
 	case 431: return "Request Header Fields Too Large";
 	case 500: return "Internal Server Error";
 	case 501: return "Not Implemented";
@@ -44,6 +49,22 @@ const char *ws_why(int status)
 	}
 	return status < 300 ? "OK" : status < 400 ? "Redirect" :
 	       status < 500 ? "Client Error" : "Server Error";
+}
+
+/* Whether a block of header lines holds one of this name, in any case. */
+int ws_hashdr(const char *extra, const char *name)
+{
+	size_t n = strlen(name);
+	const char *p = extra;
+
+	while (p && *p) {
+		if (!strncasecmp(p, name, n) && p[n] == ':')
+			return 1;
+		p = strchr(p, '\n');
+		if (p)
+			p++;
+	}
+	return 0;
 }
 
 /* Write the one response a request gets, to standard output: 0, or -1 when one went already or the write failed. */
@@ -63,7 +84,7 @@ int ws_send(int status, const char *type, const char *body, size_t n,
 	if (type && *type)
 		s_fmt(&o, "Content-Type: %s\r\n", type);
 	s_fmt(&o, "Content-Length: %lu\r\n", (unsigned long)n);
-	if (!extra || !strstr(extra, "Cache-Control:"))
+	if (!ws_hashdr(extra, "cache-control"))
 		s_cat(&o, "Cache-Control: no-store\r\n");
 	s_cat(&o, "Connection: close\r\n"
 		  "X-Content-Type-Options: nosniff\r\n"

@@ -61,14 +61,26 @@ Each request gets exactly one answer, which a function gives with one of:
 
 | verb | answer |
 |---|---|
-| `webserve page TEMPLATE MAP [-s status] [-t type]` | the template rendered from the map, HTML by default |
-| `webserve json MAP [-s status]` | the map as JSON, its JSON types kept (`json emit`'s rules) |
-| `webserve reply STATUS BODY [-l location] [-t type]` | a body as it is; `-l` makes a redirect |
-| `webserve error STATUS TEXT` | a small page, or `{"error":TEXT}` on an `-a` route |
+| `webserve page TEMPLATE MAP [-s status] [-t type] [-H header]...` | the template rendered from the map, HTML by default |
+| `webserve json MAP [-s status] [-H header]...` | the map as JSON, its JSON types kept (`json emit`'s rules) |
+| `webserve reply STATUS BODY [-l location] [-t type] [-H header]...` | a body as it is; `-l` makes a redirect |
+| `webserve error STATUS TEXT [-H header]...` | a small page, or `{"error":TEXT}` on an `-a` route |
 
 A function that answers nothing gets a 500 sent for it and a line in the
 log naming the function. A second answer is refused and logged. A
 location or type holding a line break is refused rather than sent.
+
+`-H 'Name: value'`, as many as needed, adds a header of the route's own
+(Gitea #736): `webserve json M -H "Worca-Position: $p"`, `webserve error
+429 "slow down" -H 'Retry-After: 30'`. The name must be an HTTP token and the
+value may hold no line break or other control character; the spaces around
+the value are trimmed, as HTTP trims them. A header webserve writes itself
+is refused rather than sent twice -- `Content-Length`, `Content-Type` (that
+is `-t`), `Location` (`-l`), `Connection`, `Transfer-Encoding` and
+`Set-Cookie`, which is the session's -- except `Cache-Control`, which
+replaces the default `no-store` in whatever case it is written. A refused
+header sends nothing: the verb fails with status 2, so the function can
+still answer.
 `webserve escape TEXT` escapes text for HTML, binding it with `:=`.
 
 ## Templates
@@ -275,6 +287,51 @@ In the page, `new EventSource("/feed")` and a listener for each name.
 | `beat` | 25 | seconds between signs of life (`:` comment lines), which also notice a closed reader |
 | `eventlog` | 1048576 | bytes the event log holds before it turns over |
 
+### A stream the app feeds
+
+`webserve stream` sends what `webserve event` put in the log. An app that
+keeps its own ordered record -- facts in a database, with positions of its
+own -- feeds a stream itself instead (Gitea #736):
+
+```text
+facts() {
+  local pos=${WS["header"]["last-event-id"]-0} id kind data
+  webserve open -k "$client" -H "Worca-Position: $pos" || return 0
+  while :; do
+    # each fact after pos, in order, into id, kind and data
+    webserve send -i "$id" -e "$kind" "$data" || return 0
+    webserve wait 15 -f "$pgfd" || return 0
+  done
+}
+webserve on GET /v1/events facts -a -o
+```
+
+- **`webserve open [-H header]... [-k KEY]`** answers the route's request
+  with `text/event-stream` and the route's own headers, once, from its
+  function. It is counted against `streams`, and against `sessionstreams`
+  by the session's own key, or by KEY for a client the app logs in itself
+  (letters, digits, `.`, `-` and `_`, up to 64): a bearer token's holder,
+  say. It needs the events folder, which is where streams are counted.
+- **`webserve send [-i ID] [-e NAME] DATA`** writes one event. The id is the
+  app's, sent exactly as given, and comes back as `Last-Event-ID`
+  (`WS["header"]["last-event-id"]`) when the reader reconnects; an id with a
+  line break, or a name that is not one word, is refused with status 2,
+  since either could inject a field. Each line of DATA -- split at `\n`,
+  `\r\n` or `\r`, as a reader splits them -- is a `data:` line. It is
+  written under the `slow` bound; status 1 once the reader has gone or is
+  too slow, which is when the function returns.
+- **`webserve wait SECONDS [-f FD]`** waits, sending a beat whenever one is
+  due: status 0 when the time is up, or as soon as FD can be read --
+  `pg listen` and `pg fd` make that a PostgreSQL notice -- and 1 once the
+  stream is over: the reader gone, `webserve streams end`, the server gone,
+  or the session's end.
+
+Nothing writes to the connection but these, so the `slow` bound, the beat
+and the ends apply to every stream alike. A HEAD gets the headers, and
+`send` and `wait` then answer 1. Each stream is a process of its own, so one
+that holds a database connection holds it for as long as the reader stays:
+keep `streams` below what the database allows.
+
 Open streams are counted by mark files in the folder's `streams/`, each
 locked by its stream for as long as it lives, so a stream killed outright
 is not counted: its lock went with it.
@@ -282,7 +339,9 @@ is not counted: its lock went with it.
 ## Not here
 
 Keep-alive, chunked uploads, file uploads, bearer
-tokens and PAM. Two things a script must know it is not given:
+tokens and PAM. A route marked `-o` can check a bearer token itself, from
+`WS["header"]["authorization"]`: it needs no login, and the form's token is
+asked for only when a session's cookie came with the request. Two things a script must know it is not given:
 
 - **static files need no login**: they are served before any session is
   looked at, so nothing private goes in the static folder;

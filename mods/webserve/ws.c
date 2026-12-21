@@ -1,10 +1,12 @@
 #include "ws.h"
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -54,6 +56,43 @@ int ws_hdrok(const char *p)
 		if ((unsigned char)*p < 0x20 && *p != '\t')
 			return 0;
 	return 1;
+}
+
+/* Add one "Name: value" a route asked for with -H to a block of header lines: 0, or -1 for one that cannot be sent or that webserve writes itself. */
+int ws_hadd(str *ex, const char *h)
+{
+	static const char *own[] = { "content-length", "content-type", "location",
+				     "connection", "transfer-encoding", "set-cookie", 0 };
+	const char *c = strchr(h, ':'), *v, *p;
+	size_t n;
+	int i;
+
+	if (!c || c == h) {
+		lg(HIBR_LERR, "webserve: -H takes Name: value, not %s", h);
+		return -1;
+	}
+	n = (size_t)(c - h);
+	for (p = h; p < c; p++)
+		if (!(isalnum((unsigned char)*p) || strchr("!#$%&'*+-.^_`|~", *p))) {
+			lg(HIBR_LERR, "webserve: -H: %.*s is not a header name", (int)n, h);
+			return -1;
+		}
+	for (i = 0; own[i]; i++)
+		if (strlen(own[i]) == n && !strncasecmp(h, own[i], n)) {
+			lg(HIBR_LERR, "webserve: -H: %.*s is written by webserve itself%s", (int)n, h,
+			   i == 1 ? "; -t sets it" : i == 2 ? "; -l sets it" : "");
+			return -1;
+		}
+	v = c + 1;
+	while (*v == ' ' || *v == '\t')
+		v++;
+	if (!ws_hdrok(v)) {
+		lg(HIBR_LERR, "webserve: -H: the value of %.*s holds a line break or a control character", (int)n, h);
+		return -1;
+	}
+	s_add(ex, h, n);
+	s_fmt(ex, ": %s\r\n", v);
+	return 0;
 }
 
 /* Replace a setting's string with a copy of v. */
@@ -513,6 +552,7 @@ int ws_serve(sh *s)
 	ws_curq = &q;
 	ws_cure = have ? &e : 0;
 	hibr_run(s, k);
+	ws_oclose();
 	ws_curq = 0;
 	ws_cure = 0;
 	if (!ws_sent) {
@@ -736,9 +776,9 @@ int ws_limit(int ac, char **av)
 	return 2;
 }
 
-/* Read -s STATUS -l LOCATION -t TYPE from av at i onwards: 0, or 2 for a bad option. */
+/* Read -s STATUS -l LOCATION -t TYPE and each -H HEADER from av at i onwards, the headers into ex: 0, or 2 for a bad option. */
 int ws_opts(char **av, int ac, int i, int *status, const char **loc,
-	    const char **type)
+	    const char **type, str *ex)
 {
 	for (; i < ac; i++) {
 		if (!strcmp(av[i], "-s") && i + 1 < ac)
@@ -747,7 +787,10 @@ int ws_opts(char **av, int ac, int i, int *status, const char **loc,
 			*loc = av[++i];
 		else if (!strcmp(av[i], "-t") && i + 1 < ac)
 			*type = av[++i];
-		else {
+		else if (!strcmp(av[i], "-H") && i + 1 < ac) {
+			if (ws_hadd(ex, av[++i]) < 0)
+				return 2;
+		} else {
 			lg(HIBR_LERR, "webserve: %s is not an option here", av[i]);
 			return 2;
 		}
@@ -768,12 +811,17 @@ int ws_page(sh *s, int ac, char **av)
 	int status = 200, r;
 	const char *loc = 0, *type = 0;
 
+	str ex;
+
 	if (ac < 4 || !ws_ident(av[3])) {
-		lg(HIBR_LERR, "usage: webserve page TEMPLATE MAP [-s status]");
+		lg(HIBR_LERR, "usage: webserve page TEMPLATE MAP [-s status] [-t type] [-H header]...");
 		return 2;
 	}
-	if (ws_opts(av, ac, 4, &status, &loc, &type))
+	s_init(&ex);
+	if (ws_opts(av, ac, 4, &status, &loc, &type, &ex)) {
+		s_free(&ex);
 		return 2;
+	}
 	s_init(&t);
 	if (hibr_slurp(av[2], &t) != HIBR_OK) {
 		lg(HIBR_LERR, "webserve page: %s cannot be read", av[2]);
@@ -790,7 +838,8 @@ int ws_page(sh *s, int ac, char **av)
 		r = HIBR_FAIL;
 	} else
 		r = ws_send(status, type ? type : "text/html; charset=utf-8", o.p,
-			    o.n, 0) < 0 ? HIBR_FAIL : HIBR_OK;
+			    o.n, ex.p) < 0 ? HIBR_FAIL : HIBR_OK;
+	s_free(&ex);
 	s_free(&t);
 	s_free(&o);
 	s_free(&why);
@@ -805,12 +854,17 @@ int ws_json(sh *s, int ac, char **av)
 	const char *loc = 0, *type = 0, *v;
 	str o;
 
+	str ex;
+
 	if (ac < 3 || !ws_ident(av[2])) {
-		lg(HIBR_LERR, "usage: webserve json MAP [-s status]");
+		lg(HIBR_LERR, "usage: webserve json MAP [-s status] [-H header]...");
 		return 2;
 	}
-	if (ws_opts(av, ac, 3, &status, &loc, &type))
+	s_init(&ex);
+	if (ws_opts(av, ac, 3, &status, &loc, &type, &ex)) {
+		s_free(&ex);
 		return 2;
+	}
 	jv[0] = "json";
 	jv[1] = "emit";
 	jv[2] = av[2];
@@ -819,6 +873,7 @@ int ws_json(sh *s, int ac, char **av)
 	r = b_json(s, 3, jv);
 	s->bind = ob;
 	if (r != HIBR_OK) {
+		s_free(&ex);
 		ws_fail(s, 500, "an answer could not be made", 0);
 		return HIBR_FAIL;
 	}
@@ -826,8 +881,9 @@ int ws_json(sh *s, int ac, char **av)
 	s_init(&o);
 	s_cat(&o, v ? v : "null");
 	s_ch(&o, '\n');
-	r = ws_send(status, "application/json", o.p, o.n, 0) < 0 ? HIBR_FAIL : HIBR_OK;
+	r = ws_send(status, "application/json", o.p, o.n, ex.p) < 0 ? HIBR_FAIL : HIBR_OK;
 	s_free(&o);
+	s_free(&ex);
 	return r;
 }
 
@@ -840,17 +896,47 @@ int ws_reply(int ac, char **av)
 	int r;
 
 	if (ac < 4) {
-		lg(HIBR_LERR, "usage: webserve reply STATUS BODY [-l location] [-t type]");
+		lg(HIBR_LERR, "usage: webserve reply STATUS BODY [-l location] [-t type] [-H header]...");
 		return 2;
 	}
 	status = atoi(av[2]);
-	if (ws_opts(av, ac, 4, &status, &loc, &type))
-		return 2;
 	s_init(&ex);
+	if (ws_opts(av, ac, 4, &status, &loc, &type, &ex)) {
+		s_free(&ex);
+		return 2;
+	}
 	if (loc)
 		s_fmt(&ex, "Location: %s\r\n", loc);
 	r = ws_send(status, type ? type : "text/plain; charset=utf-8", av[3],
 		    strlen(av[3]), ex.p) < 0 ? HIBR_FAIL : HIBR_OK;
+	s_free(&ex);
+	return r;
+}
+
+/* webserve error STATUS TEXT [-H header]...: a small page, or JSON on an -a route. */
+int ws_errverb(sh *s, int ac, char **av)
+{
+	str ex;
+	int i, r;
+
+	if (ac < 4) {
+		lg(HIBR_LERR, "usage: webserve error STATUS TEXT [-H header]...");
+		return 2;
+	}
+	s_init(&ex);
+	for (i = 4; i < ac; i += 2) {
+		if (strcmp(av[i], "-H") || i + 1 >= ac) {
+			lg(HIBR_LERR, "usage: webserve error STATUS TEXT [-H header]...");
+			s_free(&ex);
+			return 2;
+		}
+		if (ws_hadd(&ex, av[i + 1]) < 0) {
+			s_free(&ex);
+			return 2;
+		}
+	}
+	r = ws_fail(s, atoi(av[2]) >= 100 && atoi(av[2]) <= 599 ? atoi(av[2]) : 500,
+		    av[3], ex.p) < 0 ? HIBR_FAIL : HIBR_OK;
 	s_free(&ex);
 	return r;
 }
@@ -871,14 +957,8 @@ int ws_bi(sh *s, int ac, char **av)
 		return ws_json(s, ac, av);
 	if (!strcmp(sub, "reply"))
 		return ws_reply(ac, av);
-	if (!strcmp(sub, "error")) {
-		if (ac < 4) {
-			lg(HIBR_LERR, "usage: webserve error STATUS TEXT");
-			return 2;
-		}
-		return ws_fail(s, atoi(av[2]) >= 100 && atoi(av[2]) <= 599 ?
-				       atoi(av[2]) : 500, av[3], 0) < 0 ? HIBR_FAIL : HIBR_OK;
-	}
+	if (!strcmp(sub, "error"))
+		return ws_errverb(s, ac, av);
 	if (!strcmp(sub, "escape")) {
 		if (ac != 3) {
 			lg(HIBR_LERR, "usage: webserve escape TEXT");
@@ -934,7 +1014,13 @@ int ws_bi(sh *s, int ac, char **av)
 		return ws_stream(s, ac, av);
 	if (!strcmp(sub, "streams"))
 		return ws_streams(ac, av);
-	lg(HIBR_LERR, "usage: webserve on|static|login|logout|sessions|ldap|limit|serve|page|json|reply|error|escape|events|event|stream|streams");
+	if (!strcmp(sub, "open"))
+		return ws_open(s, ac, av);
+	if (!strcmp(sub, "send"))
+		return ws_ssend(ac, av);
+	if (!strcmp(sub, "wait"))
+		return ws_swait(ac, av);
+	lg(HIBR_LERR, "usage: webserve on|static|login|logout|sessions|ldap|limit|serve|page|json|reply|error|escape|events|event|stream|streams|open|send|wait");
 	return 2;
 }
 

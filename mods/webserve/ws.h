@@ -108,6 +108,15 @@ void ws_fields(sh *s, const char *p, size_t n, const char *key);
 
 /* out.c */
 void ws_esc(str *o, const char *p);
+int ws_hashdr(const char *extra, const char *name);
+int ws_sslot(sh *s, const char *verb, const char *key, str *mark, int *mk, long *ep);
+int ws_shead(const char *extra, int reset);
+int ws_sover(long ep);
+int ws_open(sh *s, int ac, char **av);
+int ws_ssend(int ac, char **av);
+int ws_swait(int ac, char **av);
+void ws_oclose(void);
+int ws_hadd(str *ex, const char *h);
 int ws_send(int status, const char *type, const char *body, size_t n,
 	    const char *extra);
 const char *ws_why(int status);

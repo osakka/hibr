@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.99.605
+
+webserve, for Worca's API server (Gitea #736):
+
+- **`-H 'Name: value'`** on `page`, `json`, `reply` and `error` adds a
+  header of the route's own -- a position, `Retry-After`,
+  `WWW-Authenticate`. A name that is not a token, a value with a line break,
+  and a header webserve writes itself (`Content-Length`, `Content-Type`,
+  `Location`, `Connection`, `Transfer-Encoding`, `Set-Cookie`) are refused
+  with status 2 and nothing sent; `Cache-Control` replaces the default in
+  any case it is written. 409, 410, 422 and 429 have their names.
+- **`webserve open`, `send` and `wait`**: a stream the route's function
+  feeds itself, for an app whose events are its own ordered record. `open
+  [-H header]... [-k KEY]` answers with the stream, counted by the session
+  or by KEY for a client the app logs in itself; `send [-i ID] [-e NAME]
+  DATA` writes one event with the app's own id, refusing a line break in it;
+  `wait SECONDS [-f FD]` beats while it waits and wakes as soon as FD can be
+  read (`pg fd` after `pg listen`). Each answers 1 once the reader has gone
+  or is too slow, `webserve streams end` was run, the server went or the
+  session ended -- the same code `webserve stream` runs, which now shares
+  its opening with them.
+
+`hibr(1)` lists this build's modules in the packages too, read from the
+modules' own descriptors rather than from the built shell, which a root
+build would not have let load them; the rpm takes every manual page.
+
 ## 0.99.604
 
 Fixes, three of them reported by Worca:

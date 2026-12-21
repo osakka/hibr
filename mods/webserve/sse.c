@@ -1,4 +1,5 @@
 #include "ws.h"
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -581,13 +582,314 @@ int ws_resume(ws_flw *w, const char *lid)
 }
 
 /* webserve stream [-e NAME]...: answer this request with an event stream that stays open, sending each event the log gets that this session may see. */
+/* Take a stream's place: the events folder locked, the streams counted for KEY (the session's, else the app's, else "open"), and this one's mark made and held. The lock's descriptor, for the caller to close; -1 when it failed, -2 when it was refused; both answered. */
+int ws_sslot(sh *s, const char *verb, const char *key, str *mark, int *mk, long *ep)
+{
+	const char *sid;
+	long all, mine;
+	int lk;
+
+	*mk = -1;
+	if (!ws_curq || ws_sent) {
+		lg(HIBR_LERR, "webserve %s: only a route's function answers with a stream, once", verb);
+		return -1;
+	}
+	if (!ws_edir) {
+		lg(HIBR_LERR, "webserve %s: no events folder: webserve events DIR first", verb);
+		ws_fail(s, 500, "no events here", 0);
+		return -1;
+	}
+	sid = ws_cure && ws_cure->file ? strrchr(ws_cure->file, '/') : 0;
+	sid = sid ? sid + 1 : key ? key : "open";
+	lk = ws_elock();
+	if (lk < 0) {
+		ws_fail(s, 503, "the events folder cannot be locked", 0);
+		return -1;
+	}
+	ws_scount(sid, &all, &mine);
+	if (all >= ws_lim[WS_LSTREAMS] || mine >= ws_lim[WS_LSESSSTREAMS]) {
+		close(lk);
+		lg(HIBR_LINF, "webserve: a stream refused, %ld open in all and %ld for %s", all, mine, sid);
+		ws_fail(s, all >= ws_lim[WS_LSTREAMS] ? 503 : 429, "too many streams are open", 0);
+		return -2;
+	}
+	ws_epath(mark, "streams");
+	s_fmt(mark, "/%s.%ld", sid, (long)getpid());
+	*mk = open(mark->p, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+	if (*mk >= 0)
+		flock(*mk, LOCK_EX);
+	*ep = ws_epoch();
+	return lk;
+}
+
+/* Send a stream's head, with the route's own headers and a reset event when asked: whether the reader is already gone, or the request was a HEAD. */
+int ws_shead(const char *extra, int reset)
+{
+	str hd;
+	int gone;
+#ifdef SO_NOSIGPIPE
+	int one = 1;
+#endif
+
+	fflush(stdout);
+	ws_sent = 1;
+	s_init(&hd);
+	s_cat(&hd, "HTTP/1.1 200 OK\r\n"
+		   "Content-Type: text/event-stream; charset=utf-8\r\n"
+		   "Cache-Control: no-store\r\n"
+		   "X-Accel-Buffering: no\r\n"
+		   "X-Content-Type-Options: nosniff\r\n"
+		   "Connection: close\r\n");
+	if (extra)
+		s_cat(&hd, extra);
+	s_cat(&hd, "\r\n");
+	if (!ws_head) {
+		s_fmt(&hd, "retry: %ld\n\n", (long)WS_RETRYMS);
+		if (reset)
+			s_cat(&hd, "event: reset\ndata: \n\n");
+	}
+#ifdef SO_NOSIGPIPE
+	setsockopt(1, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+	gone = ws_sput(hd.p, hd.n) < 0 || ws_head;
+	s_free(&hd);
+	return gone;
+}
+
+/* Whether a stream has to end now: told to by webserve streams end, its session over (said first with an expired event), or the server that opened it gone. */
+int ws_sover(long ep)
+{
+	if (ws_epoch() != ep) {
+		lg(HIBR_LINF, "webserve: the streams were told to end; this one goes");
+		return 1;
+	}
+	if (!ws_salive()) {
+		lg(HIBR_LINF, "webserve: a stream's session ended, and so does the stream");
+		ws_sput("event: expired\ndata: \n\n", strlen("event: expired\ndata: \n\n"));
+		return 1;
+	}
+	if (ws_srvpid && kill((pid_t)ws_srvpid, 0) < 0 && errno == ESRCH) {
+		lg(HIBR_LINF, "webserve: the server that opened this stream has gone; so does the stream");
+		return 1;
+	}
+	return 0;
+}
+
+/* The stream a route's function feeds itself (webserve open): its mark, the epoch it opened in, when it last wrote, and whether it is over. */
+int ws_omk = -1, ws_oopen, ws_ogone;
+long ws_oep, ws_olast;
+str ws_omark;
+
+/* Whether a stream key may name a mark file: letters, digits, dot, dash and underscore, not starting with a dot. */
+int ws_keyok(const char *k)
+{
+	const char *p;
+
+	if (!*k || *k == '.' || strlen(k) > 64)
+		return 0;
+	for (p = k; *p; p++)
+		if (!(isalnum((unsigned char)*p) || *p == '.' || *p == '-' || *p == '_'))
+			return 0;
+	return 1;
+}
+
+/* webserve open [-H header]... [-k KEY]: answer the route's request with a stream its function feeds with webserve send. */
+int ws_open(sh *s, int ac, char **av)
+{
+	str ex;
+	const char *key = 0;
+	int i, lk;
+
+	s_init(&ex);
+	for (i = 2; i < ac; i += 2) {
+		if (i + 1 >= ac || (strcmp(av[i], "-H") && strcmp(av[i], "-k"))) {
+			lg(HIBR_LERR, "usage: webserve open [-H header]... [-k KEY]");
+			s_free(&ex);
+			return 2;
+		}
+		if (!strcmp(av[i], "-k")) {
+			if (!ws_keyok(av[i + 1])) {
+				lg(HIBR_LERR, "webserve open: a key is letters, digits, '.', '-' and '_', up to 64: %s", av[i + 1]);
+				s_free(&ex);
+				return 2;
+			}
+			key = av[i + 1];
+		} else if (ws_hadd(&ex, av[i + 1]) < 0) {
+			s_free(&ex);
+			return 2;
+		}
+	}
+	s_init(&ws_omark);
+	lk = ws_sslot(s, "open", key, &ws_omark, &ws_omk, &ws_oep);
+	if (lk < 0) {
+		s_free(&ex);
+		s_free(&ws_omark);
+		return HIBR_FAIL;
+	}
+	close(lk);
+	ws_oopen = 1;
+	ws_ogone = ws_shead(ex.p, 0);
+	ws_olast = ws_ms();
+	s_free(&ex);
+	lg(HIBR_LDBG, "webserve: a stream opened for the app to feed%s", ws_ogone ? ", and is over already" : "");
+	return ws_ogone ? HIBR_FAIL : HIBR_OK;
+}
+
+/* Let go of the stream a function fed, once its request is answered. */
+void ws_oclose(void)
+{
+	if (!ws_oopen)
+		return;
+	if (ws_omk >= 0) {
+		unlink(ws_omark.p);
+		close(ws_omk);
+	}
+	s_free(&ws_omark);
+	ws_omk = -1;
+	ws_oopen = ws_ogone = 0;
+}
+
+/* Whether a field's value may be sent: no line break, which would start another field. */
+int ws_fieldok(const char *p)
+{
+	return !strpbrk(p, "\r\n");
+}
+
+/* webserve send [-i ID] [-e NAME] DATA: one event on the stream this function opened: 0, or 1 once the stream is over. */
+int ws_ssend(int ac, char **av)
+{
+	const char *id = 0, *nm = 0, *d, *e;
+	str o;
+	int i;
+
+	for (i = 2; i + 1 < ac && av[i][0] == '-'; i += 2) {
+		if (!strcmp(av[i], "-i"))
+			id = av[i + 1];
+		else if (!strcmp(av[i], "-e"))
+			nm = av[i + 1];
+		else
+			break;
+	}
+	if (i + 1 != ac) {
+		lg(HIBR_LERR, "usage: webserve send [-i ID] [-e NAME] DATA");
+		return 2;
+	}
+	if ((id && !ws_fieldok(id)) || (nm && (!*nm || strpbrk(nm, " \t\r\n")))) {
+		lg(HIBR_LERR, "webserve send: an id holds no line break, and a name is one word");
+		return 2;
+	}
+	if (!ws_oopen) {
+		lg(HIBR_LERR, "webserve send: no stream is open: webserve open first, in the route's function");
+		return 2;
+	}
+	if (ws_ogone || ws_head || ws_sover(ws_oep)) {
+		ws_ogone = 1;
+		return HIBR_FAIL;
+	}
+	s_init(&o);
+	if (id)
+		s_fmt(&o, "id: %s\n", id);
+	if (nm)
+		s_fmt(&o, "event: %s\n", nm);
+	for (d = av[i];; d = e + (e[0] == '\r' && e[1] == '\n' ? 2 : 1)) {
+		e = d + strcspn(d, "\r\n");
+		s_cat(&o, "data: ");
+		s_add(&o, d, (size_t)(e - d));
+		s_ch(&o, '\n');
+		if (!*e)
+			break;
+	}
+	s_ch(&o, '\n');
+	if (ws_sput(o.p, o.n) < 0)
+		ws_ogone = 1;
+	else
+		ws_olast = ws_ms();
+	s_free(&o);
+	return ws_ogone ? HIBR_FAIL : HIBR_OK;
+}
+
+/* webserve wait SECONDS [-f FD]: wait on the stream this function opened, sending a beat when one is due: 0 when the time is up or FD can be read, 1 once the stream is over. */
+int ws_swait(int ac, char **av)
+{
+	struct pollfd pf[2];
+	long end, now, left, beat;
+	char *x;
+	int fd = -1, pr, n;
+	char b[256];
+	ssize_t got;
+
+	if ((ac != 3 && ac != 5) || (ac == 5 && strcmp(av[3], "-f"))) {
+		lg(HIBR_LERR, "usage: webserve wait SECONDS [-f FD]");
+		return 2;
+	}
+	end = strtol(av[2], &x, 10);
+	if (*x || end < 0) {
+		lg(HIBR_LERR, "webserve wait: %s is not a number of seconds", av[2]);
+		return 2;
+	}
+	if (ac == 5) {
+		fd = (int)strtol(av[4], &x, 10);
+		if (*x || fd < 0) {
+			lg(HIBR_LERR, "webserve wait: %s is not a descriptor", av[4]);
+			return 2;
+		}
+	}
+	if (!ws_oopen) {
+		lg(HIBR_LERR, "webserve wait: no stream is open: webserve open first, in the route's function");
+		return 2;
+	}
+	end = ws_ms() + end * 1000;
+	beat = ws_lim[WS_LBEAT] * 1000;
+	while (!ws_ogone && !ws_head) {
+		if (ws_sover(ws_oep)) {
+			ws_ogone = 1;
+			break;
+		}
+		now = ws_ms();
+		if (now - ws_olast >= beat) {
+			if (ws_sput(": \n\n", strlen(": \n\n")) < 0) {
+				ws_ogone = 1;
+				break;
+			}
+			ws_olast = now;
+		}
+		if (now >= end)
+			return HIBR_OK;
+		left = end - now;
+		if (left > ws_olast + beat - now)
+			left = ws_olast + beat - now;
+		if (left > 1000)
+			left = 1000;
+		pf[0].fd = 0;
+		pf[0].events = POLLIN;
+		pf[1].fd = fd;
+		pf[1].events = POLLIN;
+		n = fd >= 0 ? 2 : 1;
+		pr = poll(pf, n, (int)(left > 0 ? left : 0));
+		if (pr < 0 && errno != EINTR)
+			break;
+		if (pr > 0 && (pf[0].revents & (POLLIN | POLLHUP | POLLERR))) {
+			got = recv(0, b, sizeof b, MSG_DONTWAIT);
+			if (got == 0 || (got < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
+				lg(HIBR_LDBG, "webserve: a fed stream's reader went away");
+				ws_ogone = 1;
+				break;
+			}
+		}
+		if (n == 2 && pr > 0 && (pf[1].revents & (POLLIN | POLLHUP | POLLERR)))
+			return HIBR_OK;
+	}
+	ws_ogone = 1;
+	return HIBR_FAIL;
+}
+
 int ws_stream(sh *s, int ac, char **av)
 {
 	vec names = { 0, 0, 0 };
 	const char *sid;
-	str mark, hd;
+	str mark;
 	ws_flw w;
-	long all, mine, ep, last;
+	long ep, last;
 	int i, lk, mk = -1, nfy = -1, gone = 0, pr, reset;
 	char b[HIBR_IOCH];
 	struct pollfd pf[2];
@@ -602,62 +904,16 @@ int ws_stream(sh *s, int ac, char **av)
 			return 2;
 		}
 	}
-	if (!ws_curq || ws_sent) {
-		lg(HIBR_LERR, "webserve stream: only a route's function answers with a stream, once");
-		v_free(&names);
-		return HIBR_FAIL;
-	}
-	if (!ws_edir) {
-		lg(HIBR_LERR, "webserve stream: no events folder: webserve events DIR first");
-		ws_fail(s, 500, "no events here", 0);
-		v_free(&names);
-		return HIBR_FAIL;
-	}
-	sid = ws_cure && ws_cure->file ? strrchr(ws_cure->file, '/') : 0;
-	sid = sid ? sid + 1 : "open";
-	lk = ws_elock();
+	lk = ws_sslot(s, "stream", 0, &mark, &mk, &ep);
 	if (lk < 0) {
-		ws_fail(s, 503, "the events folder cannot be locked", 0);
 		v_free(&names);
-		return HIBR_FAIL;
+		return lk == -2 ? HIBR_OK : HIBR_FAIL;
 	}
-	ws_scount(sid, &all, &mine);
-	if (all >= ws_lim[WS_LSTREAMS] || mine >= ws_lim[WS_LSESSSTREAMS]) {
-		close(lk);
-		lg(HIBR_LINF, "webserve: a stream refused, %ld open in all and %ld for this session", all, mine);
-		ws_fail(s, all >= ws_lim[WS_LSTREAMS] ? 503 : 429, "too many streams are open", 0);
-		v_free(&names);
-		return HIBR_OK;
-	}
-	ws_epath(&mark, "streams");
-	s_fmt(&mark, "/%s.%ld", sid, (long)getpid());
-	mk = open(mark.p, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-	if (mk >= 0)
-		flock(mk, LOCK_EX);
-	ep = ws_epoch();
+	sid = "";
 	w.names = &names;
 	reset = ws_resume(&w, ws_hdr(ws_curq, "last-event-id"));
 	close(lk);
-	fflush(stdout);
-	ws_sent = 1;
-	s_init(&hd);
-	s_cat(&hd, "HTTP/1.1 200 OK\r\n"
-		   "Content-Type: text/event-stream; charset=utf-8\r\n"
-		   "Cache-Control: no-store\r\n"
-		   "X-Accel-Buffering: no\r\n"
-		   "X-Content-Type-Options: nosniff\r\n"
-		   "Connection: close\r\n\r\n");
-	if (!ws_head) {
-		s_fmt(&hd, "retry: %ld\n\n", (long)WS_RETRYMS);
-		if (reset)
-			s_cat(&hd, "event: reset\ndata: \n\n");
-	}
-#ifdef SO_NOSIGPIPE
-	i = 1;
-	setsockopt(1, SOL_SOCKET, SO_NOSIGPIPE, &i, sizeof i);
-#endif
-	gone = ws_sput(hd.p, hd.n) < 0 || ws_head;
-	s_free(&hd);
+	gone = ws_shead(0, reset);
 #ifdef __linux__
 	if (!gone)
 		nfy = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
@@ -670,7 +926,7 @@ int ws_stream(sh *s, int ac, char **av)
 			inotify_add_watch(nfy, ws_sdir, IN_DELETE | IN_MOVED_FROM);
 	}
 #endif
-	lg(HIBR_LDBG, "webserve: a stream opened for %s, from %ld.%ld", sid, w.gen, w.off);
+	lg(HIBR_LDBG, "webserve: a stream opened, from %ld.%ld%s", w.gen, w.off, sid);
 	last = ws_ms();
 	while (!gone) {
 		if (ws_follow(&w) < 0)
@@ -692,19 +948,8 @@ int ws_stream(sh *s, int ac, char **av)
 		if (nfy >= 0 && pr > 0 && (pf[1].revents & POLLIN))
 			while (read(nfy, b, sizeof b) > 0)
 				;
-		if (ws_epoch() != ep) {
-			lg(HIBR_LINF, "webserve: the streams were told to end; this one goes");
+		if (ws_sover(ep))
 			break;
-		}
-		if (!ws_salive()) {
-			lg(HIBR_LINF, "webserve: a stream's session ended, and so does the stream");
-			ws_sput("event: expired\ndata: \n\n", strlen("event: expired\ndata: \n\n"));
-			break;
-		}
-		if (ws_srvpid && kill((pid_t)ws_srvpid, 0) < 0 && errno == ESRCH) {
-			lg(HIBR_LINF, "webserve: the server that opened this stream has gone; so does the stream");
-			break;
-		}
 		if (ws_ms() - last >= ws_lim[WS_LBEAT] * 1000) {
 			if (ws_sput(": \n\n", strlen(": \n\n")) < 0)
 				break;

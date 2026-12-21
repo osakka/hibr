@@ -102,6 +102,47 @@ webserve on POST /post post
 webserve static /static "$D/static"
 feed() { webserve stream; }
 webserve on GET /feed feed
+mmap() {
+  declare -gA M=()
+  M["title"]=t; M["raw"]=r
+  M["items"]["0"]["name"]=a; M["items"]["0"]["n"]=1
+}
+hdrs() { declare -gA M=(); M["n"]=1; webserve json M -s 200 -H 'Worca-Position: 42' -H 'Retry-After:   5'; }
+hbad() {
+  local r=""
+  declare -gA M=()
+  webserve json M -H $'X-A: 1\r\nSet-Cookie: e=1' 2> /dev/null && r+=a
+  webserve json M -H 'Content-Length: 5' 2> /dev/null && r+=b
+  webserve json M -H 'Bad Name: x' 2> /dev/null && r+=c
+  webserve json M -H 'set-cookie: e=2' 2> /dev/null && r+=d
+  webserve reply 200 "sent:[$r]"
+}
+herr() { webserve error 429 "slow down" -H 'Retry-After: 7'; }
+hcc() { webserve reply 200 x -H 'cache-control: max-age=5'; }
+hpage() { mmap; webserve page "$D/t/m.html" M -H 'X-Page: 1'; }
+fed() {
+  local k=${WS["query"]["k"]-a} n=${WS["header"]["last-event-id"]-0} i f
+  webserve open -H "Worca-Position: 7" -k "$k" || return 0
+  webserve send -i $'9\nevent: x' bad 2> /dev/null
+  echo "injected $?" >> "$D/fedlog"
+  for ((i = n + 1; i <= n + 3; i++)); do
+    webserve send -i "$i" -e fact $'a\nb\rc' || return 0
+  done
+  if [ -n "${WS["query"]["fifo"]-}" ]; then
+    exec {f}<> "$D/fifo"
+    webserve wait 30 -f "$f"
+    echo "woke $?" >> "$D/fedlog"
+    webserve send -e woke x || return 0
+  fi
+  while webserve wait 30; do :; done
+  echo "ended $k" >> "$D/fedlog"
+}
+webserve on GET /h/hdrs hdrs -a -o
+webserve on GET /h/bad hbad -o
+webserve on GET /h/err herr -a -o
+webserve on GET /h/cc hcc -o
+webserve on GET /h/page hpage -o
+webserve on GET /fed fed -a -o
 webserve on GET /feed/staff feed -g staff
 webserve events "$D/ev$TIGHT"
 if [ "$TIGHT" = c ]; then
@@ -109,6 +150,8 @@ if [ "$TIGHT" = c ]; then
 elif [ "$TIGHT" = s ]; then
   webserve limit sessionstreams 2; webserve limit streams 4; webserve limit slow 500
   webserve limit beat 1; webserve limit eventlog 4096
+elif [ "$TIGHT" = f ]; then
+  webserve limit sessionstreams 2; webserve limit beat 1
 elif [ "$TIGHT" = t ]; then
   webserve limit head 512; webserve limit body 64; webserve limit secs 1
   webserve limit idle 2; webserve limit sessions 2
@@ -925,9 +968,91 @@ try:
     rc2, out2, err2 = hb("webserve stream")
     check("an event's name is one word, and a stream is only a route's answer", rc == 2 and rc2 != 0, (err, err2))
 
+    # Headers a route adds (-H), and a stream the app feeds itself (webserve
+    # open, send and wait: Gitea #736, for worcad), on a server of their own.
+    FP = freeport()
+    start(FP, "f")
+    EVF = os.path.join(D, "evf")
+    st, hd, bd = raw(FP, b"GET /h/hdrs HTTP/1.1\r\nHost: t\r\n\r\n")
+    check("-H adds a route's own headers to its answer, the value trimmed as HTTP trims it",
+          st == 200 and hdr(hd, "worca-position") == ["42"] and hdr(hd, "retry-after") == ["5"] and '"n":"1"' in bd,
+          (st, hd, bd))
+    st, hd, bd = raw(FP, b"GET /h/bad HTTP/1.1\r\nHost: t\r\n\r\n")
+    check("a header with a line break, one webserve writes itself, or a name that is not a token is refused, and nothing is sent",
+          st == 200 and bd == "sent:[]" and not hdr(hd, "set-cookie") and hdr(hd, "content-length") != ["5"],
+          (st, hd, bd))
+    st, hd, bd = raw(FP, b"GET /h/err HTTP/1.1\r\nHost: t\r\n\r\n")
+    s0 = socket.create_connection(("127.0.0.1", FP), 5)
+    s0.sendall(b"GET /h/err HTTP/1.1\r\nHost: t\r\n\r\n")
+    line = s0.recv(200).split(b"\r\n")[0]
+    s0.close()
+    check("webserve error takes -H too, and 429 says Too Many Requests",
+          st == 429 and hdr(hd, "retry-after") == ["7"] and json.loads(bd) == {"error": "slow down"}
+          and line == b"HTTP/1.1 429 Too Many Requests", (st, hd, bd, line))
+    st, hd, bd = raw(FP, b"GET /h/cc HTTP/1.1\r\nHost: t\r\n\r\n")
+    check("a Cache-Control given in any case replaces the default rather than being sent beside it",
+          hdr(hd, "cache-control") == ["max-age=5"], hd)
+    st, hd, bd = raw(FP, b"GET /h/page HTTP/1.1\r\nHost: t\r\n\r\n")
+    check("webserve page takes -H", st == 200 and hdr(hd, "x-page") == ["1"], (st, hd))
+
+    FLOG = os.path.join(D, "fedlog")
+    f1 = Stream(FP, "/fed?k=t1")
+    facts = f1.wait("fact", 5, 3)
+    check("webserve open answers a stream with the route's headers, and send writes each event with the app's own id",
+          f1.status == 200 and b"text/event-stream" in f1.head and b"Worca-Position: 7" in f1.head
+          and [e.get("id") for e in facts] == ["1", "2", "3"] and all(e["data"] == "a\nb\nc" for e in facts),
+          (f1.status, f1.head, facts))
+    check("an id with a line break is refused rather than sent, so no field can be injected",
+          b"event: x" not in f1.buf and "injected 2" in open(FLOG).read(), (f1.buf[:300], open(FLOG).read()))
+    f2 = Stream(FP, "/fed?k=t2", last="5")
+    got = f2.wait("fact", 5, 3)
+    check("Last-Event-ID reaches the route as sent, so it resumes from the app's own position",
+          [e.get("id") for e in got] == ["6", "7", "8"], got)
+    b0 = f1.buf.count(b": \n\n")
+    f1.until(lambda: f1.buf.count(b": \n\n") >= b0 + 2, 5)
+    check("webserve wait sends a beat when one is due (a second here)", f1.buf.count(b": \n\n") >= b0 + 2,
+          f1.buf[-100:])
+    f3 = Stream(FP, "/fed?k=t1")
+    f3b = Stream(FP, "/fed?k=t1")
+    check("streams are counted by the app's key: past two for one key the next is refused with 429",
+          f3.status == 200 and f3b.status == 429 and f2.status == 200, (f3.status, f3b.status, f2.status))
+    f3b.close()
+    f3.close()
+    f2.close()
+    end = time.time() + 5
+    while "ended t2" not in open(FLOG).read() and time.time() < end:
+        time.sleep(0.05)
+    check("when the reader goes, webserve wait fails, so the app's loop ends",
+          "ended t2" in open(FLOG).read(), open(FLOG).read())
+    os.mkfifo(os.path.join(D, "fifo"))
+    f4 = Stream(FP, "/fed?k=t3&fifo=1")
+    f4.wait("fact", 5, 3)
+    early = f4.wait("woke", 1.5)
+    t0 = time.time()
+    fw = os.open(os.path.join(D, "fifo"), os.O_WRONLY | os.O_NONBLOCK)
+    os.write(fw, b"x")
+    woke = f4.wait("woke", 5)
+    took = time.time() - t0
+    os.close(fw)
+    check("webserve wait -f returns as soon as its descriptor can be read, not before",
+          not early and woke and took < 2 and "woke 0" in open(FLOG).read(), (early, woke, took))
+    st = raw(FP, b"HEAD /fed?k=t4 HTTP/1.1\r\nHost: t\r\n\r\n", 5)
+    check("a HEAD of a fed stream answers the headers and ends", st[0] == 200 and not st[2], st)
+    rc = subprocess.run([sx.HIBR, "-c", 'mod load "$1/webserve.so"; webserve events "$2"; webserve streams end', "x", MODS, EVF],
+                        capture_output=True, text=True, timeout=20).returncode
+    check("webserve streams end ends a fed stream too", rc == 0 and f1.gone(5) and f4.gone(5),
+          (rc, f1.closed, f4.closed))
+    end = time.time() + 5
+    while marks(EVF) and time.time() < end:
+        time.sleep(0.05)
+    check("and a fed stream leaves no mark behind", marks(EVF) == [], marks(EVF))
+    rc, out, err = hb("webserve send x")
+    rc2, out2, err2 = hb("webserve open")
+    check("send needs an open stream, and open is only a route's answer", rc == 2 and rc2 != 0, (err, err2))
+
 finally:
     for p in PROCS:
         p.kill()
         p.wait()
 
-report(92)
+report(108)
