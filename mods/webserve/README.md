@@ -73,14 +73,17 @@ location or type holding a line break is refused rather than sent.
 `-H 'Name: value'`, as many as needed, adds a header of the route's own
 (Gitea #736): `webserve json M -H "Worca-Position: $p"`, `webserve error
 429 "slow down" -H 'Retry-After: 30'`. The name must be an HTTP token and the
-value may hold no line break or other control character; the spaces around
+value may hold no line break or other control character; the blanks around
 the value are trimmed, as HTTP trims them. A header webserve writes itself
 is refused rather than sent twice -- `Content-Length`, `Content-Type` (that
-is `-t`), `Location` (`-l`), `Connection`, `Transfer-Encoding` and
-`Set-Cookie`, which is the session's -- except `Cache-Control`, which
-replaces the default `no-store` in whatever case it is written. A refused
-header sends nothing: the verb fails with status 2, so the function can
-still answer.
+is `-t`), `Location` (`-l`), `Connection`, `Transfer-Encoding`,
+`Set-Cookie` (the session's), `X-Content-Type-Options`, `X-Frame-Options`
+and `Referrer-Policy` -- except `Cache-Control`, which replaces the default
+`no-store` in whatever case it is written. A `Content-Security-Policy` of
+the route's own is sent beside webserve's `frame-ancestors 'none'`, since a
+browser enforces both and a second policy can only narrow the first. A
+refused header sends nothing: the verb fails with status 2, so the function
+can still answer.
 `webserve escape TEXT` escapes text for HTML, binding it with `:=`.
 
 ## Templates
@@ -295,12 +298,16 @@ own -- feeds a stream itself instead (Gitea #736):
 
 ```text
 facts() {
-  local pos=${WS["header"]["last-event-id"]-0} id kind data
+  local pos=${WS["header"]["last-event-id"]-0} id kind data n
+  h := pg connect ... || return 0
+  pg listen "$h" facts
+  fd := pg fd "$h"
   webserve open -k "$client" -H "Worca-Position: $pos" || return 0
   while :; do
-    # each fact after pos, in order, into id, kind and data
+    while n := pg notice "$h" -t 0; do :; done
+    # each fact after pos, in order, into id, kind and data; pos moves on
     webserve send -i "$id" -e "$kind" "$data" || return 0
-    webserve wait 15 -f "$pgfd" || return 0
+    webserve wait 15 -f "$fd" || return 0
   done
 }
 webserve on GET /v1/events facts -a -o
@@ -310,8 +317,11 @@ webserve on GET /v1/events facts -a -o
   with `text/event-stream` and the route's own headers, once, from its
   function. It is counted against `streams`, and against `sessionstreams`
   by the session's own key, or by KEY for a client the app logs in itself
-  (letters, digits, `.`, `-` and `_`, up to 64): a bearer token's holder,
-  say. It needs the events folder, which is where streams are counted.
+  (letters, digits, `-` and `_`, up to 64): a bearer token's holder, say.
+  A KEY is counted apart from every session and from streams opened with
+  none. It needs the events folder, which is where streams are counted.
+  `-H` takes the same headers as an answer, less `Cache-Control` and
+  `X-Accel-Buffering`, which a stream must keep.
 - **`webserve send [-i ID] [-e NAME] DATA`** writes one event. The id is the
   app's, sent exactly as given, and comes back as `Last-Event-ID`
   (`WS["header"]["last-event-id"]`) when the reader reconnects; an id with a
@@ -324,7 +334,11 @@ webserve on GET /v1/events facts -a -o
   due: status 0 when the time is up, or as soon as FD can be read --
   `pg listen` and `pg fd` make that a PostgreSQL notice -- and 1 once the
   stream is over: the reader gone, `webserve streams end`, the server gone,
-  or the session's end.
+  or the session's end; 2 for a descriptor that is not open. A notice the
+  wait woke for is still to be taken with `pg notice -t 0`, as the example
+  does; one that came in with a query's answer is held by the connection
+  and does not wake it, so take the notices before reading what they
+  announce.
 
 Nothing writes to the connection but these, so the `slow` bound, the beat
 and the ends apply to every stream alike. A HEAD gets the headers, and

@@ -58,12 +58,14 @@ int ws_hdrok(const char *p)
 	return 1;
 }
 
-/* Add one "Name: value" a route asked for with -H to a block of header lines: 0, or -1 for one that cannot be sent or that webserve writes itself. */
-int ws_hadd(str *ex, const char *h)
+/* Add one "Name: value" a route asked for with -H to a block of header lines, its value trimmed: 0, or -1 for one that cannot be sent or that webserve writes itself (a stream's Cache-Control too). */
+int ws_hadd(str *ex, const char *h, int stream)
 {
 	static const char *own[] = { "content-length", "content-type", "location",
-				     "connection", "transfer-encoding", "set-cookie", 0 };
-	const char *c = strchr(h, ':'), *v, *p;
+				     "connection", "transfer-encoding", "set-cookie",
+				     "x-content-type-options", "x-frame-options",
+				     "referrer-policy", "cache-control", "x-accel-buffering", 0 };
+	const char *c = strchr(h, ':'), *v, *p, *e;
 	size_t n;
 	int i;
 
@@ -78,7 +80,7 @@ int ws_hadd(str *ex, const char *h)
 			return -1;
 		}
 	for (i = 0; own[i]; i++)
-		if (strlen(own[i]) == n && !strncasecmp(h, own[i], n)) {
+		if (strlen(own[i]) == n && !strncasecmp(h, own[i], n) && (stream || i < 9)) {
 			lg(HIBR_LERR, "webserve: -H: %.*s is written by webserve itself%s", (int)n, h,
 			   i == 1 ? "; -t sets it" : i == 2 ? "; -l sets it" : "");
 			return -1;
@@ -90,8 +92,13 @@ int ws_hadd(str *ex, const char *h)
 		lg(HIBR_LERR, "webserve: -H: the value of %.*s holds a line break or a control character", (int)n, h);
 		return -1;
 	}
+	e = v + strlen(v);
+	while (e > v && (e[-1] == ' ' || e[-1] == '\t'))
+		e--;
 	s_add(ex, h, n);
-	s_fmt(ex, ": %s\r\n", v);
+	s_cat(ex, ": ");
+	s_add(ex, v, (size_t)(e - v));
+	s_cat(ex, "\r\n");
 	return 0;
 }
 
@@ -788,7 +795,7 @@ int ws_opts(char **av, int ac, int i, int *status, const char **loc,
 		else if (!strcmp(av[i], "-t") && i + 1 < ac)
 			*type = av[++i];
 		else if (!strcmp(av[i], "-H") && i + 1 < ac) {
-			if (ws_hadd(ex, av[++i]) < 0)
+			if (ws_hadd(ex, av[++i], 0) < 0)
 				return 2;
 		} else {
 			lg(HIBR_LERR, "webserve: %s is not an option here", av[i]);
@@ -930,7 +937,7 @@ int ws_errverb(sh *s, int ac, char **av)
 			s_free(&ex);
 			return 2;
 		}
-		if (ws_hadd(&ex, av[i + 1]) < 0) {
+		if (ws_hadd(&ex, av[i + 1], 0) < 0) {
 			s_free(&ex);
 			return 2;
 		}

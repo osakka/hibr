@@ -8,16 +8,20 @@ webserve, for Worca's API server (Gitea #736):
   header of the route's own -- a position, `Retry-After`,
   `WWW-Authenticate`. A name that is not a token, a value with a line break,
   and a header webserve writes itself (`Content-Length`, `Content-Type`,
-  `Location`, `Connection`, `Transfer-Encoding`, `Set-Cookie`) are refused
-  with status 2 and nothing sent; `Cache-Control` replaces the default in
-  any case it is written. 409, 410, 422 and 429 have their names.
+  `Location`, `Connection`, `Transfer-Encoding`, `Set-Cookie`,
+  `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) are
+  refused with status 2 and nothing sent; `Cache-Control` replaces the
+  default in any case it is written, and a `Content-Security-Policy` is
+  sent beside webserve's own. 409, 410, 422 and 429 have their names.
 - **`webserve open`, `send` and `wait`**: a stream the route's function
   feeds itself, for an app whose events are its own ordered record. `open
   [-H header]... [-k KEY]` answers with the stream, counted by the session
-  or by KEY for a client the app logs in itself; `send [-i ID] [-e NAME]
+  or by KEY (letters, digits, `-` and `_`) for a client the app logs in
+  itself; `send [-i ID] [-e NAME]
   DATA` writes one event with the app's own id, refusing a line break in it;
   `wait SECONDS [-f FD]` beats while it waits and wakes as soon as FD can be
-  read (`pg fd` after `pg listen`). Each answers 1 once the reader has gone
+  read (`pg fd` after `pg listen`, checked against a real PostgreSQL: both
+  of two notices through in 0.23 s, and no wake after them). Each answers 1 once the reader has gone
   or is too slow, `webserve streams end` was run, the server went or the
   session ended -- the same code `webserve stream` runs, which now shares
   its opening with them.

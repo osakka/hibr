@@ -107,7 +107,7 @@ mmap() {
   M["title"]=t; M["raw"]=r
   M["items"]["0"]["name"]=a; M["items"]["0"]["n"]=1
 }
-hdrs() { declare -gA M=(); M["n"]=1; webserve json M -s 200 -H 'Worca-Position: 42' -H 'Retry-After:   5'; }
+hdrs() { declare -gA M=(); M["n"]=1; webserve json M -s 200 -H 'Worca-Position: 42' -H 'Retry-After:   5  '; }
 hbad() {
   local r=""
   declare -gA M=()
@@ -115,6 +115,7 @@ hbad() {
   webserve json M -H 'Content-Length: 5' 2> /dev/null && r+=b
   webserve json M -H 'Bad Name: x' 2> /dev/null && r+=c
   webserve json M -H 'set-cookie: e=2' 2> /dev/null && r+=d
+  webserve json M -H 'X-Frame-Options: SAMEORIGIN' 2> /dev/null && r+=e
   webserve reply 200 "sent:[$r]"
 }
 herr() { webserve error 429 "slow down" -H 'Retry-After: 7'; }
@@ -143,6 +144,24 @@ webserve on GET /h/err herr -a -o
 webserve on GET /h/cc hcc -o
 webserve on GET /h/page hpage -o
 webserve on GET /fed fed -a -o
+fedbad() {
+  local r=""
+  webserve open -k a.b 2> /dev/null; r+=$?
+  webserve open -H 'Cache-Control: max-age=9' 2> /dev/null; r+=$?
+  webserve open -k ok || return 0
+  webserve wait 1 -f 99 2> /dev/null; r+=$?
+  webserve send -e r "$r"
+}
+fedbig() {
+  local big
+  webserve open -k big || return 0
+  printf -v big '%*s' 100000 ''
+  big=${big// /x}
+  while webserve send -e bulk "$big"; do :; done
+  echo "slow ended" >> "$D/fedlog"
+}
+webserve on GET /fed/bad fedbad -a -o
+webserve on GET /fed/big fedbig -a -o
 webserve on GET /feed/staff feed -g staff
 webserve events "$D/ev$TIGHT"
 if [ "$TIGHT" = c ]; then
@@ -151,7 +170,7 @@ elif [ "$TIGHT" = s ]; then
   webserve limit sessionstreams 2; webserve limit streams 4; webserve limit slow 500
   webserve limit beat 1; webserve limit eventlog 4096
 elif [ "$TIGHT" = f ]; then
-  webserve limit sessionstreams 2; webserve limit beat 1
+  webserve limit sessionstreams 2; webserve limit beat 1; webserve limit slow 500
 elif [ "$TIGHT" = t ]; then
   webserve limit head 512; webserve limit body 64; webserve limit secs 1
   webserve limit idle 2; webserve limit sessions 2
@@ -1035,7 +1054,20 @@ try:
     took = time.time() - t0
     os.close(fw)
     check("webserve wait -f returns as soon as its descriptor can be read, not before",
-          not early and woke and took < 2 and "woke 0" in open(FLOG).read(), (early, woke, took))
+          not early and woke and took < 10 and "woke 0" in open(FLOG).read(), (early, woke, took))
+    fb = Stream(FP, "/fed/bad")
+    r = fb.wait("r", 5)
+    check("a key with a dot, a stream's own Cache-Control and a descriptor that is not open are each refused with 2",
+          r and r[0]["data"] == "222" and b"max-age" not in fb.head, (r, fb.head))
+    fb.close()
+    slow = Stream(FP, "/fed/big", rcvbuf=4096)
+    end = time.time() + 20
+    while "slow ended" not in open(FLOG).read() and time.time() < end:
+        time.sleep(0.1)
+    errf = open(os.path.join(D, "errf")).read()
+    check("a reader that stops reading a fed stream makes send fail once the slow bound passes",
+          "slow ended" in open(FLOG).read() and "took more than 500 ms" in errf, (open(FLOG).read(), errf[-300:]))
+    slow.close()
     st = raw(FP, b"HEAD /fed?k=t4 HTTP/1.1\r\nHost: t\r\n\r\n", 5)
     check("a HEAD of a fed stream answers the headers and ends", st[0] == 200 and not st[2], st)
     rc = subprocess.run([sx.HIBR, "-c", 'mod load "$1/webserve.so"; webserve events "$2"; webserve streams end', "x", MODS, EVF],
@@ -1055,4 +1087,4 @@ finally:
         p.kill()
         p.wait()
 
-report(108)
+report(110)

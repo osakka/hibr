@@ -581,7 +581,6 @@ int ws_resume(ws_flw *w, const char *lid)
 	return 1;
 }
 
-/* webserve stream [-e NAME]...: answer this request with an event stream that stays open, sending each event the log gets that this session may see. */
 /* Take a stream's place: the events folder locked, the streams counted for KEY (the session's, else the app's, else "open"), and this one's mark made and held. The lock's descriptor, for the caller to close; -1 when it failed, -2 when it was refused; both answered. */
 int ws_sslot(sh *s, const char *verb, const char *key, str *mark, int *mk, long *ep)
 {
@@ -675,20 +674,19 @@ int ws_sover(long ep)
 	return 0;
 }
 
-/* The stream a route's function feeds itself (webserve open): its mark, the epoch it opened in, when it last wrote, and whether it is over. */
 int ws_omk = -1, ws_oopen, ws_ogone;
 long ws_oep, ws_olast;
 str ws_omark;
 
-/* Whether a stream key may name a mark file: letters, digits, dot, dash and underscore, not starting with a dot. */
+/* Whether a stream key may name a mark file: letters, digits, dash and underscore, up to 64 -- no dot, which ends a mark's key. */
 int ws_keyok(const char *k)
 {
 	const char *p;
 
-	if (!*k || *k == '.' || strlen(k) > 64)
+	if (!*k || strlen(k) > 64)
 		return 0;
 	for (p = k; *p; p++)
-		if (!(isalnum((unsigned char)*p) || *p == '.' || *p == '-' || *p == '_'))
+		if (!(isalnum((unsigned char)*p) || *p == '-' || *p == '_'))
 			return 0;
 	return 1;
 }
@@ -696,11 +694,12 @@ int ws_keyok(const char *k)
 /* webserve open [-H header]... [-k KEY]: answer the route's request with a stream its function feeds with webserve send. */
 int ws_open(sh *s, int ac, char **av)
 {
-	str ex;
+	str ex, kk;
 	const char *key = 0;
 	int i, lk;
 
 	s_init(&ex);
+	s_init(&kk);
 	for (i = 2; i < ac; i += 2) {
 		if (i + 1 >= ac || (strcmp(av[i], "-H") && strcmp(av[i], "-k"))) {
 			lg(HIBR_LERR, "usage: webserve open [-H header]... [-k KEY]");
@@ -709,18 +708,24 @@ int ws_open(sh *s, int ac, char **av)
 		}
 		if (!strcmp(av[i], "-k")) {
 			if (!ws_keyok(av[i + 1])) {
-				lg(HIBR_LERR, "webserve open: a key is letters, digits, '.', '-' and '_', up to 64: %s", av[i + 1]);
+				lg(HIBR_LERR, "webserve open: a key is letters, digits, '-' and '_', up to 64: %s", av[i + 1]);
 				s_free(&ex);
+				s_free(&kk);
 				return 2;
 			}
-			key = av[i + 1];
-		} else if (ws_hadd(&ex, av[i + 1]) < 0) {
+			s_free(&kk);
+			s_init(&kk);
+			s_fmt(&kk, "k-%s", av[i + 1]);
+			key = kk.p;
+		} else if (ws_hadd(&ex, av[i + 1], 1) < 0) {
 			s_free(&ex);
+			s_free(&kk);
 			return 2;
 		}
 	}
 	s_init(&ws_omark);
 	lk = ws_sslot(s, "open", key, &ws_omark, &ws_omk, &ws_oep);
+	s_free(&kk);
 	if (lk < 0) {
 		s_free(&ex);
 		s_free(&ws_omark);
@@ -815,7 +820,7 @@ int ws_swait(int ac, char **av)
 	long end, now, left, beat;
 	char *x;
 	int fd = -1, pr, n;
-	char b[256];
+	char b[HIBR_IOCH];
 	ssize_t got;
 
 	if ((ac != 3 && ac != 5) || (ac == 5 && strcmp(av[3], "-f"))) {
@@ -829,8 +834,8 @@ int ws_swait(int ac, char **av)
 	}
 	if (ac == 5) {
 		fd = (int)strtol(av[4], &x, 10);
-		if (*x || fd < 0) {
-			lg(HIBR_LERR, "webserve wait: %s is not a descriptor", av[4]);
+		if (*x || fd < 0 || fcntl(fd, F_GETFD) < 0) {
+			lg(HIBR_LERR, "webserve wait: %s is not an open descriptor", av[4]);
 			return 2;
 		}
 	}
@@ -876,6 +881,10 @@ int ws_swait(int ac, char **av)
 				break;
 			}
 		}
+		if (n == 2 && pr > 0 && (pf[1].revents & POLLNVAL)) {
+			lg(HIBR_LERR, "webserve wait: descriptor %d was closed while it was waited on", fd);
+			return 2;
+		}
 		if (n == 2 && pr > 0 && (pf[1].revents & (POLLIN | POLLHUP | POLLERR)))
 			return HIBR_OK;
 	}
@@ -883,10 +892,10 @@ int ws_swait(int ac, char **av)
 	return HIBR_FAIL;
 }
 
+/* webserve stream [-e NAME]...: answer this request with an event stream that stays open, sending each event the log gets that this session may see. */
 int ws_stream(sh *s, int ac, char **av)
 {
 	vec names = { 0, 0, 0 };
-	const char *sid;
 	str mark;
 	ws_flw w;
 	long ep, last;
@@ -909,7 +918,6 @@ int ws_stream(sh *s, int ac, char **av)
 		v_free(&names);
 		return lk == -2 ? HIBR_OK : HIBR_FAIL;
 	}
-	sid = "";
 	w.names = &names;
 	reset = ws_resume(&w, ws_hdr(ws_curq, "last-event-id"));
 	close(lk);
@@ -926,7 +934,7 @@ int ws_stream(sh *s, int ac, char **av)
 			inotify_add_watch(nfy, ws_sdir, IN_DELETE | IN_MOVED_FROM);
 	}
 #endif
-	lg(HIBR_LDBG, "webserve: a stream opened, from %ld.%ld%s", w.gen, w.off, sid);
+	lg(HIBR_LDBG, "webserve: a stream opened, from %ld.%ld", w.gen, w.off);
 	last = ws_ms();
 	while (!gone) {
 		if (ws_follow(&w) < 0)

@@ -116,7 +116,7 @@ int ws_open(sh *s, int ac, char **av);
 int ws_ssend(int ac, char **av);
 int ws_swait(int ac, char **av);
 void ws_oclose(void);
-int ws_hadd(str *ex, const char *h);
+int ws_hadd(str *ex, const char *h, int stream);
 int ws_send(int status, const char *type, const char *body, size_t n,
 	    const char *extra);
 const char *ws_why(int status);
