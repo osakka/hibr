@@ -829,9 +829,10 @@ syntax error. It also catches `for f in $(ls)`, `[ $x = y ]`, `unset
 `f` never calls `ret` (`bind-no-ret`), and, in a desktop app, a `$( )`, a
 backquote or a `<( )` inside a callback the desktop runs between frames
 (`callback-forks`; a `# fork: reason` comment on the line says why it is
-cheap there). It does not yet catch JSON built from strings, `$( )`
-around a builtin, or a predicate that ends on a bare test under `set -e`:
-those are yours to look for.
+cheap there), and under `set -e` a function called as a condition that
+can end on a bare test or call (`predicate-errexit`), as long as it is
+defined in the same file. It does not yet catch JSON built from strings or
+`$( )` around a builtin: those are yours to look for.
 
 ## A dry run
 

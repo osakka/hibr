@@ -927,11 +927,14 @@ with `--agent` each finding is a line of JSON keyed `warning`. The rules:
 | `bind-no-ret` | `x := f`, where `f` is defined in the file and never calls `ret`: that binds nothing, as a program that prints nothing does; end `f` with `ret VALUE`, or `ret -k` to pass on what its last command left |
 | `bare-key` | `${m[row]}` with `row` never assigned, on an array this file makes without `-A` |
 | `callback-forks` | a `$( )`, a backquote or a `<( )` inside a function the desktop calls between frames -- one ending `_draw`, `_dirty`, `_idle`, `_key`, `_click`, `_mouse`, `_wheel`, `_paste`, `_copy`, `_cut` or `_scroll`, a ticker the file registers with `dt_ticker`, or anything in the file those call. `$(< file)` starts nothing and is let through, and so is a line carrying a `# fork: reason` comment saying why the fork is cheap there |
+| `predicate-errexit` | under `set -e` (or `-e` on the `#!` line), a function of this file called as a condition -- `if f`, `while f`, `f \|\| …`, `f && …`, `! f`, `if v := f` -- whose body can end on a command that fails: a `[[ ]]`, `[`, `test`, `false`, a call to a function or a program. hibr's errexit reaches into the function however the call is tested ([0002](adr/0002-errexit-is-scoped.md)), so a "no" there stops the script; end it with `\|\| return 1`. `(( ))`, `let`, `return` and the other builtins are let through, and each function is named once, at its first such call |
 
 The rules live in a module, `lint`, loaded only by `--explain`, so running a
-script never pays for them. bash's `set -e`-inside-a-condition trap is not a
-rule, because hibr's errexit already reaches into those functions -- see
-[0002](adr/0002-errexit-is-scoped.md).
+script never pays for them. bash's own `set -e`-inside-a-condition trap --
+a failure there being ignored -- is not a rule, because hibr's errexit
+already reaches into those functions; `predicate-errexit` is the other side
+of that choice, the function that meant to answer no.
+A predicate defined in another file, read with `.`, is out of its reach.
 
 ## Where to go next
 

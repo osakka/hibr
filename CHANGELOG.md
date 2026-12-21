@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.99.606
+
+`hibr --explain` names a predicate that a "no" would end the script with
+(Gitea #737). Under `set -e`, or `-e` on the `#!` line, a function of the
+same file called as a condition -- `if f`, `while f`, `f || ...`,
+`f && ...`, `! f`, `if v := f` -- whose body can end on a command that
+fails (`[[ ]]`, `[`, `test`, `false`, a call to a function or a program) is
+reported as `predicate-errexit`, with the line it is tested on: hibr's
+errexit reaches into the function however the call is tested (ADR 0002),
+so such a function stops the script instead of answering no. End it with
+`|| return 1`. `(( ))`, `let`, `return` and the other builtins are let
+through, each function is named once, and every branch of an `if` or a
+`case` it ends on is looked at. Each shape it flags was run and stops the
+script; each it lets through was run and does not. hibr's own 232 scripts,
+its tools, the catalogue's apps and pbr have no findings. Two agents
+writing from the guide met this trap, the second in Worca's worcad; the
+guide no longer lists it as one `--explain` misses.
+
 ## 0.99.605
 
 webserve, for Worca's API server (Gitea #736):

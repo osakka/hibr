@@ -321,7 +321,9 @@ lists every one, file by file:
 - **`lint`** holds the rules behind `hibr --explain`; it adds no builtin and
   offers **lint**. Among them: `bind-no-ret`, a function bound with `:=` that
   never calls `ret` (0.99.368), and `callback-forks`, a `$( )`, a backquote
-  or a `<( )` in a function the desktop calls back (0.99.400) -- see
+  or a `<( )` in a function the desktop calls back (0.99.400), and
+  `predicate-errexit`, a function called as a condition under `set -e` that
+  can end on a command that fails (0.99.606) -- see
   [the language](language.md).
 - **`darwin`** (macOS only) gives `cpu` and `mem` from the kernel's own
   counters, with no fork.

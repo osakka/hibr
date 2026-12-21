@@ -82,6 +82,46 @@ tk() {
 dt_ticker tk
 EOF
 "$h" --explain cb.sh 2>&1 | sed 's/^hibr: [^:]*:/hibr: cb.sh:/'
+echo "--- a predicate under set -e"
+cat > pe.sh <<'EOF'
+set -e
+fn s() { [[ $x == y ]]; }
+s || echo no
+fn t() { [ "$x" = y ]; }
+if t; then :; fi
+fn u() { false; }
+! u
+fn v() { s; }
+while v; do :; done
+fn w() { grep -q x /etc/hostname; }
+w && echo yes
+fn br() {
+	if [[ $x ]]; then
+		return 0
+	else
+		test -n "$y"
+	fi
+}
+br || :
+fn bnd() { [[ $x ]]; }
+if r := bnd; then :; fi
+fn twice() { false; }
+twice || :
+twice || :
+fn ok1() { [[ $x == y ]] || return 1; }
+ok1 || echo no
+fn ok2() { (( x > 1 )); }
+ok2 || echo no
+fn ok3() { echo hi; }
+ok3 || echo no
+fn ok4() { [[ $x == y ]]; }
+ok4
+EOF
+"$h" --explain pe.sh 2>&1 | sed 's/^hibr: [^:]*:/hibr: pe.sh:/' | grep -v bind-no-ret
+printf 'fn s() { [[ $x == y ]]; }\ns || echo no\n' > pn.sh
+"$h" --explain pn.sh; echo "without set -e: $?"
+printf '#!/usr/bin/hibr -e\nfn s() { [[ $x == y ]]; }\ns || echo no\n' > ps.sh
+"$h" --explain ps.sh 2>&1 | sed 's/^hibr: [^:]*:/hibr: ps.sh:/'
 
 # Both folders, since the products moved to programs/ (Gitea #252):
 # `find examples` alone would lint the nine samples and silently stop

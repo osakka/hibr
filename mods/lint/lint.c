@@ -22,6 +22,10 @@ typedef struct li {
 	/* Who calls whom by name inside this file, caller then callee, the
 	   function the scan is in, and every function a callback reaches. */
 	vec calls, reach;
+	/* Each function's definition (name, node), and each call of one made
+	   where its status is tested (name, the call's node), for
+	   predicate-errexit. */
+	vec defs, tested;
 	const char *scanfn;
 	void (*sink)(void *, unsigned, const char *, const char *);
 	void *sinkdata;
@@ -208,6 +212,8 @@ void li_scan(li *c, node *n)
 		return;
 	if (n->k == N_FUNC && n->s) {
 		v_add(&c->fns, n->s);
+		v_add(&c->defs, n->s);
+		v_add(&c->defs, n);
 		if (!li_hasret(n->r))
 			v_add(&c->noret, n->s);
 		for (pm = n->x; pm; pm = pm->x)
@@ -630,6 +636,10 @@ again:
 				    "a program that prints nothing does -- end it "
 				    "with `ret VALUE`, or `ret -k` to pass on what "
 				    "its last command left", cmd);
+		if (cmd && cond && li_has(&c->fns, cmd)) {
+			v_add(&c->tested, (void *)cmd);
+			v_add(&c->tested, n);
+		}
 		if (cmd) {
 			li_path(c, n, cmd);
 			li_test(c, n, cmd);
@@ -678,6 +688,9 @@ again:
 	case N_OR:
 		li_walk(c, n->l, 1);
 		li_walk(c, n->r, cond);
+		return;
+	case N_NOT:
+		li_walk(c, n->l, 1);
 		return;
 	case N_IF:
 	case N_WHILE:
@@ -730,6 +743,105 @@ again:
 	}
 }
 
+/* What a command a function ends on is, when it may fail and so stop a script under set -e: a test, false, a function of this file or a program. Arithmetic, return and the builtins that only report are left alone. */
+const char *li_mayfail(li *c, node *n)
+{
+	const char *cmd;
+
+	if (n->k == N_COND)
+		return "[[ ... ]]";
+	if (n->k != N_CMD || !(cmd = li_cmd(n)))
+		return 0;
+	if (!strcmp(cmd, "[") || !strcmp(cmd, "test") || !strcmp(cmd, "false"))
+		return cmd;
+	if (li_has(&c->fns, cmd) || !bi_find(cmd))
+		return cmd;
+	return 0;
+}
+
+/* Every command function fn's body can end on that may fail, each named against the tested call at. */
+void li_tail(li *c, node *n, const char *fn, node *at)
+{
+	const char *what;
+	node *cl;
+
+	while (n) {
+		switch (n->k) {
+		case N_SEQ:
+			n = n->r ? n->r : n->l;
+			continue;
+		case N_GRP:
+		case N_SUB:
+			n = n->l;
+			continue;
+		case N_IF:
+			li_tail(c, n->r, fn, at);
+			n = n->x;
+			continue;
+		case N_CASE:
+			for (cl = n->l; cl; cl = cl->x)
+				li_tail(c, cl->r, fn, at);
+			return;
+		case N_AND:
+		case N_OR:
+		case N_PIPE:
+			n = n->r;
+			continue;
+		default:
+			if ((what = li_mayfail(c, n)))
+				li_say(c, n, "predicate-errexit", "%s is called as "
+				       "a condition (line %u) and ends on %s; under "
+				       "set -e a command that fails inside a function "
+				       "stops the script however the call is tested, "
+				       "so a 'no' here ends it -- end the function "
+				       "with `|| return 1`", fn, at->ln, what);
+			return;
+		}
+	}
+}
+
+/* Under set -e, each function of this file that is called as a condition and can end on a command that fails: once a function, at its first such call. */
+void li_preds(li *c)
+{
+	vec done = { 0, 0, 0 };
+	size_t i, j;
+
+	if (!c->seterr)
+		return;
+	for (i = 0; i + 1 < c->tested.n; i += 2) {
+		const char *fn = c->tested.p[i];
+
+		if (li_has(&done, fn))
+			continue;
+		v_add(&done, (void *)fn);
+		for (j = 0; j + 1 < c->defs.n; j += 2)
+			if (!strcmp(c->defs.p[j], fn)) {
+				li_tail(c, ((node *)c->defs.p[j + 1])->r, fn, c->tested.p[i + 1]);
+				break;
+			}
+	}
+	v_free(&done);
+}
+
+/* Whether a script's #! line turns errexit on: a -e among its options. */
+int li_shebange(const char *src)
+{
+	const char *e, *p;
+
+	if (!src || strncmp(src, "#!", 2))
+		return 0;
+	e = strchr(src, '\n');
+	if (!e)
+		e = src + strlen(src);
+	for (p = src; p < e; p++)
+		if (p[0] == '-' && (p == src || p[-1] == ' ' || p[-1] == '\t') && p[1] != '-') {
+			for (p++; p < e && *p != ' ' && *p != '\t'; p++)
+				if (*p == 'e')
+					return 1;
+		}
+	return 0;
+}
+
 /* Explain a parsed script: every finding reported, and how many there were. */
 int li_collect(sh *s, node *n, const char *src, void (*sink)(void *, unsigned, const char *, const char *), void *data)
 {
@@ -741,8 +853,11 @@ int li_collect(sh *s, node *n, const char *src, void (*sink)(void *, unsigned, c
 	c.src = src;
 	c.sink = sink; c.sinkdata = data;
 	li_scan(&c, n);
+	if (li_shebange(src))
+		c.seterr = 1;
 	li_reach(&c);
 	li_walk(&c, n, 0);
+	li_preds(&c);
 	li_emit(&c);
 	for (i = 0; i < c.asg.n; i++)
 		free(c.asg.p[i]);
@@ -756,6 +871,8 @@ int li_collect(sh *s, node *n, const char *src, void (*sink)(void *, unsigned, c
 	v_free(&c.ticks);
 	v_free(&c.calls);
 	v_free(&c.reach);
+	v_free(&c.defs);
+	v_free(&c.tested);
 	for (i = 0; i < c.assoc.n; i++)
 		free(c.assoc.p[i]);
 	for (i = 0; i < c.arr.n; i++)

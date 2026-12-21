@@ -27,5 +27,16 @@ hibr: command line:1: unquoted-path: rm is handed $f unquoted: a blank or a * in
 --- a callback that starts a process
 hibr: cb.sh:2: callback-forks: x_draw runs inside a callback the desktop calls between frames, and this starts a process every time it does: nothing else on any display moves meanwhile. Run it as a job (dt_job) and read the result next frame, or say why it is cheap here with `# fork: reason` on the line
 hibr: cb.sh:11: callback-forks: tk runs inside a callback the desktop calls between frames, and this starts a process every time it does: nothing else on any display moves meanwhile. Run it as a job (dt_job) and read the result next frame, or say why it is cheap here with `# fork: reason` on the line
+--- a predicate under set -e
+hibr: pe.sh:2: predicate-errexit: s is called as a condition (line 3) and ends on [[ ... ]]; under set -e a command that fails inside a function stops the script however the call is tested, so a 'no' here ends it -- end the function with `|| return 1`
+hibr: pe.sh:4: predicate-errexit: t is called as a condition (line 5) and ends on [; under set -e a command that fails inside a function stops the script however the call is tested, so a 'no' here ends it -- end the function with `|| return 1`
+hibr: pe.sh:6: predicate-errexit: u is called as a condition (line 7) and ends on false; under set -e a command that fails inside a function stops the script however the call is tested, so a 'no' here ends it -- end the function with `|| return 1`
+hibr: pe.sh:8: predicate-errexit: v is called as a condition (line 9) and ends on s; under set -e a command that fails inside a function stops the script however the call is tested, so a 'no' here ends it -- end the function with `|| return 1`
+hibr: pe.sh:10: predicate-errexit: w is called as a condition (line 11) and ends on grep; under set -e a command that fails inside a function stops the script however the call is tested, so a 'no' here ends it -- end the function with `|| return 1`
+hibr: pe.sh:16: predicate-errexit: br is called as a condition (line 19) and ends on test; under set -e a command that fails inside a function stops the script however the call is tested, so a 'no' here ends it -- end the function with `|| return 1`
+hibr: pe.sh:20: predicate-errexit: bnd is called as a condition (line 21) and ends on [[ ... ]]; under set -e a command that fails inside a function stops the script however the call is tested, so a 'no' here ends it -- end the function with `|| return 1`
+hibr: pe.sh:22: predicate-errexit: twice is called as a condition (line 23) and ends on false; under set -e a command that fails inside a function stops the script however the call is tested, so a 'no' here ends it -- end the function with `|| return 1`
+without set -e: 0
+hibr: ps.sh:2: predicate-errexit: s is called as a condition (line 3) and ends on [[ ... ]]; under set -e a command that fails inside a function stops the script however the call is tested, so a 'no' here ends it -- end the function with `|| return 1`
 --- hibr's own examples are clean
 examples linted
