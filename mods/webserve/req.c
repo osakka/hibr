@@ -4,6 +4,7 @@
 #include <poll.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -16,8 +17,8 @@ long ws_ms(void)
 	return (long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
-/* Read what fd has into q->raw, waiting at most until q->end: 1 for bytes, 0 at the end, -1 for the deadline or an error. */
-int ws_more(ws_req *q, int fd)
+/* Read what fd has into b, waiting at most until q->end: 1 for bytes, 0 at the end, -1 for the deadline or an error. */
+int ws_more(ws_req *q, str *b, int fd)
 {
 	struct pollfd p;
 	long left;
@@ -37,8 +38,8 @@ int ws_more(ws_req *q, int fd)
 		}
 		if (!p.revents)
 			continue;
-		s_grow(&q->raw, 4096);
-		n = read(fd, q->raw.p + q->raw.n, 4096);
+		s_grow(b, 4096);
+		n = read(fd, b->p + b->n, 4096);
 		if (n < 0) {
 			if (errno == EINTR || errno == EAGAIN)
 				continue;
@@ -46,8 +47,8 @@ int ws_more(ws_req *q, int fd)
 		}
 		if (n == 0)
 			return 0;
-		q->raw.n += (size_t)n;
-		q->raw.p[q->raw.n] = 0;
+		b->n += (size_t)n;
+		b->p[b->n] = 0;
 		return 1;
 	}
 }
@@ -94,7 +95,7 @@ int ws_read(ws_req *q, int fd)
 	while (!(he = ws_headend(&q->raw))) {
 		if (q->raw.n > (size_t)ws_lim[0])
 			return 431;
-		r = ws_more(q, fd);
+		r = ws_more(q, &q->raw, fd);
 		if (r < 0)
 			return 408;
 		if (r == 0)
@@ -158,9 +159,23 @@ int ws_read(ws_req *q, int fd)
 		q->query = sp + 1;
 	} else
 		q->query = "";
+	/* What came with the head starts the body, in a buffer of its own:
+	   growing raw would move every field above out from under it. */
+	s_init(&q->bd);
+	s_add(&q->bd, q->raw.p + he, q->raw.n - he);
 	te = ws_hdr(q, "transfer-encoding");
-	if (te)
-		return 501;
+	if (te) {
+		if (strcasecmp(te, "chunked"))
+			return 501;
+		if (ws_hdr(q, "content-length"))
+			return 400;
+		r = ws_chunked(q, fd);
+		if (r)
+			return r;
+		q->body = q->bd.p ? q->bd.p : "";
+		q->blen = q->bd.n;
+		return 0;
+	}
 	cl = ws_hdr(q, "content-length");
 	blen = 0;
 	if (cl) {
@@ -173,16 +188,117 @@ int ws_read(ws_req *q, int fd)
 	}
 	if (blen > ws_lim[2])
 		return 413;
-	while (q->raw.n < he + (size_t)blen) {
-		r = ws_more(q, fd);
+	while (q->bd.n < (size_t)blen) {
+		r = ws_more(q, &q->bd, fd);
 		if (r < 0)
 			return 408;
 		if (r == 0)
 			return 400;
 	}
-	q->body = q->raw.p + he;
+	if (q->bd.p) {
+		q->bd.n = (size_t)blen;
+		q->bd.p[q->bd.n] = 0;
+	}
+	q->body = q->bd.p ? q->bd.p : "";
 	q->blen = (size_t)blen;
 	return 0;
+}
+
+/* A line of in from *pos, read until it is whole: its end (at the CR or LF), or -1 with the status in *st. */
+long ws_cline(ws_req *q, str *in, size_t *pos, int fd, int *st)
+{
+	char *nl;
+	int r;
+
+	for (;;) {
+		nl = in->n > *pos ? memchr(in->p + *pos, '\n', in->n - *pos) : 0;
+		if (nl)
+			break;
+		if (in->n - *pos > 4096) {
+			*st = 400;
+			return -1;
+		}
+		r = ws_more(q, in, fd);
+		if (r <= 0) {
+			*st = r < 0 ? 408 : 400;
+			return -1;
+		}
+	}
+	return (long)(nl - in->p);
+}
+
+/* A chunked body (RFC 9112 7.1), decoded into q->bd and held to the body limit: 0, or the status to refuse it with. */
+int ws_chunked(ws_req *q, int fd)
+{
+	str in, out;
+	size_t pos = 0, sz;
+	long e;
+	char *p;
+	int st = 0, r, dig;
+
+	in = q->bd;
+	s_init(&q->bd);
+	s_init(&out);
+	for (;;) {
+		e = ws_cline(q, &in, &pos, fd, &st);
+		if (e < 0)
+			break;
+		sz = 0;
+		dig = 0;
+		for (p = in.p + pos; p < in.p + e && isxdigit((unsigned char)*p); p++, dig++) {
+			if (sz > (size_t)ws_lim[2]) {
+				st = 413;
+				break;
+			}
+			sz = sz * 16 + (size_t)(isdigit((unsigned char)*p) ? *p - '0' : (tolower((unsigned char)*p) - 'a' + 10));
+		}
+		if (st)
+			break;
+		if (!dig || (p < in.p + e && *p != ';' && *p != '\r' && *p != ' ' && *p != '\t')) {
+			st = 400;
+			break;
+		}
+		pos = (size_t)e + 1;
+		if (!sz) {
+			/* Trailers, read and dropped, to the blank line. */
+			for (;;) {
+				e = ws_cline(q, &in, &pos, fd, &st);
+				if (e < 0)
+					break;
+				if ((size_t)e == pos || ((size_t)e == pos + 1 && in.p[pos] == '\r')) {
+					pos = (size_t)e + 1;
+					break;
+				}
+				pos = (size_t)e + 1;
+			}
+			break;
+		}
+		if (out.n + sz > (size_t)ws_lim[2]) {
+			st = 413;
+			break;
+		}
+		while (in.n < pos + sz + 2) {
+			r = ws_more(q, &in, fd);
+			if (r <= 0) {
+				st = r < 0 ? 408 : 400;
+				break;
+			}
+		}
+		if (st)
+			break;
+		s_add(&out, in.p + pos, sz);
+		pos += sz;
+		if (in.p[pos] == '\r')
+			pos++;
+		if (in.p[pos] != '\n') {
+			st = 400;
+			break;
+		}
+		pos++;
+	}
+	s_free(&in);
+	q->bd = out;
+	return st;
 }
 
 /* Free what a request holds; all but its target are in its raw text. */
@@ -191,6 +307,7 @@ void ws_reqfree(ws_req *q)
 	if (q->path && q->target != q->path)
 		free(q->target);
 	s_free(&q->raw);
+	s_free(&q->bd);
 	v_free(&q->hn);
 	v_free(&q->hv);
 }

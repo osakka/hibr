@@ -65,6 +65,8 @@ struct ws_req {
 	vec hn, hv;	/* header names (lower-cased) and values */
 	char *body;
 	size_t blen;
+	str bd;	/* the body, in a buffer of its own: raw is never grown once
+		   the head is taken apart, since every field points into it */
 	long end;	/* the deadline, in ms of CLOCK_MONOTONIC */
 };
 
@@ -100,6 +102,9 @@ extern int ws_sent, ws_head;
 /* req.c */
 long ws_ms(void);
 int ws_read(ws_req *q, int fd);
+int ws_chunked(ws_req *q, int fd);
+long ws_cline(ws_req *q, str *in, size_t *pos, int fd, int *st);
+int ws_more(ws_req *q, str *b, int fd);
 void ws_reqfree(ws_req *q);
 const char *ws_hdr(ws_req *q, const char *name);
 void ws_pctdec(const char *p, size_t n, int plus, str *o);

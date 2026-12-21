@@ -139,6 +139,8 @@ fed() {
   echo "ended $k" >> "$D/fedlog"
 }
 webserve on GET /h/hdrs hdrs -a -o
+blen() { local b=${WS["body"]-}; webserve reply 200 "len=${#b} ${WS["path"]} ${b:0:3}${b: -3}"; }
+webserve on POST /h/blen blen -o
 webserve on GET /h/bad hbad -o
 webserve on GET /h/err herr -a -o
 webserve on GET /h/cc hcc -o
@@ -448,8 +450,8 @@ try:
     check("a request head past the limit is a 431", st == 431, st)
     st, _, _ = raw(T, b"POST /post HTTP/1.1\r\nContent-Length: 65\r\n\r\n" + b"x" * 65)
     check("a body past the limit is a 413", st == 413, st)
-    st, _, _ = raw(T, b"POST /post HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")
-    check("a chunked body is not taken: 501", st == 501, st)
+    st, _, _ = raw(T, b"POST /post HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n41\r\n" + b"x" * 65 + b"\r\n0\r\n\r\n")
+    check("and a chunked one past it is a 413 too", st == 413, st)
     st, _, _ = raw(T, b"GARBAGE\r\n\r\n")
     check("a request line that is not one is a 400", st == 400, st)
     t0 = time.time()
@@ -1082,9 +1084,41 @@ try:
     rc2, out2, err2 = hb("webserve open")
     check("send needs an open stream, and open is only a route's answer", rc == 2 and rc2 != 0, (err, err2))
 
+    # A body that comes in many reads: the head's fields are not moved from
+    # under the route when the buffer grows (lab, 0.99.607).
+    s = socket.create_connection(("127.0.0.1", FP), 10)
+    big = b"a" + b"x" * 299998 + b"z"
+    s.sendall(b"POST /h/blen HTTP/1.1\r\nHost: t\r\nContent-Length: %d\r\n\r\n" % len(big))
+    for i in range(0, len(big), 3000):
+        s.sendall(big[i:i + 3000])
+        if i % 30000 == 0:
+            time.sleep(0.01)
+    out = b""
+    s.settimeout(10)
+    try:
+        while True:
+            d = s.recv(65536)
+            if not d:
+                break
+            out += d
+    except socket.timeout:
+        pass
+    s.close()
+    check("a body of 300 KB sent in pieces reaches its route whole",
+          b"len=300000 /h/blen axxxxz" in out, out[:200])
+    ch = b"".join(b"%x\r\n%s\r\n" % (len(c), c) for c in (b"ab", b"y" * 5000, b"cd")) + b"0\r\nX-T: 1\r\n\r\n"
+    st = raw(FP, b"POST /h/blen HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\n\r\n" + ch)
+    check("a chunked body is decoded, its trailers dropped",
+          st[0] == 200 and "len=5004 /h/blen abyycd" in st[2], st)
+    huge = b"100000\r\n" + b"q" * 0x100000 + b"\r\n" + b"1\r\nq\r\n0\r\n\r\n"
+    st = raw(FP, b"POST /h/blen HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: chunked\r\n\r\n" + huge)
+    st2 = raw(FP, b"POST /h/blen HTTP/1.1\r\nHost: t\r\nTransfer-Encoding: gzip\r\n\r\n")
+    check("past the body limit a chunked body is 413, and another coding 501",
+          st[0] == 413 and st2[0] == 501, (st[0], st2[0]))
+
 finally:
     for p in PROCS:
         p.kill()
         p.wait()
 
-report(110)
+report(113)

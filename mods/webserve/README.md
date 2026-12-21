@@ -219,7 +219,13 @@ refused by spending `logins` wrong passwords every `loginsecs`. The
 address count is larger on purpose: people behind one VPN gateway or NAT
 share it, and one person's mistypes must not refuse the rest.
 
-A chunked body is refused with 501; every answer closes its connection.
+A body is read whole before the route runs, `Content-Length` or chunked
+(trailers read and dropped), held to the `body` limit -- 413 past it --
+and kept apart from the request's head, so a body that comes in many reads
+reaches the route as it was sent (before 0.99.607 a body longer than the
+first read moved the head out from under the route, which then answered
+404 or 405). Any transfer coding but chunked is 501; every answer closes
+its connection.
 
 ## Static files
 
@@ -352,7 +358,7 @@ is not counted: its lock went with it.
 
 ## Not here
 
-Keep-alive, chunked uploads, file uploads, bearer
+Keep-alive, multipart file uploads, bearer
 tokens and PAM. A route marked `-o` can check a bearer token itself, from
 `WS["header"]["authorization"]`: it needs no login, and the form's token is
 asked for only when a session's cookie came with the request. Two things a script must know it is not given:

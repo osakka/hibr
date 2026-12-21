@@ -2,6 +2,17 @@
 
 ## 0.99.607
 
+**webserve: a request body longer than the first read reaches its route**
+(reported by Worca). The method, path, headers and query point into the
+buffer the request is read into, and reading more of a body grew that
+buffer -- which can move it -- so a body past the first read left the head
+pointing at freed memory: the route was not found (404), or the leftover's
+first bytes were read as a method (405). Over TLS a read is one record, so
+it showed from about 4 KB; plain from about 64 KB. The body now has a
+buffer of its own, checked at 300 KB sent in small pieces and, by hand, at
+every size to the 1 MB limit over plain and TLS. And a chunked body is
+taken, decoded and held to the same limit (413 past it), where it was 501.
+
 Switching windows and changing a shortcut, on Blit and any terminal that
 reports keys going up (the kitty keyboard protocol). **The switcher
 chooses the moment Super or Alt is let go**, as a desktop's switcher does:
