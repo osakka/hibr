@@ -213,7 +213,7 @@ void li_scan(li *c, node *n)
 	if (n->k == N_FUNC && n->s) {
 		v_add(&c->fns, n->s);
 		v_add(&c->defs, n->s);
-		v_add(&c->defs, n);
+		v_add(&c->defs, (void *)n);
 		if (!li_hasret(n->r))
 			v_add(&c->noret, n->s);
 		for (pm = n->x; pm; pm = pm->x)
@@ -638,7 +638,7 @@ again:
 				    "its last command left", cmd);
 		if (cmd && cond && li_has(&c->fns, cmd)) {
 			v_add(&c->tested, (void *)cmd);
-			v_add(&c->tested, n);
+			v_add(&c->tested, (void *)n);
 		}
 		if (cmd) {
 			li_path(c, n, cmd);
@@ -743,18 +743,43 @@ again:
 	}
 }
 
-/* What a command a function ends on is, when it may fail and so stop a script under set -e: a test, false, a function of this file or a program. Arithmetic, return and the builtins that only report are left alone. */
+/* Whether function fn of this file ends the script itself: its body's last command is exit or fail, as a die() helper's is. */
+int li_quits(li *c, const char *fn)
+{
+	size_t j;
+	node *b;
+	const char *cmd;
+
+	for (j = 0; j + 1 < c->defs.n; j += 2)
+		if (!strcmp(c->defs.p[j], fn)) {
+			b = ((node *)c->defs.p[j + 1])->r;
+			while (b && (b->k == N_GRP || b->k == N_SEQ))
+				b = b->k == N_GRP ? b->l : (b->r ? b->r : b->l);
+			cmd = b && b->k == N_CMD ? li_cmd(b) : 0;
+			return cmd && (!strcmp(cmd, "exit") || !strcmp(cmd, "fail"));
+		}
+	return 0;
+}
+
+/* What a command a function ends on is, when it may fail and so stop a script under set -e: a test, a builtin whose status is an answer, a function of this file or a program. (( )), return and the builtins that only say or set something are left alone. */
 const char *li_mayfail(li *c, node *n)
 {
+	static const char *ask[] = { "[", "test", "false", "command", "type",
+				     "hash", "match", "rsub", "read", "let",
+				     "getopts", "wait", "kill", "cd", "pushd",
+				     "popd", "json", "need", "mod", "source",
+				     ".", "shift", 0 };
 	const char *cmd;
 
 	if (n->k == N_COND)
 		return "[[ ... ]]";
 	if (n->k != N_CMD || !(cmd = li_cmd(n)))
 		return 0;
-	if (!strcmp(cmd, "[") || !strcmp(cmd, "test") || !strcmp(cmd, "false"))
+	if (li_in(cmd, ask))
 		return cmd;
-	if (li_has(&c->fns, cmd) || !bi_find(cmd))
+	if (li_has(&c->fns, cmd))
+		return li_quits(c, cmd) ? 0 : cmd;
+	if (!bi_find(cmd))
 		return cmd;
 	return 0;
 }

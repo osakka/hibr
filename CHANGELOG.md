@@ -6,17 +6,25 @@
 (Gitea #737). Under `set -e`, or `-e` on the `#!` line, a function of the
 same file called as a condition -- `if f`, `while f`, `f || ...`,
 `f && ...`, `! f`, `if v := f` -- whose body can end on a command that
-fails (`[[ ]]`, `[`, `test`, `false`, a call to a function or a program) is
-reported as `predicate-errexit`, with the line it is tested on: hibr's
-errexit reaches into the function however the call is tested (ADR 0002),
-so such a function stops the script instead of answering no. End it with
-`|| return 1`. `(( ))`, `let`, `return` and the other builtins are let
-through, each function is named once, and every branch of an `if` or a
-`case` it ends on is looked at. Each shape it flags was run and stops the
-script; each it lets through was run and does not. hibr's own 232 scripts,
-its tools, the catalogue's apps and pbr have no findings. Two agents
-writing from the guide met this trap, the second in Worca's worcad; the
-guide no longer lists it as one `--explain` misses.
+fails is reported as `predicate-errexit`, with the line it is tested on:
+hibr's errexit reaches into the function however the call is tested (ADR
+0002), so such a function stops the script instead of answering no. End it
+with `|| return 1`. What counts as failing was run, shape by shape, under
+`set -e` from inside a tested function: a `[[ ]]`, a program, a call to a
+function, and the builtins whose status is an answer -- `[`, `test`,
+`false`, `command`, `type`, `hash`, `match`, `rsub`, `read`, `let` (which,
+unlike `(( ))`, does stop a script), `getopts`, `wait`, `kill`, `cd`,
+`pushd`, `popd`, `json`, `need`, `mod`, `source`, `.` and `shift`. Let
+through, each run and reaching the end: `(( ))`, `return`, `ret`, `echo`,
+`printf`, `local`, `str`, `arr`, `mapfile`, `fail`, and a call to a
+function of the file that ends on `exit` or `fail`, as a `die` does. Each
+function is named once, and every branch of an `if` or a `case` it ends on
+is looked at. None of hibr's own scripts says `set -e`, so the tree's
+clean run shows only that the rule stays quiet without it; on Worca's
+worcad (`set -u -e`) it names one real case, `wd_start || { echo ...;
+exit 1; }` with `wd_start` ending on a call whose failure would stop the
+script before its message. Two agents writing from the guide met this
+trap; the guide no longer lists it as one `--explain` misses.
 
 ## 0.99.605
 

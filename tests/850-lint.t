@@ -108,6 +108,20 @@ if r := bnd; then :; fi
 fn twice() { false; }
 twice || :
 twice || :
+fn cs() {
+	case $x in
+	a) return 0 ;;
+	*) [[ -n $y ]] ;;
+	esac
+}
+cs || :
+fn un() { let 0; }
+until un; do :; done
+fn cv() { command -v jq > /dev/null; }
+cv || :
+fn die() { echo "$1" >&2; exit 1; }
+fn ok5() { [[ -f x ]] || die "no x"; }
+ok5 || :
 fn ok1() { [[ $x == y ]] || return 1; }
 ok1 || echo no
 fn ok2() { (( x > 1 )); }
