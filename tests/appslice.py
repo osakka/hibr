@@ -67,7 +67,7 @@ SUITES = {
                          "a session older than the desktop inside it (Gitea #174)"],
             "session": None,
         },
-        "plan": {"basics": 288, "windows": 309, "pictures": 225, "session": 332},
+        "plan": {"basics": 288, "windows": 311, "pictures": 225, "session": 332},
         "tail": "",
     },
 }

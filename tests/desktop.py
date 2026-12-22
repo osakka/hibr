@@ -3771,6 +3771,18 @@ sc = runlive(ONE, feed=[SSP, b"s", b"c", b"r", 0.3, press(at[0], at[1] + 8),
 check("a click on the search's field keeps it open", sc.find("/ scr") is not None, sc)
 sc = runlive(ONE, feed=[SSP, 0.3, press(ROWS - 2, 2), release(ROWS - 2, 2), 0.4])
 check("and one outside it shuts it", sc.find("Type to search") is None, sc)
+sc = runlive(ONE, feed=[SSP, b"s", b"c", b"r", 0.3, b"\x1b", 0.6])
+check("escape shuts the launcher, and leaves no menu open behind it",
+      sc.find("/ scr") is None and sc.find("Restart Desktop") is None and
+      sc.find("About This Computer") is None, sc)
+RANF = scratch("desktop-ran.txt")
+if os.path.exists(RANF):
+    os.unlink(RANF)
+sc = runlive(ONE + '\ndt_quit() { echo ran > %s; DT_QUIT=1; }' % RANF,
+             feed=[SSP, b"q", b"u", b"i", b"t", 0.3, b"\r", 0.6])
+check("and enter runs the first match", os.path.exists(RANF), sc)
+if os.path.exists(RANF):
+    os.unlink(RANF)
 # From the Menu Bar, the look it had before: hanging from the hibr menu.
 sc = runlive(ONE, feed=[SSP, b"s", b"c", b"r", 0.4], pre="DT_SEARCHLOOK=bar")
 at = sc.find("/ scr")
@@ -11171,4 +11183,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1151)
+report(1153)

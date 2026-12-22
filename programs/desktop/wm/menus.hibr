@@ -1740,10 +1740,17 @@ fn dt_mkey(k) {
 		dt_keyrep || dt_mclose
 		return 0
 	fi
-	# And Menu Bar's own chord or tap (a Super tap, F10) shuts the bar it
-	# opened; its plain key, Escape, already does below.
-	if ! dt_keyplain "$k" && dt_keyis menu "$k"; then
-		dt_keyrep || dt_mclose
+	# And a Super tap that is Menu Bar's shuts the bar it opened -- the tap
+	# alone, which never repeats: F10 held in a terminal that cannot mark a
+	# repeat would open and shut it in turn. Escape already shuts it below.
+	if [ "$k" = super ] && dt_keyis menu "$k"; then
+		dt_mclose
+		return 0
+	fi
+	# Next Keyboard while the search has the keyboard, so the language is
+	# chosen before typing rather than by closing the launcher first.
+	if [ "$MB_SON" = 1 ] && dt_keyis kbdnext "$k"; then
+		dt_has dt_kbnext && dt_kbnext
 		return 0
 	fi
 	# The search has the keyboard ahead of the menu's own keys: space,
@@ -1753,7 +1760,16 @@ fn dt_mkey(k) {
 	# input.hibr swallows whatever this does not take.
 	if [ "$MB_SON" = 1 ]; then
 		case $k in
-		escape) dt_mopen 0; return 0 ;;
+		# Escape goes back to the hibr menu the search was typed in, and
+		# shuts the launcher, which was opened on its own.
+		escape)
+			if [ "$MB_SLAUNCH" = 1 ]; then
+				dt_mclose
+			else
+				dt_mopen 0
+			fi
+			return 0
+			;;
 		enter)
 			# Not on a dim row -- Nothing matches, or Detach with no
 			# session -- which dt_mdo would close the menu for
