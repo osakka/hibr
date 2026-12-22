@@ -847,4 +847,43 @@ os.close(bfd)
 for f in (BFIFO, BUSY, bsess):
     if os.path.exists(f):
         os.unlink(f)
-report(36)
+# --- an app's own key, changed while its window is open ---------------------
+# Control Panel > Shortcuts changes DT_AKEY in the desktop (dt_keyset); the app
+# matches its keys in its own process (dt_akeyis), so the change has to reach
+# it there at once, not when its window is next opened.
+AKF = scratch("akt.hibr")
+open(AKF, "w").write("""strict
+app akt "keys" 1.0
+dt_app akt "Akt" 8 40
+dt_appaction akt ping "Ping" "alt-p"
+declare -g AKN=0
+fn akt_draw(int id, int h, int w, int row, int col) {
+	local k
+
+	k := dt_akeyof akt ping
+	console put -p "w$id" 1 1 "pings=$AKN key=$k   "
+}
+fn akt_key(int id, k) {
+	dt_akeyis akt ping "$k" && AKN=$((AKN + 1))
+	return 0
+}
+""")
+akt = session("akt", "dt_regload %s" % AKF)
+do(akt, "dt_new Akt 8 40 6 10 akt")
+akt.until("pings=0", 100)
+akt.send(b"\x1bp", settle=0.3)
+ak1 = akt.until("pings=1 key=alt-p", 60)
+do(akt, "dt_keyset act:akt:ping alt-j")
+ak2 = akt.until("key=alt-j", 60)
+akt.send(b"\x1bp", settle=0.3)
+akt.send(b"\x1bj", settle=0.3)
+akt.until("pings=2", 60)
+akt.collect(0.5)
+ak3 = akt.screen()
+check("an app's own key changed in Shortcuts while its window is open is the new "
+      "one there at once, and the old one no more",
+      ak1.find("pings=1 key=alt-p") is not None and ak2.find("pings=1 key=alt-j")
+      is not None and ak3.find("pings=2 key=alt-j") is not None, (ak1, ak2, ak3))
+akt.close()
+os.unlink(AKF)
+report(37)
