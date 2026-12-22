@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.99.614
+
+**A dimmed window's pictures dim with it** (the owner): a web page, a
+photograph, a program's own window, by the same percentage as the cells
+round them, under the one setting -- Control Panel > Windows > Dim Other
+Windows. Over each such window's pictures goes one of the desktop's own: a
+single pixel of the fade's colour, as opaque as the fade is strong, which the
+terminal stretches over them. It is in the window's own layer, so a window, a
+menu or a note in front covers it, and it moves with the window as its own
+placement and nothing more.
+
+**One that is playing stays bright.** Eight new frames within a second make a
+picture a film; a second with none, or fewer than four in one, and it is
+tinted again, without the desktop being woken for it. Drawn over, every frame
+is blended once more, which where the terminal draws with no graphics card
+costs more than the frame did. An app's frames go from its own process to
+hold and never past the desktop, so hold now says how many have come, at most
+eight times a second. Where the terminal draws sixels a picture stays as it
+is.
+
+A picture smaller than a display's share of it -- one pixel over a window
+across two displays -- was left off the display its first part was on; each
+now gets at least a pixel of it.
+
 ## 0.99.613
 
 **The menu bar opens on a tap of Super and on nothing else** (the owner).

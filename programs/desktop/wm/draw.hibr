@@ -698,7 +698,7 @@ fn dt_wintimed(...ids) {
 		slowest on "$DT_SLOWMS"
 		t0=${EPOCHREALTIME/./}
 		dt_win "$id"
-		[ "${DT_DIMWIN:-0}" = 0 ] || [ "$DT_WHY" = left ] || dt_fade "$id"
+		[ "${DT_DIMWIN:-0}$DT_FADEWAS" = 00 ] || [ "$DT_WHY" = left ] || dt_fade "$id"
 		[ "$DT_WHY" = left ] ||
 			DT_DRAWNR+=("${DT[$id]["row"]} ${DT[$id]["col"]} $((DT[$id]["h"] + 1)) $((DT[$id]["w"] + 2))")
 		[ "$id" = "$DT_INWIN" ] && [ "$DT_WHY" != left ] && DT_INDREW=1
@@ -708,7 +708,11 @@ fn dt_wintimed(...ids) {
 			DT_STAT["y:${ap:-bare}:$DT_WHY"]=$((${DT_STAT["y:${ap:-bare}:$DT_WHY"]:-0} + 1))
 	done
 	DT_CHROMEGWAS=$DT_CHROMEG
+	DT_FADEWAS=${DT_DIMWIN:-0}
 }
+# Dim Other Windows as the last frame had it: the frame that finds it turned
+# off, a whole one, says so of every window once (dt_fade).
+DT_FADEWAS=0
 # The theme's part of the frames as the last frame drew them.
 DT_CHROMEGWAS=
 

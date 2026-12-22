@@ -880,16 +880,21 @@ static unsigned cn_fade1(unsigned v, unsigned deflt, unsigned to, int pct)
    that is not the pane's to fade: only what is drawn in it is. A cell already faded
    is left as it is (CN_FADED), so this runs after a window is drawn, whole
    or in part, and costs what that drew. How many cells it faded. */
-int cn_fade(const cn_pane *p, int pct, unsigned to)
+int cn_fade(cn_pane *p, int pct, unsigned to)
 {
 	size_t i, at = cn_panes.n;
 	int r, c, n = 0, over, thru;
 	cn_cell *k;
 
-	if (pct <= 0 || cn_fitq() != HIBR_OK)
-		return 0;
 	if (to & DP_PAL)
 		to = DP_RGB | cn_rgbof(to);
+	if (p->fpct != pct || p->fto != to) {
+		p->fpct = pct;
+		p->fto = to;
+		cn_wrote++;
+	}
+	if (pct <= 0 || cn_fitq() != HIBR_OK)
+		return 0;
 	for (i = 0; i < cn_panes.n; i++)
 		if (cn_panes.p[i] == (void *)p)
 			at = i;
@@ -1843,6 +1848,12 @@ long cn_flush(void)
 	   each moves the cursor itself, so the pen and position are forgotten
 	   and the cursor below is placed outright. */
 	if (cn_imgn() && cn_imgsend(&b, 0)) {
+		cr = -9;
+		cc = -9;
+		cn_lset = 0;
+	}
+	/* And over a faded window's pictures, its tint (tint.c). */
+	if (cn_tintdo(&b)) {
 		cr = -9;
 		cc = -9;
 		cn_lset = 0;

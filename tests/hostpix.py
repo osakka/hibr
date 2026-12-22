@@ -854,8 +854,11 @@ open(PICAPP, "w").write(
     "fn picapp_draw(int id, int h, int w, int row, int col) {\n"
     "\t[ ! -e %s.slow ] || [ \"$h\" = 8 ] || sleep 1\n"
     "\tconsole put -p \"w$id\" 1 1 \"picture\"\n"
-    "\timg draw %s 2 1 $((h - 2)) 12 -m pixels -p \"w$id\"\n"
-    "}\n" % (os.path.join(D, "picapp-%d" % os.getpid()), P[2]))
+    "\tlocal p=%s\n"
+    "\t[ ! -e %s.play ] || { PK=$((1 - ${PK:-0})); [ \"$PK\" = 0 ] || p=%s; dt_want 40; }\n"
+    "\timg draw \"$p\" 2 1 $((h - 2)) 12 -m pixels -p \"w$id\"\n"
+    "}\nPK=0\n" % (os.path.join(D, "picapp-%d" % os.getpid()), P[2],
+                    os.path.join(D, "picapp-%d" % os.getpid()), P[1]))
 sessc = os.path.join(D, "sessC-%d.hibr" % os.getpid())
 open(sessc, "w").write(
     "%s. %s\n"
@@ -953,6 +956,45 @@ cdo("dt_resize $W 10 30")
 time.sleep(1.5 * SLOW)
 # Drawn again at another size, the picture is a new slot of its own.
 Ic = (apppic(lca) or [Ic])[-1]
+# Dim Other Windows: the window without the focus has its picture tinted, on
+# both displays (the console's tint.c); while it plays it has none, which the
+# desktop knows only from hold, its app's frames never passing its console;
+# and when it stops the tint is back. Focused, it has none.
+PLAY = os.path.join(D, "picapp-%d.play" % os.getpid())
+
+
+def veils(t, since):
+    """The tints t was sent after since, by id, and whether each has gone."""
+    cs = ctls(t, since)
+    return [(c["i"], bool(deleted(cs, c["i"], "I"))) for c in cs
+            if c.get("a") == "T" and c.get("f") == "32"
+            and (c.get("s"), c.get("v")) == ("1", "1")]
+
+
+c0, c1 = len(tc0.out), len(tc1.out)
+cdo("dt_new Other 6 20 14 40; DT_DIMWIN=30; dt_setwhole")
+wait(lambda: veils(tc0, c0), 5 * SLOW)
+time.sleep(0.5 * SLOW)
+va, vb = veils(tc0, c0), veils(tc1, c1)
+check("a window without the focus has its app's picture tinted, on both "
+      "displays", len(va) == 1 and va == vb and not va[0][1], (va, vb))
+open(PLAY, "w").close()
+cdo("dt_resize $W 10 31")
+got = wait(lambda: veils(tc0, c0)[0][1] if veils(tc0, c0) else 0, 8 * SLOW)
+time.sleep(1.0 * SLOW)
+va = veils(tc0, c0)
+check("playing, it is left bright, though its frames go from its app to hold "
+      "and not through the desktop", got and len(va) == 1, va)
+os.unlink(PLAY)
+got = wait(lambda: len(veils(tc0, c0)) == 2, 8 * SLOW)
+va = veils(tc0, c0)
+check("and stopped, it is tinted again", got and not va[1][1], va)
+cdo("dt_raise $W")
+wait(lambda: veils(tc0, c0)[-1][1], 5 * SLOW)
+va = veils(tc0, c0)
+check("and with the focus it is not", len(va) == 2 and va[1][1], va)
+cdo("DT_DIMWIN=0; dt_setwhole")
+time.sleep(0.5 * SLOW)
 c0 = len(tc0.out)
 cdo("dt_min $W")
 time.sleep(1.5 * SLOW)
@@ -1026,4 +1068,4 @@ check("outside a held session an app's picture is drawn as cells, and no "
       "picture is said to the desktop",
       any(l.startswith(b"r ") for l in recs) and not any(l.startswith(b"p ") for l in recs),
       recs[:8])
-report(46)
+report(50)

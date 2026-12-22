@@ -123,8 +123,10 @@ show the keys as they are on that screen.
 **The other windows can be dimmed**: Control Panel > Windows > Dim Other
 Windows fades every window without the focus, up to 60 percent, 0 being
 off. Never Dim on a window's own Window menu leaves that one alone -- a log
-or a chart watched while typing elsewhere. A film, a web page or a
-program's own window is a picture and keeps its colours.
+or a chart watched while typing elsewhere. A picture, a web page or a
+program's own window dims as much; a film keeps its colours while it plays,
+and dims a second after it stops. On a terminal that draws sixels every
+picture keeps its colours.
 
 **Where a new window goes** is Control Panel > Windows > Placement, on
 the display the mouse was last on (Gitea #509) -- the primary before the

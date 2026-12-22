@@ -406,6 +406,13 @@ void cn_dans(const char *line)
 		cn_rateline(line);
 		return;
 	}
+	/* New frames of an app's picture, which go from it to hold and never
+	   pass here (hold's apps.c). */
+	if (!strncmp(line, "FRAME new ", 10)) {
+		cid = strtoul(line + 10, &e, 10);
+		cn_imgframes((unsigned)cid, atoi(e));
+		return;
+	}
 	if (!rel && strncmp(line, "FRAME error ", 12) &&
 	    strncmp(line, "INPUT ok ", 9) && strncmp(line, "INPUT error ", 12))
 		return;
@@ -775,8 +782,10 @@ int cn_dframe(sh *s, unsigned sid, const unsigned char *h, size_t hn,
 	   sent this frame when it is placed again, under the same id. */
 	if (d->cid && cn_imgdmaid(sid) != d->cid)
 		d->cid = 0;
-	if (d->cid)
+	if (d->cid) {
 		cn_dsend(s, d);
+		cn_imgframes(d->cid, 1);
+	}
 	return 1;
 }
 

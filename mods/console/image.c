@@ -724,6 +724,49 @@ int cn_imgdmas(sh *s, const char *pane, int row, int col, int h, int w,
 	return 1;
 }
 
+/* The box a pane's own pictures under the cells fill, in screen cells; 0
+   with none a terminal keeps. One of its own size inside another counts by
+   the cells it reaches. */
+int cn_imgbox(const char *pane, int *row, int *col, int *h, int *w)
+{
+	int r1 = 0, c1 = 0, any = 0;
+	size_t i;
+
+	for (i = 0; i < cn_nimg; i++) {
+		cn_img *im = &cn_imgs[i];
+
+		if (!im->lo || im->al || !im->id || im->h < 1 || im->w < 1 ||
+		    !im->pane || strcmp(im->pane, pane))
+			continue;
+		if (!any || im->row < *row)
+			*row = im->row;
+		if (!any || im->col < *col)
+			*col = im->col;
+		if (!any || im->row + im->h > r1)
+			r1 = im->row + im->h;
+		if (!any || im->col + im->w > c1)
+			c1 = im->col + im->w;
+		any = 1;
+	}
+	if (!any)
+		return 0;
+	*h = r1 - *row;
+	*w = c1 - *col;
+	return 1;
+}
+
+/* The picture under a kitty id has n new frames. */
+void cn_imgframes(unsigned id, int n)
+{
+	size_t i;
+
+	for (i = 0; i < cn_nimg; i++)
+		if (id && cn_imgs[i].id == id && cn_imgs[i].pane) {
+			cn_tintframe(cn_imgs[i].pane, n);
+			return;
+		}
+}
+
 /* The kitty id a stream's picture has now, or 0 when it has none. */
 unsigned cn_imgdmaid(unsigned sid)
 {
@@ -762,6 +805,7 @@ void cn_imgdmadrop(unsigned sid)
 /* Drop every region: the screen is being left, or cleared outright. */
 void cn_imgclear(void)
 {
+	cn_tintclear();
 	while (cn_nimg)
 		cn_imgdrop(cn_nimg - 1);
 }
@@ -1340,6 +1384,8 @@ int cn_image(sh *s, const char *pane, int row, int col, int h, int w,
 			}
 			return 1;
 		}
+		if (lo && im->sum != sum)
+			cn_tintframe(pane, 1);
 		/* A different picture in the same rectangle takes a **new**
 		   id, and the one it replaces is deleted after it has gone
 		   out (cn_imgowelate). Keeping the id was tried first and

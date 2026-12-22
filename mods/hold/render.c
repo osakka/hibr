@@ -1245,6 +1245,23 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 					py1 = (int)by + (int)((long)(r1 - ir) * ph / irows);
 					px0 = (int)bx + (int)((long)(c0 - ic) * pw / icols);
 					px1 = (int)bx + (int)((long)(c1 - ic) * pw / icols);
+					/* At least a pixel of it either way: a
+					   picture of one pixel, stretched over a
+					   faded window's, came to none on the
+					   display with its first part, and that
+					   part stood bright (tint.c). */
+					if (py1 == py0) {
+						if (py1 < (int)by + ph)
+							py1++;
+						else
+							py0--;
+					}
+					if (px1 == px0) {
+						if (px1 < (int)bx + pw)
+							px1++;
+						else
+							px0--;
+					}
 				}
 				if (py1 <= py0 || px1 <= px0) {
 					hd_unshow(cn, id, out, nid, nhash, nlen,

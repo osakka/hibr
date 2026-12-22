@@ -182,6 +182,8 @@ open(prog2, "w").write(
     "  r=2; [ -f %(o)s.at ] && read -r r < %(o)s.at\n"
     "  console pane w2 $r 30 10 20\n"
     "  img draw %(g)s 1 1 6 12 -m pixels -p w2\n"
+    "  f=0; [ -f %(o)s.fade ] && f=40\n"
+    "  console fade w2 $f '#000000'\n"
     "  console flush\n"
     "  console key 300 > /dev/null\n"
     "done\n" % {"o": out2, "g": GRAD})
@@ -225,6 +227,34 @@ check("sent in the escape itself, a picture across the seam reaches both "
       k0[0].get("y") == "0" and k1[0].get("y") == k0[0].get("h")
       and int(k0[0].get("r", 0)) + int(k1[0].get("r", 0)) == 6
       and k0[0].get("m") == "1" and k0[1] > 1 and k0[1] == k1[1], (n0, n1))
+# And faded (mods/console/tint.c): the tint over it is one pixel stretched,
+# and each display is given that pixel over its own part of the picture. It
+# goes from both when the window has the focus again.
+
+
+def tinted(cs):
+    return [k for k in map(keys, cs) if k.get("a") == "T" and k.get("f") == "32"]
+
+
+c0, c1 = len(u0.out), len(u1.out)
+open(out2 + ".fade", "w").close()
+time.sleep(1.2 * SLOW)
+f0, f1 = tinted(ctl(u0, c0)), tinted(ctl(u1, c1))
+check("a faded window's tint is cut at the seam as its picture is, a pixel of "
+      "it on each display, over that display's part and above it",
+      len(f0) == 1 and len(f1) == 1 and
+      all(k.get("w", "1") == "1" and k.get("h", "1") == "1" and
+          k.get("x", "0") == "0" and k.get("y", "0") == "0" for k in f0 + f1) and
+      (f0[0]["r"], f1[0]["r"]) == (k0[0].get("r"), k1[0].get("r")) and
+      int(f0[0]["z"]) > int(k0[0]["z"]), (f0, f1, k0, k1))
+c0, c1 = len(u0.out), len(u1.out)
+os.unlink(out2 + ".fade")
+time.sleep(1.2 * SLOW)
+g0, g1 = [keys(c) for c in ctl(u0, c0)], [keys(c) for c in ctl(u1, c1)]
+check("and gone from both when it is not faded, its picture not sent again",
+      f0 and f1 and any(k.get("a") == "d" and k.get("i") == f0[0]["i"] for k in g0)
+      and any(k.get("a") == "d" and k.get("i") == f1[0]["i"] for k in g1)
+      and not any(k.get("a") == "T" for k in g0 + g1), (g0, g1))
 open(out2 + ".stop", "w").close()
 time.sleep(0.5)
 u1.quit(None, 0.3)
@@ -510,4 +540,4 @@ for t in fourt.values():
 subprocess.run([screen.HIBR, "-c", load("hold") + "hold kill %s" % gnm],
                env=dict(os.environ, **genv), capture_output=True)
 shutil.rmtree(D, True)
-report(19)
+report(21)

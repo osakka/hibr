@@ -7,7 +7,7 @@ console open, and its frames reach a stand-in Blit (frameserve.py) under the
 console's id: straight there when nothing is between, and through hold's
 server when the program is held. This box has no GPU, so a plane is a memfd:
 nothing on the way maps one, and the stand-in checks planes by size."""
-import json, os, shutil, socket, struct, subprocess, sys, tempfile, time
+import re, json, os, shutil, socket, struct, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
@@ -338,5 +338,53 @@ subprocess.run([screen.HIBR, "-c", load("hold") + "hold kill %s" % nm],
 for p in (ph, ph2):
     p.terminate()
     p.wait()
+# In a window faded for not having the focus (mods/console/tint.c): a still
+# frame is tinted; frames many to a second are a film, and the tint is off
+# before the next flush, which no frame brings; a second after the last it is
+# back. The program sleeps through all of it.
+pf, lgf, ef = blit("tint")
+outf = os.path.join(D, "tint")
+progf = prog(outf)
+pt = open(progf).read()
+open(progf, "w").write(pt.replace("  console flush\n  i=", '  console fade w1 40 "#000000"\n  console flush\n  i=')
+                       .replace("console key 3000", "console key 60000"))
+t = Term(progf, rows=24, cols=60, settle=1.0, cellw=8, cellh=16,
+         env=dict({"HIBR_GFX": "kitty", "TMPDIR": D}, **ef), caps=["kitty"])
+so = wait(lambda: sockof(outf))
+br = Bridge(*so)
+br.send()
+wait(lambda: frames(lgf))
+t.keys([b"z"])
+t.collect(0.5)
+
+
+def veils():
+    """The tints placed so far, by id, and whether each is gone."""
+    t.collect(0.2)
+    every = t.screen().apcall
+    ids = [re.search(r"i=(\d+)", a).group(1) for a in every
+           if "f=32" in a and "s=1," in a and "v=1," in a and "a=T" in a]
+    return [(k, any("a=d" in a and "i=%s" % k in a for a in every)) for k in ids]
+
+
+v0 = veils()
+check("a stream's still picture in a faded window is tinted", len(v0) == 1 and not v0[0][1], v0)
+l0 = int(info(outf).get("loops", 0))
+for _ in range(12):
+    br.send()
+    time.sleep(0.03)
+v1 = veils()
+check("playing, it is not: the tint goes with the frames", len(v1) == 1 and v1[0][1], v1)
+got = wait(lambda: len(veils()) == 2, 6 * SLOW)
+v2 = veils()
+check("and it is back once they stop, the program asleep all the while",
+      got and not v2[1][1] and int(info(outf).get("loops", 0)) == l0,
+      (v2, l0, info(outf)))
+open(outf + ".stop", "w").close()
+t.quit(b"z", 0.5)
+br.close()
+pf.terminate()
+pf.wait()
+
 shutil.rmtree(D, True)
-report(23)
+report(26)

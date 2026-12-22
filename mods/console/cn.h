@@ -120,6 +120,14 @@ struct cn_pane {
 	   a picture of its it did not place again is known to have gone
 	   (Gitea #346). */
 	int drawn;
+	/* How far it is faded, percent, and to what (`console fade`): its
+	   pictures are tinted as much (tint.c). And the frames they are
+	   getting: since when they are counted, how many, the last, and
+	   whether that makes a film of them, whose tint is held back. */
+	int fpct;
+	unsigned fto;
+	long long fsince, flast;
+	int fn, film, held;
 };
 
 /* A pane marked `top` is above everything, whatever the stack says: a cell
@@ -338,7 +346,14 @@ unsigned cn_rgbof(unsigned v);
 unsigned cn_opaque(int row, int col, unsigned bg);
 void cn_darken1(int row, int col, int h, int w, int pct, int once, int half);
 unsigned cn_mix(unsigned a, unsigned b, int pct);
-int cn_fade(const cn_pane *p, int pct, unsigned to);
+int cn_fade(cn_pane *p, int pct, unsigned to);
+void cn_imgframes(unsigned id, int n);
+int cn_imgbox(const char *pane, int *row, int *col, int *h, int *w);
+void cn_tintframe(const char *pane, int n);
+size_t cn_tintdo(str *b);
+long cn_tintwait(void);
+void cn_tintdue(void);
+void cn_tintclear(void);
 void cn_shadow(int row, int col, int h, int w, unsigned bits, unsigned ul,
 	       int r0, int c0, int r1, int c1, int inpane);
 void cn_tint(int row, int col, int h, int w, unsigned colour, int pct, int r0,

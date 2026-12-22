@@ -274,21 +274,82 @@ sc = run("console pane w1 5 10 8 20\n"
          "console flush\nconsole key 400\n" % GRAD)
 check("and past the pane's edge it is refused, not drawn outside it",
       not sc.images, sc.images)
-# A window without the focus is faded (console fade): its cells, and never
-# the picture in it, which stays placed and whole, its own cells untouched.
-FADE = ("console pane w1 5 10 8 20\nconsole pen \"#c8c8c8\" \"#646464\"\n"
-        "console fill -p w1 0 0 8 20 \" \"\nimg draw %s 1 1 4 8 -m pixels -p w1\n" % GRAD)
-for gfx in ("kitty", "sixel"):
-    plain = run(FADE + "console flush\nconsole key 400\n", gfx=gfx)
-    sc = run(FADE + ("console fade w1 50 \"#000000\"\nconsole flush\n") * 1 + "".join(
-        ["img draw %s 1 1 4 8 -m pixels -p w1\nconsole fade w1 50 \"#000000\"\nconsole flush\n" % GRAD] * 2)
-        + "console key 400\n", gfx=gfx)
-    check("%s: a faded pane's cells fade, once however often it is asked" % gfx,
-          bg(sc, 11, 25) == (50, 50, 50) and bg(plain, 11, 25) == (100, 100, 100),
-          (bg(sc, 11, 25), bg(plain, 11, 25)))
-    check("%s: and its picture is placed once and stays" % gfx,
-          len(sc.images) == len(plain.images) == 1 and
-          bg(sc, 7, 13) == bg(plain, 7, 13), (sc.images, bg(sc, 7, 13), bg(plain, 7, 13)))
+# A window without the focus is faded (console fade): its cells, once however
+# often it is asked, and over its picture, where the terminal keeps pictures,
+# one tint -- a pixel of the fade's colour, stretched over it -- in the gap
+# above its own layers and under the next window's (mods/console/tint.c).
+def pane2(fa, fb, at="5 10"):
+    """Two windows, each with a picture, faded fa and fb percent, flushed."""
+    return ("console pane w1 %s 8 20\nconsole pane w2 7 24 8 20\n"
+            "console pen \"#c8c8c8\" \"#646464\"\nconsole fill -p w1 0 0 8 20 \" \"\n"
+            "img draw %s 1 1 4 8 -m pixels -p w1\nconsole fill -p w2 0 0 8 20 \" \"\n"
+            "img draw %s 1 1 4 8 -m pixels -p w2\nconsole fade w1 %d \"#000000\"\n"
+            "console fade w2 %d \"#000000\"\nconsole flush\nconsole key 100\n" % (at, GRAD, FLAT, fa, fb))
+
+
+def keyof(c, k):
+    m = re.search(r"[,G]%s=(-?\d+)" % k, c)
+    return int(m.group(1)) if m else None
+
+
+def tints(sc):
+    """The tints placed, as sent: a one-pixel RGBA picture each."""
+    return [c for c in sc.apc if "f=32" in c and keyof(c, "s") == 1 and keyof(c, "v") == 1]
+
+
+def gone(sc, c):
+    return any("a=d" in d and keyof(d, "i") == keyof(c, "i") for d in sc.apc)
+
+
+HOLDON = "console key 300\n"
+sc = run(pane2(40, 0) * 3 + HOLDON)
+t = tints(sc)
+pics = [c for c in sc.apc if "a=T" in c and "f=24" in c]
+check("a faded window's picture gets one tint, placed once, over its cells",
+      len(t) == 1 and (keyof(t[0], "c"), keyof(t[0], "r")) == (8, 4), sc.apc)
+check("above its own picture and under the window's in front, all of them under the cells",
+      len(pics) == 2 and len(t) == 1 and
+      keyof(pics[0], "z") < keyof(t[0], "z") < keyof(pics[1], "z") < -1073741824, (pics, t))
+check("its cells fade once, however often it is asked", bg(sc, 11, 20) == (60, 60, 60) and
+      bg(sc, 13, 35) == (100, 100, 100), (bg(sc, 11, 20), bg(sc, 13, 35)))
+sc = run(pane2(0, 0) + HOLDON)
+check("and with no window faded there is none", tints(sc) == [], sc.apc)
+sc = run(pane2(40, 0) + pane2(0, 40) + HOLDON)
+t = tints(sc)
+check("the focus moving takes the tint off the one and puts one on the other",
+      len(t) == 2 and gone(sc, t[0]) and not gone(sc, t[1]) and
+      keyof(t[1], "z") > keyof(pics[1], "z"), sc.apc)
+sc = run(pane2(40, 0) + pane2(40, 0, "9 2") + HOLDON)
+t = tints(sc)
+mv = [c for c in sc.apc if t and "a=p" in c and keyof(c, "i") == keyof(t[0], "i")]
+check("a window moved takes its tint with it, the one picture placed again",
+      len(t) == 1 and len(mv) == 1 and not gone(sc, t[0]), sc.apc)
+sc = run(pane2(40, 0) + "console pane drop w1\nconsole flush\n" + HOLDON)
+t = tints(sc)
+check("and one closed leaves none behind", len(t) == 1 and gone(sc, t[0]), sc.apc)
+sc = run(pane2(40, 0) + pane2(20, 0) + HOLDON)
+t = tints(sc)
+check("another strength is another tint, the first gone", len(t) == 2 and gone(sc, t[0])
+      and not gone(sc, t[1]), sc.apc)
+sc = run(pane2(40, 0) + HOLDON, gfx="sixel")
+check("a terminal drawing sixels is sent none, its cells faded all the same",
+      not [c for c in sc.apc if "a=T" in c] and bg(sc, 11, 20) == (60, 60, 60), (sc.apc, bg(sc, 11, 20)))
+# A picture that plays is left bright: the frames come many to a second, its
+# tint goes with them, and is back a second after the last, from inside the
+# wait -- no flush, nothing of the script's.
+FILM = pane2(40, 0) + "for ((i = 0; i < 14; i++)); do\nimg draw $([ $((i %% 2)) = 0 ] && echo %s || echo %s) 1 1 4 8 -m pixels -p w1\nconsole flush\nconsole key 30\ndone\n" % (FLAT, GRAD)
+sc = run(FILM + "console key 300\n")
+t = tints(sc)
+check("a picture that plays loses its tint", len(t) == 1 and gone(sc, t[0]), (t, sc.apc[-6:]))
+SLOWED = "for ((i = 0; i < 8; i++)); do\nimg draw $([ $((i % 2)) = 0 ] && echo " + FLAT + " || echo " + GRAD + ") 1 1 4 8 -m pixels -p w1\nconsole flush\nconsole key 450\ndone\n"
+sc = run(FILM + SLOWED, settle=4.5)
+t = tints(sc)
+check("and one that only slows, to two frames a second, gets it back between them",
+      len(t) == 2 and gone(sc, t[0]) and not gone(sc, t[1]), (t, sc.apc[-6:]))
+sc = run(FILM + "console key 2500\n", settle=2.5)
+t = tints(sc)
+check("and has it again once it is still, the script not woken for it",
+      len(t) == 2 and gone(sc, t[0]) and not gone(sc, t[1]), (t, sc.apc[-6:]))
 
 sc = run("g := console gfx\nconsole put 0 0 \"[$g]\"\nconsole flush\n"
          "console key 400\n")
@@ -1414,4 +1475,4 @@ check("a picture in a top pane moves with it as a placement, never deleted or se
       and not [a for a in deletes(sc) if "d=A" not in a], (places(sc), mv, deletes(sc)))
 shutil.rmtree(D, True)
 
-report(130)
+report(138)
