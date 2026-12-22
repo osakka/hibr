@@ -23,7 +23,13 @@ search: set Menu Bar, Start Menu and Next Keyboard in Control Panel >
 Shortcuts to take the new ones.
 
 Control Panel > Shortcuts loses Use Super Instead of Alt and its opposite:
-every shortcut is set on its own row, with any modifier.
+every shortcut is set on its own row, with any modifier. `dt_keyswap`, the
+call those rows made, goes from the app interface with them.
+
+**A pane's icon in the Control Panel's list is in its row's own colour**
+(reported by the owner): Wiretap's, a Blit glyph with a blue of its own, was
+the one icon in the list that was not. It is drawn with Blit's icon pen
+(SGR 68:1), so it follows the row chosen too.
 
 ## 0.99.607
 

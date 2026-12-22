@@ -548,6 +548,8 @@ def nextver():
 # names another tag, or a row that did not change, fails as stale -- an
 # exception never outlives the break it admits (ADR 0050).
 BREAKS = {
+    "dt_keyswap": ("v0.99.607", "the Shortcuts pane's swap rows are gone (owner, 2026-12-21), and "
+                   "that pane, its only caller, changes with it"),
 }
 
 

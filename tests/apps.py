@@ -1192,6 +1192,18 @@ check("Shortcuts has no row swapping Alt and Super, and Menu Bar is a Super "
       "tap and F10, the search Super+Space",
       sc.find("Instead of") is None and "super f10 escape" in brow(sc, "Menu Bar")
       and "super-space" in brow(sc, "Start Menu"), sc)
+# A pane's icon is in its row's colour under Blit's glyphs, whose artwork
+# has colours of its own: Wiretap's tap was blue in a list of plain ones
+# (owner, 2026-12-22). The icon's cell alone asks for it.
+ICPEN = rb"\x1b\[0;68:1;[0-9;:]*m" + "▦".encode()
+sc = cprun([0.3], env={"DT_GLYPHSET": "blit"})
+check("under Blit's glyphs a pane's icon is drawn in its row's own colour, "
+      "and its name is not touched",
+      re.search(ICPEN, bytes(sc.out)) is not None and
+      re.search(rb"68:1;[0-9;:]*m ?Displays", bytes(sc.out)) is None, sc)
+sc = cprun([0.3])
+check("and under any other set nothing asks for it",
+      b"68:1" not in bytes(sc.out) and sc.find("Displays") is not None, sc)
 # The search's own pane (0.99.608): its look and where it opens.
 sc = cprun(reach("launchset", "Look") + [b"\x1b[C"])
 check("the Search pane's Look steps from Centred to From the Menu Bar",
@@ -7210,4 +7222,4 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(853)
+report(855)

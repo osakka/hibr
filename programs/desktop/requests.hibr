@@ -310,11 +310,6 @@ fn dt_hvdialog(mode) {
 	dt_rtsend tell dt_hvdialog "$mode"
 }
 
-# Told to the desktop, wm/vault.hibr.
-fn dt_hvfill(win = "") {
-	dt_rtsend tell dt_hvfill "$win"
-}
-
 # Asked of the desktop, wm/vault.hibr.
 fn dt_hvget(field, id) {
 	dt_rtsend ask dt_hvget "$field" "$id" && ret -k

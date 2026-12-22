@@ -8419,6 +8419,10 @@ def heldrun(feed, env):
                           % (load(MOD), WM, HELD)))
     t = Term(path, env=dict({"DT_SAVER": "clock"}, **env), rows=ROWS,
              cols=COLS, settle=0.5)
+    # Up before the first key, as run waits: under a gate's load the h was
+    # sent to a desktop not yet reading, lost, and the saver rightly came.
+    if not t.idle:
+        t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
     shots = []
     for f in feed:
         if isinstance(f, float):

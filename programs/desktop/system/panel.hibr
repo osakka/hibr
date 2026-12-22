@@ -18,7 +18,7 @@
 
 strict
 
-app panel "Control Panel, a picker of panes, and the window list" 1.5.1
+app panel "Control Panel, a picker of panes, and the window list" 1.5.2
 
 command -v dt_app > /dev/null && dt_app panel "Control Panel" 26 70 once "≡"
 
@@ -401,7 +401,12 @@ fn panel_draw(int id, int h, int w, int row, int col) {
 			t := str pad "$t" $((lw - 5 - iw))
 			t=${t:0:$((lw - 5 - iw))}
 			console put -p "w$id" "$r" $((lx + 2)) " "
+			# In the row's own colour, as every other pane's icon is:
+			# Blit's Wiretap tap came out in its artwork's blue, and
+			# stayed blue on the row chosen.
+			[ "$DT_GLYPHSET" = blit ] && console iconpen auto
 			console put -p "w$id" "$r" $((lx + 3)) "$ic"
+			console iconpen colour
 			console put -p "w$id" "$r" $((lx + 3 + iw)) " $t"
 			dt_wreg "$id" "$r" $((lx + 1)) $((lw - 1)) "pane:$i"
 			;;
