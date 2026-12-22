@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.99.610
+
+**The search is on Super+Escape, and Super+Space switches keyboards again**
+(the owner's choices). Menu Bar keeps its Super tap, F10 and Escape. As
+always, a settings file that holds a key keeps it.
+
+**The search has a See Through of its own** (Control Panel > Search), apart
+from the menu bar's, which it followed. As with the menus, windows and a
+picture wallpaper show through; a pattern wallpaper has nothing to show.
+
+**Every menu has a blank row above its first item**, as it has one under its
+last: the bar's menus, context menus, submenus -- whose first item stays
+level with the row that opened them -- drop-down lists, the window list, the
+bar's panels and the search. A click on a menu's blank rows no longer shuts
+it.
+
 ## 0.99.609
 
 **The search finds more, forgives slips, and remembers** (the owner's

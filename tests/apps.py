@@ -1189,9 +1189,9 @@ check("the tiled main pane's share is clickable too, in its own units",
 # (0.99.608) -- and a + beside a key adds another rather than replacing it.
 sc = cprun(reach("shortcuts", "Copy"))
 check("Shortcuts has no row swapping Alt and Super, and Menu Bar is a Super "
-      "tap and F10, the search Super+Space",
+      "tap and F10, the search Super+Escape",
       sc.find("Instead of") is None and "super f10 escape" in brow(sc, "Menu Bar")
-      and "super-space" in brow(sc, "Start Menu"), sc)
+      and "super-escape" in brow(sc, "Start Menu"), sc)
 # A pane's icon is in its row's colour under Blit's glyphs, whose artwork
 # has colours of its own: Wiretap's tap was blue in a list of plain ones
 # (owner, 2026-12-22). The icon's cell alone asks for it.

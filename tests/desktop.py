@@ -1371,7 +1371,7 @@ check("dragging its corner does not resize it",
 # (Gitea #120).
 sc, _ = run(FIXED, [b"\x1b[21~", b"\x1b[C", b"\x1b[C", b"\x1b[C"])
 check("Zoom is dimmed on the Window menu for it",
-      sc.find("Zoom") is not None and sc.at(3, 22) != "z", sc)
+      sc.find("Zoom") is not None and sc.at(sc.find("Zoom")[0], 22) != "z", sc)
 check("and so is Resize",
       sc.find("Resize") is not None and sc.at(2, 22) != "r", sc)
 sc = dblclick_run(FIXED, 4, 15)
@@ -1753,12 +1753,12 @@ check("but clicking past its region does nothing",
       sc.find("[ ] Beep") == (5, 9), sc)
 sc, _ = run(WIDGETS, [press(7, 9)])
 check("clicking a dropdown opens a popup of its choices beneath it",
-      sc.find("one") == (8, 11) and sc.find("two") == (9, 11) and
-      sc.find("three") == (10, 11), sc)
+      sc.find("one") == (9, 11) and sc.find("two") == (10, 11) and
+      sc.find("three") == (11, 11), sc)
 sc, _ = run(WIDGETS, [press(7, 17)])
 check("and it aligns to the dropdown itself, not wherever inside it "
       "was clicked",
-      sc.find("one") == (8, 11), sc)
+      sc.find("one") == (9, 11), sc)
 
 # A note lasts only until the next key, and run()'s own qy teardown is a
 # key -- checked before it, the same way the about-note test is.
@@ -1766,7 +1766,7 @@ path = scratch("desktop-widgets.hibr")
 open(path, "w").write(fixture("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
                       % (load(MOD), WM, "", WIDGETS)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
-t.keys([press(7, 9), press(9, 10)])
+t.keys([press(7, 9), press(10, 10)])
 sc = t.screen()
 check("choosing one runs the callback with the id and the value",
       sc.find("picked two") is not None and sc.find("three") is None, sc)
@@ -2163,11 +2163,11 @@ CTX = ('declare -gA CTX_N\n'
 
 sc, _ = run(CTX, [press(9, 15, 2)])
 check("a right-click on an app with _context opens it there, not at the bar",
-      sc.find("Bump") == (9, 17) and sc.row(0).find("Act") == -1, sc)
+      sc.find("Bump") == (10, 17) and sc.row(0).find("Act") == -1, sc)
 check("and does not also count as a click",
       sc.find("hits=0") is not None, sc)
 
-sc, _ = run(CTX, [press(9, 15, 2), press(9, 17)])
+sc, _ = run(CTX, [press(9, 15, 2), press(10, 17)])
 check("choosing its item runs the item's own command",
       sc.find("hits=10") is not None, sc)
 
@@ -2248,17 +2248,17 @@ check("without _context, a right-click still reaches _click as it always did",
 
 sc, _ = run(ONE, [press(15, 40, 2)])
 check("a right-click on the bare desktop opens its own menu at the pointer",
-      sc.find("Arrange Icons") == (15, 42) and
+      sc.find("Arrange Icons") == (16, 42) and
       sc.find("Change Wallpaper") is not None, sc)
 
 sc, _ = run(ONE, [press(6, 20, 2)])
 check("a right-click on a title bar opens the Window menu's own items there",
-      sc.find("Move") == (6, 22) and sc.find("Resize") is not None and
+      sc.find("Move") == (7, 22) and sc.find("Resize") is not None and
       sc.find("Close") is not None, sc)
 # The session ends with q, which now ends move mode on its way to quitting,
 # so whether the note was drawn is read from everything sent, not from the
 # last frame.
-sc, raw = run(ONE, [press(6, 20, 2), press(6, 22)])
+sc, raw = run(ONE, [press(6, 20, 2), press(7, 22)])
 check("choosing Move from it starts moving, the same as from the menu bar",
       b"moving" in raw, sc)
 
@@ -2342,7 +2342,7 @@ sc, _ = run(STALE, [press(4, 10), press(0, bc), press(fb[0], fb[1]), press(22, 5
                     press(0, wc)])
 mv = sc.find("Move")
 check("a bar menu opens under its title, not where a submenu held that index",
-      mv is not None and mv[0] == 1 and abs(mv[1] - wc) <= 3, (wc, mv, sc))
+      mv is not None and mv[0] == 2 and abs(mv[1] - wc) <= 3, (wc, mv, sc))
 
 TWO = TWO_DEF
 
@@ -2510,10 +2510,12 @@ check("and the application menu names it",
 
 sc, raw = run(MENUS, [press(0, 6)])
 check("clicking a title drops the menu under it",
-      sc.find("Bump") == (1, 6) and sc.find("Reset") == (3, 6), sc)
-check("a separator is drawn between the groups", sc.at(2, 5) == "─", sc)
+      sc.find("Bump") == (2, 6) and sc.find("Reset") == (4, 6), sc)
+check("and a blank row above its first item", sc.at(1, 6) == " " and
+      sc.p[1][6] == sc.p[6][6], sc)
+check("a separator is drawn between the groups", sc.at(3, 5) == "─", sc)
 check("and a blank row closes it, not a line -- Close is the last item",
-      sc.find("Close") == (4, 6) and sc.at(5, 6) == " ", sc)
+      sc.find("Close") == (5, 6) and sc.at(6, 6) == " ", sc)
 # #55: an accelerator that is a real letter of the label is underlined
 # in place, not repeated after it -- Bump and Reset are both picked by
 # their own first letter, so column 16 (the old trailing column) is
@@ -2522,9 +2524,9 @@ check("and a blank row closes it, not a line -- Close is the last item",
 # letter anywhere in "Close" -- an author's own pick, not a spelled-out
 # one -- so it still falls back to showing up there, same as always.
 check("the old trailing column is blank for an on-label accelerator",
-      sc.at(1, 16) == " " and sc.at(3, 16) == " ", sc)
+      sc.at(2, 16) == " " and sc.at(4, 16) == " ", sc)
 check("but still shows an off-label one, Close's own w",
-      sc.at(4, 16) == "w", sc)
+      sc.at(5, 16) == "w", sc)
 check("and the on-label accelerator is underlined in the label itself",
       re.search(rb"\x1b\[[0-9;]*\b4\b[0-9;]*mB", raw) is not None and
       re.search(rb"\x1b\[[0-9;]*\b4\b[0-9;]*mR", raw) is not None, raw)
@@ -2532,6 +2534,9 @@ check("and the on-label accelerator is underlined in the label itself",
 sc, _ = run(MENUS, [press(0, 6), press(0, 6)])
 check("clicking it again puts it away", sc.find("Bump") is None, sc)
 
+sc, _ = run(MENUS, [press(0, 6), press(1, 8), release(1, 8), press(6, 8), release(6, 8)])
+check("a click on a blank row of it, first or last, leaves it open",
+      sc.find("Bump") is not None, sc)
 sc, _ = run(MENUS, [press(0, 6), press(15, 60)])
 check("clicking away from an open menu shuts it",
       sc.find("Bump") is None, sc)
@@ -2811,7 +2816,7 @@ check("and a dimmed letter does nothing", sc.find("Move") is not None, sc)
 
 sc, _ = run(MENUS, [press(0, 12)])
 check("an item with a submenu shows an arrow, not a letter",
-      sc.find("Set To") is not None and sc.at(2, 27) == "▸", sc)
+      sc.find("Set To") is not None and sc.at(3, 27) == "▸", sc)
 
 sc, _ = run(MENUS, [press(0, 12), b"\x1b[B", b"\x1b[C"])
 check("right opens it beside its parent",
@@ -3732,12 +3737,12 @@ shutil.rmtree(d, True)
 # --- breaks, saved settings, and a session that outlives its terminal ----
 
 # A Super (a Chromebook's Search) tapped alone opens the menu bar, and
-# Super+Space the search, as a launcher in the middle of the display: its
+# Super+Escape the search, as a launcher in the middle of the display: its
 # field on top, what matches under a rule below it (Gitea #516; the owner's
 # choice of keys, 0.99.608). Sent as the kitty protocol's report-all-keys
 # says them.
 TAP = b"\x1b[57444;9u\x1b[57444;1:3u"
-SSP = b"\x1b[57444;9u\x1b[32;9u\x1b[32;9:3u\x1b[57444;1:3u"
+SSP = b"\x1b[57444;9u\x1b[27;9u\x1b[27;9:3u\x1b[57444;1:3u"
 sc, raw = run(ONE, feed=[TAP, 0.4])
 check("a Super tap opens the hibr menu, with no search",
       sc.find("Screen Saver") is not None and sc.find("/ ") is None, sc)
@@ -3746,7 +3751,7 @@ check("and a second tap shuts it", sc.find("Screen Saver") is None and
       sc.find("Restart Desktop") is None, sc)
 sc = runlive(ONE, feed=[SSP, b"s", b"c", b"r", 0.4])
 at = sc.find("/ scr")
-check("Super+Space opens the search centred on the display, its field above "
+check("Super+Escape opens the search centred on the display, its field above "
       "a rule and what matches below, and it takes what is typed",
       at is not None and at[0] > 2 and at[1] == (COLS - 60) // 2 + 1 and
       sc.g[at[0] + 1][at[1]] == "─" and sc.find("Screen Saver") is not None and
@@ -3755,13 +3760,13 @@ sc = runlive(ONE, feed=[SSP, 0.4])
 check("and while nothing is typed it says what it is for",
       sc.find("Type to search") is not None, sc)
 sc = runlive(ONE, feed=[SSP, 0.3, SSP, 0.4])
-check("a second Super+Space shuts it", sc.find("Type to search") is None and
+check("a second Super+Escape shuts it", sc.find("Type to search") is None and
       sc.find("Screen Saver") is None, sc)
 # Held, the chord repeats: a repeat is not a second press, or the launcher
 # would open and shut on alternate repeats.
-sc = runlive(ONE, feed=[b"\x1b[57444;9u\x1b[32;9u", 0.3, b"\x1b[32;9:2u", 0.2,
-                         b"\x1b[32;9:2u\x1b[32;9:2u\x1b[32;9:3u\x1b[57444;1:3u", 0.4])
-check("and Super+Space held long enough to repeat leaves it open",
+sc = runlive(ONE, feed=[b"\x1b[57444;9u\x1b[27;9u", 0.3, b"\x1b[27;9:2u", 0.2,
+                         b"\x1b[27;9:2u\x1b[27;9:2u\x1b[27;9:3u\x1b[57444;1:3u", 0.4])
+check("and Super+Escape held long enough to repeat leaves it open",
       sc.find("Type to search") is not None, sc)
 # A click on its field keeps it; one outside shuts it.
 sc = runlive(ONE, feed=[SSP, b"s", b"c", b"r", 0.3])
@@ -11187,4 +11192,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1153)
+report(1155)

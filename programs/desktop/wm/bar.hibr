@@ -396,7 +396,10 @@ fn dt_popat(name, who, int c, int h, int w) {
 		return 0
 	fi
 	dt_mclose
+	# Under a blank row, as a menu's first item is: DT_POPR is the panel's
+	# own first row, so what draws it needs no telling.
 	r := dt_ptop
+	r=$((r + 1))
 	pbot := dt_pbot
 	pl=${DT_PRIMARY_COL:-0}
 	pr=$((pl + ${DT_PRIMARY_W:-$DT_COLS}))
@@ -526,9 +529,9 @@ dt_popdraw() {
 		return 0
 	fi
 	[ "$DT_MSHADOW" = 1 ] &&
-		dt_castshadow "$DT_POPR" "$DT_POPC" "$DT_POPH" "$DT_POPW"
+		dt_castshadow $((DT_POPR - 1)) "$DT_POPC" $((DT_POPH + 1)) "$DT_POPW"
 	console pen "$DT_INK" "$DT_FACE"
-	console fill "$DT_POPR" "$DT_POPC" "$DT_POPH" "$DT_POPW" " "
+	console fill $((DT_POPR - 1)) "$DT_POPC" $((DT_POPH + 1)) "$DT_POPW" " "
 	dt_appfn "$DT_POPOWN" ${DT_RVB[$DT_POPITEM]+dt_rvbfn popdraw "$DT_POPITEM"} \
 		"${DT_POP}_popdraw" "$DT_POPR" "$DT_POPC" "$DT_POPH" "$DT_POPW"
 }

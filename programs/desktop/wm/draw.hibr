@@ -445,7 +445,7 @@ dt_drain() {
 DT_INDRAW=
 
 dt_draw() {
-	local l id n0 n1 t0
+	local l id n0 n1 t0 ot
 	local -a ls
 
 	# Before the frame: held text whose window lost the keys is typed into
@@ -518,8 +518,8 @@ dt_draw() {
 	# A see-through menu or pop-up shows what is under it, and what is
 	# under it can be seen only if it was drawn this frame: while one is
 	# open, every window is drawn.
-	[ "${DT_BARTRANS:-0}" != 0 ] &&
-		{ [ "$MB_OPEN" != -1 ] || [ -n "$DT_POP" ]; } && { DT_FORCEONCE=1; DT_FORCEBY=popup; }
+	ot := dt_overtrans
+	[ "$ot" != 0 ] && { DT_FORCEONCE=1; DT_FORCEBY=popup; }
 	# A full frame draws every window again, after something has moved:
 	# what was beneath each window's cells before is not what is beneath
 	# them now, so the console forgets it and this frame says it afresh.
@@ -591,14 +591,14 @@ dt_draw() {
 	# Anything new that draws on top belongs between these two counts.
 	n0 := console drawn
 	[ -n "$DT_DND" ] && dt_dnddraw
-	# Menus, drop-down lists and the bar's pop-ups are as see-through as
-	# the menu bar: their face shows what is under it.
-	[ "${DT_BARTRANS:-0}" != 0 ] &&
-		console translucent "$DT_BARTRANS" "$DT_FACE" "$DT_FACE"
+	# An open menu, drop-down list, pop-up or search shows what is under it
+	# as far as its own setting says (dt_overtrans).
+	ot := dt_overtrans
+	[ "$ot" != 0 ] && console translucent "$ot" "$DT_FACE" "$DT_FACE"
 	dt_drop
 	console layer
 	dt_popdraw
-	[ "${DT_BARTRANS:-0}" != 0 ] && console translucent off
+	[ "$ot" != 0 ] && console translucent off
 	if [ -n "$DT_FULLBAR" ]; then dt_fullnote; else dt_note_draw; fi
 	dt_tip_draw
 	dt_identify_draw
@@ -618,6 +618,15 @@ dt_draw() {
 	[ "${#DT_INHOST[@]}" = 0 ] || dt_inhscreen
 	DT_INDRAW=
 	[ -z "${DT_FDGO-}" ] || dt_fdgo
+}
+
+# How see-through what is open over the screen is, 0 for solid or nothing
+# open: menus, drop-down lists and the bar's pop-ups as the menu bar is, and
+# the search, which is no part of the bar, as Control Panel > Search says.
+dt_overtrans() {
+	[ "$MB_OPEN" != -1 ] || [ -n "$DT_POP" ] || ret 0
+	[ "$MB_SON$MB_SLAUNCH" = 11 ] && ret "${DT_SEARCHTRANS:-0}"
+	ret "${DT_BARTRANS:-0}"
 }
 
 # Whether an open menu's items may have changed since they were built.

@@ -837,10 +837,10 @@ fn dt_menu_draw(int m, int? px, int parent) {
 		w=${DT_SEARCHW:-60}
 		[ "$w" -gt $((DTW_W - 2)) ] && w=$((DTW_W - 2))
 		[ "$w" -lt 14 ] && w=14
-		[ "$cen" -gt $((DTW_H - 5)) ] && cen=$((DTW_H - 5))
+		[ "$cen" -gt $((DTW_H - 6)) ] && cen=$((DTW_H - 6))
 		[ "$cen" -lt 1 ] && cen=1
 		x=$((DTW_C + (DTW_W - w) / 2))
-		r=$((DTW_R + (DTW_H - cen - 3) / 3 + 2))
+		r=$((DTW_R + (DTW_H - cen - 4) / 3 + 3))
 		ptop=$((DTW_R + 2))
 		pbot=$((DTW_R + DTW_H))
 		dl=$DTW_C
@@ -851,7 +851,7 @@ fn dt_menu_draw(int m, int? px, int parent) {
 		at=1
 	elif [ -n "$MB_CX" ]; then
 		x=$MB_CX
-		r=${MB_CY:-$ptop}
+		r=$((${MB_CY:-$ptop} + 1))
 		at=1
 	else
 		case $DT_MIRRORON in 1) x=$((x + ${MB[$m]["tw"]:-0} - w)) ;; esac
@@ -880,6 +880,11 @@ fn dt_menu_draw(int m, int? px, int parent) {
 	[ "$x" -lt "$dl" ] && x=$dl
 	[ $((x + w)) -gt "$dr" ] && x=$((dr - w))
 	[ "$x" -lt 0 ] && x=0
+	# A blank row above the first item, as there is one under the last: r
+	# is the first item's row from here, and the box begins a row higher --
+	# at the pointer, or right under the bar. A submenu's first item stays
+	# level with the row that opened it.
+	ptop=$((ptop + 1))
 	# And never taller (Gitea #538): as many rows as the display has room
 	# for under the menu's own top, the rest scrolled. The first row shown
 	# follows the highlight only when the highlight has moved, so the
@@ -915,9 +920,10 @@ fn dt_menu_draw(int m, int? px, int parent) {
 	# well: a shadow is part of the menu, and one falling on the next
 	# monitor is still a spill (Gitea #324).
 	if [ -n "$cen" ]; then
-		[ "${DT_SEARCHSHADOW:-1}" = 1 ] && dt_castshadow $((r - 2)) "$x" $((box + 3)) "$w" "$dr"
+		[ "${DT_SEARCHSHADOW:-1}" = 1 ] && dt_castshadow $((r - 3)) "$x" $((box + 4)) "$w" "$dr"
 		console pen "$DT_INK" "$DT_FACE"
 		lb := dt_rep "$w" " "
+		console put $((r - 3)) "$x" "$lb"
 		console put $((r - 2)) "$x" "$lb"
 		dt_mfootdraw $((r - 2)) "$x" "$w" 1
 		console pen "$DT_IDLE" "$DT_FACE"
@@ -926,9 +932,14 @@ fn dt_menu_draw(int m, int? px, int parent) {
 	elif [ -n "$res" ] && [ "$MB_SLAUNCH" = 1 ]; then
 		# The launcher hung from the bar is the search still, and casts
 		# the search's own shadow, or none.
-		[ "${DT_SEARCHSHADOW:-1}" = 1 ] && dt_castshadow "$r" "$x" $((vis + 1)) "$w" "$dr"
+		[ "${DT_SEARCHSHADOW:-1}" = 1 ] && dt_castshadow $((r - 1)) "$x" $((vis + 2)) "$w" "$dr"
 	elif [ "$DT_MSHADOW" = 1 ]; then
-		dt_castshadow "$r" "$x" $((vis + 1)) "$w" "$dr"
+		dt_castshadow $((r - 1)) "$x" $((vis + 2)) "$w" "$dr"
+	fi
+	if [ -z "$cen" ]; then
+		console pen "$DT_INK" "$DT_FACE"
+		lb := dt_rep "$w" " "
+		console put $((r - 1)) "$x" "$lb"
 	fi
 	i=$top
 	e=$((top + vis))
@@ -1284,7 +1295,9 @@ dt_drop_apps() {
 	[ "$w" -gt $((pr - pl)) ] && w=$((pr - pl))
 	[ "$w" -lt 14 ] && w=14
 	MB_ADW=$w
+	# Under a blank row, as every menu's first item is.
 	r := dt_ptop
+	r=$((r + 1))
 	x=$((MB_AX - 4))
 	[ $((x + w)) -gt "$pr" ] && x=$((pr - w))
 	[ "$x" -lt "$pl" ] && x=$pl
@@ -1304,7 +1317,10 @@ dt_drop_apps() {
 	MB_ADVIS=$vis
 	[ "$n" = 0 ] && vis=1
 	# The same.
-	[ "$DT_MSHADOW" = 1 ] && dt_castshadow "$r" "$x" $((vis + 1)) "$w" "$pr"
+	[ "$DT_MSHADOW" = 1 ] && dt_castshadow $((r - 1)) "$x" $((vis + 2)) "$w" "$pr"
+	console pen "$DT_INK" "$DT_FACE"
+	t := dt_rep "$w" " "
+	console put $((r - 1)) "$x" "$t"
 	for id in "${il[@]}"; do
 		if [ "$i" -lt "$top" ] || [ "$i" -ge $((top + vis)) ]; then
 			i=$((i + 1))
@@ -1433,9 +1449,9 @@ fn dt_mfoot(int r, int c) {
 
 	[ "$MB_SON" = 1 ] && [ -n "$m" ] || return 1
 	if dt_mcentred "$m"; then
-		# The field and its rule above the results, and the blank rows
-		# below them, a fixed box's and the last.
-		[ "$r" -ge $((${MB[$m]["dy"]:-0} - 2)) ] &&
+		# The blank row, the field and its rule above the results, and
+		# the blank rows below them, a fixed box's and the last.
+		[ "$r" -ge $((${MB[$m]["dy"]:-0} - 3)) ] &&
 			[ "$r" -le $((${MB[$m]["dy"]:-0} + ${MB[$m]["box"]:-0})) ] || return 1
 		[ "$r" -lt "${MB[$m]["dy"]:-0}" ] ||
 			[ "$r" -ge $((${MB[$m]["dy"]:-0} + ${MB[$m]["vis"]:-0})) ] || return 1
@@ -1444,6 +1460,18 @@ fn dt_mfoot(int r, int c) {
 	fi
 	[ "$c" -ge "${MB[$m]["dx"]:-0}" ] &&
 		[ "$c" -lt $((${MB[$m]["dx"]:-0} + ${MB[$m]["dw"]:-0})) ]
+}
+
+# A click on the open menu's own blank rows, above its first item and under
+# its last: inside the menu, so it stays open, and nothing to choose.
+fn dt_mmargin(int r, int c) {
+	local n vis dy x w
+
+	[ "$MB_OPEN" != -1 ] || return 1
+	dt_mgeom "$MB_OPEN" || return 1
+	read -r n vis dy x w <<< "$RET"
+	[ "$c" -ge "$x" ] && [ "$c" -lt $((x + w)) ] || return 1
+	[ "$r" = $((dy - 1)) ] || [ "$r" = $((dy + vis)) ]
 }
 
 # Step into the submenu of the highlighted item, if it has one.
@@ -1709,7 +1737,7 @@ fn dt_mkey(k) {
 	local n i=0 lb r
 
 	# The Start Menu key again closes what it opened, the search too --
-	# but not its own repeat: Super+Space held a moment would open the
+	# but not its own repeat: Super+Escape held a moment would open the
 	# launcher and shut it again on the next repeat.
 	if dt_keyis start "$k"; then
 		dt_keyrep || dt_mclose

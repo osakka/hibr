@@ -1,17 +1,18 @@
 #!/usr/bin/env hibr
 #
 # launchset -- the Control Panel pane for the search the Start Menu key
-# opens (Super+Space unless changed in Shortcuts): its box -- in the middle
+# opens (Super+Escape unless changed in Shortcuts): its box -- in the middle
 # of a display or hanging from the hibr menu, on the display with the
 # pointer or the main one, how wide and how tall, fitting what matches or
-# fixed, with a shadow or none -- what it finds beside applications, how it
+# fixed, with a shadow or none, solid or
+# see-through -- what it finds beside applications, how it
 # matches and orders, what it remembers, and how a result looks.
 # wm/launcher.hibr finds and wm/menus.hibr draws, from these (DT_SEARCH*).
 
 strict
 
 
-app launchset "The Control Panel pane for the search" 1.1.0
+app launchset "The Control Panel pane for the search" 1.2.0
 command -v cp_pane > /dev/null && cp_pane launchset "Search" "⌕"
 
 LS_LOOKS=(centre bar)
@@ -73,11 +74,20 @@ fn ls_height(int v) {
 	dt_set DT_SEARCHN "$v"
 }
 
+# How much of what is behind it shows through the search, in tens.
+fn ls_trans(int v) {
+	[ "$v" -lt 0 ] && v=0
+	[ "$v" -gt 100 ] && v=100
+	dt_set DT_SEARCHTRANS "$(((v + 5) / 10 * 10))"
+	return 0
+}
+
 fn launchset_do(int w, k, int dir) {
 	case $k in
 	DT_SEARCH*) cp_toggle "$k" ;;
 	width) ls_width $((${DT_SEARCHW:-60} + dir * 2)) ;;
 	rows) ls_height $((${DT_SEARCHN:-12} + dir)) ;;
+	trans) ls_trans $(((${DT_SEARCHTRANS:-0} + 5) / 10 * 10 + dir * 10)) ;;
 	forget) dt_srforget ;;
 	esac
 	return 0
@@ -88,6 +98,7 @@ fn launchset_slide(int w, k, int value) {
 	case $k in
 	width) ls_width "$value" ;;
 	rows) ls_height "$value" ;;
+	trans) ls_trans "$value" ;;
 	esac
 	return 0
 }
@@ -124,6 +135,11 @@ fn launchset_rows(int w) {
 	cp_choice "$w" "$n" "${DT_SEARCHBOX:-fit}" cp_set_launchbox "${LS_BOXES[@]}"
 	CP[$w][$n]["vname"]=ls_boxname; n=$((n + 1))
 	ls_switch "$w" "$n" "Search Shadow" DT_SEARCHSHADOW; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="See Through"
+	CP[$w][$n]["after"]="(${DT_SEARCHTRANS:-0}%)"; CP[$w][$n]["wtype"]=slider
+	CP[$w][$n]["val"]=${DT_SEARCHTRANS:-0}
+	CP[$w][$n]["min"]=0; CP[$w][$n]["max"]=100
+	CP[$w][$n]["key"]=trans; n=$((n + 1))
 	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Finds"; n=$((n + 1))
 	ls_switch "$w" "$n" "Find Settings" DT_SEARCHSET; n=$((n + 1))
 	ls_switch "$w" "$n" "Find Open Windows" DT_SEARCHWIN; n=$((n + 1))

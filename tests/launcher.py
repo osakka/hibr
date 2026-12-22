@@ -20,7 +20,7 @@ SYSD, CPD = tree("programs/desktop/system"), tree("programs/desktop/control-pane
 APPS = tree("programs/desktop/apps/Accessories")
 ROWS, COLS = 34, 100
 SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
-SSP = b"\x1b[57444;9u\x1b[32;9u\x1b[32;9:3u\x1b[57444;1:3u"
+SSP = b"\x1b[57444;9u\x1b[27;9u\x1b[27;9:3u\x1b[57444;1:3u"
 ESC, CR, DOWN = b"\x1b", b"\r", b"\x1b[B"
 
 
@@ -28,14 +28,14 @@ class Desk:
     """A desktop with the accessories, the system apps and every pane, and
     one window; its search asked by typing."""
 
-    def __init__(self, pre="", state=None):
+    def __init__(self, pre="", state=None, post=""):
         self.path = scratch("launcher-%d.hibr" % Desk.n)
         Desk.n += 1
         open(self.path, "w").write(
             '%s. %s\n%s\nDT_APPDIRS=("%s")\ndt_apps\nDT_SYSDIRS=("%s")\ndt_sysapps\n'
             'CP_PANEDIRS+=("%s")\ncp_panes\ndt_open\n'
-            'dt_new "Quarterly Hello" 6 30 12 6\ndt_run\ndt_close\n'
-            % (load("console"), WM, pre, APPS, SYSD, CPD))
+            'dt_new "Quarterly Hello" 6 30 12 6\n%s\ndt_run\ndt_close\n'
+            % (load("console"), WM, pre, APPS, SYSD, CPD, post))
         self.state = state or tempfile.mkdtemp(prefix="hibr-launcher-")
         self.t = Term(self.path, rows=ROWS, cols=COLS, settle=0.6,
                       env={"XDG_STATE_HOME": self.state})
@@ -212,4 +212,35 @@ check("and with its shadow off casts none", "▀" not in "".join(sc.g[rule + 11]
 d.t.keys([press(rule + 6, left + 20), release(rule + 6, left + 20), 0.3])
 check("a click on its blank rows keeps it open", d.t.screen().find("/ calc") is not None, d.t.screen())
 d.close()
-report(40)
+
+# --- see-through ------------------------------------------------------------
+# Over a window painted red: a pattern wallpaper has nothing to show through
+# any menu, by the console's own rule.
+REDF = scratch("launcher-red.hibr")
+open(REDF, "w").write(
+    'strict\nfn pnt_draw(int id, int h, int w, int row, int col) {\n'
+    '\tconsole pen "#ffffff" "#c00000"\n'
+    '\tconsole fill -p "w$id" 1 1 "$h" "$w" " "\n}\n'
+    'dt_app pnt Paint 8 30\n')
+
+
+def facepen(pre):
+    """The pen of a blank cell of the search's face over that window, the
+    screen, and the field's row."""
+    d = Desk('dt_regload %s\n' % REDF + pre, post='dt_new "Red" 24 90 4 4 pnt')
+    sc = d.ask("calc")
+    r = next(r for r in range(3, ROWS) if sc.g[r].count("/") and sc.row(r).find("/ calc") > 0)
+    c = sc.g[r].index("/")
+    d.close()
+    return sc.p[r][c + 30], sc, r, c
+
+
+solid, sc, r, c = facepen("")
+check("a blank row stands above the field", sc.g[r - 1][c] == " " and
+      sc.p[r - 1][c + 30] == solid, sc)
+check("the menu bar's See Through leaves the search solid",
+      facepen("DT_BARTRANS=60")[0] == solid)
+tint = facepen("DT_SEARCHTRANS=60")[0]
+check("and its own lets the window behind it show", tint != solid, (tint, solid))
+os.unlink(REDF)
+report(43)

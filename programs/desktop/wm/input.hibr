@@ -120,6 +120,7 @@ dt_mouse() {
 		fi
 		if [ "$MB_OPEN" != -1 ]; then
 			dt_mfoot "$mr" "$mc" && return 0
+			dt_mmargin "$mr" "$mc" && return 0
 			dt_mbarpress "$mr" "$mc" && return 0
 			if dt_mpick "$mr" "$mc" || dt_mback "$mr" "$mc"; then
 				dt_mdo
