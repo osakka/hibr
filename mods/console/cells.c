@@ -1123,7 +1123,7 @@ long cw_diff(cw_av *v, str *o)
 			s_ch(o, ' ');
 			cw_hex(o, b[c0].bg);
 			s_ch(o, ' ');
-			cw_hex(o, (b[c0].attr & ~CN_SHADOWED) |
+			cw_hex(o, (b[c0].attr & ~(CN_SHADOWED | CN_FADED)) |
 				      (unsigned)b[c0].face << CN_CWFACE);
 			s_ch(o, ' ');
 			cw_hex(o, b[c0].ul);
@@ -2285,7 +2285,7 @@ int cw_take(cw_conn *k)
 		}
 		o->fg = (unsigned)f[2];
 		o->bg = (unsigned)f[3];
-		o->at = (unsigned)f[4] & ~CN_SHADOWED & ~(255u << CN_CWFACE);
+		o->at = (unsigned)f[4] & ~(CN_SHADOWED | CN_FADED) & ~(255u << CN_CWFACE);
 		o->face = (unsigned)(f[4] >> CN_CWFACE) & 255u;
 		o->ul = (unsigned)f[5];
 		o->lk = f[6] ? k->lk[f[6]] : 0;

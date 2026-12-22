@@ -424,6 +424,7 @@ Diagram
 Dialog Buttons
 Did again
 Digits
+Dim Other Windows
 Directory
 Discard
 Discard this message?
@@ -741,6 +742,7 @@ Network on Menu Bar
 NetworkManager does not allow joining networks from this session
 Networks are managed without a password now
 Networks ask for a password again
+Never Dim
 New
 New Contact
 New Database…

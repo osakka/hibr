@@ -263,6 +263,8 @@ dt_menus() {
 		fi
 		dt_rowaccel "${DT_KEYS["shade"]}"
 		dt_mark "Sticky" k "${DT[$DT_FOCUS]["sticky"]:-0}" dt_sticky_focused
+		[ "${DT_DIMWIN:-0}" = 0 ] ||
+			dt_mark "Never Dim" d "${DT[$DT_FOCUS]["nodim"]:-0}" dt_nodim_focused
 		if [ "${DT[$DT_FOCUS]["app"]}" = term ] && [ "$DT_TERMKEEP" = 1 ]; then
 			dt_mark "Pass Every Key" p "${DT[$DT_FOCUS]["passall"]:-0}" dt_passall_focused
 		fi

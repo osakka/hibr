@@ -13,7 +13,7 @@
 strict
 
 
-app windows "The Control Panel pane for how a window looks and where it opens" 1.11.6
+app windows "The Control Panel pane for how a window looks and where it opens" 1.11.7
 command -v cp_pane > /dev/null && cp_pane windows "Windows" "▭"
 
 fn cp_set_frame(int? id = "", value = "") { dt_set DT_FRAME "$value"; }
@@ -25,6 +25,14 @@ fn cp_set_natfocus(int? id = "", value = "") { dt_set DT_NATFOCUS "$value"; }
 fn cp_set_zoomfill(int? id = "", value = "") { dt_set DT_ZOOMFILL "$value"; }
 fn cp_set_fullend(int? id = "", value = "") { dt_set DT_FULLEND "$value"; }
 fn cp_set_appgone(int? id = "", value = "") { dt_set DT_APPGONE "$value"; }
+# How far the windows without the focus are faded, in fives.
+fn cp_dimwin(int v) {
+	[ "$v" -lt 0 ] && v=0
+	[ "$v" -gt 60 ] && v=60
+	dt_set DT_DIMWIN "$(((v + 2) / 5 * 5))"
+	return 0
+}
+
 # How much of a picture wallpaper shows through a window, in tens.
 fn cp_wintrans(int v) {
 	[ "$v" -lt 0 ] && v=0
@@ -57,6 +65,12 @@ fn windows_rows(int w) {
 	CP[$w][$n]["min"]=0; CP[$w][$n]["max"]=100
 	CP[$w][$n]["after"]="(${DT_WINTRANS:-0}%)"
 	CP[$w][$n]["key"]=wintrans; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Dim Other Windows"
+	CP[$w][$n]["wtype"]=slider
+	CP[$w][$n]["val"]="${DT_DIMWIN:-0}"
+	CP[$w][$n]["min"]=0; CP[$w][$n]["max"]=60
+	CP[$w][$n]["after"]="(${DT_DIMWIN:-0}%)"
+	CP[$w][$n]["key"]=dimwin; n=$((n + 1))
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Placement"; CP[$w][$n]["key"]=place
 	cp_choice "$w" "$n" "$DT_PLACE" cp_set_place "${DT_PLACES[@]}"
 	n=$((n + 1))
@@ -176,6 +190,8 @@ fn windows_do(int w, k, int dir) {
 		return 0 ;;
 	wintrans) cp_wintrans $(((${DT_WINTRANS:-0} + 5) / 10 * 10 + dir * 10))
 		return 0 ;;
+	dimwin) cp_dimwin $((${DT_DIMWIN:-0} + dir * 5))
+		return 0 ;;
 	tilemain)
 		v=$((DT_TILEMAIN + dir * 10))
 		[ "$v" -lt 30 ] && v=30
@@ -192,6 +208,7 @@ fn windows_do(int w, k, int dir) {
 fn windows_slide(int w, k, int value) {
 	case $k in
 	wintrans) cp_wintrans "$value" ;;
+	dimwin) cp_dimwin "$value" ;;
 	tilemain)
 		value=$((value * 10))
 		[ "$value" -lt 30 ] && value=30

@@ -909,6 +909,39 @@ fn dt_contentonly(int id) {
 	[ "$s" = "${DT[$id]["csig"]}" ]
 }
 
+# Fade a window that has not the focus (DT_DIMWIN), once it is drawn. Not
+# with nothing focused; nor one the person has said never to; nor a sticky
+# note or a mini player, which stand there to be glanced at -- a window with
+# no chrome that is not a full-screen one. What it shows as a picture stays
+# as it is: the console fades cells.
+fn dt_fade(int id) {
+	local to="#000000"
+
+	[ -n "$DT_FOCUS" ] && [ "$DT_FOCUS" != "$id" ] || return 0
+	[ "${DT[$id]["nodim"]-}" = 1 ] && return 0
+	[ "${DT_APPS[${DT[$id]["app"]:--}]["bare"]-}" = 1 ] && return 0
+	[ "${DT[$id]["chrome"]-}" = none ] && ! dt_isfull "$id" && return 0
+	dt_islight "$DT_FACE" && to=$DT_FACE
+	console fade "w$id" "$DT_DIMWIN" "$to"
+	return 0
+}
+
+# Never Dim, on the Window menu while windows are faded: this one, or not.
+fn dt_nodim(int id) {
+	dt_winok "$id" dt_nodim || return 0
+	if [ "${DT[$id]["nodim"]-}" = 1 ]; then
+		DT[$id]["nodim"]=
+	else
+		DT[$id]["nodim"]=1
+	fi
+	DT_FORCEONCE=1
+	return 0
+}
+dt_nodim_focused() {
+	[ -n "$DT_FOCUS" ] && dt_nodim "$DT_FOCUS"
+	return 0
+}
+
 fn dt_win(int id) {
 	local h=${DT[$id]["h"]} w=${DT[$id]["w"]} on=$DT_IDLE
 	# A layer of its own: see-through shows what is under the window, and

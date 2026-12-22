@@ -534,6 +534,17 @@ dt_draw() {
 	# while it was left alone (the redraw oracle, 2026-12-07).
 	if [ "$DT_FOCUS" != "$DT_WINFOC" ]; then
 		DT_FORCEWIN="${DT_FORCEWIN:- }$DT_WINFOC $DT_FOCUS "
+		# With no window focused none is faded, so every one changes as
+		# the focus leaves them all, or comes back to one.
+		if [ "${DT_DIMWIN:-0}" != 0 ]; then
+			case "$DT_WINFOC:$DT_FOCUS" in
+			:* | *:)
+				DT_FORCEONCE=1
+				DT_FORCEBY=focus
+				console layer forget
+				;;
+			esac
+		fi
 		DT_WINFOC=$DT_FOCUS
 	fi
 	# And a title-bar button lit by the pointer or held down: the window it
@@ -687,6 +698,7 @@ fn dt_wintimed(...ids) {
 		slowest on "$DT_SLOWMS"
 		t0=${EPOCHREALTIME/./}
 		dt_win "$id"
+		[ "${DT_DIMWIN:-0}" = 0 ] || [ "$DT_WHY" = left ] || dt_fade "$id"
 		[ "$DT_WHY" = left ] ||
 			DT_DRAWNR+=("${DT[$id]["row"]} ${DT[$id]["col"]} $((DT[$id]["h"] + 1)) $((DT[$id]["w"] + 2))")
 		[ "$id" = "$DT_INWIN" ] && [ "$DT_WHY" != left ] && DT_INDREW=1

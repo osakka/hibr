@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.99.612
+
+**Windows without the focus can be dimmed** (the owner): Control Panel >
+Windows > Dim Other Windows, 0 (off, the default) to 60 percent. Every
+window but the focused one, on every display, is faded towards black under a
+dark scheme and towards its own face under a light one; with nothing focused
+none is. Sticky notes and mini players are left as they are, and while it is
+on the Window menu has Never Dim for a window to watch without typing in it.
+A picture is not faded -- a film, a web page, a program's own window -- only
+the cells round it. `console fade` does it, once a cell until the cell is
+written again: 0.8 ms for a screen-sized window drawn whole, 0.05 for one
+left alone.
+
 ## 0.99.611
 
 **The blank rows above and below a menu's items are settings** (the owner):

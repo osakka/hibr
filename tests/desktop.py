@@ -10822,6 +10822,65 @@ check("and it is the same colour after more frames, not darker on each",
       [sc1.p[r][c] for r in range(1, 14) for c in range(0, 40)] ==
       [sc3.p[r][c] for r in range(1, 14) for c in range(0, 40)], (m1, m3))
 
+# --- windows without the focus faded ----------------------------------------
+
+# Control Panel > Windows > Dim Other Windows: every window but the focused
+# one that much of the way to black, or to its own face under a light scheme.
+RAW = (0x40, 0x60, 0x80)
+DIMTWO = PAINTED + ('dt_new "Under" 8 30 6 10 pnt\ndt_new "Over" 8 30 9 20 pnt\n')
+DIM30 = {"DT_DIMWIN": "30"}
+faded = tinted((0, 0, 0), RAW, 30)
+
+
+def twocells(sc):
+    """The body of the lower window where it shows, of the upper one where it
+    covers the lower, and of the upper one clear of it."""
+    return pbg(sc, 8, 13), pbg(sc, 11, 30), pbg(sc, 15, 45)
+
+
+sc, _ = run(DIMTWO, env=DIM30)
+check("a window without the focus is faded, and the focused one is not, over it "
+      "or clear of it", twocells(sc) == (faded, RAW, RAW), (twocells(sc), sc))
+sc, _ = run(DIMTWO)
+check("and with it at 0, none is", twocells(sc) == (RAW, RAW, RAW), twocells(sc))
+sc2, _ = run(DIMTWO, [press(8, 13), release(8, 13), 0.3], env=DIM30)
+check("a click on the faded one lights it and fades the other",
+      pbg(sc2, 8, 13) == RAW and pbg(sc2, 15, 45) == faded, (twocells(sc2), sc2))
+sc, _ = run(DIMTWO, [press(8, 13), release(8, 13), 0.2, press(15, 45), release(15, 45), 0.2] * 3,
+            env=DIM30)
+check("and back and forth it is the same fade, not deeper each time",
+      twocells(sc) == (faded, RAW, RAW), (twocells(sc), sc))
+sc, _ = run(DIMTWO, [press(21, 70), release(21, 70), 0.3], env=DIM30)
+check("with the bare desktop clicked, no window is faded",
+      twocells(sc) == (RAW, RAW, RAW), (twocells(sc), sc))
+sc, _ = run(DIMTWO, [press(21, 70), release(21, 70), 0.3, press(15, 45), release(15, 45), 0.3],
+            env=DIM30)
+check("and they are again once one is chosen", twocells(sc) == (faded, RAW, RAW),
+      (twocells(sc), sc))
+sc, _ = run(DIMTWO, env=DIM30, pre='DT_FACE="#e0e0e0"\nDT_INK="#202020"')
+check("under a light scheme it fades to the window's own face, not to grey",
+      twocells(sc) == (tinted((0xe0, 0xe0, 0xe0), RAW, 30), RAW, RAW), twocells(sc))
+# A window under another that goes on drawing: its own cells fade as they
+# come, and the window over it keeps its own.
+TICKER = ('fn tkr_draw(int id, int h, int w, int row, int col) { TKN=$((TKN + 1)); '
+          + PAINT + 'console put -p "w$id" 2 2 "n$TKN"; dt_want 60; }\n'
+          'fn tkr_open(int id, a = "") { TKN=0; }\ndt_app tkr Tick 8 30\n')
+sc, _ = run(TICKER + PAINTED + 'dt_new "Under" 8 30 6 10 tkr\ndt_new "Over" 8 30 9 20 pnt\n',
+            [1.5], env=DIM30)
+check("a faded window that goes on drawing stays at the one fade, under a window "
+      "that is not", twocells(sc) == (faded, RAW, RAW) and
+      re.search(r"n([5-9]|\d\d)", sc.row(8)) is not None, (twocells(sc), sc))
+# Never Dim, on the Window menu while windows are faded, and only then.
+sc, _ = run(DIMTWO, [press(8, 13), release(8, 13), 0.2, b"\x1b ", 0.3, b"d", 0.3,
+                     press(15, 45), release(15, 45), 0.3], env=DIM30)
+check("Never Dim on a window's menu leaves it as it is without the focus",
+      twocells(sc) == (RAW, RAW, RAW), (twocells(sc), sc))
+sc, _ = run(DIMTWO, [b"\x1b ", 0.4], env=DIM30)
+sc2, _ = run(DIMTWO, [b"\x1b ", 0.4])
+check("and the item is there only while windows are faded",
+      sc.find("Never Dim") is not None and sc2.find("Never Dim") is None and
+      sc2.find("Sticky") is not None, (sc, sc2))
+
 # --- full screen ------------------------------------------------------------
 
 # A window taking every cell of its display (Gitea #405): no bar, no frame,
@@ -11204,4 +11263,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1157)
+report(1167)

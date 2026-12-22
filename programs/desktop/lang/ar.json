@@ -1,6 +1,6 @@
 {
  "dir": "rtl",
- "version": "3.99.28",
+ "version": "3.99.29",
  "language": "ar",
  "name": "العربية",
  "plural": "ar",
@@ -1588,6 +1588,8 @@
   "Type to search applications": "اكتب للبحث في التطبيقات",
   "Space Above Menu Items": "مسافة فوق عناصر القائمة",
   "Space Below Menu Items": "مسافة تحت عناصر القائمة",
+  "Dim Other Windows": "تعتيم النوافذ الأخرى",
+  "Never Dim": "لا تُعتَّم أبدًا",
   "Width": "العرض"
  }
 }

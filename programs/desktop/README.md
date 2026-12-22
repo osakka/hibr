@@ -116,6 +116,12 @@ terminal says a lone tap only where it speaks the kitty keyboard
 protocol's report-all-keys -- Blit 0.3.89 and later, kitty, foot, WezTerm;
 anywhere else F10 is the way.
 
+**The other windows can be dimmed**: Control Panel > Windows > Dim Other
+Windows fades every window without the focus, up to 60 percent, 0 being
+off. Never Dim on a window's own Window menu leaves that one alone -- a log
+or a chart watched while typing elsewhere. A film, a web page or a
+program's own window is a picture and keeps its colours.
+
 **Where a new window goes** is Control Panel > Windows > Placement, on
 the display the mouse was last on (Gitea #509) -- the primary before the
 mouse has been seen. **smart**, the default, puts it in the spot nearest

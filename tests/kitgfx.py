@@ -274,6 +274,21 @@ sc = run("console pane w1 5 10 8 20\n"
          "console flush\nconsole key 400\n" % GRAD)
 check("and past the pane's edge it is refused, not drawn outside it",
       not sc.images, sc.images)
+# A window without the focus is faded (console fade): its cells, and never
+# the picture in it, which stays placed and whole, its own cells untouched.
+FADE = ("console pane w1 5 10 8 20\nconsole pen \"#c8c8c8\" \"#646464\"\n"
+        "console fill -p w1 0 0 8 20 \" \"\nimg draw %s 1 1 4 8 -m pixels -p w1\n" % GRAD)
+for gfx in ("kitty", "sixel"):
+    plain = run(FADE + "console flush\nconsole key 400\n", gfx=gfx)
+    sc = run(FADE + ("console fade w1 50 \"#000000\"\nconsole flush\n") * 1 + "".join(
+        ["img draw %s 1 1 4 8 -m pixels -p w1\nconsole fade w1 50 \"#000000\"\nconsole flush\n" % GRAD] * 2)
+        + "console key 400\n", gfx=gfx)
+    check("%s: a faded pane's cells fade, once however often it is asked" % gfx,
+          bg(sc, 11, 25) == (50, 50, 50) and bg(plain, 11, 25) == (100, 100, 100),
+          (bg(sc, 11, 25), bg(plain, 11, 25)))
+    check("%s: and its picture is placed once and stays" % gfx,
+          len(sc.images) == len(plain.images) == 1 and
+          bg(sc, 7, 13) == bg(plain, 7, 13), (sc.images, bg(sc, 7, 13), bg(plain, 7, 13)))
 
 sc = run("g := console gfx\nconsole put 0 0 \"[$g]\"\nconsole flush\n"
          "console key 400\n")
@@ -1399,4 +1414,4 @@ check("a picture in a top pane moves with it as a placement, never deleted or se
       and not [a for a in deletes(sc) if "d=A" not in a], (places(sc), mv, deletes(sc)))
 shutil.rmtree(D, True)
 
-report(126)
+report(130)

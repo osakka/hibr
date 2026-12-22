@@ -1022,6 +1022,32 @@ int m_console(sh *s, int ac, char **av)
 		cn_drawn++;
 		return HIBR_OK;
 	}
+	/* console fade PANE PCT COLOUR: what a pane shows, PCT percent of the
+	   way to COLOUR, once a cell until it is written again -- a window
+	   without the focus. */
+	if (!strcmp(sub, "fade")) {
+		cn_pane *p;
+		unsigned to = DP_DEFAULT;
+		int pct;
+
+		if (!cn_need())
+			return HIBR_FAIL;
+		if (ac < 5) {
+			lg(HIBR_LERR, "usage: console fade pane pct colour");
+			return 2;
+		}
+		if (!(p = cn_pfind(av[2]))) {
+			lg(HIBR_LERR, "console fade: %s: no such pane", av[2]);
+			return HIBR_FAIL;
+		}
+		if (cn_colour(av[4], &to) != HIBR_OK) {
+			lg(HIBR_LERR, "console fade: %s: not a colour", av[4]);
+			return HIBR_FAIL;
+		}
+		pct = atoi(av[3]);
+		cn_fade(p, pct > 100 ? 100 : pct, to);
+		return HIBR_OK;
+	}
 	/* console iconpen colour|auto|black|white: how Blit draws its colour
 	   icons in what is written next, SGR 68 (Blit ADR 0221), until this
 	   says otherwise or the frame is flushed. */

@@ -338,6 +338,7 @@ unsigned cn_rgbof(unsigned v);
 unsigned cn_opaque(int row, int col, unsigned bg);
 void cn_darken1(int row, int col, int h, int w, int pct, int once, int half);
 unsigned cn_mix(unsigned a, unsigned b, int pct);
+int cn_fade(const cn_pane *p, int pct, unsigned to);
 void cn_shadow(int row, int col, int h, int w, unsigned bits, unsigned ul,
 	       int r0, int c0, int r1, int c1, int inpane);
 void cn_tint(int row, int col, int h, int w, unsigned colour, int pct, int r0,
@@ -433,6 +434,17 @@ int cn_shot(const char *path, const char *fmt, int r0, int c0, int h, int w);
    Private like CN_SHADOWED, and never emitted. */
 #ifndef CN_FILLED
 #define CN_FILLED (1u << 17)
+#endif
+/* A cell already faded, a window's that has not the focus (console fade), so
+   the same fade every frame changes it once; any ordinary write clears it,
+   as it does CN_SHADOWED. Private, and never emitted. */
+#ifndef CN_FADED
+#define CN_FADED (1u << 15)
+#endif
+/* The marks that say nothing about how a cell looks, left out wherever two
+   cells are compared or one is sent. */
+#ifndef CN_MARKS
+#define CN_MARKS (CN_FILLED | CN_FADED)
 #endif
 
 /* A cell an app's own console holds that the app did not draw this frame:

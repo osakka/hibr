@@ -864,6 +864,65 @@ void cn_darken1(int row, int col, int h, int w, int pct, int once, int half)
 	}
 }
 
+/* One colour of a faded cell: v, or what it stands for with none of its own,
+   pct percent of the way to `to`. */
+static unsigned cn_fade1(unsigned v, unsigned deflt, unsigned to, int pct)
+{
+	v = cn_dim1(v, 100, deflt);
+	return (v & DP_RGB) ? cn_mix(v, to, pct) : v;
+}
+
+/* Fade what pane p shows pct percent towards colour `to`: every cell of its
+   that no pane above it covers and no picture is drawn in, since a picture
+   is not cells and its own would only frame it wrongly. A cell already faded
+   is left as it is (CN_FADED), so this runs after a window is drawn, whole
+   or in part, and costs what that drew. How many cells it faded. */
+int cn_fade(const cn_pane *p, int pct, unsigned to)
+{
+	size_t i, at = cn_panes.n;
+	int r, c, n = 0, over;
+	cn_cell *k;
+
+	if (pct <= 0 || cn_fitq() != HIBR_OK)
+		return 0;
+	if (to & DP_PAL)
+		to = DP_RGB | cn_rgbof(to);
+	for (i = 0; i < cn_panes.n; i++)
+		if (cn_panes.p[i] == (void *)p)
+			at = i;
+	for (r = p->row; r < p->row + p->h; r++) {
+		if (r < 0 || r >= cn_back.rows)
+			continue;
+		for (c = p->col; c < p->col + p->w; c++) {
+			if (c < 0 || c >= cn_back.cols)
+				continue;
+			k = &cn_back.c[r * cn_back.cols + c];
+			if (k->attr & CN_FADED)
+				continue;
+			for (over = 0, i = at + 1; !over && i < cn_panes.n; i++) {
+				const cn_pane *q = (const cn_pane *)cn_panes.p[i];
+
+				over = r >= q->row && r < q->row + q->h &&
+				       c >= q->col && c < q->col + q->w;
+			}
+			if (over || cn_ptopat(r, c) ||
+			    (cn_imgn() && (cn_imgat(r, c) ||
+					 (k->bg == DP_DEFAULT &&
+					  cn_imgunderat(r, c)))))
+				continue;
+			k->fg = cn_fade1(k->fg, cn_deffg, to, pct);
+			k->bg = cn_opaque(r, c, cn_fade1(k->bg, cn_defbg, to, pct));
+			if (k->ul != DP_DEFAULT)
+				k->ul = cn_fade1(k->ul, cn_deffg, to, pct);
+			k->attr |= CN_FADED;
+			n++;
+		}
+	}
+	if (n)
+		cn_wrote++;
+	return n;
+}
+
 /* Mark a rectangle with a shadow the terminal draws (SGR 66), in colour ul:
    the cells keep what they hold, and any ordinary write clears it, so it can
    be cast on every frame as darken -s is. r0..c1 is the pane the rectangle
@@ -1202,7 +1261,7 @@ int cn_blankok(const cn_cell *k)
 int cn_same(const cn_cell *a, const cn_cell *b)
 {
 	if (a->cp != b->cp || a->fg != b->fg || a->bg != b->bg || a->ul != b->ul ||
-	    (a->attr & ~CN_FILLED) != (b->attr & ~CN_FILLED) ||
+	    (a->attr & ~CN_MARKS) != (b->attr & ~CN_MARKS) ||
 	    a->w != b->w || a->cont != b->cont || a->link != b->link ||
 	    a->face != b->face)
 		return 0;
@@ -1449,12 +1508,12 @@ void cn_pento(str *b, const cn_cell *e, int face)
 	unsigned f;
 
 	if (!cn_lset || e->fg != cn_lfg || e->bg != cn_lbg || e->ul != cn_lul ||
-	    (e->attr & ~CN_FILLED) != cn_lat) {
-		if (cn_sgrto(b, e->fg, e->bg, e->attr & ~CN_FILLED, e->ul))
+	    (e->attr & ~CN_MARKS) != cn_lat) {
+		if (cn_sgrto(b, e->fg, e->bg, e->attr & ~CN_MARKS, e->ul))
 			cn_lface = 0;
 		cn_lfg = e->fg;
 		cn_lbg = e->bg;
-		cn_lat = e->attr & ~CN_FILLED;
+		cn_lat = e->attr & ~CN_MARKS;
 		cn_lul = e->ul;
 		cn_lset = 1;
 	}
@@ -1655,8 +1714,8 @@ long cn_flush(void)
 				       cn_blankok(bk + k) &&
 				       bk[k].fg == bk->fg && bk[k].bg == bk->bg &&
 				       bk[k].ul == bk->ul &&
-				       (bk[k].attr & ~CN_FILLED) ==
-					       (bk->attr & ~CN_FILLED) &&
+				       (bk[k].attr & ~CN_MARKS) ==
+					       (bk->attr & ~CN_MARKS) &&
 				       !(cn_imgn() && cn_imgat(r, c + k)))
 					k++;
 				end = c + k == cn_back.cols;
@@ -1741,8 +1800,8 @@ long cn_flush(void)
 					    n2->cont || n2->fg != e->fg ||
 					    n2->bg != e->bg || n2->link != e->link ||
 					    n2->ul != e->ul || n2->face != e->face ||
-					    (n2->attr & ~CN_FILLED) !=
-						    (e->attr & ~CN_FILLED) ||
+					    (n2->attr & ~CN_MARKS) !=
+						    (e->attr & ~CN_MARKS) ||
 					    (cn_imgn() && cn_imgat(r, c + 1 + k)))
 						break;
 					k++;

@@ -430,7 +430,7 @@ def oevent(rng, at):
     return round(rng.uniform(0.05, 0.4), 2), "pause"
 
 
-def oracle(seed, n, where, shadow="1"):
+def oracle(seed, n, where, shadow="1", dim="0"):
     """Drive one composed desktop and compare every frame against the same
     frame with the skipping turned off."""
     wall = wallpng(where, 320, 200)
@@ -446,6 +446,7 @@ def oracle(seed, n, where, shadow="1"):
     t = Term(p, env={"ST_DIR": os.path.join(where, "stickies"),
                      "DT_STICKYSTART": "0", "DT_TICK": "60",
                      "HIBR_GFX": "kitty", "ORC_MARK": mark, "DT_SHADOW": shadow,
+                     "DT_DIMWIN": dim,
                      "PATH": nosudo(where)},
              settle=1.2, cellw=8, cellh=16)
     t.collect(1.5)
@@ -502,6 +503,7 @@ def oracle(seed, n, where, shadow="1"):
         t.send(OFRAME)
         t.collect(0.2)
     marks = open(mark).read()
+    faded = bytes(t.raw)
     t.close()
     errs = ERRS[before:]
     del ERRS[before:]
@@ -513,21 +515,29 @@ def oracle(seed, n, where, shadow="1"):
         for r, c, ga, gb, pa, pb in dif[:10]:
             show.append("    (%d,%d) left alone %r %s   redrawn %r %s"
                         % (r, c, ga, pa, gb, pb))
-    ok = check("oracle (shadows %s): " % ("on" if shadow == "1" else "off") + "no event left the screen different from a full redraw",
+    name = "oracle (shadows %s%s): " % ("on" if shadow == "1" else "off",
+                                        ", others dimmed" if dim != "0" else "")
+    if dim != "0":
+        # The scheme's face, #101820, that far to black: with none of it
+        # sent, nothing was faded and nothing here was tested.
+        f = [(v * (100 - int(dim)) + 50) // 100 for v in (0x10, 0x18, 0x20)]
+        check(name + "windows were faded during the run",
+              b"48;2;%d;%d;%d" % tuple(f) in faded, f)
+    ok = check(name + "no event left the screen different from a full redraw",
                not bad, "\n".join(show))
-    check("oracle (shadows %s): " % ("on" if shadow == "1" else "off") + "the force reached it on every event", not lost,
+    check(name + "the force reached it on every event", not lost,
           "%s\n%d of %d events compared a frame with itself" % (how, lost, n))
-    check("oracle (shadows %s): " % ("on" if shadow == "1" else "off") + "windows were left alone during the run",
+    check(name + "windows were left alone during the run",
           marks.count("C") > 0,
           "%s\nnothing was ever skipped, so nothing was really compared" % how)
     # Seen on the screen, not on every event: a workspace switch or a drag
     # of the oracle window over it hides it, as it would anyone's.
-    check("oracle (shadows %s): " % ("on" if shadow == "1" else "off") + "the window drawn by its own process changed by itself "
+    check(name + "the window drawn by its own process changed by itself "
           "before every comparison it was in view for",
           len(ticked) >= n // 4 and all(ticked),
           "%s\n%d of the %d events it was in view for saw its count, of %d"
           % (how, sum(ticked), len(ticked), n))
-    check("oracle (shadows %s): " % ("on" if shadow == "1" else "off") + "printed no shell error", not errs,
+    check(name + "printed no shell error", not errs,
           "\n".join(dict.fromkeys(errs)))
     if not ok:
         print("\n".join("  " + s for s in show))
@@ -557,10 +567,13 @@ def main():
             # only one where an unchanged window is never asked (#418).
             oracle(seed, ORACLE_N, where, "1")
             oracle(seed, ORACLE_N, where, "0")
+            # And with the windows without the focus faded (DT_DIMWIN),
+            # whose cells are changed after they are drawn.
+            oracle(seed, ORACLE_N, where, "0", "30")
     finally:
         shutil.rmtree(pdir, ignore_errors=True)
         shutil.rmtree(where, ignore_errors=True)
-    report(3 * len(apps) + (10 if "oracle" in want else 0) + 1)
+    report(3 * len(apps) + (16 if "oracle" in want else 0) + 1)
 
 
 if __name__ == "__main__":
