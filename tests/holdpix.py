@@ -868,7 +868,7 @@ kill(nm)
 BLITFONT = re.compile(rb"\xf4[\x80-\x8f][\x80-\xbf][\x80-\xbf]")
 
 
-def blitheld(cap2):
+def blitheld(cap2, cap1=("blit",)):
     """A held Chalk desktop with an Edge frame shown on Blit, and a second
     display of the given caps joining beside it. Everything the second was
     sent, the first's, and what `hold blit` names them."""
@@ -880,14 +880,14 @@ def blitheld(cap2):
         + "DT_GLYPHSET=blit; DT_FRAME=edge; DT_TITLEBAR=chalk; DT_BTNSTYLE=chalk\n"
         + "DT_SHADOWSHAPE=thin; DT_BLITCAT=; DT_BARICON=auto\n"
         + "dt_open || exit 1\ndt_new Notes 8 30 3 4\n"
-        + 'seen() { l := hold blit; printf "%s\\n" "$l" > "' + answer + '"; dt_want 500; }\n'
+        + 'seen() { l := hold blit; k := hold keys; printf "%s\\n%s\\nnosuper=%s\\n" "$l" "keys: ${k//$\'\\n\'/,}" "$DT_NOSUPER" > "' + answer + '"; dt_want 500; }\n'
         + "dt_ticker seen\ndt_run\ndt_close\n")
     one = os.path.join(D, "bone%s.hibr" % nm)
     two = os.path.join(D, "btwo%s.hibr" % nm)
     open(one, "w").write(load("hold") + 'hold new -d %s "$HIBR" %s\n' % (nm, sess)
                          + "sleep 0.8\nhold attach -m -n one %s 0 0\n" % nm)
     open(two, "w").write(load("hold") + "hold attach -m -n two %s 0 0\n" % nm)
-    t1 = Term(one, rows=24, cols=80, settle=1.0, env={"TMPDIR": D}, caps=["blit"])
+    t1 = Term(one, rows=24, cols=80, settle=1.0, env={"TMPDIR": D}, caps=list(cap1))
     for _ in range(int(24 * SLOW)):
         t1.collect(0.25)
     t2 = Term(two, rows=24, cols=80, settle=1.0, env={"TMPDIR": D}, caps=cap2)
@@ -914,6 +914,16 @@ check("nor the attributes only Blit draws", b"66:" not in r2 and b";51" not in r
       b";68:" not in r2 and b";68:1" in r1, r2[-300:])
 check("and it draws the window plainly, title and all",
       s2.find("Notes") is not None and any(g == "│" for row in s2.g for g in row), s2)
+# Which can send Super, a display at a time (hold keys): one that cannot is
+# enough for its stand-ins to answer, Super answering as well.
+check("hold says which displays can send Super, and one that cannot is noticed",
+      "keys: one no,two no" in said and "nosuper=1" in said, said)
+r1, r2, said, s2 = blitheld(["kbd"], ["blit", "kbd"])
+check("where each of them can, none is", "keys: one yes,two yes" in said and
+      "nosuper=0" in said, said)
+r1, r2, said, s2 = blitheld([], ["blit", "kbd"])
+check("and where one of two can, the other still has its stand-ins",
+      "keys: one yes,two no" in said and "nosuper=1" in said, said)
 r1, r2, said, s2 = blitheld(None)
 check("a display that said nothing is sent what it always was, not taken for a no",
       "two unknown" in said and BLITFONT.search(r2) is not None, said)
@@ -2424,4 +2434,4 @@ dt.quit(None, 0.3)
 kill(dnm)
 
 shutil.rmtree(D, True)
-report(126)
+report(129)

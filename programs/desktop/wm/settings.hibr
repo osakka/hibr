@@ -19,13 +19,18 @@ strict
 # everything. Each is set only if a session has not set it first, like
 # every other default here.
 declare -gA DT_KEYS
-# A shortcut is the chords it is written as, one or several (ADR 0057):
-# Menu Bar is a Super tap, F10 and Escape -- the tap and F10 before any
-# window sees them, Escape only once the focused window has declined it,
-# since a plain key is never taken from a window first. The terminal says a
-# lone Super tap only where it speaks the kitty keyboard protocol's
-# report-all-keys (Blit 0.3.89 does); anywhere else F10 is the way.
-[ -n "${DT_KEYS["menu"]+x}" ] || DT_KEYS["menu"]="super f10 escape"
+# What Super is where a display cannot send it: a terminal says Super only
+# where it speaks the kitty keyboard protocol (Blit does; Apple's Terminal and
+# xterm do not). ctrl-alt, alt, or none; every Super shortcut answers to it
+# there and to Super itself everywhere else, and nothing saved is rewritten
+# (dt_superas, wm/keymatch.hibr). Control Panel > Shortcuts.
+DT_SUPERAS="${DT_SUPERAS-ctrl-alt}"
+DT_NOSUPER=${DT_NOSUPER-0}
+# A shortcut is the chords it is written as, one or several (ADR 0057).
+# Menu Bar is a tap of Super alone (owner, 2026-12-22): Escape means cancel,
+# and opening a menu on one no window wanted broke that; F10 is not on every
+# keyboard.
+[ -n "${DT_KEYS["menu"]+x}" ] || DT_KEYS["menu"]="super"
 # The Start Menu, the search (Gitea #516): Super+Escape (owner, 2026-12-22;
 # Super+Space in 0.99.608 and 0.99.609, a Super tap before).
 [ -n "${DT_KEYS["start"]+x}" ] || DT_KEYS["start"]="super-escape"
@@ -663,7 +668,7 @@ DT_KEEP=(DT_WALL DT_DOT DT_BAR DT_ACTIVE DT_IDLE DT_FACE DT_INK DT_GLYPH
 	DT_ICONS DT_DISKS DT_ICONBG DT_CURSOR DT_CURSOR_BLINK DT_SHADOW
 	DT_MSHADOW DT_BARSHADOW DT_DBLACTION DT_SHADOW_PCT CS_SIDE CS_YREL
 	CS_COLLAPSED CS_LEN CS_SHADOW CS_SHOW CS_HIDE CS_ORDER
-	DT_BARICON DT_DESKICON DT_FRAME DT_WINTRANS DT_DIMWIN DT_BARTRANS DT_TITLEBAR DT_BTNORDER DT_BTNON DT_FULLEND DT_APPGONE DT_FULLON DT_NEWON DT_TITLEALIGN DT_BTNSTYLE DT_CHECKS DT_THEMECHECKS DT_EDGERESIZE
+	DT_BARICON DT_DESKICON DT_FRAME DT_SUPERAS DT_WINTRANS DT_DIMWIN DT_BARTRANS DT_TITLEBAR DT_BTNORDER DT_BTNON DT_FULLEND DT_APPGONE DT_FULLON DT_NEWON DT_TITLEALIGN DT_BTNSTYLE DT_CHECKS DT_THEMECHECKS DT_EDGERESIZE
 	DT_DRAGMOD DT_DRAGKEY DT_TITLEKEY DT_MOVEMODE DT_DRAWSKIP DT_TERMMS DT_LIVEMS DT_CYCLE DT_NOTEMS DT_NOTEPOS DT_NOTEFRAME DT_NOTECOLOUR DT_NOTEWHERE DT_NOTECOUNT DT_NOTELIST DT_NOTEWMIN DT_NOTEWMAX DT_NOTEHMIN DT_NOTEHMAX DT_SHOTDIR DT_SHOTFMT DT_SHOTLAST DT_OPENWITH DT_TERMHERE DT_CLIPKEEP DT_CLIPMAX DT_BARTIME
 	DT_BARGAP DT_BELLICON DT_BARORDER DT_BARHIDE DT_MENUMARK DT_BTNSHADOW DT_SHADOWSHAPE DT_DLGBTN DT_SLIDERSTYLE DT_TERMKEEP DT_TERMCTRL DT_GLYPHSET DT_PLACE DT_WSN DT_TILEMAIN DT_STANDBYAUTO DT_ZOOMFILL
 	DT_SNDKIND DT_SNDBAR DT_SNDLEVEL DT_SNDSTEP DT_MENUBOLD DT_MENUMAX DT_MENUTOP DT_MENUBOT DT_SCROLLWHEEL DT_NETKIND DT_NETBAR DT_NETRULE DT_PWBAR DT_PWLEVEL DT_PWLOW DT_PWCRIT DT_PWCRITDO DT_HOVER DT_FOCUSHOVER DT_TIPS DT_TIPMS DT_NRSHOW DT_NRPTRMS DT_NRMARKMS DT_SWITCHER DT_SWMS DT_SWSKIP DT_SEARCHLOOK DT_SEARCHAT DT_SEARCHW DT_SEARCHN DT_SEARCHBOX DT_SEARCHSHADOW DT_SEARCHTRANS DT_SEARCHORDER DT_SEARCHLEARN DT_SEARCHFUZZY DT_SEARCHSET DT_SEARCHWIN DT_SEARCHCALC DT_SEARCHICONS DT_SEARCHLIT DT_BAND DT_BANDPCT DT_BTKIND DT_BTBAR)

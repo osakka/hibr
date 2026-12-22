@@ -121,6 +121,9 @@ enum {
 	/* Each display's answer, name and yes, no or unknown a line. Its own
 	   request for the reason HD_GFXLIST is. */
 	HD_BLITLIST = 'E',
+	/* Whether each display's terminal speaks the kitty keyboard protocol,
+	   and so can say the Super key: name and yes or no a line. */
+	HD_KEYLIST = '7',
 	/* From the desktop: what a display that is not Blit gets for each of
 	   Blit's glyphs, `CODEPOINT REPLACEMENT` a line, both in hex, the
 	   policy being the desktop's and the mechanism hold's. */

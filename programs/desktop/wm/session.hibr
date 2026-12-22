@@ -406,6 +406,8 @@ dt_size() {
 			gv=unasked
 		fi
 		dt_blitplain
+		DT_SUPHELD=1
+		dt_supcheck
 		DT_DISPLAYS=()
 		DT_DISPNAMES=()
 		# No `break` on finding the primary: every display is wanted,

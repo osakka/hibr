@@ -1201,6 +1201,7 @@ fn dt_mbtnev(k) {
 fn dt_event(k) {
 	local an ev px pa ki
 
+	[ -n "$DT_SUPHELD" ] || dt_supcheck
 	# The pointer lock (Gitea #379) first: a held pointer's reports are
 	# its window's alone, the display giving the pointer back is the end
 	# of it, and Release Pointer gives it back before any app is asked.
@@ -1646,17 +1647,17 @@ fn dt_keyrest(k) {
 	# empty and matches nothing -- an empty name once matched a key (Quit
 	# opened on `-`).
 	knorm := dt_keynorm "$k"
-	if dt_keyin "${DT_KEYS[quit]}" "$knorm"; then
+	if dt_keyhit "${DT_KEYS[quit]}" "$knorm"; then
 		dt_quitconfirm
-	elif dt_keyin "${DT_KEYS[cycle]}" "$knorm"; then
+	elif dt_keyhit "${DT_KEYS[cycle]}" "$knorm"; then
 		dt_swstart 1 "$k"
 	elif dt_keyis cycleback "$k"; then
 		dt_swstart -1 "$k"
-	elif dt_keyin "${DT_KEYS[close]}" "$knorm"; then
+	elif dt_keyhit "${DT_KEYS[close]}" "$knorm"; then
 		dt_close_focused
-	elif dt_keyin "${DT_KEYS[quitapp]}" "$knorm"; then
+	elif dt_keyhit "${DT_KEYS[quitapp]}" "$knorm"; then
 		dt_quitapp
-	elif dt_keyin "${DT_KEYS[detach]}" "$knorm"; then
+	elif dt_keyhit "${DT_KEYS[detach]}" "$knorm"; then
 		dt_detach
 	elif dt_wskey "$k"; then
 		:
@@ -1715,7 +1716,7 @@ fn dt_keyrest(k) {
 		dt_has dt_sndmutekey && dt_instfn dt_sndmutekey
 	elif dt_keyis kbdnext "$k"; then
 		dt_has dt_kbnext && dt_kbnext
-	elif dt_keyin "${DT_KEYS[strip]}" "$knorm"; then
+	elif dt_keyhit "${DT_KEYS[strip]}" "$knorm"; then
 		if [ "$CS_ATTN" = 1 ]; then
 			CS_ATTN=0
 			dt_notep low "Control Strip: released"

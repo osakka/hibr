@@ -15,7 +15,7 @@
 strict
 
 
-app shortcuts "The Control Panel pane for every shortcut in one list" 1.3.5
+app shortcuts "The Control Panel pane for every shortcut in one list" 1.3.6
 command -v cp_pane > /dev/null && cp_pane shortcuts "Shortcuts" "⌘"
 
 fn shortcuts_do(int w, k, int dir) {
@@ -103,9 +103,37 @@ fn shortcuts_row(int w, int n, what) {
 	shortcuts_shared "$what" && l="$l ${GL[warn]}"
 	CP[$w][$n]["kind"]=key
 	CP[$w][$n]["text"]=$l
-	CP[$w][$n]["val"] := dt_keyof "$what"
+	CP[$w][$n]["val"] := shortcuts_shown "$what"
 	CP[$w][$n]["key"]=$what
 }
+
+# A shortcut's chords as they are pressed on this screen: what stands in for
+# a Super chord in its place, where a display cannot send Super. One with no
+# stand-in is shown as it is.
+fn shortcuts_shown(what) {
+	local l c n out=
+	local -a cs
+
+	l := dt_keyof "$what"
+	[ "${DT_NOSUPER-}" = 1 ] && [[ $l == *super* ]] || ret "$l"
+	read -ra cs <<< "$l"
+	for c in "${cs[@]}"; do
+		n := dt_standof "$c"
+		out="$out ${n:-$c}"
+	done
+	ret "${out# }"
+}
+
+# What stands in for Super, as the row shows it.
+SC_SUPERV=(ctrl-alt alt none)
+fn shortcuts_supername(v) {
+	case $v in
+	alt) ret "Alt" ;;
+	none) ret "Nothing" ;;
+	*) ret "Ctrl+Alt" ;;
+	esac
+}
+fn cp_set_superas(int? id = "", value = ctrl-alt) { dt_set DT_SUPERAS "$value"; }
 
 # The chords Blit keeps for itself, as it said them (KEYBOARD reserved):
 # the console switch on one row, anything else -- the stop chord -- on its
@@ -146,6 +174,10 @@ fn shortcuts_rows(int w) {
 		CP[$w][$n]["text"]="What a key is and types: Blit Keyboard"
 		n=$((n + 1))
 	fi
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Without Super, Use"
+	CP[$w][$n]["key"]=superas
+	cp_choice "$w" "$n" "${DT_SUPERAS:-ctrl-alt}" cp_set_superas "${SC_SUPERV[@]}"
+	CP[$w][$n]["vname"]=shortcuts_supername; n=$((n + 1))
 	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Terminals"; n=$((n + 1))
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Shortcuts in Terminals"
 	CP[$w][$n]["wtype"]=bool

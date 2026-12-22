@@ -23,7 +23,7 @@ strict
 # calls dt_editmenu itself -- which an app with a File menu does right after
 # it, for System 7's File, Edit, then the rest.
 #
-# F10 or escape opens the bar; then the arrows move, a letter picks the item
+# A Super tap opens the bar; then the arrows move, a letter picks the item
 # beside it, enter chooses and escape closes.  Nothing is reserved while the
 # bar is shut, which is what keeps ctrl-c free for whatever runs in a window.
 

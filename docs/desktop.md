@@ -23,9 +23,10 @@ That is the whole of it: a menu bar, the wallpaper and three icons (your
 home folder, the root of the disk, and the trash). The picture also shows
 the Control Strip near the bottom, which is off on a new desktop -- see
 below. The mouse works in any terminal that reports it -- click,
-drag, right-click, the wheel. The keyboard works everywhere: **F10** or
-**escape** opens the menu bar, and the arrows and the underlined letters
-move through it. With the hibr menu open, **`/`** searches everything on
+drag, right-click, the wheel. The keyboard works everywhere: a tap of
+**Super** opens the menu bar -- **Ctrl+Alt+B** in a terminal that cannot
+send Super, such as Apple's Terminal -- and the arrows and the underlined
+letters move through it. With the hibr menu open, **`/`** searches everything on
 it -- each application, in whatever folder, and the desktop's own apps
 and actions -- and enter opens what is highlighted.
 

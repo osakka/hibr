@@ -1188,10 +1188,17 @@ check("the tiled main pane's share is clickable too, in its own units",
 # row by row -- the rows that swapped Alt for Super wholesale are gone
 # (0.99.608) -- and a + beside a key adds another rather than replacing it.
 sc = cprun(reach("shortcuts", "Copy"))
-check("Shortcuts has no row swapping Alt and Super, and Menu Bar is a Super "
-      "tap and F10, the search Super+Escape",
-      sc.find("Instead of") is None and "super f10 escape" in brow(sc, "Menu Bar")
-      and "super-escape" in brow(sc, "Start Menu"), sc)
+check("a Super shortcut is listed as this terminal, which cannot send Super, "
+      "has it", sc.find("Instead of") is None and "ctrl-alt-b" in brow(sc, "Menu Bar")
+      and "ctrl-alt-f" in brow(sc, "Start Menu") and "super" not in brow(sc, "Start Menu"), sc)
+sc = cprun(reach("shortcuts", "Copy"), caps={"kbd": True})
+check("and on one that can, as it is written", "super-escape " in brow(sc, "Start Menu")
+      and "super f10" in brow(sc, "Menu Bar"), sc)
+sc = cprun(reach("shortcuts", "Without Super, Use") + [b"\x1b[C", 0.6])
+check("the row that says what stands in steps from Ctrl+Alt to Alt, and the "
+      "list follows", "Alt" in brow(sc, "Without Super, Use") and
+      "Ctrl" not in brow(sc, "Without Super, Use") and
+      "alt-f " in brow(sc, "Start Menu"), sc)
 # A pane's icon is in its row's colour under Blit's glyphs, whose artwork
 # has colours of its own: Wiretap's tap was blue in a list of plain ones
 # (owner, 2026-12-22). The icon's cell alone asks for it.
@@ -7223,4 +7230,4 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(855)
+report(858)

@@ -68,6 +68,29 @@ fn dt_appaction(app, act, name, key = "") {
 	return 0
 }
 
+# Whether every display can send Super, into DT_NOSUPER, 1 when one cannot:
+# a terminal can where it speaks the kitty keyboard protocol. Held, the
+# server says it of each display (hold keys), asked as the displays change
+# (dt_size); on a terminal of its own the console knows, and learns it a
+# moment after it opens, so it is asked on a key.
+DT_SUPHELD=
+dt_supcheck() {
+	local l was=$DT_NOSUPER
+
+	if [ -n "$DT_SUPHELD" ]; then
+		l := hold keys 2> /dev/null || l=
+		DT_NOSUPER=0
+		[[ $'\n'"$l"$'\n' == *" no"$'\n'* ]] && DT_NOSUPER=1
+	elif console keyphases 2> /dev/null; then
+		DT_NOSUPER=0
+	else
+		DT_NOSUPER=1
+	fi
+	# What the menus show beside their items.
+	[ "$was" = "$DT_NOSUPER" ] || DT_MENUIN=
+	return 0
+}
+
 # Launch whichever app, if any, has key as its own shortcut -- the general
 # form the desktop's fixed actions are not: any number of apps, not a few
 # of them by name in a case statement.
@@ -76,7 +99,7 @@ fn dt_appkeyed(key) {
 
 	knorm := dt_keynorm "$key"
 	for an in "${!DT_APPKEY[@]}"; do
-		if dt_keyin "${DT_APPKEY["$an"]}" "$knorm"; then
+		if dt_keyhit "${DT_APPKEY["$an"]}" "$knorm"; then
 			dt_launch "$an"
 			return 0
 		fi

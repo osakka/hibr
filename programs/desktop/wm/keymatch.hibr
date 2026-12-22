@@ -127,7 +127,7 @@ fn dt_akeyis(app, act, key) {
 
 	[ -n "${DT_AKEY["$app:$act"]}" ] || return 1
 	b := dt_keynorm "$key"
-	dt_keyin "${DT_AKEY["$app:$act"]}" "$b"
+	dt_keyhit "${DT_AKEY["$app:$act"]}" "$b"
 }
 
 # The key an app's action is on, empty for none; dt_rowaccel shows it.
@@ -173,10 +173,16 @@ fn dt_keybound(knorm) {
 	local sig an c n
 	local -a cs
 
-	sig="${!DT_KEYS[*]}|${DT_KEYS[*]}|${!DT_APPKEY[*]}|${DT_APPKEY[*]}"
+	sig="${!DT_KEYS[*]}|${DT_KEYS[*]}|${!DT_APPKEY[*]}|${DT_APPKEY[*]}|${DT_NOSUPER-}|$DT_SUPERAS"
 	if [ "$sig" != "$DT_KEYSETSIG" ]; then
 		DT_KEYSETSIG=$sig
 		DT_KEYSET=()
+		if [ "${DT_NOSUPER-}" = 1 ]; then
+			dt_standins
+			for n in "${DT_STANDIN[@]}"; do
+				[ -z "$n" ] || DT_KEYSET["$n"]=1
+			done
+		fi
 		for an in "${!DT_KEYS[@]}"; do
 			case $an in ime*) continue ;; esac
 			read -ra cs <<< "${DT_KEYS["$an"]}"
@@ -211,6 +217,95 @@ fn dt_keyin(list, knorm) {
 	return 1
 }
 
+# What stands in for each Super chord where a display cannot send Super
+# (DT_NOSUPER, DT_SUPERAS): the chord to its stand-in, empty where it has
+# none. Never one that is some action's own key, which keeps it, and never
+# one key for two chords. Made again when a shortcut, the setting or the
+# displays change.
+declare -gA DT_STANDIN
+DT_STANDSIG=
+dt_standins() {
+	local sig k c n s list
+	local -A own
+	local -a cs sup
+
+	sig="$DT_SUPERAS|${!DT_KEYS[*]}|${DT_KEYS[*]}|${DT_APPKEY[*]}|${DT_AKEY[*]}"
+	[ "$sig" = "$DT_STANDSIG" ] && return 0
+	DT_STANDSIG=$sig
+	DT_STANDIN=()
+	for list in "${DT_KEYS[@]}" "${DT_APPKEY[@]}" "${DT_AKEY[@]}"; do
+		read -ra cs <<< "$list"
+		for c in "${cs[@]}"; do
+			n := dt_keynorm "$c"
+			case $n in
+			super | *super-*) sup+=("$n") ;;
+			*) own["$n"]=1 ;;
+			esac
+		done
+	done
+	for n in "${sup[@]}"; do
+		[ -z "${DT_STANDIN["$n"]+x}" ] || continue
+		s := dt_superas "$n"
+		[ -n "$s" ] && [ -n "${own["$s"]+x}" ] && s=
+		DT_STANDIN["$n"]=$s
+		[ -z "$s" ] || own["$s"]=1
+	done
+	return 0
+}
+
+# What stands in for one chord of a shortcut here, or nothing.
+fn dt_standof(c) {
+	dt_standins
+	c := dt_keynorm "$c"
+	ret "${DT_STANDIN["$c"]-}"
+}
+
+# One Super chord with DT_SUPERAS in Super's place, as a terminal with no
+# Super can send it. A tap of Super alone is no chord, so B, for the bar,
+# stands for it; and F, for find, for Super+Escape, since with Alt held
+# Escape arrives as Escape pressed twice. Ctrl and Alt together reach such a
+# terminal only with a letter, the space bar, an arrow or a page key: a digit
+# loses its Ctrl, and I, M and H are Tab, Enter and Backspace.
+fn dt_superas(n) {
+	local r
+
+	case ${DT_SUPERAS:-ctrl-alt} in none) ret ""; return 0 ;; esac
+	case $n in
+	super) r=b ;;
+	*) r=${n/super-/} ;;
+	esac
+	[ "$r" = escape ] && r=f
+	if [ "${DT_SUPERAS:-ctrl-alt}" = alt ]; then
+		case $r in
+		alt-* | ctrl-*) ret "" ;;
+		*) r := dt_keynorm "alt-$r"; ret "$r" ;;
+		esac
+		return 0
+	fi
+	case $r in
+	[a-gj-ln-z] | space | left | right | up | down | home | end | pageup | pagedown)
+		ret "ctrl-alt-$r" ;;
+	*) ret "" ;;
+	esac
+}
+
+# Whether a key, already through dt_keynorm, presses a shortcut: one of its
+# chords, or, where a display cannot send Super, what stands in for one.
+fn dt_keyhit(list, knorm) {
+	local c n
+	local -a cs
+
+	dt_keyin "$list" "$knorm" && return 0
+	[ "${DT_NOSUPER-}" = 1 ] && [[ $list == *super* ]] && [ -n "$knorm" ] || return 1
+	dt_standins
+	read -ra cs <<< "$list"
+	for c in "${cs[@]}"; do
+		n := dt_keynorm "$c"
+		[ -n "${DT_STANDIN["$n"]-}" ] && [ "${DT_STANDIN["$n"]}" = "$knorm" ] && return 0
+	done
+	return 1
+}
+
 # Whether key is one of action's chords, compared in canonical order; an
 # action with no key matches nothing.
 fn dt_keyis(what, key) {
@@ -218,7 +313,7 @@ fn dt_keyis(what, key) {
 
 	[ -n "${DT_KEYS["$what"]}" ] || return 1
 	b := dt_keynorm "$key"
-	dt_keyin "${DT_KEYS["$what"]}" "$b"
+	dt_keyhit "${DT_KEYS["$what"]}" "$b"
 }
 
 # What an action is called: "app:term" is the Terminal app's launch, and
@@ -238,6 +333,10 @@ fn dt_keyshow(k, short = "") {
 
 	[ -n "$short" ] || { ret "$k"; return 0; }
 	read -ra cs <<< "$k"
+	if [ "${DT_NOSUPER-}" = 1 ] && [[ ${cs[0]-} == *super* ]]; then
+		k := dt_standof "${cs[0]}"
+		[ -z "$k" ] || { ret "$k"; return 0; }
+	fi
 	ret "${cs[0]-}"
 }
 
@@ -331,4 +430,4 @@ fn dt_kblabel(int n) {
 
 # What of this file's state every app process that reads it is sent (ADR
 # 0050, wm/rtwire.hibr).
-dt_share DT_AKEY DT_KB
+dt_share DT_AKEY DT_KB DT_NOSUPER

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.99.613
+
+**The menu bar opens on a tap of Super and on nothing else** (the owner).
+Escape means cancel everywhere, and one no window had a use for opened a
+menu; F10 is not on every keyboard, and is a program's own again. A settings
+file that holds the old keys keeps them.
+
+**Where a terminal cannot send Super, another key stands in for it**, by
+itself, and Super is back as soon as it can: Control Panel > Shortcuts >
+Without Super, Use -- Ctrl+Alt, Alt or Nothing. Every Super shortcut follows
+and none is rewritten; the list and the menus show the key that works on this
+screen. A tap has no chord, so B, for the bar, stands for it, and F, for
+find, for Super+Escape, which with Ctrl and Alt arrives as Escape twice. A
+key some action already has stays that action's. Apple's Terminal and xterm
+are such terminals; Blit, kitty, foot and WezTerm are not.
+
+`hold keys [name]` says, a line a display, which of a session's displays can
+send it: one that cannot is enough for the stand-ins to answer, Super
+answering beside them.
+
 ## 0.99.612
 
 **Windows without the focus can be dimmed** (the owner): Control Panel >

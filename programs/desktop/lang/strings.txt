@@ -1356,6 +1356,7 @@ Window Title
 Windows
 Windows: %s open
 Windows: %s open, %s hidden
+Without Super, Use
 Work Out Again
 Worked out again
 Working Them Out

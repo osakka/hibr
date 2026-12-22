@@ -158,7 +158,7 @@ def run(session, feed=(), wait=1.2, env=None, pre="", cell=(0, 0), caps=None,
     return sc, t.raw
 
 
-def runlive(session, feed=(), env=None, pre=""):
+def runlive(session, feed=(), env=None, pre="", caps=None):
     """run, but the screen as it is before the harness quits: the search
     takes every key, the quit keys too, so run's last frame has them typed
     into it."""
@@ -166,7 +166,7 @@ def runlive(session, feed=(), env=None, pre=""):
     open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
                           % (load(MOD), WM, fixture(pre), fixture(session)))
     t = Term(path, env=dict({"DT_TICK": "60"}, **(env or {})), rows=ROWS,
-             cols=COLS, settle=0.5)
+             cols=COLS, settle=0.5, caps=caps)
     if not t.idle:
         t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
     t.keys(feed)
@@ -3807,6 +3807,41 @@ check("with Look at From the Menu Bar it hangs from the hibr menu, its field "
       "last", at is not None and at[1] < 4 and sc.find("Screen Saver") is not None and
       sc.find("Screen Saver")[0] < at[0], sc)
 
+# The menu bar's key by default is a tap of Super and nothing else: neither
+# Escape nor F10 (owner, 2026-12-22). And where a terminal cannot send Super
+# -- it does not speak the kitty keyboard protocol, as this harness's does
+# not unless it says so -- every Super shortcut answers to a stand-in, the
+# one Control Panel > Shortcuts names, and to it no more where it can.
+MENUDEF = subprocess.run([screen.HIBR, "-c", "need display; . %s; echo \"${DT_KEYS[menu]}|"
+                          "${DT_KEYS[start]}|${DT_KEYS[kbdnext]}|$DT_SUPERAS\"" % WM],
+                         capture_output=True, text=True).stdout.strip()
+check("by default the menu bar is on a Super tap alone, the search on "
+      "Super+Escape, and Ctrl+Alt stands in for Super",
+      MENUDEF.endswith("super|super-escape|super-space|ctrl-alt"), MENUDEF)
+SUPD = 'DT_KEYS["menu"]=super\n'
+CAB, CAF = b"\x1b\x02", b"\x1b\x06"
+sc = runlive(ONE, feed=[b"\x1b", 0.3, b"\x1b[21~", 0.4], pre=SUPD)
+check("neither Escape nor F10 opens a menu", sc.find("Screen Saver") is None, sc)
+sc = runlive(ONE, feed=[CAB, 0.4], pre=SUPD)
+check("with no Super key, Ctrl+Alt+B opens the menu bar",
+      sc.find("Screen Saver") is not None and sc.find("/ ") is None, sc)
+sc = runlive(ONE, feed=[CAF, 0.4], pre=SUPD)
+check("and Ctrl+Alt+F the search", sc.find("Type to search") is not None, sc)
+sc = runlive(ONE, feed=[b"\x1bb", 0.3], pre=SUPD + "DT_SUPERAS=alt")
+sc2 = runlive(ONE, feed=[CAB, 0.3], pre=SUPD + "DT_SUPERAS=alt")
+check("set to Alt, it is Alt+B and no longer Ctrl+Alt+B",
+      sc.find("Screen Saver") is not None and sc2.find("Screen Saver") is None, (sc, sc2))
+sc = runlive(ONE, feed=[CAB, 0.3], pre=SUPD + "DT_SUPERAS=none")
+check("and set to Nothing, there is no stand-in", sc.find("Screen Saver") is None, sc)
+sc = runlive(ONE, feed=[CAF, 0.4], pre=SUPD + 'DT_KEYS["zoom"]=ctrl-alt-f')
+check("a stand-in some action has as its own key is that action's",
+      sc.find("Type to search") is None and sc.g[1][0] == "┌", sc)
+sc = runlive(ONE, feed=[TAP, 0.3], pre=SUPD, caps={"kbd": True})
+sc2 = runlive(ONE, feed=[CAB, CAF, 0.3], pre=SUPD, caps={"kbd": True})
+check("where the terminal can send Super, Super it is, and its stand-ins are "
+      "keys like any other", sc.find("Screen Saver") is not None and
+      sc2.find("Screen Saver") is None and sc2.find("Type to search") is None, (sc, sc2))
+
 # A context menu from the keyboard (Gitea #520): Shift+F10 opens the focused
 # window's -- its window menu where its app has none, as here -- and Alt+Space
 # the window menu, Move to Display among it. Escape shuts either.
@@ -5599,11 +5634,11 @@ check("and it is set aside rather than overwritten",
 shutil.rmtree(CONFD, True)
 
 # ORDER.index("shortcuts") downs on the picker reaches Shortcuts; entering it
-# lands on its first row that is not a heading, Shortcuts in Terminals;
-# the other Terminals row (Gitea #531) comes next, and the one after it,
+# lands on its first row that is not a heading, what stands in for Super;
+# the two Terminals rows (Gitea #531) come next, and the one after them,
 # past the Desktop heading, is Menu Bar (ADR 0057). The rows follow
 # DT_KEYORDER, read from wm/keys.hibr rather than counted here.
-SCSKIP = 1
+SCSKIP = 2
 KEYORDER = re.search(r"DT_KEYORDER=\(([^)]*)\)",
                      open(tree("programs/desktop/wm/keys.hibr")).read()
                      ).group(1).split()
@@ -11263,4 +11298,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1167)
+report(1175)

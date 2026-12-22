@@ -71,7 +71,7 @@ to 2 kB, with the window drawn twice instead of five times. A translucent
 terminal is still drawn at every step, since its colours are the picture
 behind it.
 `alt-tab` cycles windows, `alt-w` closes the
-focused one, `escape` or `F10` opens the menu bar, and Quit on its hibr
+focused one, a tap of Super opens the menu bar, and Quit on its hibr
 menu ends the desktop and gives the terminal back -- it has no key of its
 own by default, so no stray keystroke ends everything. Each of these keys
 can be changed, or Quit given one, in Control Panel > Shortcuts. A
@@ -84,7 +84,7 @@ display that answers. The chords Blit keeps for itself (its console switch
 and its stop chord) are listed last in the pane and cannot be taken.
 
 **The rest of the bar and every context menu, by keyboard** (Gitea #519,
-#520). With the menu bar open (F10), Right past the last menu, or Left from
+#520). With the menu bar open (a Super tap), Right past the last menu, or Left from
 the window list, reaches the bar's items that open a pop-up --
 notifications, sound, network, Bluetooth -- in the order the bar draws
 them, and opens it; Tab and Shift-Tab
@@ -98,23 +98,27 @@ Control Panel > Shortcuts. The desktop's chords and function keys are its
 own: under Blit 0.3.95 and later it tells Blit which they are, and a
 program window is not sent them (Gitea #530). A terminal told to Pass Every Key (its Window
 menu) gives its program Copy, Cut, Paste, Undo, Redo and Select All too
-(Gitea #523); F10 and the Start Menu key stay the desktop's, the way back.
+(Gitea #523); the Menu Bar and Start Menu keys stay the desktop's, the way back.
 
 **A Super tap is the menu bar, Super+Escape the search** (Gitea #516; the
-keys since 0.99.610): Super -- a Chromebook's Search key -- pressed and let
-go alone opens the hibr menu as F10 does, and Super+Escape opens the search,
-a launcher in the middle of the display: its field on top, what matches
-below as you type, Enter to run it, and the same key again shuts it. They
-are Menu Bar and Start Menu in Control Panel > Shortcuts, and work over a
-terminal or a program window. Control Panel > Search chooses its look
-(Centred, or From the Menu Bar as before), the display it opens on (the
-one with the pointer, or the main one), its width and height, how
-see-through it is, and what it finds: beside the hibr menu's items, the Control Panel's panes and settings,
-open windows and a sum's answer, forgiving a slip, with what you use most
-first. Every part of that is a switch there. A
-terminal says a lone tap only where it speaks the kitty keyboard
-protocol's report-all-keys -- Blit 0.3.89 and later, kitty, foot, WezTerm;
-anywhere else F10 is the way.
+keys since 0.99.613): Super -- a Chromebook's Search key -- pressed and let
+go alone opens the hibr menu, and Super+Escape opens the search, a launcher
+in the middle of the display: its field on top, what matches below as you
+type, Enter to run it, and the same key again shuts it. They are Menu Bar and
+Start Menu in Control Panel > Shortcuts, and work over a terminal or a
+program window. Control Panel > Search chooses its look (Centred, or From
+the Menu Bar), the display it opens on (the one with the pointer, or the
+main one), its width and height, how see-through it is, and what it finds:
+beside the hibr menu's items, the Control Panel's panes and settings, open
+windows and a sum's answer, forgiving a slip, with what you use most first.
+Every part of that is a switch there.
+
+**Where a terminal cannot send Super** -- Apple's Terminal, xterm: any that
+does not speak the kitty keyboard protocol, as Blit, kitty, foot and WezTerm
+do -- another key stands in for it by itself: Ctrl+Alt, unless Control Panel
+> Shortcuts > Without Super, Use says Alt or Nothing. The menu bar is then
+Ctrl+Alt+B and the search Ctrl+Alt+F, and the Shortcuts list and the menus
+show the keys as they are on that screen.
 
 **The other windows can be dimmed**: Control Panel > Windows > Dim Other
 Windows fades every window without the focus, up to 60 percent, 0 being
@@ -2151,8 +2155,7 @@ inside it has the mouse switched on -- the desktop always does -- screen
 to see whether it starts a mouse report, and never times out on it. So
 escape seems to do nothing until you press something else; the desktop then
 takes the escape and whatever followed it, in that order, and the click
-after an escape still lands. F10 opens and closes the menu bar without the
-wait. tmux sends a lone escape on after its `escape-time`, half a second by
+after an escape still lands. tmux sends a lone escape on after its `escape-time`, half a second by
 default; `set -sg escape-time 10` in `~/.tmux.conf` makes it quicker.
 
 ## Settings are kept
@@ -2540,9 +2543,9 @@ the other two: something drawn every frame it is visible, rather than
 only when a window moves or a menu opens, should be a setting of its own
 rather than piggybacking on either.
 
-A focused terminal gets every key except the Menu Bar key (`f10` unless
-changed), so a program inside can have `escape`; that key is the way back to
-the menu bar. Copy, Cut and Paste also stay the desktop's, and with Control
+A focused terminal gets every key except the Menu Bar key (a tap of Super
+unless changed), so a program inside can have `escape` and `f10`; that key is
+the way back to the menu bar. Copy, Cut and Paste also stay the desktop's, and with Control
 Panel > Shortcuts > Shortcuts in Terminals on, so do the other shortcuts --
 except ctrl with a letter while Terminals Keep Ctrl+A-Z is on.
 
@@ -2633,8 +2636,8 @@ later, once a second click has had its chance to make it a double.
 The menus belong to the active application, so they change when you click a
 different window, and when nothing has focus they are the desktop's own.
 
-**F10 or escape opens the bar** -- Menu Bar and Menu Bar, Also in Control
-Panel > Shortcuts, where either can be changed or cleared. Then the arrows
+**A tap of Super opens the bar** -- Menu Bar in Control Panel > Shortcuts,
+where it can be changed, given a second key, or cleared. Then the arrows
 move between menus and items, a letter picks the item beside it, enter
 chooses and escape closes. Every key the desktop acts on is in that one
 list, and none is reserved: taking one that an action already has asks
@@ -2654,7 +2657,7 @@ was typed come first, then names that only contain it. Up and down move,
 enter or a click opens, and escape goes back to the hibr menu. While the
 search is open every letter is part of the name, never an item's own
 letter, so `q` searches for Quit rather than choosing it. From the keyboard
-alone it is F10, then `/`.
+alone it is a tap of Super, then `/`.
 
 The application menu lists every window, with `•` against the active one and
 `·` against a hidden one; choosing a hidden one brings it back. That is the

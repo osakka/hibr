@@ -46,7 +46,7 @@ SUITES = {
                      "the terminal window", "glyphs", "what a frame redraws"],
             "more": None,
         },
-        "plan": {"panel": 196, "panes": 172, "reach": 76, "office": 37, "write": 39, "core": 144, "more": 197},
+        "plan": {"panel": 199, "panes": 172, "reach": 76, "office": 37, "write": 39, "core": 144, "more": 197},
         "tail": "shutil.rmtree(D, True)\nshutil.rmtree(S, True)\n",
     },
     "desktop": {
@@ -67,7 +67,7 @@ SUITES = {
                          "a session older than the desktop inside it (Gitea #174)"],
             "session": None,
         },
-        "plan": {"basics": 292, "windows": 311, "pictures": 225, "session": 342},
+        "plan": {"basics": 292, "windows": 319, "pictures": 225, "session": 342},
         "tail": "",
     },
 }

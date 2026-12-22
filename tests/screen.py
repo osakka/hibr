@@ -1455,7 +1455,9 @@ def load(*mods):
     # And the Control Strip shown, which a desktop is not by default since
     # Gitea #393: the suites were written against a strip that showed, and
     # the checks of the default unset this themselves.
-    out = ['declare -gA DT_KEYS; DT_KEYS["quit"]=q; CS_SHOW="${CS_SHOW-1}"']
+    # And F10 opens the menu bar, as it did by default until 0.99.613 and as
+    # a hundred checks reach it; the checks of the default unset it.
+    out = ['declare -gA DT_KEYS; DT_KEYS["quit"]=q; DT_KEYS["menu"]="super f10 escape"; CS_SHOW="${CS_SHOW-1}"']
     for m in mods:
         out.append("mod load %s"
                    % tree(m if "/" in m else "build/mods/%s.so" % m))

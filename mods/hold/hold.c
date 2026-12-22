@@ -279,9 +279,9 @@ int hd_gfxlist(sh *s, int ac, char **av)
 	return HIBR_OK;
 }
 
-/* Which displays are Blit, name and yes, no or unknown a line (Gitea #476).
-   A server too old to answer fails quietly. */
-int hd_blitlist(sh *s, int ac, char **av)
+/* One line a display, asked of the server with request t. A server too old
+   to answer fails quietly. */
+static int hd_perdisp(sh *s, int ac, char **av, int t)
 {
 	str path, r;
 	int ok;
@@ -292,7 +292,7 @@ int hd_blitlist(sh *s, int ac, char **av)
 		return 2;
 	}
 	s_init(&r);
-	ok = hd_ask(path.p, HD_BLITLIST, &r);
+	ok = hd_ask(path.p, t, &r);
 	s_free(&path);
 	if (!ok) {
 		s_free(&r);
@@ -301,6 +301,19 @@ int hd_blitlist(sh *s, int ac, char **av)
 	hd_ret(s, r.p ? r.p : "");
 	s_free(&r);
 	return HIBR_OK;
+}
+
+/* Which displays are Blit, name and yes, no or unknown a line (Gitea #476). */
+int hd_blitlist(sh *s, int ac, char **av)
+{
+	return hd_perdisp(s, ac, av, HD_BLITLIST);
+}
+
+/* Which displays can say the Super key, name and yes or no a line: those
+   whose terminal speaks the kitty keyboard protocol. */
+int hd_keylist(sh *s, int ac, char **av)
+{
+	return hd_perdisp(s, ac, av, HD_KEYLIST);
 }
 
 /* Tell a session what a display that is not Blit gets for Blit's glyphs. */
@@ -967,6 +980,8 @@ int m_hold(sh *s, int ac, char **av)
 		return hd_gfxlist(s, ac, av);
 	if (!strcmp(sub, "blit"))
 		return hd_blitlist(s, ac, av);
+	if (!strcmp(sub, "keys"))
+		return hd_keylist(s, ac, av);
 	if (!strcmp(sub, "subst"))
 		return hd_substcmd(s, ac, av);
 	if (!strcmp(sub, "pixels"))
@@ -1098,7 +1113,7 @@ int m_hold(sh *s, int ac, char **av)
 	}
 	s_free(&path);
 	lg(HIBR_LERR,
-	   "usage: hold new|attach|detach|list|kill|clients|gfx|pixels|pointers|locks|edits|frames|descriptors|apps|stats|colours|shift|move|slot|drop|primary|upgrade ...");
+	   "usage: hold new|attach|detach|list|kill|clients|gfx|keys|pixels|pointers|locks|edits|frames|descriptors|apps|stats|colours|shift|move|slot|drop|primary|upgrade ...");
 	return 2;
 }
 

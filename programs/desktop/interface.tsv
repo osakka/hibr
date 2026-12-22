@@ -16,7 +16,7 @@ local	dt_item	wm/menubuild.hibr	696	80	told	-	dt_item()	-	-
 local	dt_tr	lib/tr.hibr	548	82	asked	-	dt_tr(key, ...rest)	-	-
 local	dt_tput	wm/lang.hibr	321	52	told	-	dt_tput(int id, int r, int c, text, ...rest)	-	-
 local	dt_has	wm/names.hibr	311	88	waited	-	dt_has(name)	-	-
-local	cp_choice	widgets/rows.hibr	301	74	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
+local	cp_choice	widgets/rows.hibr	302	75	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
 local	dt_want	wm/loop.hibr	274	75	waited	-	dt_want(int ms)	-	-
 local	dt_sep	wm/menubuild.hibr	200	75	told	-	dt_sep()	-	-
 local	dt_menu	wm/menubuild.hibr	186	81	told	-	dt_menu(title)	-	-
@@ -253,8 +253,9 @@ local	dt_fadepos	widgets/slider.hibr	1	1	asked	-	dt_fadepos(int r, int r0, int h
 local	dt_windisp	wm/winfacts.hibr	1	1	told	-	dt_windisp(int id)	-	-
 local	dt_fieldsel	widgets/text.hibr	1	1	asked	-	dt_fieldsel()	-	-
 local	dt_fieldcut	widgets/text.hibr	1	1	asked	-	dt_fieldcut(id)	-	-
+local	dt_standof	wm/keymatch.hibr	1	1	asked	-	dt_standof(c)	0.99.613	-
 request	dt_notep	wm/notify.hibr	587	85	told	-	dt_notep(prio, text, ...rest)	-	-
-request	dt_set	wm/settings.hibr	490	111	waited	-	dt_set(...pairs)	0.99.554	-
+request	dt_set	wm/settings.hibr	492	112	waited	-	dt_set(...pairs)	0.99.554	-
 request	dt_del	wm/windows.hibr	220	46	told	-	dt_del(int id)	-	-
 request	dt_keycap	wm/keys.hibr	87	87	told	-	dt_keycap(what, add = "")	-	-
 request	dt_keyclear	wm/keys.hibr	87	87	told	-	dt_keyclear(what)	-	-

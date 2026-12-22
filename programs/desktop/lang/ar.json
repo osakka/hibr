@@ -1,6 +1,6 @@
 {
  "dir": "rtl",
- "version": "3.99.29",
+ "version": "3.99.30",
  "language": "ar",
  "name": "العربية",
  "plural": "ar",
@@ -1590,6 +1590,7 @@
   "Space Below Menu Items": "مسافة تحت عناصر القائمة",
   "Dim Other Windows": "تعتيم النوافذ الأخرى",
   "Never Dim": "لا تُعتَّم أبدًا",
+  "Without Super, Use": "بدون Super، استخدم",
   "Width": "العرض"
  }
 }
