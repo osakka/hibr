@@ -72,14 +72,16 @@ fn dt_appaction(app, act, name, key = "") {
 # a terminal can where it speaks the kitty keyboard protocol. Held, the
 # server says it of each display (hold keys), asked as the displays change
 # (dt_size). On a terminal of its own the console knows, once the terminal
-# has answered: asked every pass, where no is not believed for the first
-# DT_SUPWAIT ms, which an answer takes, and on every key, where it is, since
-# an answer comes ahead of a key pressed after it. So it is settled as the
-# desktop starts and not under the first key: telling the apps draws every
-# window once more.
+# has answered: asked as the desktop starts (dt_run), where no is not
+# believed for the first DT_SUPWAIT ms, which an answer takes, until it is
+# settled (DT_SUPDONE), and on every key, where no is believed at once, since
+# an answer comes ahead of a key pressed after it. So it is settled before
+# the first key and not under it: telling the apps draws every window once
+# more.
 DT_SUPHELD=
 DT_SUPFROM=
 DT_SUPWAIT=100
+DT_SUPDONE=
 fn dt_supcheck(wait = "") {
 	local l now=1
 
@@ -96,6 +98,7 @@ fn dt_supcheck(wait = "") {
 			return 0
 		fi
 	fi
+	DT_SUPDONE=1
 	# Set only when it changes: it is shared, and each setting is told to
 	# every app that reads it.
 	[ "$now" != "$DT_NOSUPER" ] || return 0
@@ -104,11 +107,6 @@ fn dt_supcheck(wait = "") {
 	DT_MENUIN=
 	return 0
 }
-dt_suptick() {
-	[ -n "$DT_SUPHELD" ] || dt_supcheck wait
-	return 0
-}
-dt_ticker dt_suptick
 
 # Launch whichever app, if any, has key as its own shortcut -- the general
 # form the desktop's fixed actions are not: any number of apps, not a few
