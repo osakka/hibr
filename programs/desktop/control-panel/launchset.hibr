@@ -1,22 +1,27 @@
 #!/usr/bin/env hibr
 #
 # launchset -- the Control Panel pane for the search the Start Menu key
-# opens (Super+Space unless changed in Shortcuts): drawn as a launcher in
-# the middle of a display, its field on top and what matches below, or
-# hanging from the hibr menu as it was before 0.99.608; on the display the
-# pointer was last seen on or on the main one; and how wide and how tall
-# it is. wm/menus.hibr draws it from these four (DT_SEARCH*).
+# opens (Super+Space unless changed in Shortcuts): its box -- in the middle
+# of a display or hanging from the hibr menu, on the display with the
+# pointer or the main one, how wide and how tall, fitting what matches or
+# fixed, with a shadow or none -- what it finds beside applications, how it
+# matches and orders, what it remembers, and how a result looks.
+# wm/launcher.hibr finds and wm/menus.hibr draws, from these (DT_SEARCH*).
 
 strict
 
 
-app launchset "The Control Panel pane for the search's look and place" 1.0.0
+app launchset "The Control Panel pane for the search" 1.1.0
 command -v cp_pane > /dev/null && cp_pane launchset "Search" "⌕"
 
 LS_LOOKS=(centre bar)
 LS_ATS=(pointer main)
-LS_WIDTHS=(40 50 60 72 90)
-LS_ROWS=(6 8 12 16 20)
+LS_BOXES=(fit fixed)
+LS_ORDERS=(best az used)
+LS_WMIN=30
+LS_WMAX=160
+LS_NMIN=3
+LS_NMAX=40
 
 # A look in words.
 fn ls_lookname(v) {
@@ -34,35 +39,104 @@ fn ls_atname(v) {
 	esac
 }
 
-# A width in words.
-fn ls_wname(v) {
-	ret "$v columns"
+# How tall the box is, in words.
+fn ls_boxname(v) {
+	case $v in
+	fixed) ret "Fixed" ;;
+	*) ret "Fits the Matches" ;;
+	esac
 }
 
-# A result count in words.
-fn ls_nname(v) {
-	ret "$v results"
+# An order in words.
+fn ls_ordername(v) {
+	case $v in
+	az) ret "A to Z" ;;
+	used) ret "Most Used" ;;
+	*) ret "Best Match" ;;
+	esac
 }
 
 fn cp_set_launchlook(int? id = "", value = centre) { dt_set DT_SEARCHLOOK "$value"; }
 fn cp_set_launchat(int? id = "", value = pointer) { dt_set DT_SEARCHAT "$value"; }
-fn cp_set_launchw(int? id = "", int value = 60) { dt_set DT_SEARCHW "$value"; }
-fn cp_set_launchn(int? id = "", int value = 12) { dt_set DT_SEARCHN "$value"; }
+fn cp_set_launchbox(int? id = "", value = fit) { dt_set DT_SEARCHBOX "$value"; }
+fn cp_set_launchorder(int? id = "", value = best) { dt_set DT_SEARCHORDER "$value"; }
+
+# The width and the results shown, within what a display can hold.
+fn ls_width(int v) {
+	[ "$v" -lt "$LS_WMIN" ] && v=$LS_WMIN
+	[ "$v" -gt "$LS_WMAX" ] && v=$LS_WMAX
+	dt_set DT_SEARCHW "$v"
+}
+fn ls_height(int v) {
+	[ "$v" -lt "$LS_NMIN" ] && v=$LS_NMIN
+	[ "$v" -gt "$LS_NMAX" ] && v=$LS_NMAX
+	dt_set DT_SEARCHN "$v"
+}
+
+fn launchset_do(int w, k, int dir) {
+	case $k in
+	DT_SEARCH*) cp_toggle "$k" ;;
+	width) ls_width $((${DT_SEARCHW:-60} + dir * 2)) ;;
+	rows) ls_height $((${DT_SEARCHN:-12} + dir)) ;;
+	forget) dt_srforget ;;
+	esac
+	return 0
+}
+
+# A slider set where its track is clicked.
+fn launchset_slide(int w, k, int value) {
+	case $k in
+	width) ls_width "$value" ;;
+	rows) ls_height "$value" ;;
+	esac
+	return 0
+}
+
+# One switch, as the next row.
+fn ls_switch(int w, int n, text, var) {
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]=$text
+	CP[$w][$n]["wtype"]=bool
+	CP[$w][$n]["val"]=off; [ "${!var:-1}" = 1 ] && CP[$w][$n]["val"]=on
+	CP[$w][$n]["key"]=$var
+}
 
 fn launchset_rows(int w) {
 	local n=0
 
+	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Box"; n=$((n + 1))
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Look"; CP[$w][$n]["key"]=look
 	cp_choice "$w" "$n" "${DT_SEARCHLOOK:-centre}" cp_set_launchlook "${LS_LOOKS[@]}"
 	CP[$w][$n]["vname"]=ls_lookname; n=$((n + 1))
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Opens On"; CP[$w][$n]["key"]=at
 	cp_choice "$w" "$n" "${DT_SEARCHAT:-pointer}" cp_set_launchat "${LS_ATS[@]}"
 	CP[$w][$n]["vname"]=ls_atname; n=$((n + 1))
-	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Width"; CP[$w][$n]["key"]=width
-	cp_choice "$w" "$n" "${DT_SEARCHW:-60}" cp_set_launchw "${LS_WIDTHS[@]}"
-	CP[$w][$n]["vname"]=ls_wname; n=$((n + 1))
-	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Results Shown"; CP[$w][$n]["key"]=rows
-	cp_choice "$w" "$n" "${DT_SEARCHN:-12}" cp_set_launchn "${LS_ROWS[@]}"
-	CP[$w][$n]["vname"]=ls_nname; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Width"
+	CP[$w][$n]["after"]="(${DT_SEARCHW:-60})"; CP[$w][$n]["wtype"]=slider
+	CP[$w][$n]["val"]=${DT_SEARCHW:-60}
+	CP[$w][$n]["min"]=$LS_WMIN; CP[$w][$n]["max"]=$LS_WMAX
+	CP[$w][$n]["key"]=width; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Results Shown"
+	CP[$w][$n]["after"]="(${DT_SEARCHN:-12})"; CP[$w][$n]["wtype"]=slider
+	CP[$w][$n]["val"]=${DT_SEARCHN:-12}
+	CP[$w][$n]["min"]=$LS_NMIN; CP[$w][$n]["max"]=$LS_NMAX
+	CP[$w][$n]["key"]=rows; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Box Size"; CP[$w][$n]["key"]=box
+	cp_choice "$w" "$n" "${DT_SEARCHBOX:-fit}" cp_set_launchbox "${LS_BOXES[@]}"
+	CP[$w][$n]["vname"]=ls_boxname; n=$((n + 1))
+	ls_switch "$w" "$n" "Search Shadow" DT_SEARCHSHADOW; n=$((n + 1))
+	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Finds"; n=$((n + 1))
+	ls_switch "$w" "$n" "Find Settings" DT_SEARCHSET; n=$((n + 1))
+	ls_switch "$w" "$n" "Find Open Windows" DT_SEARCHWIN; n=$((n + 1))
+	ls_switch "$w" "$n" "Quick Answers" DT_SEARCHCALC; n=$((n + 1))
+	ls_switch "$w" "$n" "Forgiving Matching" DT_SEARCHFUZZY; n=$((n + 1))
+	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Results"; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Order"; CP[$w][$n]["key"]=order
+	cp_choice "$w" "$n" "${DT_SEARCHORDER:-best}" cp_set_launchorder "${LS_ORDERS[@]}"
+	CP[$w][$n]["vname"]=ls_ordername; n=$((n + 1))
+	ls_switch "$w" "$n" "Icons" DT_SEARCHICONS; n=$((n + 1))
+	ls_switch "$w" "$n" "Light Matched Letters" DT_SEARCHLIT; n=$((n + 1))
+	ls_switch "$w" "$n" "Remember What I Use" DT_SEARCHLEARN; n=$((n + 1))
+	CP[$w][$n]["kind"]=action; CP[$w][$n]["text"]="Forget What I Used"
+	CP[$w][$n]["val"]=""; CP[$w][$n]["key"]=forget; n=$((n + 1))
 	ret "$n"
 }

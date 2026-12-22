@@ -49,7 +49,7 @@ SUITES = ["inspect_symbols", "inspect_records", "inspect_spans", "inspect_vars",
           "md_spec", "html_tree", "mail", "mailapp", "contacts", "contactscmd", "calapp", "pim", "pim_rrule", "web", "dav", "fetch", "webserve", "pgmod", "media", "sound", "net", "bt",
           "uni_bidi", "uni_shape", "hcal_icu", "salat_adhan", "vault", "sixel", "kitgfx", "holdpix", "dmabuf", "frames", "holdrenew", "holdseam", "hostpix", "holdlock", "native", "rtchan", "onset", "stale", "audience", "cellwire", "appseam", "inputlat", "archive", "mermaid", "pdfapp",
           "appmgr", "menuedit", "shots", "contain", "archives", "traymod", "upgrade", "saverload", "superdrag", "hoverwant", "hosted", "hostfail", "hostmenus", "hostkinds", "hostparts", "hostedit", "hostconv", "hostfield", "regread", "zygote", "isolation", "widgetroles",
-          "keepawake", "natscale", "glyphsets"]
+          "keepawake", "natscale", "glyphsets", "launcher"]
 
 
 def one(name):

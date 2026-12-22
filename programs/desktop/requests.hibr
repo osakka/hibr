@@ -730,6 +730,11 @@ dt_shot() {
 	dt_rtsend tell dt_shot "$@"
 }
 
+# Told to the desktop, wm/launcher.hibr.
+dt_srforget() {
+	dt_rtsend tell dt_srforget "$@"
+}
+
 # Told to the desktop, wm/budget.hibr.
 fn dt_statadd(key) {
 	dt_rtsend tell dt_statadd "$key"

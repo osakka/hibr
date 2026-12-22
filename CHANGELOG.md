@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.99.609
+
+**The search finds more, forgives slips, and remembers** (the owner's
+choices), each with its own row in Control Panel > Search:
+
+- **Settings and panes** (Find Settings): a Control Panel pane by its name,
+  and from three letters on a setting inside one -- "shadow" lists every
+  shadow setting with its pane, and Enter opens the pane narrowed to it. The
+  launcher said it searched settings in 0.99.608 and did not.
+- **Open windows** (Find Open Windows), by title; Enter brings one forward.
+- **Sums** (Quick Answers): `12*8`, `7/2`, `sqrt(16)`; Enter copies the
+  answer. A plain number or a date is not taken for one.
+- **Forgiving Matching**: initials (`tm`), letters left out (`frfx`), and,
+  when nothing matches better, one wrong, extra or swapped letter.
+- **Remember What I Use**: what was chosen comes first before anything is
+  typed and among equal matches. Counts are kept in `search.json` in the
+  state folder by what a result runs -- never what was typed, a window or a
+  sum -- and Forget What I Used clears them.
+- **Order** (Best Match, A to Z, Most Used), **Box Size** (Fits the Matches
+  or Fixed), **Search Shadow** apart from the menus', **Icons**, **Light
+  Matched Letters**, and Width and Results Shown at any size.
+
+A key typed in it costs less than before: the menus are no longer built
+twice for each letter, nor at all for an arrow. A pane tells its rows' text
+with the name apart from its value (`dt_rvrowsfound`), so the search can
+show it.
+
 ## 0.99.608
 
 **The search is a launcher of its own, on Super+Space, and a Super tap

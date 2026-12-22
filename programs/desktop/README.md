@@ -108,8 +108,10 @@ below as you type, Enter to run it, and Super+Space again shuts it. They
 are Menu Bar and Start Menu in Control Panel > Shortcuts, and work over a
 terminal or a program window. Control Panel > Search chooses its look
 (Centred, or From the Menu Bar as before), the display it opens on (the
-one with the pointer, or the main one), its width and how many results
-show. Next Keyboard, Super+Space until then, is Ctrl+Super+Space. A
+one with the pointer, or the main one), its width and height, and what it
+finds: beside the hibr menu's items, the Control Panel's panes and settings,
+open windows and a sum's answer, forgiving a slip, with what you use most
+first. Every part of that is a switch there. Next Keyboard, Super+Space until then, is Ctrl+Super+Space. A
 terminal says a lone tap only where it speaks the kitty keyboard
 protocol's report-all-keys -- Blit 0.3.89 and later, kitty, foot, WezTerm;
 anywhere else F10 is the way.

@@ -86,6 +86,7 @@ python3 tests/superdrag.py  Super as the drag modifier
 python3 tests/hoverwant.py  a window asking for the pointer's movement for itself
 python3 tests/widgetroles.py  the themed controls and the LCD roles
 python3 tests/saverload.py  the screen saver started again after a rescan
+python3 tests/launcher.py   what the search finds, how it matches, and its switches
 python3 tests/keepawake.py  a program keeping the screen awake, by its window or the bus
 python3 tests/natscale.py   Program Scale, told to Blit's compositor per display
 python3 tests/archives.py   an archive in Files as a folder; Compress and Extract

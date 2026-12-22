@@ -1,0 +1,536 @@
+# launcher -- what the hibr menu's search finds, and in what order.
+#
+# The search (wm/menus.hibr's MB_SON) is a menu of results at the end of MB,
+# built here from what was typed: every row of the hibr menu and its
+# submenus, the Control Panel's panes and their settings, the windows open
+# now, and a sum's answer. Control Panel > Search says which of them are
+# offered and how they are ordered (DT_SEARCH*); wm/menus.hibr draws them.
+#
+# A result matches by its name, and how well is its tier: the name begins
+# with what was typed, a word of it does, it is somewhere inside; then, with
+# Forgiving Matching on, it is its words' initials (tm) or its letters are
+# there in order from the start of a word (ff, frfx), and last, when nothing matched
+# better, a word is one slip away (firrfox). A setting inside a pane comes
+# after every name.
+#
+# How often each result was chosen is kept in search.json in the state
+# folder, by what it runs and never by what was typed, and not a window or a
+# sum. Remember What I Use off, nothing is written.
+
+strict
+
+# The results as they are gathered, one index each: the name, what is said
+# after it, what it runs (a menu row "M:I", or a kind and its argument), what
+# it is counted as, and its tier with where the match lies, "START:LEN ...".
+declare -ga SR_NAME SR_WHERE SR_RUN SR_ID SR_TIER SR_LIT SR_ICON
+
+# What was chosen before: SRU[id]["n"] times.
+declare -gA SRU
+SRU_READ=
+SRU_FILE=${XDG_STATE_HOME:-$HOME/.local/state}/hibr/search.json
+
+# What was found to match, by dt_srfit: its tier and where it lies.
+SRF_TIER=
+SRF_LIT=
+
+# Whether math has been asked for, and is there: 1, or 0.
+SR_MATH=
+
+# Read what was chosen before, once.
+dt_srread() {
+	local id
+
+	SRU_READ=1
+	SRU=()
+	[ -f "$SRU_FILE" ] || return 0
+	json parse SRU < "$SRU_FILE" 2> /dev/null || SRU=()
+	for id in "${!SRU[@]}"; do
+		[[ ${SRU["$id"]["n"]-} == [1-9]*([0-9]) ]] || unset SRU["$id"]
+	done
+	return 0
+}
+
+# Count a result as chosen. Past 200 of one, everything is halved, so what
+# was used most last year gives way to what is used now.
+fn dt_srused(id) {
+	local n k
+
+	[ "${DT_SEARCHLEARN:-1}" = 1 ] && [ -n "$id" ] || return 0
+	[ -n "$SRU_READ" ] || dt_srread
+	n=$((${SRU["$id"]["n"]:-0} + 1))
+	SRU["$id"]["n"]=$n
+	if [ "$n" -gt 200 ]; then
+		for k in "${!SRU[@]}"; do
+			n=$((${SRU["$k"]["n"]} / 2))
+			if [ "$n" = 0 ]; then unset SRU["$k"]; else SRU["$k"]["n"]=$n; fi
+		done
+	fi
+	mkdir -p "${SRU_FILE%/*}" 2> /dev/null
+	json emit SRU 2> /dev/null > "$SRU_FILE.$$" && mv "$SRU_FILE.$$" "$SRU_FILE"
+	return 0
+}
+
+# Forget What I Used, on Control Panel > Search.
+dt_srforget() {
+	SRU=()
+	SRU_READ=1
+	rm -f "$SRU_FILE"
+	dt_notep low "The search has forgotten what you used"
+	return 0
+}
+
+# Where q's letters lie in l in order, from the start of a word: into
+# SRF_LIT. Not spread over more than three times its length, or a few common
+# letters would find nearly everything.
+fn dt_srletters(l, q) {
+	local n=${#q} from=0 at i rest c lit pre
+
+	while :; do
+		# The next word that begins with the first letter.
+		rest=${l:$from}
+		if [ "$from" = 0 ] && [ "${rest:0:1}" = "${q:0:1}" ]; then
+			at=0
+		else
+			pre=${rest%%" ${q:0:1}"*}
+			[ "$pre" != "$rest" ] || return 1
+			at=$((from + ${#pre} + 1))
+		fi
+		lit="$at:1"
+		i=1
+		from=$((at + 1))
+		c=$from
+		while [ "$i" -lt "$n" ]; do
+			rest=${l:$c}
+			pre=${rest%%"${q:$i:1}"*}
+			[ "$pre" != "$rest" ] || return 1
+			c=$((c + ${#pre} + 1))
+			lit+=" $((c - 1)):1"
+			i=$((i + 1))
+		done
+		if [ $((c - at)) -le $((n * 3)) ]; then
+			SRF_LIT=$lit
+			return 0
+		fi
+	done
+}
+
+# Whether q is the initials of l's words, or begins them.
+fn dt_srinitials(l, q) {
+	local w ini= at=0 i=0 lit=
+	local -a ws
+
+	read -ra ws <<< "$l"
+	for w in "${ws[@]}"; do
+		ini+=${w:0:1}
+	done
+	[ "${#ini}" -ge "${#q}" ] && [ "${ini:0:${#q}}" = "$q" ] || return 1
+	for w in "${ws[@]:0:${#q}}"; do
+		lit+="$at:1 "
+		at=$((at + ${#w} + 1))
+	done
+	SRF_LIT=${lit% }
+	return 0
+}
+
+# Whether q is one slip from the start of one of l's words: a letter wrong,
+# missing, too many, or two the wrong way round, never the first.
+fn dt_srslip(l, q) {
+	local w i
+	local -a ws
+
+	read -ra ws <<< "$l"
+	for w in "${ws[@]}"; do
+		[ "${w:0:1}" = "${q:0:1}" ] || continue
+		i=1
+		while [ "$i" -lt "${#q}" ] && [ "${w:$i:1}" = "${q:$i:1}" ]; do
+			i=$((i + 1))
+		done
+		dt_srslipat "${w:$i}" "${q:$i}" && return 0
+	done
+	return 1
+}
+
+# The rest of a word and of q from the first letter they differ in.
+fn dt_srslipat(w, q) {
+	local a=${w:1} b=${q:1}
+
+	[ -n "$w" ] || [ "${#q}" = 1 ] || return 1
+	[ "${a:0:${#b}}" = "$b" ] && return 0
+	[ "${w:0:${#b}}" = "$b" ] && return 0
+	[ "${a:0:${#q}}" = "$q" ] && return 0
+	[ "${w:0:2}" = "${q:1:1}${q:0:1}" ] && [ "${w:2:$((${#q} - 2))}" = "${q:2}" ]
+}
+
+# How well name l, in lower case, matches q: SRF_TIER 0 to 4 and SRF_LIT, or
+# status 1.
+fn dt_srfit(l, q) {
+	local n=${#q} pre
+
+	SRF_TIER=0
+	SRF_LIT=
+	[ -n "$q" ] || return 0
+	if [ "${l:0:$n}" = "$q" ]; then
+		SRF_LIT="0:$n"
+		return 0
+	fi
+	pre=${l%%" $q"*}
+	if [ "$pre" != "$l" ]; then
+		SRF_TIER=1
+		SRF_LIT="$((${#pre} + 1)):$n"
+		return 0
+	fi
+	pre=${l%%"$q"*}
+	if [ "$pre" != "$l" ]; then
+		SRF_TIER=2
+		SRF_LIT="${#pre}:$n"
+		return 0
+	fi
+	[ "${DT_SEARCHFUZZY:-1}" = 1 ] && [ "$n" -gt 1 ] || return 1
+	# Initials before letters: tm is Task Manager before Prayer Times.
+	SRF_TIER=3
+	dt_srinitials "$l" "$q" && return 0
+	SRF_TIER=4
+	dt_srletters "$l" "$q"
+}
+
+# One result, if its name matches: kept with its tier.
+fn dt_srtry(q, name, where, run, id, icon) {
+	local l=${name,,}
+
+	dt_srfit "$l" "$q" || {
+		SR_MISS+=("$name"$'\t'"$where"$'\t'"$run"$'\t'"$id"$'\t'"$icon")
+		return 0
+	}
+	dt_sradd "$SRF_TIER" "$SRF_LIT" "$name" "$where" "$run" "$id" "$icon"
+}
+declare -ga SR_MISS
+
+# One result, kept.
+fn dt_sradd(tier, lit, name, where, run, id, icon) {
+	SR_TIER+=("$tier")
+	SR_LIT+=("$lit")
+	SR_NAME+=("$name")
+	SR_WHERE+=("$where")
+	SR_RUN+=("$run")
+	SR_ID+=("$id")
+	SR_ICON+=("$icon")
+}
+
+# Every row under menu m, walking into submenus, each with the submenu it is
+# in, the innermost.
+fn dt_mfwalk(int m, dir, q) {
+	local i=0 n lb cmd ic
+
+	n=${MB[$m]["n"]:-0}
+	while [ "$i" -lt "$n" ]; do
+		if [ "${MI[$m][$i]["sep"]}" = 1 ]; then
+			i=$((i + 1))
+			continue
+		fi
+		lb=${MI[$m][$i]["label"]}
+		if [ -n "${MI[$m][$i]["sub"]}" ]; then
+			dt_mfwalk "${MI[$m][$i]["sub"]}" "$lb" "$q"
+		else
+			cmd=${MI[$m][$i]["cmd"]}
+			ic=
+			[ "${MI[$m][$i]["a0"]-}" = dt_launch ] &&
+				ic=${DT_APPS["${MI[$m][$i]["a1"]-}"]["icon"]-}
+			dt_srtry "$q" "$lb" "$dir" "$m:$i" "$cmd" "$ic"
+		fi
+		i=$((i + 1))
+	done
+	return 0
+}
+
+# The Control Panel's panes; with nothing typed, only those used before.
+fn dt_srpanes(q) {
+	local p t cp
+
+	cp := dt_tr "Control Panel"
+	for p in "${CP_PANE_LIST[@]}"; do
+		[ -n "$q" ] || [ -n "${SRU["pane:$p"]["n"]-}" ] || continue
+		t=${CP_PANES[$p]["title"]}
+		case $DT_LANG in ?*) t := dt_tr "$t" ;; esac
+		dt_srtry "$q" "$t" "$cp" "pane $p" "pane:$p" "${CP_PANES[$p]["icon"]}"
+	done
+	return 0
+}
+
+# The settings in them: every row of every pane that has said what its rows
+# hold (dt_rvrowsfound), those that have not asked as the panel's own search
+# asks them. From three letters on, since one would find most of them and
+# start every pane's process.
+fn dt_srsettings(q) {
+	local p t l name
+
+	[ "${#q}" -ge 3 ] && [[ $q == *[!0-9.,x+*/^%\(\)=\ -]* ]] || return 0
+	for p in "${CP_PANE_LIST[@]}"; do
+		if [ -z "${DT_RVROWTEXT["$p"]+x}" ]; then
+			dt_rvrowsask "$p"
+			continue
+		fi
+		[[ ${DT_RVROWTEXT["$p"],,} == *"$q"* ]] || continue
+		t=${CP_PANES[$p]["title"]}
+		case $DT_LANG in ?*) t := dt_tr "$t" ;; esac
+		while IFS= read -r l; do
+			# A heading has no tab after it, and is not a setting.
+			name=${l%%$'\t'*}
+			[ "$name" != "$l" ] || continue
+			l=${name,,}
+			[[ $l == *"$q"* ]] || continue
+			l=${l%%"$q"*}
+			dt_sradd 6 "${#l}:${#q}" "$name" "$t" "set $p $name" "pane:$p" "${CP_PANES[$p]["icon"]}"
+		done <<< "${DT_RVROWTEXT["$p"]}"
+	done
+	return 0
+}
+
+# The windows open now.
+fn dt_srwindows(q) {
+	local id t w
+
+	w := dt_tr "Window"
+	dt_wins
+	for id in "${DT_WINS[@]}"; do
+		t := dt_title "$id"
+		[ -n "$t" ] || continue
+		dt_srtry "$q" "$t" "$w" "win $id" "" "${DT_APPS["${DT[$id]["app"]-}"]["icon"]-}"
+	done
+	return 0
+}
+
+# A sum's answer, when what was typed is one: digits, brackets and signs,
+# and sqrt, round, abs or pi by name, no other name, since math would read a
+# variable. An x between numbers is a times sign, a leading = is allowed,
+# and a plain number or a date is not a sum.
+fn dt_srsum(q) {
+	local e=${q#=} v t
+
+	e=${e// /}
+	t=$e
+	t=${t//sqrt/}
+	t=${t//round/}
+	t=${t//abs/}
+	t=${t//pi/3}
+	[[ $t == *[0-9]* && $t == *[-+*/^%x\(]* ]] || return 0
+	[[ $t == *[!0-9.,x+*/^%\(\)-]* ]] && return 0
+	[[ $t == [0-9][0-9][0-9][0-9]-[0-9]* ]] && return 0
+	[[ $t == -+([0-9.]) ]] && return 0
+	e=${e//x/*}
+	if [ -z "$SR_MATH" ]; then
+		SR_MATH=0
+		need math 2> /dev/null && SR_MATH=1
+	fi
+	[ "$SR_MATH" = 1 ] || return 0
+	v := math "$e" 2> /dev/null || return 0
+	case $v in "" | *inf* | *nan*) return 0 ;; esac
+	t := dt_tr "Copy the Answer"
+	dt_sradd -1 "" "= $v" "$t" "sum $v" "" ""
+}
+
+# The order the results are shown in, as indices into SR_*, in SR_ORDER.
+declare -ga SR_ORDER
+fn dt_srsort(q) {
+	local i=0 n=${#SR_NAME[@]} t u how=${DT_SEARCHORDER:-best} k
+	local -a ks
+
+	SR_ORDER=()
+	[ "${DT_SEARCHLEARN:-1}" = 1 ] || [ "$how" != used ] || how=best
+	while [ "$i" -lt "$n" ]; do
+		t=${SR_TIER[$i]}
+		u=0
+		[ "${DT_SEARCHLEARN:-1}" = 1 ] && [ -n "${SR_ID[$i]}" ] &&
+			u=${SRU["${SR_ID[$i]}"]["n"]:-0}
+		u=$((9999 - u))
+		# An answer first and settings last, whatever the order.
+		case $t in
+		-1) k="0" ;;
+		6) k="2" ;;
+		*) k="1" ;;
+		esac
+		case $how in
+		az) k+=$'\t'"${SR_NAME[$i],,}" ;;
+		used) k+=$'\t'"$u"$'\t'"$t" ;;
+		*) k+=$'\t'"$t"$'\t'"$u" ;;
+		esac
+		printf -v u '%05d' "$i"
+		ks+=("$k"$'\t'"$u")
+		i=$((i + 1))
+	done
+	[ "${#ks[@]}" = 0 ] && return 0
+	arr sort ks
+	for k in "${ks[@]}"; do
+		k=${k##*$'\t'}
+		SR_ORDER+=($((10#$k)))
+	done
+	return 0
+}
+
+# Result i as the next row of menu s. A row found in a menu is copied field
+# by field rather than through dt_row -- the label is already translated,
+# and one carrying its folder is a value no catalogue holds -- and every
+# field is set, since this index held another menu's rows last frame
+# (Gitea #313).
+fn dt_mfrow(int s, int i) {
+	local n lb j=0 argc=0 run m x
+
+	n=${MB[$s]["n"]}
+	run=${SR_RUN[$i]}
+	lb=${SR_NAME[$i]}
+	[ -n "${SR_WHERE[$i]}" ] && lb="$lb ${GL[dash]} ${SR_WHERE[$i]}"
+	MI[$s][$n]["label"]=$lb
+	MI[$s][$n]["key"]=
+	MI[$s][$n]["cmd"]=
+	MI[$s][$n]["owner"]=
+	MI[$s][$n]["sep"]=0
+	MI[$s][$n]["dim"]=0
+	MI[$s][$n]["tick"]=
+	MI[$s][$n]["sub"]=
+	MI[$s][$n]["accel"]=
+	MI[$s][$n]["uid"]=${SR_ID[$i]}
+	MI[$s][$n]["lit"]=${SR_LIT[$i]}
+	MI[$s][$n]["icon"]=${SR_ICON[$i]}
+	x=${run#* }
+	case $run in
+	"pane "*)
+		MI[$s][$n]["a0"]=dt_panelpane
+		MI[$s][$n]["a1"]=$x
+		argc=2
+		;;
+	"set "*)
+		MI[$s][$n]["a0"]=dt_panelfind
+		MI[$s][$n]["a1"]=${x%% *}
+		MI[$s][$n]["a2"]=${x#* }
+		argc=3
+		;;
+	"win "*)
+		MI[$s][$n]["a0"]=dt_raise
+		MI[$s][$n]["a1"]=$x
+		argc=2
+		;;
+	"sum "*)
+		MI[$s][$n]["a0"]=dt_srcopy
+		MI[$s][$n]["a1"]=$x
+		argc=2
+		;;
+	*)
+		m=${run%:*}
+		x=${run#*:}
+		argc=${MI[$m][$x]["argc"]:-0}
+		while [ "$j" -lt "$argc" ]; do
+			MI[$s][$n]["a$j"]=${MI[$m][$x]["a$j"]}
+			j=$((j + 1))
+		done
+		MI[$s][$n]["cmd"]=${MI[$m][$x]["cmd"]}
+		MI[$s][$n]["owner"]=${MI[$m][$x]["owner"]-}
+		MI[$s][$n]["dim"]=${MI[$m][$x]["dim"]:-0}
+		MI[$s][$n]["tick"]=${MI[$m][$x]["tick"]}
+		MI[$s][$n]["accel"]=${MI[$m][$x]["accel"]}
+		;;
+	esac
+	MI[$s][$n]["argc"]=$argc
+	MB[$s]["n"]=$((n + 1))
+	dt_wide "$s" $((${#lb} + ${#MI[$s][$n]["accel"]} + 13))
+	return 0
+}
+
+# Put a sum's answer on the clipboard.
+fn dt_srcopy(v) {
+	dt_clipset "$v"
+	dt_notep low "%s copied" "$v"
+	return 0
+}
+
+# Open the Control Panel at a pane, narrowed to one of its settings.
+fn dt_panelfind(pane, text) {
+	local id
+
+	id := dt_launch panel "$pane" || return 0
+	dt_has panel_goto || return 0
+	panel_goto "$id" "$pane"
+	dt_searchset "$id" "$text"
+	return 0
+}
+
+# What the launcher says it is for while nothing is typed.
+dt_srhint() {
+	local t
+
+	case ${DT_SEARCHSET:-1}${DT_SEARCHWIN:-1} in
+	11) t := dt_tr "Type to search applications, settings and windows" ;;
+	10) t := dt_tr "Type to search applications and settings" ;;
+	01) t := dt_tr "Type to search applications and windows" ;;
+	*) t := dt_tr "Type to search applications" ;;
+	esac
+	ret "$t"
+}
+
+# Build the menu of results, at index `at` when it is being rebuilt for a
+# changed query and at the end of MB when it is new this frame -- which is
+# whenever the menus are, since the bar is rebuilt from 0. Every match, which
+# scroll as any long menu does (Gitea #538); typing more narrows them.
+fn dt_mfind(at = "") {
+	local s q i l
+	local -a f
+
+	[ "$MB_SON" = 1 ] || return 0
+	if [ -n "$at" ]; then
+		s=$at
+	else
+		s=$MB_N
+		MB_N=$((MB_N + 1))
+	fi
+	MB[$s]["title"]=
+	MB[$s]["n"]=0
+	MB[$s]["w"]=28
+	MB[$s]["bar"]=0
+	MB[$s]["own"]=
+	MB[$s]["par"]=
+	MB[$s]["px"]=
+	MB[$s]["py"]=
+	MB[$s]["x"]=${MB[0]["x"]}
+	MB[$s]["tw"]=${MB[0]["tw"]}
+	[ -n "$SRU_READ" ] || dt_srread
+	q=${MB_SQ,,}
+	while [ "${q# }" != "$q" ]; do q=${q# }; done
+	while [ "${q% }" != "$q" ]; do q=${q% }; done
+	SR_NAME=()
+	SR_WHERE=()
+	SR_RUN=()
+	SR_ID=()
+	SR_TIER=()
+	SR_LIT=()
+	SR_ICON=()
+	SR_MISS=()
+	dt_mfwalk 0 "" "$q"
+	[ "${DT_SEARCHSET:-1}" = 1 ] && dt_has panel_draw && dt_srpanes "$q"
+	[ -n "$q" ] && [ "${DT_SEARCHWIN:-1}" = 1 ] && dt_srwindows "$q"
+	# Only when nothing matched is a slip looked for, among the same names.
+	if [ "${#SR_NAME[@]}" = 0 ] && [ "${DT_SEARCHFUZZY:-1}" = 1 ] && [ "${#q}" -gt 3 ]; then
+		for l in "${SR_MISS[@]}"; do
+			i=${l%%$'\t'*}
+			dt_srslip "${i,,}" "$q" || continue
+			mapfile -t -d $'\t' f <<< "$l"
+			dt_sradd 5 "" "${f[0]}" "${f[1]}" "${f[2]}" "${f[3]}" "${f[4]%$'\n'}"
+		done
+	fi
+	[ "${DT_SEARCHSET:-1}" = 1 ] && dt_has panel_draw && dt_srsettings "$q"
+	[ "${DT_SEARCHCALC:-1}" = 1 ] && dt_srsum "$q"
+	dt_srsort "$q"
+	for i in "${SR_ORDER[@]}"; do
+		dt_mfrow "$s" "$i"
+	done
+	if [ "${MB[$s]["n"]}" = 0 ]; then
+		MB_CUR=$s
+		dt_dim "Nothing matches."
+		MB_CUR=
+		MI[$s][0]["uid"]=
+		MI[$s][0]["lit"]=
+		MI[$s][0]["icon"]=
+	fi
+	MB_SRES=$s
+	MB_OPEN=$s
+	[ "$MB_SEL" -ge "${MB[$s]["n"]}" ] && MB_SEL=0
+	[ "${MI[$s][$MB_SEL]["dim"]}" = 1 ] && dt_mmove 1
+	return 0
+}

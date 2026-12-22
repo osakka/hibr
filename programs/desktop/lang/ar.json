@@ -1,6 +1,6 @@
 {
  "dir": "rtl",
- "version": "3.99.26",
+ "version": "3.99.27",
  "language": "ar",
  "name": "العربية",
  "plural": "ar",
@@ -1568,6 +1568,24 @@
   "Results Shown": "النتائج المعروضة",
   "Search": "البحث",
   "Type to search applications and settings": "اكتب للبحث في التطبيقات والإعدادات",
+  "%s copied": "نُسخ %s",
+  "Box": "المربع",
+  "Box Size": "حجم المربع",
+  "Copy the Answer": "انسخ الناتج",
+  "Finds": "ما يجده",
+  "Find Settings": "البحث في الإعدادات",
+  "Find Open Windows": "البحث في النوافذ المفتوحة",
+  "Quick Answers": "إجابات سريعة",
+  "Forgiving Matching": "مطابقة متسامحة",
+  "Light Matched Letters": "إبراز الأحرف المطابقة",
+  "Remember What I Use": "تذكّر ما أستخدمه",
+  "Forget What I Used": "انسَ ما استخدمته",
+  "Search Shadow": "ظل البحث",
+  "Results": "النتائج",
+  "The search has forgotten what you used": "نسي البحث ما استخدمته",
+  "Type to search applications, settings and windows": "اكتب للبحث في التطبيقات والإعدادات والنوافذ",
+  "Type to search applications and windows": "اكتب للبحث في التطبيقات والنوافذ",
+  "Type to search applications": "اكتب للبحث في التطبيقات",
   "Width": "العرض"
  }
 }

@@ -333,7 +333,8 @@ fn dt_rvhookgo(h) {
 }
 
 # What a pane of rows drawn by its own process holds, by prefix: each row's
-# label, what follows it and its value, in lower case, as the search reads
+# label, a tab, what follows it and its value -- a heading alone, with no tab --
+# as the search reads
 # a row (cp_rowhas) -- told by its process whenever its rows change, so the
 # panel's search finds it by its rows as it finds one drawn here.
 declare -gA DT_RVROWTEXT
@@ -351,6 +352,8 @@ fn dt_rvrowsfound(pane, text = "") {
 	for id in "${!PW[@]}"; do
 		unset PW[$id]["mq"]
 	done
+	# And the launcher, with a search under way.
+	[ "$MB_SON" = 1 ] && { DT_MENUEV=1; dt_want 30; }
 	return 0
 }
 

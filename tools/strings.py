@@ -62,6 +62,8 @@ SINKS = {
     # The Applications Menu pane's dialog labels its fields through a
     # helper of its own, which draws with dt_tput (Gitea #502).
     "pmf_field": [3],
+    # The Search pane's switches, a row each, through a helper of its own.
+    "ls_switch": [3],
 }
 # Templates that carry no words of ours, each with the reason it is one: a
 # filename, a letter, a value a dropdown shows, a server's own message, a

@@ -16,7 +16,7 @@ local	dt_item	wm/menubuild.hibr	696	80	told	-	dt_item()	-	-
 local	dt_tr	lib/tr.hibr	548	82	asked	-	dt_tr(key, ...rest)	-	-
 local	dt_tput	wm/lang.hibr	321	52	told	-	dt_tput(int id, int r, int c, text, ...rest)	-	-
 local	dt_has	wm/names.hibr	311	88	waited	-	dt_has(name)	-	-
-local	cp_choice	widgets/rows.hibr	297	73	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
+local	cp_choice	widgets/rows.hibr	301	74	told	-	cp_choice(int w, int n, cur, set, ...vals)	-	-
 local	dt_want	wm/loop.hibr	274	75	waited	-	dt_want(int ms)	-	-
 local	dt_sep	wm/menubuild.hibr	200	75	told	-	dt_sep()	-	-
 local	dt_menu	wm/menubuild.hibr	186	81	told	-	dt_menu(title)	-	-
@@ -36,7 +36,7 @@ local	dt_focus	widgets/button.hibr	56	33	asked	-	dt_focus(cur, int dir, ...tags)
 local	dt_textkey	widgets/text.hibr	56	42	asked	-	dt_textkey(text, int cur, key)	-	-
 local	dt_dlgat	wm/winfacts.hibr	55	38	told	-	dt_dlgat(int h, int w, int? m = "")	-	-
 local	pe_f	lib/pim.hibr	52	2	asked	-	pe_f(int i, f)	-	-
-local	cp_toggle	widgets/rows.hibr	49	39	told	cp_toggle > dt_set	cp_toggle(var)	-	-
+local	cp_toggle	widgets/rows.hibr	50	40	told	cp_toggle > dt_set	cp_toggle(var)	-	-
 local	dt_rpad	wm/lang.hibr	48	19	asked	-	dt_rpad(t, int n)	-	-
 local	dt_focuskey	widgets/button.hibr	45	34	asked	-	dt_focuskey(key, int? onbtn = "")	-	-
 local	dt_scrollbar	widgets/scrollbar.hibr	45	31	told	-	dt_scrollbar(int id, int row0, int col, int h, int total, int shown, int pos, key = "", thumb1 = "")	-	-
@@ -254,11 +254,11 @@ local	dt_windisp	wm/winfacts.hibr	1	1	told	-	dt_windisp(int id)	-	-
 local	dt_fieldsel	widgets/text.hibr	1	1	asked	-	dt_fieldsel()	-	-
 local	dt_fieldcut	widgets/text.hibr	1	1	asked	-	dt_fieldcut(id)	-	-
 request	dt_notep	wm/notify.hibr	587	85	told	-	dt_notep(prio, text, ...rest)	-	-
-request	dt_set	wm/settings.hibr	479	110	waited	-	dt_set(...pairs)	0.99.554	-
+request	dt_set	wm/settings.hibr	485	111	waited	-	dt_set(...pairs)	0.99.554	-
 request	dt_del	wm/windows.hibr	220	46	told	-	dt_del(int id)	-	-
-request	dt_keycap	wm/keys.hibr	86	86	told	-	dt_keycap(what, add = "")	-	-
-request	dt_keyclear	wm/keys.hibr	86	86	told	-	dt_keyclear(what)	-	-
-request	dt_rvrowsfound	wm/rtkinds.hibr	86	86	told	-	dt_rvrowsfound(pane, text = "")	0.99.558	-
+request	dt_keycap	wm/keys.hibr	87	87	told	-	dt_keycap(what, add = "")	-	-
+request	dt_keyclear	wm/keys.hibr	87	87	told	-	dt_keyclear(what)	-	-
+request	dt_rvrowsfound	wm/rtkinds.hibr	87	87	told	-	dt_rvrowsfound(pane, text = "")	0.99.558	-
 request	dt_retitle	wm/windows.hibr	68	25	waited	-	dt_retitle(int id, title)	-	-
 request	dt_launch	wm/apps.hibr	66	36	asked	-	dt_launch(n, arg = "")	-	-
 request	dt_new	wm/windows.hibr	65	42	asked	-	dt_new(title, int h, int w, int row, int col, ap = "", arg = "")	-	-
@@ -400,6 +400,7 @@ request	dt_notehist_run	wm/notify.hibr	2	2	waited	-	dt_notehist_run(int hid)	-	-
 request	dt_appunvia	wm/apps.hibr	1	1	told	-	dt_appunvia(via)	-	-
 request	dt_hvmatch	wm/vault.hibr	1	1	asked	-	dt_hvmatch(host)	0.99.600	-
 request	dt_winframe	wm/frame.hibr	1	1	told	-	dt_winframe(int id, how)	0.99.560	-
+request	dt_srforget	wm/launcher.hibr	1	1	told	-	dt_srforget()	0.99.609	-
 request	fp_drop	wm/filepick.hibr	1	1	told	-	fp_drop(int id)	0.99.555	-
 request	fp_set	wm/filepick.hibr	1	1	told	-	fp_set(int id, ...pairs)	0.99.555	-
 request	fp_path	wm/filepick.hibr	1	1	asked	-	fp_path(int id, int i)	-	-

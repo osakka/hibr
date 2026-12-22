@@ -279,7 +279,8 @@ fn panel_filter(int id) {
 			# A pane of rows drawn by its own process: by what its rows
 			# said they hold, the last time they were built there.
 			if [ "$hit" = 0 ] && [ -n "${DT_RVROWTEXT["$n"]+x}" ]; then
-				[[ ${DT_RVROWTEXT["$n"]} == *"$q"* ]] && hit=1
+				t=${DT_RVROWTEXT["$n"]//$'\t'/ }
+				[[ ${t,,} == *"$q"* ]] && hit=1
 			elif [ "$hit" = 0 ]; then
 				dt_rvrowsask "$n"
 			fi

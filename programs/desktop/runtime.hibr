@@ -1640,11 +1640,16 @@ fn dt_rtrowstold(int id, pane) {
 	while [ "$i" -lt "$n" ]; do
 		t=${CP[$id][$i]["text"]-}
 		case $DT_LANG in ?*) t := dt_tr "$t" ;; esac
-		v := cp_rowval "$id" "$i"
-		l+="$t ${CP[$id][$i]["after"]-} $v"$'\n'
+		# A tab ends the row's name, for the search that shows it
+		# (wm/launcher.hibr); a heading, which is no setting, has none.
+		if [ "${CP[$id][$i]["kind"]-}" = head ]; then
+			l+="$t"$'\n'
+		else
+			v := cp_rowval "$id" "$i"
+			l+="$t"$'\t'"${CP[$id][$i]["after"]-} $v"$'\n'
+		fi
 		i=$((i + 1))
 	done
-	l=${l,,}
 	[ "${DT_RTROWTXT["$pane"]-}" != "$l" ] || return 0
 	DT_RTROWTXT["$pane"]=$l
 	dt_rvrowsfound "$pane" "$l"

@@ -20,6 +20,7 @@
 %s changed outside Sheet: its formulas run contained until you give it full access again
 %s columns
 %s connected
+%s copied
 %s could not be started again
 %s did not start
 %s does not take files
@@ -219,6 +220,8 @@ Bold
 Bold Menu Titles
 Border
 Bottom
+Box
+Box Size
 Bricks
 Browse
 Bulleted List
@@ -335,6 +338,7 @@ Copy Username
 Copy it to this machine first, then from there
 Copy on Select
 Copy something anywhere, or paste here,
+Copy the Answer
 Copying
 Copying to %s
 Could not change it: pkexec %s
@@ -491,7 +495,10 @@ Filled in from the vault
 Film Detail
 Find
 Find Next
+Find Open Windows
+Find Settings
 Find:
+Finds
 Find…
 First Page
 Fit
@@ -507,7 +514,9 @@ Forget
 Forget %s, and its password?
 Forget %s? It will have to be paired again.
 Forget Changes
+Forget What I Used
 Forget a Device
+Forgiving Matching
 Forgot %s
 Format
 Format:
@@ -628,6 +637,7 @@ Left
 Left %s
 Left Click
 Level on Menu Bar
+Light Matched Letters
 Light or Dark
 Line Under It
 Link
@@ -923,6 +933,7 @@ Put back
 Puzzle
 Query
 Question
+Quick Answers
 Quit
 Quit Application
 Quit dBASE
@@ -947,6 +958,7 @@ Refresh Desktop
 Refreshed
 Region
 Remember Program Windows
+Remember What I Use
 Remove
 Remove %s from your address book?
 Remove %s, every time it repeats?
@@ -982,6 +994,7 @@ Restarted, but the saved desktop could not be read -- see desktop.log
 Restarted, but the saved desktop is from another version
 Restarted: hibr %s
 Restart…
+Results
 Results Shown
 Reversed
 Right
@@ -1024,6 +1037,7 @@ Scroll To Bottom
 Scroll To Top
 Scrollbar
 Search
+Search Shadow
 Search…
 See Through
 See Through, Menus Too
@@ -1194,6 +1208,7 @@ The password was not accepted
 The pdf module is not installed
 The record could not be added
 The remote file cache is empty
+The search has forgotten what you used
 The system asks for a password
 The time is HH:MM or HH:MM:SS
 The timeout could not be set
@@ -1266,7 +1281,10 @@ Tue
 Tuesday
 Turns off automatic time (NTP) first
 Type this on it, then Enter:
+Type to search applications
 Type to search applications and settings
+Type to search applications and windows
+Type to search applications, settings and windows
 Type: %s
 Typing
 Under Applications; a / makes a folder inside one.

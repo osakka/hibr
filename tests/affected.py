@@ -126,7 +126,7 @@ DESK = ("desktop_basics", "desktop_windows", "desktop_pictures", "desktop_sessio
 DESKTOP = DESK + ("vault",) + APPS + ("uifuzz", "strictvars", "mailapp", "contacts", "calapp",
                                          "sound", "net", "bt", "archives", "holdrenew", "native",
                                          "traymod", "rtchan", "onset", "stale", "audience", "appseam", "inputlat", "saverload", "superdrag", "hoverwant", "hosted", "hostfail", "hostmenus", "hostkinds", "hostparts", "hostedit", "hostconv", "hostfield", "regread", "zygote",
-                                         "isolation", "keepawake", "natscale", "widgetroles", "hostpix")
+                                         "isolation", "keepawake", "natscale", "widgetroles", "hostpix", "launcher")
 EVERYTHING = ("src/", "include/", "Makefile", "tests/screen.py",
               "tests/all.py", "deploy.sh")
 

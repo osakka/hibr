@@ -93,6 +93,8 @@ for _n in "dt_size dt_edit dt_natcell".split():
 # desktop's key path; an app's own shortcuts are declared to it.
 for _n in "dt_keyphases".split():
     OVERRIDE[_n] = "request"
+# What the search remembers is the desktop's, forgotten from its pane.
+OVERRIDE["dt_srforget"] = "request"
 OVERRIDE["dt_appaction"] = "declare"
 # The bus is one
 # connection, the desktop's, so an app subscribes to it by asking, and
