@@ -1509,13 +1509,10 @@
   "Terminals": "الطرفيات",
   "What a key is and types: Blit Keyboard": "ما هو المفتاح وما يكتبه: لوحة مفاتيح Blit",
   "Keyboard": "لوحة المفاتيح",
-  "%d shortcuts changed": "تغيّر %d من الاختصارات",
   "Blit Keeps These": "يحتفظ بها Blit",
   "Blit keeps %s for itself, so it cannot be a shortcut": "يحتفظ Blit بـ %s لنفسه، فلا يمكن أن يكون اختصارًا",
   "Press another key for %s…": "اضغط مفتاحًا آخر لـ %s…",
   "Switch Console": "تبديل وحدة التحكم",
-  "Use Super Instead of Alt": "استخدم Super بدل Alt",
-  "Use Alt Instead of Super": "استخدم Alt بدل Super",
   "Kept by Blit": "يحتفظ به Blit",
   "A change of language is already being made": "يجري الآن تغيير اللغة",
   "Currency": "العملة",
@@ -1566,6 +1563,11 @@
   "%s, a copy of your own, hides the %s hibr ships": "%s، نسختك الخاصة، تحجب الإصدار %s الذي يأتي مع hibr",
   "Updated for hibr %s: %s. Restart Desktop to run them": "حُدِّث لـ hibr %s: %s. أعد تشغيل سطح المكتب لتشغيلها",
   "%s, changed by you, kept: the Catalogue updates it when you ask": "%s، غيّرتَه بنفسك، فبقي كما هو: يحدّثه الفهرس حين تطلب ذلك",
-  "Programs May Keep It Awake": "يمكن للبرامج إبقاء الشاشة يقظة"
+  "Programs May Keep It Awake": "يمكن للبرامج إبقاء الشاشة يقظة",
+  "Opens On": "يُفتح على",
+  "Results Shown": "النتائج المعروضة",
+  "Search": "البحث",
+  "Type to search applications and settings": "اكتب للبحث في التطبيقات والإعدادات",
+  "Width": "العرض"
  }
 }

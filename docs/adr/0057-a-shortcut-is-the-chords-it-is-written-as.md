@@ -84,7 +84,9 @@ nothing else decides what it means.**
 - **One action, not a setting, for the move the switch was for**: a row
   "Use Super Instead of Alt" that rewrites every chord whose modifiers are
   Alt alone to Super, once, and says how many it changed. Its opposite
-  undoes it. What a person bound by hand afterwards is theirs.
+  undoes it. What a person bound by hand afterwards is theirs. *Removed in
+  0.99.608 at the owner's word: the rows rewrote everything at once and
+  read as a mode; every shortcut is set one by one, with any modifier.*
 - **Blit's own chords are shown and refused.** The pane lists them under a
   heading of their own, read from `KEYBOARD reserved`, and a capture of one
   is refused with a note naming what Blit does with it. Where there is no

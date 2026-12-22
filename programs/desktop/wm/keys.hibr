@@ -83,6 +83,15 @@ fn dt_appkeyed(key) {
 	done
 }
 
+# Whether the key just read is a held key's repeat (the kitty keyboard
+# protocol's :2), which a toggle must not take as a second press.
+dt_keyrep() {
+	local ki
+
+	ki := console keyinfo 2> /dev/null || return 1
+	[ "${ki%% *}" = repeat ]
+}
+
 # Whether a key is plain: no modifier and not a function key. A plain key
 # of a shortcut's is never taken before the focused window has declined it
 # (Menu Bar's Escape), as a terminal is never denied one (dt_keyassigned).
@@ -391,58 +400,6 @@ dt_keymove() {
 	l := dt_keylabel "$DT_KEYPEND_WHAT"
 	DT_T := dt_tr "%s is now %s" "$l" "$DT_KEYPEND_KEY"
 	dt_notify "$DT_T" dt_launch panel
-}
-
-# Use Super Instead of Alt, and back (ADR 0057): once, every chord whose
-# modifier is the one alone -- shift aside, no ctrl, not both -- is
-# rewritten with the other, in the desktop's own shortcuts, the apps'
-# launches and their actions. An action, not a setting: what it did is in
-# the list afterwards, and a key changed by hand later is the person's.
-fn dt_keyswap(from, to) {
-	local a v n=0
-
-	for a in "${DT_KEYORDER[@]}"; do
-		v := dt_keyswap1 "${DT_KEYS["$a"]-}" "$from" "$to"
-		[ "$v" = "${DT_KEYS["$a"]-}" ] && continue
-		DT_KEYS["$a"]=$v
-		n=$((n + 1))
-	done
-	for a in "${!DT_APPKEY[@]}"; do
-		v := dt_keyswap1 "${DT_APPKEY["$a"]}" "$from" "$to"
-		[ "$v" = "${DT_APPKEY["$a"]}" ] && continue
-		DT_APPKEY["$a"]=$v
-		n=$((n + 1))
-	done
-	for a in "${DT_AKEYORDER[@]}"; do
-		v := dt_keyswap1 "${DT_AKEY["$a"]}" "$from" "$to"
-		[ "$v" = "${DT_AKEY["$a"]}" ] && continue
-		DT_AKEY["$a"]=$v
-		n=$((n + 1))
-	done
-	if [ "$n" -gt 0 ]; then
-		DT_MENUIN=
-		dt_save
-	fi
-	dt_notep low "%d shortcuts changed" "$n"
-}
-
-# One shortcut's chords with from swapped for to, where from is the only
-# modifier besides shift.
-fn dt_keyswap1(list, from, to) {
-	local c n m out=
-	local -a cs
-
-	read -ra cs <<< "$list"
-	for c in "${cs[@]}"; do
-		n := dt_keynorm "$c"
-		m=${n%-*}
-		case $n in *--) m=${n%--} ;; esac
-		case $m in
-		"$from" | "$from-shift" | "shift-$from") n := dt_keynorm "${n/"$from-"/"$to-"}" ;;
-		esac
-		case " $out " in *" $n "*) ;; *) out="$out $n" ;; esac
-	done
-	ret "${out# }"
 }
 
 # Take an action's shortcut away: the Keyboard pane's clear button, and

@@ -91,7 +91,7 @@ for _n in "dt_size dt_edit dt_natcell".split():
     OVERRIDE[_n] = "request"
 # Asking for a window's key releases and rebinding a shortcut change the
 # desktop's key path; an app's own shortcuts are declared to it.
-for _n in "dt_keyphases dt_keyswap".split():
+for _n in "dt_keyphases".split():
     OVERRIDE[_n] = "request"
 OVERRIDE["dt_appaction"] = "declare"
 # The bus is one

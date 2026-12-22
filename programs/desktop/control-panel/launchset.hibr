@@ -1,0 +1,68 @@
+#!/usr/bin/env hibr
+#
+# launchset -- the Control Panel pane for the search the Start Menu key
+# opens (Super+Space unless changed in Shortcuts): drawn as a launcher in
+# the middle of a display, its field on top and what matches below, or
+# hanging from the hibr menu as it was before 0.99.608; on the display the
+# pointer was last seen on or on the main one; and how wide and how tall
+# it is. wm/menus.hibr draws it from these four (DT_SEARCH*).
+
+strict
+
+
+app launchset "The Control Panel pane for the search's look and place" 1.0.0
+command -v cp_pane > /dev/null && cp_pane launchset "Search" "⌕"
+
+LS_LOOKS=(centre bar)
+LS_ATS=(pointer main)
+LS_WIDTHS=(40 50 60 72 90)
+LS_ROWS=(6 8 12 16 20)
+
+# A look in words.
+fn ls_lookname(v) {
+	case $v in
+	bar) ret "From the Menu Bar" ;;
+	*) ret "Centred" ;;
+	esac
+}
+
+# A display in words.
+fn ls_atname(v) {
+	case $v in
+	main) ret "Main Display" ;;
+	*) ret "Display With the Pointer" ;;
+	esac
+}
+
+# A width in words.
+fn ls_wname(v) {
+	ret "$v columns"
+}
+
+# A result count in words.
+fn ls_nname(v) {
+	ret "$v results"
+}
+
+fn cp_set_launchlook(int? id = "", value = centre) { dt_set DT_SEARCHLOOK "$value"; }
+fn cp_set_launchat(int? id = "", value = pointer) { dt_set DT_SEARCHAT "$value"; }
+fn cp_set_launchw(int? id = "", int value = 60) { dt_set DT_SEARCHW "$value"; }
+fn cp_set_launchn(int? id = "", int value = 12) { dt_set DT_SEARCHN "$value"; }
+
+fn launchset_rows(int w) {
+	local n=0
+
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Look"; CP[$w][$n]["key"]=look
+	cp_choice "$w" "$n" "${DT_SEARCHLOOK:-centre}" cp_set_launchlook "${LS_LOOKS[@]}"
+	CP[$w][$n]["vname"]=ls_lookname; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Opens On"; CP[$w][$n]["key"]=at
+	cp_choice "$w" "$n" "${DT_SEARCHAT:-pointer}" cp_set_launchat "${LS_ATS[@]}"
+	CP[$w][$n]["vname"]=ls_atname; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Width"; CP[$w][$n]["key"]=width
+	cp_choice "$w" "$n" "${DT_SEARCHW:-60}" cp_set_launchw "${LS_WIDTHS[@]}"
+	CP[$w][$n]["vname"]=ls_wname; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Results Shown"; CP[$w][$n]["key"]=rows
+	cp_choice "$w" "$n" "${DT_SEARCHN:-12}" cp_set_launchn "${LS_ROWS[@]}"
+	CP[$w][$n]["vname"]=ls_nname; n=$((n + 1))
+	ret "$n"
+}

@@ -77,9 +77,8 @@ own by default, so no stray keystroke ends everything. Each of these keys
 can be changed, or Quit given one, in Control Panel > Shortcuts. A
 shortcut is the chords it is written as, one or several (ADR 0057):
 `DT_KEYS["close"]` is `alt-w`, or `alt-w super-w` once a second key is
-added with the row's +. **Use Super Instead of Alt** on that pane rewrites
-every chord whose modifier is Alt alone, once, and its opposite puts them
-back. Super reaches the desktop only from a terminal that speaks the kitty
+added with the row's +; any key may carry any modifier, Super, Alt,
+Ctrl or several. Super reaches the desktop only from a terminal that speaks the kitty
 keyboard protocol, which the console asks for and `hold` passes on to each
 display that answers. The chords Blit keeps for itself (its console switch
 and its stop chord) are listed last in the pane and cannot be taken.
@@ -101,13 +100,19 @@ program window is not sent them (Gitea #530). A terminal told to Pass Every Key 
 menu) gives its program Copy, Cut, Paste, Undo, Redo and Select All too
 (Gitea #523); F10 and the Start Menu key stay the desktop's, the way back.
 
-**A Super tap is the start menu** (Gitea #516): Super -- a Chromebook's
-Search key -- pressed and let go alone opens the hibr menu with its search
-ready, so typing finds an application, and a second tap shuts it. It is
-Start Menu in Control Panel > Shortcuts, `super` by default, and works over
-a terminal or a program window as Menu Bar does. A terminal says a lone
-tap only where it speaks the kitty keyboard protocol's report-all-keys --
-Blit 0.3.89 and later, kitty, foot, WezTerm; anywhere else F10 is the way.
+**A Super tap is the menu bar, Super+Space the search** (Gitea #516; the
+keys since 0.99.608): Super -- a Chromebook's Search key -- pressed and let
+go alone opens the hibr menu as F10 does, and Super+Space opens the search,
+a launcher in the middle of the display: its field on top, what matches
+below as you type, Enter to run it, and Super+Space again shuts it. They
+are Menu Bar and Start Menu in Control Panel > Shortcuts, and work over a
+terminal or a program window. Control Panel > Search chooses its look
+(Centred, or From the Menu Bar as before), the display it opens on (the
+one with the pointer, or the main one), its width and how many results
+show. Next Keyboard, Super+Space until then, is Ctrl+Super+Space. A
+terminal says a lone tap only where it speaks the kitty keyboard
+protocol's report-all-keys -- Blit 0.3.89 and later, kitty, foot, WezTerm;
+anywhere else F10 is the way.
 
 **Where a new window goes** is Control Panel > Windows > Placement, on
 the display the mouse was last on (Gitea #509) -- the primary before the

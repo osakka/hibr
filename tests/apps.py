@@ -606,13 +606,13 @@ check("panes register and sort by title within their group, not load order",
       ORDER == ["bluetooth", "datetime", "displays", "mouse", "networks", "power", "sound",
                 "aboutme", "abouthibr", "adminaccess", "appearance", "menuedit", "cliphist",
                 "control_strip", "desktop", "filetypes", "language", "loginmgr",
-                "barset", "notify", "pictures", "screensaver", "network", "shortcuts",
+                "barset", "notify", "pictures", "screensaver", "launchset", "network", "shortcuts",
                 "taskmgr", "trayset", "versions", "wallset", "windows",
                 "archiveset", "pimset", "camset", "filesview", "mailset", "prayerset",
                 "sheetset", "notes", "terminal", "vaultset"], out)
 check("Hardware first, then the desktop's own panes, then one per app",
       [GROUP[n] for n in ORDER] ==
-      ["hardware"] * 7 + ["system"] * 22 + ["app"] * 10, out)
+      ["hardware"] * 7 + ["system"] * 23 + ["app"] * 10, out)
 
 PW = "22 70 2 2"
 # Appearance is the longest pane and got two rows longer in 0.99.193
@@ -649,7 +649,7 @@ TITLE = {"archiveset": "Archives", "aboutme": "About Me", "adminaccess": "Admini
          "displays": "Displays", "filetypes": "File Types", "language": "Language", "loginmgr": "Login Manager", "barset": "Menu Bar",
          "network": "Servers", "networks": "Network", "power": "Power", "bluetooth": "Bluetooth", "prayerset": "Prayer Times", "vaultset": "Vault",
          "pictures": "Pictures",
-         "screensaver": "Screen Saver",
+         "screensaver": "Screen Saver", "launchset": "Search",
          "mouse": "Mouse", "sound": "Sound",
          "shortcuts": "Shortcuts", "notify": "Notifications",
          "windows": "Windows", "abouthibr": "About This",
@@ -1184,14 +1184,21 @@ check("the tiled main pane's share is clickable too, in its own units",
 # transient "Press a key…"/"X is now Y" notes, which by the time the
 # screen is captured may already have been overwritten by whatever the
 # trailing "qy" went on to do.
-# A shortcut is the chords it is written as (ADR 0057): Use Super Instead
-# of Alt rewrites every chord whose modifier is Alt alone, once, and a +
-# beside a key adds another rather than replacing it.
-sc = cprun(reach("shortcuts", "Use Super Instead of Alt") + [b"\r"])
-check("Use Super Instead of Alt rewrites Alt's chords as Super's, and leaves "
-      "every other chord as it was", "super-c" in brow(sc, "Copy") and
-      "alt-c" not in brow(sc, "Copy") and "ctrl-s" in brow(sc, "Save") and
-      "f10 escape" in brow(sc, "Menu Bar"), sc)
+# A shortcut is the chords it is written as (ADR 0057), any modifier set
+# row by row -- the rows that swapped Alt for Super wholesale are gone
+# (0.99.608) -- and a + beside a key adds another rather than replacing it.
+sc = cprun(reach("shortcuts", "Copy"))
+check("Shortcuts has no row swapping Alt and Super, and Menu Bar is a Super "
+      "tap and F10, the search Super+Space",
+      sc.find("Instead of") is None and "super f10 escape" in brow(sc, "Menu Bar")
+      and "super-space" in brow(sc, "Start Menu"), sc)
+# The search's own pane (0.99.608): its look and where it opens.
+sc = cprun(reach("launchset", "Look") + [b"\x1b[C"])
+check("the Search pane's Look steps from Centred to From the Menu Bar",
+      "From the Menu Bar" in brow(sc, "Look"), sc)
+sc = cprun(reach("launchset", "Opens On") + [b"\x1b[C"])
+check("and Opens On from Display With the Pointer to Main Display",
+      "Main Display" in brow(sc, "Opens On"), sc)
 sc = cprun(reach("shortcuts", "Copy") + [b"+", b"\x1bk"])
 check("and + on a row adds the next key beside the one it has",
       "alt-c alt-k" in brow(sc, "Copy"), sc)
@@ -1425,7 +1432,9 @@ check("and so is alt-c, which is Copy's -- a key with a dash in its name",
 # arrow after activating a row is moving on, not choosing the arrow -- 0.77
 # took it, and a Menu Bar bound to the right arrow took every arrow from
 # every window. The capture ends unchanged and the arrow moves the row.
-sc = cprun(reach("shortcuts", "Menu Bar") + [b"\r", b"\x1b[C"], end=None)
+# The arrow then does its own job on the row, which opens a capture of its
+# own; Escape ends that one, so the row is not under its box when read.
+sc = cprun(reach("shortcuts", "Menu Bar") + [b"\r", b"\x1b[C", 0.4, b"\x1b", 0.6], end=None)
 check("an arrow after activating a row is not taken as its shortcut",
       "f10" in brow(sc, "Menu Bar") and sc.find("Not changed") is not None, sc)
 # A key another action holds is asked about, and yes moves it: a key never
@@ -7201,4 +7210,4 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(847)
+report(853)

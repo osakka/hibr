@@ -10,12 +10,12 @@
 # itself, which are listed last. Every key the desktop acts on is here, the
 # menu bar's, Copy's, Cut's and Paste's included. A key two actions share,
 # which only a settings file edited by hand can arrange, is marked ⚠ on
-# both. Use Super Instead of Alt, and back, rewrite the list once.
+# both. Any key may carry any modifier; each is set on its own row.
 
 strict
 
 
-app shortcuts "The Control Panel pane for every shortcut in one list" 1.3.4
+app shortcuts "The Control Panel pane for every shortcut in one list" 1.3.5
 command -v cp_pane > /dev/null && cp_pane shortcuts "Shortcuts" "⌘"
 
 fn shortcuts_do(int w, k, int dir) {
@@ -24,8 +24,6 @@ fn shortcuts_do(int w, k, int dir) {
 	# ctrl with a letter always the program's.
 	case $k in
 	DT_TERMKEEP | DT_TERMCTRL) cp_toggle "$k" ;;
-	sc:super) dt_keyswap alt super ;;
-	sc:alt) dt_keyswap super alt ;;
 	esac
 	return 0
 }
@@ -148,10 +146,6 @@ fn shortcuts_rows(int w) {
 		CP[$w][$n]["text"]="What a key is and types: Blit Keyboard"
 		n=$((n + 1))
 	fi
-	CP[$w][$n]["kind"]=action; CP[$w][$n]["text"]="Use Super Instead of Alt"
-	CP[$w][$n]["val"]=""; CP[$w][$n]["key"]=sc:super; n=$((n + 1))
-	CP[$w][$n]["kind"]=action; CP[$w][$n]["text"]="Use Alt Instead of Super"
-	CP[$w][$n]["val"]=""; CP[$w][$n]["key"]=sc:alt; n=$((n + 1))
 	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Terminals"; n=$((n + 1))
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Shortcuts in Terminals"
 	CP[$w][$n]["wtype"]=bool

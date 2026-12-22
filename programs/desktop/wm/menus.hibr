@@ -60,6 +60,13 @@ MB_SON=
 MB_SQ=
 MB_SCUR=0
 MB_SRES=
+# Where the search was opened, "row col": the display it is drawn on, as
+# Control Panel > Search says (DT_SEARCHAT), decided once when it opens so
+# the pointer moving afterwards does not carry it to another display.
+MB_SAT=
+# 1 when the search was opened by the Start Menu key, which draws it as the
+# launcher; / typed in the open hibr menu keeps it on the menu's bottom row.
+MB_SLAUNCH=
 declare -ga MB_FHIT MB_FDIR MB_FHIT2 MB_FDIR2
 
 # The hibr menu's own items after the applications. Built twice a rebuild:
@@ -794,7 +801,7 @@ fn dt_mpx(int m) {
 # occupies so it can sit beside it rather than on top of it.
 fn dt_menu_draw(int m, int? px, int parent) {
 	local i=0 r x w n lb k t sub rowfg rowbg rowbold pos full pre hl post
-	local ac aw ptop pbot dl=0 dr=$DT_COLS at= room lw vis top e th
+	local ac aw ptop pbot dl=0 dr=$DT_COLS at= room lw vis top e th cen= sr sc
 
 	# Each menu a layer: a submenu over its parent shows the parent.
 	console layer
@@ -816,7 +823,26 @@ fn dt_menu_draw(int m, int? px, int parent) {
 	# is cut below, with an ellipsis.
 	[ "${DT_MENUMAX:-0}" -ge 14 ] && [ "$w" -gt "$DT_MENUMAX" ] &&
 		w=$DT_MENUMAX
-	if [ -n "$px" ]; then
+	# The centred launcher: Search Width wide and Search Results rows
+	# tall, a third of the way down the display it opened on, the field on
+	# its top row and a rule under it, so the box stays where it is while
+	# what is typed narrows the list.
+	if dt_mcentred "$m"; then
+		read -r sr sc <<< "${MB_SAT:-0 0}"
+		dt_dispat "${sr:-0}" "${sc:-0}"
+		cen=${DT_SEARCHN:-12}
+		w=${DT_SEARCHW:-60}
+		[ "$w" -gt $((DTW_W - 2)) ] && w=$((DTW_W - 2))
+		[ "$w" -lt 14 ] && w=14
+		[ "$cen" -gt $((DTW_H - 5)) ] && cen=$((DTW_H - 5))
+		[ "$cen" -lt 1 ] && cen=1
+		x=$((DTW_C + (DTW_W - w) / 2))
+		r=$((DTW_R + (DTW_H - cen - 3) / 3 + 2))
+		ptop=$((DTW_R + 2))
+		pbot=$((DTW_R + DTW_H))
+		dl=$DTW_C
+		dr=$((DTW_C + DTW_W))
+	elif [ -n "$px" ]; then
 		x=$px
 		r=${MB[$m]["py"]:-$ptop}
 		at=1
@@ -859,6 +885,7 @@ fn dt_menu_draw(int m, int? px, int parent) {
 	# built afresh every frame.
 	vis=$n
 	[ "$vis" -gt $((pbot - ptop - 1)) ] && vis=$((pbot - ptop - 1))
+	[ -n "$cen" ] && [ "$vis" -gt "$cen" ] && vis=$cen
 	[ "$vis" -lt 1 ] && vis=1
 	top=${MB_TOPS["$m"]:-0}
 	if [ "$parent" != 1 ] && [ "$m" = "$MB_OPEN" ]; then
@@ -879,7 +906,18 @@ fn dt_menu_draw(int m, int? px, int parent) {
 	# make its shadow darker each time. Clipped at the display's edge as
 	# well: a shadow is part of the menu, and one falling on the next
 	# monitor is still a spill (Gitea #324).
-	[ "$DT_MSHADOW" = 1 ] && dt_castshadow "$r" "$x" $((vis + 1)) "$w" "$dr"
+	if [ -n "$cen" ]; then
+		[ "$DT_MSHADOW" = 1 ] && dt_castshadow $((r - 2)) "$x" $((vis + 3)) "$w" "$dr"
+		console pen "$DT_INK" "$DT_FACE"
+		lb := dt_rep "$w" " "
+		console put $((r - 2)) "$x" "$lb"
+		dt_mfootdraw $((r - 2)) "$x" "$w" 1
+		console pen "$DT_IDLE" "$DT_FACE"
+		lb := dt_rep "$w" "${GL[hline]}"
+		console put $((r - 1)) "$x" "$lb"
+	elif [ "$DT_MSHADOW" = 1 ]; then
+		dt_castshadow "$r" "$x" $((vis + 1)) "$w" "$dr"
+	fi
 	i=$top
 	e=$((top + vis))
 	[ "$e" -gt "$n" ] && e=$n
@@ -1003,7 +1041,7 @@ fn dt_menu_draw(int m, int? px, int parent) {
 	console pen "$DT_INK" "$DT_FACE"
 	lb := dt_rep "$w" " "
 	console put "$r" "$x" "$lb"
-	[ "$MB_SON" = 1 ] && [ "$m" = "$MB_SRES" ] && dt_mfootdraw "$r" "$x" "$w"
+	[ -z "$cen" ] && [ "$MB_SON" = 1 ] && [ "$m" = "$MB_SRES" ] && dt_mfootdraw "$r" "$x" "$w"
 	# The scroll bar, in the menu's last column -- after the three the
 	# key letter owns, which ends in a blank -- with the thumb where the
 	# desktop's other bars put theirs (dt_scrollthumb), in their glyphs.
@@ -1108,8 +1146,8 @@ fn dt_mpage(k) {
 # The search's own row: the menu's bottom one, blank on every other menu,
 # so no row is taken from anything while nobody is searching. A slash, then
 # what was typed with its cursor, the end of it kept in view.
-fn dt_mfootdraw(int r, int x, int w) {
-	local fw off=0 shown ch c
+fn dt_mfootdraw(int r, int x, int w, hint = "") {
+	local fw off=0 shown ch c h
 
 	fw=$((w - 4))
 	[ "$fw" -lt 1 ] && return 0
@@ -1124,6 +1162,13 @@ fn dt_mfootdraw(int r, int x, int w) {
 	[ "$c" -lt "${#shown}" ] && ch=${shown:$c:1}
 	console pen "$DT_FACE" "$DT_INK" bold
 	console put "$r" $((x + 3 + c)) "$ch"
+	# The launcher says what it is for while nothing is typed.
+	if [ -n "$hint" ] && [ -z "$MB_SQ" ] && [ "$fw" -gt 4 ]; then
+		h := dt_tr "Type to search applications and settings"
+		h := dt_cut "$h" $((fw - 2))
+		console pen "$DT_DIM" "$DT_FACE"
+		console put "$r" $((x + 5)) "$h"
+	fi
 	console pen "$DT_INK" "$DT_FACE"
 	return 0
 }
@@ -1257,6 +1302,7 @@ fn dt_mopen(m) {
 	MB_PAR=
 	MB_SEL=0
 	MB_SON=
+	MB_SLAUNCH=
 	MB_SQ=
 	MB_SCUR=0
 	MB_SRES=
@@ -1280,6 +1326,7 @@ dt_mclose() {
 	MB_CTXWHO=
 	MB_CTXID=
 	MB_SON=
+	MB_SLAUNCH=
 	MB_SQ=
 	MB_SCUR=0
 	MB_SRES=
@@ -1417,7 +1464,11 @@ fn dt_mfoot(int r, int c) {
 	local m=$MB_SRES
 
 	[ "$MB_SON" = 1 ] && [ -n "$m" ] || return 1
-	[ "$r" = $((${MB[$m]["dy"]:-0} + ${MB[$m]["vis"]:-${MB[$m]["n"]:-0}})) ] || return 1
+	if dt_mcentred "$m"; then
+		[ "$r" -ge $((${MB[$m]["dy"]:-0} - 2)) ] && [ "$r" -lt "${MB[$m]["dy"]:-0}" ] || return 1
+	else
+		[ "$r" = $((${MB[$m]["dy"]:-0} + ${MB[$m]["vis"]:-${MB[$m]["n"]:-0}})) ] || return 1
+	fi
 	[ "$c" -ge "${MB[$m]["dx"]:-0}" ] &&
 		[ "$c" -lt $((${MB[$m]["dx"]:-0} + ${MB[$m]["dw"]:-0})) ]
 }
@@ -1638,8 +1689,34 @@ dt_msearch() {
 	MB_SCUR=0
 	MB_SEL=0
 	MB_PAR=
+	MB_SAT := dt_launchat
 	dt_mfind
 	return 0
+}
+
+# Where the search opens (DT_SEARCHAT, Control Panel > Search): on the
+# display the pointer was last seen on, or the main one. With no mouse
+# report yet, the focused window's display stands in for the pointer's.
+dt_launchat() {
+	local r= c=
+
+	if [ "${DT_SEARCHAT:-pointer}" = pointer ]; then
+		if [ -n "$DT_MOUSEAT" ]; then
+			read -r r c <<< "$DT_MOUSEAT"
+		elif [ -n "$DT_FOCUS" ] && dt_iswin "$DT_FOCUS"; then
+			r=${DT[$DT_FOCUS]["row"]}
+			c=${DT[$DT_FOCUS]["col"]}
+		fi
+	fi
+	[ -n "$r" ] || ret "${DT_PRIMARY_ROW:-0} ${DT_PRIMARY_COL:-0}"
+	ret "$r $c"
+}
+
+# Whether menu m is the search drawn as the centred launcher (DT_SEARCHLOOK
+# centre, the default) rather than hanging from the menu bar.
+fn dt_mcentred(m) {
+	[ "$MB_SON" = 1 ] && [ "$MB_SLAUNCH" = 1 ] && [ "$m" = "$MB_SRES" ] &&
+		[ "${DT_SEARCHLOOK:-centre}" = centre ]
 }
 
 # The Start Menu key (a Super tap by default, Gitea #516): the hibr menu,
@@ -1649,15 +1726,24 @@ dt_startmenu() {
 	dt_mopen 0
 	dt_mhibr || return 0
 	dt_msearch
+	MB_SLAUNCH=1
 	return 0
 }
 
 fn dt_mkey(k) {
 	local n i=0 lb r
 
-	# The Start Menu key again closes what it opened, the search too.
+	# The Start Menu key again closes what it opened, the search too --
+	# but not its own repeat: Super+Space held a moment would open the
+	# launcher and shut it again on the next repeat.
 	if dt_keyis start "$k"; then
-		dt_mclose
+		dt_keyrep || dt_mclose
+		return 0
+	fi
+	# And Menu Bar's own chord or tap (a Super tap, F10) shuts the bar it
+	# opened; its plain key, Escape, already does below.
+	if ! dt_keyplain "$k" && dt_keyis menu "$k"; then
+		dt_keyrep || dt_mclose
 		return 0
 	fi
 	# The search has the keyboard ahead of the menu's own keys: space,

@@ -1592,7 +1592,7 @@ fn dt_event(k) {
 	# terminal or a program cannot keep it.
 	if dt_keyis start "$k"; then
 		CS_ATTN=0
-		dt_startmenu
+		dt_keyrep || dt_startmenu
 		return 0
 	fi
 	if [ -n "$DT_FOCUS" ] && [ -n "${DT[$DT_FOCUS]["key"]}" ]; then

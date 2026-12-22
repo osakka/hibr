@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.99.608
+
+**The search is a launcher of its own, on Super+Space, and a Super tap
+opens the menu bar** (the owner's choices). The search the Start Menu key
+opens is drawn in the middle of a display: its field on the top row, a
+rule, and what matches below as you type, a fixed box so it does not jump
+while the list narrows; while nothing is typed it says what it is for.
+Control Panel > Search is new: Look (Centred, or From the Menu Bar as it
+was), Opens On (Display With the Pointer, the default, or Main Display --
+the pointer's last report decides, the focused window's display before
+there is one, and the choice is made when it opens, so moving the mouse
+does not carry it off), Width and Results Shown. Its key repeating while
+held no longer shuts it again.
+
+The defaults move: Menu Bar is `super f10 escape`, Start Menu
+`super-space`, Next Keyboard `ctrl-super-space` -- not Shift+Super+Space,
+which the console cannot tell from Super+Space, since space has no shifted
+character. **A settings file keeps the keys it saved** (ADR 0054), so a
+desktop that has ever saved one goes on with a Super tap opening the
+search: set Menu Bar, Start Menu and Next Keyboard in Control Panel >
+Shortcuts to take the new ones.
+
+Control Panel > Shortcuts loses Use Super Instead of Alt and its opposite:
+every shortcut is set on its own row, with any modifier.
+
 ## 0.99.607
 
 **webserve: a request body longer than the first read reaches its route**

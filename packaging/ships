@@ -44,6 +44,7 @@ control-panel/desktop.hibr
 control-panel/displays.hibr
 control-panel/filetypes.hibr
 control-panel/language.hibr
+control-panel/launchset.hibr
 control-panel/mouse.hibr
 control-panel/network.hibr
 control-panel/pictures.hibr

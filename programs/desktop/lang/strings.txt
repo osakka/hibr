@@ -1,7 +1,6 @@
  %s Compose 
 "%s" is not here
 %H %M %S %l %p %a %d %b %Y, as strftime
-%d shortcuts changed
 %d step failed
 %d step failed -- r tests again
 %d steps failed
@@ -851,6 +850,7 @@ Open With in Menu
 Open With: .%s
 Open in New Window
 Open the Tour
+Opens On
 Open…
 Order
 Order Right-to-Left Text
@@ -982,6 +982,7 @@ Restarted, but the saved desktop could not be read -- see desktop.log
 Restarted, but the saved desktop is from another version
 Restarted: hibr %s
 Restart…
+Results Shown
 Reversed
 Right
 Right-to-Left
@@ -1022,6 +1023,7 @@ Screenshot…
 Scroll To Bottom
 Scroll To Top
 Scrollbar
+Search
 Search…
 See Through
 See Through, Menus Too
@@ -1178,6 +1180,7 @@ The desktop is drawn through %s
 The desktop stopped soon after putting its windows back, twice -- started without them
 The desktop stopped unexpectedly and was started again; its windows are back (see desktop.log)
 The end is a time, HH:MM
+The hv command is not installed.
 The keyboard and Tray Icons are now in the Catalogue -- click to install them
 The keyboard on the menu bar is now in the Catalogue -- click to install it
 The language was not changed: %s
@@ -1203,7 +1206,6 @@ The vault is locked.
 The vault is synced
 The vault is unlocked
 The vault was locked meanwhile
-The hv command is not installed.
 Theme
 There is a theme called %s already
 There is no file %s
@@ -1264,6 +1266,7 @@ Tue
 Tuesday
 Turns off automatic time (NTP) first
 Type this on it, then Enter:
+Type to search applications and settings
 Type: %s
 Typing
 Under Applications; a / makes a folder inside one.
@@ -1286,10 +1289,8 @@ Updated for hibr %s: %s. Restart Desktop to run them
 Upload Edits on Save
 Uptime: %s
 Use
-Use Alt Instead of Super
 Use Answer
 Use Covers
-Use Super Instead of Alt
 User name
 Username
 Users: %s
@@ -1325,6 +1326,7 @@ Wi-Fi cannot be switched from this session
 Wi-Fi is off
 Wi-Fi, %s
 Wider Column
+Width
 Window
 Window Buttons
 Window Switcher

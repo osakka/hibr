@@ -395,11 +395,6 @@ fn dt_keyphases(int id, on) {
 	dt_rtsend tell dt_keyphases "$id" "$on"
 }
 
-# Told to the desktop, wm/keys.hibr.
-fn dt_keyswap(from, to) {
-	dt_rtsend tell dt_keyswap "$from" "$to"
-}
-
 # Asked of the desktop, wm/apps.hibr.
 fn dt_launch(n, arg = "") {
 	dt_rtsend ask dt_launch "$n" "$arg" && ret -k

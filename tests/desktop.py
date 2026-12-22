@@ -158,6 +158,24 @@ def run(session, feed=(), wait=1.2, env=None, pre="", cell=(0, 0), caps=None,
     return sc, t.raw
 
 
+def runlive(session, feed=(), env=None, pre=""):
+    """run, but the screen as it is before the harness quits: the search
+    takes every key, the quit keys too, so run's last frame has them typed
+    into it."""
+    path = scratch("desktop-live.hibr")
+    open(path, "w").write("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
+                          % (load(MOD), WM, fixture(pre), fixture(session)))
+    t = Term(path, env=dict({"DT_TICK": "60"}, **(env or {})), rows=ROWS,
+             cols=COLS, settle=0.5)
+    if not t.idle:
+        t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
+    t.keys(feed)
+    sc = t.screen()
+    t.quit(b"\x1b\x1bqy", 1.2)
+    os.unlink(path)
+    return sc
+
+
 TWO_DEF = ('dt_new "Under" 8 30 6 10\n'
            'dt_new "Over" 8 30 9 20\n')
 ONE = 'dt_new "Hello" 8 30 6 10'
@@ -3713,18 +3731,52 @@ shutil.rmtree(d, True)
 
 # --- breaks, saved settings, and a session that outlives its terminal ----
 
-# A Super (a Chromebook's Search) tapped alone is the Start Menu key: the
-# hibr menu, its search taking what is typed, and the tap again shuts it
-# (Gitea #516). Sent as the kitty protocol's report-all-keys says it.
+# A Super (a Chromebook's Search) tapped alone opens the menu bar, and
+# Super+Space the search, as a launcher in the middle of the display: its
+# field on top, what matches under a rule below it (Gitea #516; the owner's
+# choice of keys, 0.99.608). Sent as the kitty protocol's report-all-keys
+# says them.
 TAP = b"\x1b[57444;9u\x1b[57444;1:3u"
-sc, raw = run(ONE, feed=[TAP, b"s", b"c", b"r", 0.4])
-# The last frame is after the harness's own quit keys, which the search
-# takes as well, so the line is read from its start.
-check("a Super tap opens the hibr menu with its search, which takes what is "
-      "typed", sc.find("/ scr") is not None, sc)
+SSP = b"\x1b[57444;9u\x1b[32;9u\x1b[32;9:3u\x1b[57444;1:3u"
+sc, raw = run(ONE, feed=[TAP, 0.4])
+check("a Super tap opens the hibr menu, with no search",
+      sc.find("Screen Saver") is not None and sc.find("/ ") is None, sc)
 sc, raw = run(ONE, feed=[TAP, 0.3, TAP, 0.4])
 check("and a second tap shuts it", sc.find("Screen Saver") is None and
       sc.find("Restart Desktop") is None, sc)
+sc = runlive(ONE, feed=[SSP, b"s", b"c", b"r", 0.4])
+at = sc.find("/ scr")
+check("Super+Space opens the search centred on the display, its field above "
+      "a rule and what matches below, and it takes what is typed",
+      at is not None and at[0] > 2 and at[1] == (COLS - 60) // 2 + 1 and
+      sc.g[at[0] + 1][at[1]] == "─" and sc.find("Screen Saver") is not None and
+      sc.find("Screen Saver")[0] > at[0] + 1, sc)
+sc = runlive(ONE, feed=[SSP, 0.4])
+check("and while nothing is typed it says what it is for",
+      sc.find("Type to search") is not None, sc)
+sc = runlive(ONE, feed=[SSP, 0.3, SSP, 0.4])
+check("a second Super+Space shuts it", sc.find("Type to search") is None and
+      sc.find("Screen Saver") is None, sc)
+# Held, the chord repeats: a repeat is not a second press, or the launcher
+# would open and shut on alternate repeats.
+sc = runlive(ONE, feed=[b"\x1b[57444;9u\x1b[32;9u", 0.3, b"\x1b[32;9:2u", 0.2,
+                         b"\x1b[32;9:2u\x1b[32;9:2u\x1b[32;9:3u\x1b[57444;1:3u", 0.4])
+check("and Super+Space held long enough to repeat leaves it open",
+      sc.find("Type to search") is not None, sc)
+# A click on its field keeps it; one outside shuts it.
+sc = runlive(ONE, feed=[SSP, b"s", b"c", b"r", 0.3])
+at = sc.find("/ scr")
+sc = runlive(ONE, feed=[SSP, b"s", b"c", b"r", 0.3, press(at[0], at[1] + 8),
+                         release(at[0], at[1] + 8), 0.4])
+check("a click on the search's field keeps it open", sc.find("/ scr") is not None, sc)
+sc = runlive(ONE, feed=[SSP, 0.3, press(ROWS - 2, 2), release(ROWS - 2, 2), 0.4])
+check("and one outside it shuts it", sc.find("Type to search") is None, sc)
+# From the Menu Bar, the look it had before: hanging from the hibr menu.
+sc = runlive(ONE, feed=[SSP, b"s", b"c", b"r", 0.4], pre="DT_SEARCHLOOK=bar")
+at = sc.find("/ scr")
+check("with Look at From the Menu Bar it hangs from the hibr menu, its field "
+      "last", at is not None and at[1] < 4 and sc.find("Screen Saver") is not None and
+      sc.find("Screen Saver")[0] < at[0], sc)
 
 # A context menu from the keyboard (Gitea #520): Shift+F10 opens the focused
 # window's -- its window menu where its app has none, as here -- and Alt+Space
@@ -4884,6 +4936,16 @@ check("snapping to the left takes the left half of the window's own display",
 # clamp said row 1 for every display, so beside the primary that row was
 # out of reach by a move, a drag or a corner. Only the bar's own row --
 # the primary's top, within the primary's columns -- keeps a window off.
+# The search opens on the display the pointer was last on (Control Panel >
+# Search > Opens On), or the main one.
+sc = runlive(TWOD, [press(6, 60), release(6, 60), 0.3, SSP, 0.4])
+at = sc.find("Type to search")
+check("the search opens on the display the pointer is on",
+      at is not None and at[1] > 40, sc)
+sc = runlive(TWOD, [press(6, 60), release(6, 60), 0.3, SSP, 0.4], pre="DT_SEARCHAT=main")
+at = sc.find("Type to search")
+check("and with Opens On at Main Display, on the main one",
+      at is not None and at[1] < 40, sc)
 sc, _ = run(TWOD + 'dt_move "$DT_FOCUS" 0 50\n')
 check("a window moves to the top row of a display with no menu bar",
       sc.g[0][50] == "┌" and sc.find("┤ Hello ├") is not None and
@@ -5166,7 +5228,7 @@ PANEL = ('dt_regload %s/panel.hibr\nDT_BARDIRS+=("$DT_HERE/menubar")\ndt_menubar
 ORDER = ["bluetooth", "datetime", "displays", "mouse", "networks", "power", "sound",
          "aboutme", "abouthibr", "adminaccess", "appearance", "menuedit", "cliphist", "control_strip",
          "desktop", "filetypes", "language", "loginmgr", "barset", "notify", "pictures",
-         "screensaver", "network", "shortcuts", "taskmgr", "trayset", "windows",
+         "screensaver", "launchset", "network", "shortcuts", "taskmgr", "trayset", "windows",
          "pimset", "filesview", "mailset", "prayerset", "notes", "terminal",
          "vaultset"]
 DOWN_APP = [b"\x1b[B"] * ORDER.index("appearance")
@@ -5508,12 +5570,11 @@ check("and it is set aside rather than overwritten",
 shutil.rmtree(CONFD, True)
 
 # ORDER.index("shortcuts") downs on the picker reaches Shortcuts; entering it
-# lands on its first row that is not a heading, Use Super Instead of Alt;
-# Use Alt Instead of Super and the two Terminals rows (Gitea #531) come
-# next, and the one after those, past the Desktop heading, is Menu Bar
-# (ADR 0057). The rows follow DT_KEYORDER, read from wm/keys.hibr rather
-# than counted here.
-SCSKIP = 3
+# lands on its first row that is not a heading, Shortcuts in Terminals;
+# the other Terminals row (Gitea #531) comes next, and the one after it,
+# past the Desktop heading, is Menu Bar (ADR 0057). The rows follow
+# DT_KEYORDER, read from wm/keys.hibr rather than counted here.
+SCSKIP = 1
 KEYORDER = re.search(r"DT_KEYORDER=\(([^)]*)\)",
                      open(tree("programs/desktop/wm/keys.hibr")).read()
                      ).group(1).split()
@@ -11110,4 +11171,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1142)
+report(1151)
