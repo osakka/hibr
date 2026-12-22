@@ -2,7 +2,7 @@
 GL	116	0	wm/glyphs.hibr	local
 DT_FACE	105	0	wm/settings.hibr	shared
 DT_INK	99	0	wm/settings.hibr	shared
-CP	4	83	widgets/rows.hibr	local
+CP	4	85	widgets/rows.hibr	local
 DT_DIM	79	0	wm/settings.hibr	shared
 DT_ACTIVE	73	0	wm/settings.hibr	shared
 DT_SELINK	61	0	wm/settings.hibr	shared
@@ -12,7 +12,7 @@ DT_DLGC	38	0	wm/winfacts.hibr	local
 DT_DLGH	38	0	wm/winfacts.hibr	local
 DT_DLGR	38	0	wm/winfacts.hibr	local
 DT_DLGW	38	0	wm/winfacts.hibr	local
-DT_ROWS	35	0	wm/bar.hibr	shared
+DT_ROWS	36	0	wm/bar.hibr	shared
 DTJ	22	12	wm/jobs.hibr	local
 DT_WELL	34	0	wm/settings.hibr	shared
 DT_BAD	33	0	wm/settings.hibr	shared
@@ -39,6 +39,7 @@ DT_WRAPLINES	6	2	widgets/textfit.hibr	local
 DT_LANG	7	0	wm/lang.hibr	shared
 DT_POPNAMENEXT	0	7	widgets/dropdown.hibr	local
 DT_BARI	6	0	wm/bar.hibr	shared
+DT_COLS	6	0	wm/bar.hibr	shared
 DT_CURSOR	6	0	wm/settings.hibr	shared
 DT_GLYPH	6	0	wm/settings.hibr	shared
 DT_IMEPRE	5	1	wm/ime.hibr	local
@@ -52,7 +53,6 @@ DT_WLINES	6	0	wm/state.hibr	local
 DT_WPTY	6	0	wm/state.hibr	local
 DT_WSN	6	0	wm/workspaces.hibr	shared
 CS_MODS	5	0	wm/strip.hibr	shared
-DT_COLS	5	0	wm/bar.hibr	shared
 DT_TERMKEEP	5	0	wm/settings.hibr	shared
 DT_WALLMODE	5	0	wm/settings.hibr	shared
 WP_MODES	5	0	wm/settings.hibr	shared
@@ -74,6 +74,8 @@ DT_DESKICON	4	0	wm/settings.hibr	shared
 DT_FRAME	4	0	wm/settings.hibr	shared
 DT_HADJ	4	0	wm/lang.hibr	shared
 DT_HCAL	4	0	wm/lang.hibr	shared
+DT_HVA	4	0	wm/vault.hibr	shared
+DT_HVJOB	4	0	wm/vault.hibr	shared
 DT_KB	4	0	wm/keymatch.hibr	shared
 DT_KBN	4	0	wm/kbd.hibr	shared
 DT_LOG	4	0	wm/settings.hibr	shared
@@ -104,8 +106,6 @@ DT_TITLEALIGN	4	0	wm/settings.hibr	shared
 DT_TITLEBAR	4	0	wm/settings.hibr	shared
 DT_TITLEBARS	4	0	wm/settings.hibr	shared
 DT_VER	4	0	desktop.hibr	shared
-DT_HVA	4	0	wm/vault.hibr	shared
-DT_HVJOB	4	0	wm/vault.hibr	shared
 DT_WALLIMGMODE	4	0	wm/picmode.hibr	shared
 DT_WINTRANS	4	0	wm/settings.hibr	shared
 DT_WS	4	0	wm/workspaces.hibr	shared
@@ -162,6 +162,7 @@ DT_CLIPMAX	2	0	wm/clip.hibr	shared
 DT_CLIPOP	0	2	wm/state.hibr	arg
 DT_COLOURS	2	0	wm/wallpaper.hibr	shared
 DT_CONFJ	2	0	wm/settings.hibr	shared
+DT_COVERED	2	0	wm/draw.hibr	shared
 DT_CYCLE	2	0	wm/settings.hibr	shared
 DT_DAVSAVE	2	0	wm/remote.hibr	shared
 DT_DAVTIMEOUT	2	0	wm/servers.hibr	shared
@@ -184,6 +185,11 @@ DT_FULLENDS	2	0	wm/settings.hibr	shared
 DT_FULLON	2	0	wm/settings.hibr	shared
 DT_GLYPHSETS	2	0	wm/glyphs.hibr	local
 DT_HANDLERS	2	0	wm/handlers.hibr	shared
+DT_HVCLEAR	2	0	wm/vault.hibr	shared
+DT_HVERR	2	0	wm/vault.hibr	shared
+DT_HVITEMS	2	0	wm/vault.hibr	shared
+DT_HVSYNC	2	0	wm/vault.hibr	shared
+DT_HVSYNCED	2	0	wm/vault.hibr	shared
 DT_ICONBG	2	0	wm/icons.hibr	shared
 DT_ICONPENS	2	0	wm/settings.hibr	shared
 DT_ICONS	2	0	wm/icons.hibr	shared
@@ -268,6 +274,13 @@ DT_SAVER	2	0	wm/saver.hibr	shared
 DT_SAVERHONOUR	2	0	wm/saver.hibr	shared
 DT_SAVERIDLE	2	0	wm/saver.hibr	shared
 DT_SBLIST	2	0	wm/standby.hibr	shared
+DT_SEARCHAT	2	0	wm/settings.hibr	shared
+DT_SEARCHBOX	2	0	wm/settings.hibr	shared
+DT_SEARCHLOOK	2	0	wm/settings.hibr	shared
+DT_SEARCHN	2	0	wm/settings.hibr	shared
+DT_SEARCHORDER	2	0	wm/settings.hibr	shared
+DT_SEARCHTRANS	2	0	wm/settings.hibr	shared
+DT_SEARCHW	2	0	wm/settings.hibr	shared
 DT_SHADOWSHAPE	2	0	wm/settings.hibr	shared
 DT_SHADOWSHAPES	2	0	wm/settings.hibr	shared
 DT_SHOTFMT	2	0	wm/shot.hibr	shared
@@ -291,11 +304,6 @@ DT_TREESTYLE	2	0	widgets/tree.hibr	shared
 DT_TREESTYLES	2	0	widgets/tree.hibr	local
 DT_UPNEW	2	0	wm/restart.hibr	shared
 DT_UPSESSION	2	0	wm/restart.hibr	shared
-DT_HVCLEAR	2	0	wm/vault.hibr	shared
-DT_HVERR	2	0	wm/vault.hibr	shared
-DT_HVITEMS	2	0	wm/vault.hibr	shared
-DT_HVSYNC	2	0	wm/vault.hibr	shared
-DT_HVSYNCED	2	0	wm/vault.hibr	shared
 DT_WALLDIMG	2	0	wm/wallpaper.hibr	shared
 DT_WALLDMODE	2	0	wm/wallpaper.hibr	shared
 DT_WALLDPIC	2	0	wm/wallpaper.hibr	shared
@@ -303,6 +311,7 @@ DT_WDAYS	2	0	wm/lang.hibr	local
 DT_WEEKSTART	2	0	wm/lang.hibr	shared
 DT_ZOOMFILL	2	0	wm/settings.hibr	shared
 DT_ZOOMFILLS	2	0	wm/settings.hibr	shared
+HV_SESSION	2	0	wm/vault.hibr	shared
 MB_CTXID	2	0	wm/menus.hibr	shared
 MB_CTXWHO	2	0	wm/menus.hibr	shared
 PM	2	0	wm/programs.hibr	shared
@@ -312,7 +321,6 @@ TB_EC	2	0	widgets/textarea.hibr	local
 TB_ER	2	0	widgets/textarea.hibr	local
 TB_SC	2	0	widgets/textarea.hibr	local
 TB_SR	2	0	widgets/textarea.hibr	local
-HV_SESSION	2	0	wm/vault.hibr	shared
 BG	1	0	wm/glyphs.hibr	local
 CP_MSLIDE	1	0	widgets/rows.hibr	local
 DTW_C	1	0	wm/winfacts.hibr	local
@@ -327,6 +335,16 @@ DT_KEYMODS	1	0	wm/loop.hibr	call
 DT_KEYPHASE	1	0	wm/loop.hibr	call
 DT_LCD	1	0	wm/settings.hibr	shared
 DT_LCDINK	1	0	wm/settings.hibr	shared
+DT_MENUBOT	1	0	wm/settings.hibr	shared
+DT_MENUTOP	1	0	wm/settings.hibr	shared
+DT_SEARCHCALC	1	0	wm/settings.hibr	shared
+DT_SEARCHFUZZY	1	0	wm/settings.hibr	shared
+DT_SEARCHICONS	1	0	wm/settings.hibr	shared
+DT_SEARCHLEARN	1	0	wm/settings.hibr	shared
+DT_SEARCHLIT	1	0	wm/settings.hibr	shared
+DT_SEARCHSET	1	0	wm/settings.hibr	shared
+DT_SEARCHSHADOW	1	0	wm/settings.hibr	shared
+DT_SEARCHWIN	1	0	wm/settings.hibr	shared
 FP	1	0	wm/filepick.hibr	shared
 HIBR_GLYPHS	1	0	wm/glyphs.hibr	local
 MB_CX	1	0	wm/menus.hibr	shared

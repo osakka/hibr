@@ -374,6 +374,8 @@ DT_POP=
 DT_POPOWN=
 DT_POPITEM=
 DT_POPR=0
+# 1 when the panel open has a blank row above DT_POPR.
+DT_POPT=0
 DT_POPC=0
 DT_POPH=0
 DT_POPW=0
@@ -396,10 +398,12 @@ fn dt_popat(name, who, int c, int h, int w) {
 		return 0
 	fi
 	dt_mclose
-	# Under a blank row, as a menu's first item is: DT_POPR is the panel's
-	# own first row, so what draws it needs no telling.
+	# Under a blank row where a menu's first item is (DT_MENUTOP): DT_POPR is
+	# the panel's own first row, so what draws it needs no telling. Its last
+	# row is its own, blank as each panel draws it.
+	DT_POPT=${DT_MENUTOP:-0}
 	r := dt_ptop
-	r=$((r + 1))
+	r=$((r + DT_POPT))
 	pbot := dt_pbot
 	pl=${DT_PRIMARY_COL:-0}
 	pr=$((pl + ${DT_PRIMARY_W:-$DT_COLS}))
@@ -529,9 +533,9 @@ dt_popdraw() {
 		return 0
 	fi
 	[ "$DT_MSHADOW" = 1 ] &&
-		dt_castshadow $((DT_POPR - 1)) "$DT_POPC" $((DT_POPH + 1)) "$DT_POPW"
+		dt_castshadow $((DT_POPR - DT_POPT)) "$DT_POPC" $((DT_POPH + DT_POPT)) "$DT_POPW"
 	console pen "$DT_INK" "$DT_FACE"
-	console fill $((DT_POPR - 1)) "$DT_POPC" $((DT_POPH + 1)) "$DT_POPW" " "
+	console fill $((DT_POPR - DT_POPT)) "$DT_POPC" $((DT_POPH + DT_POPT)) "$DT_POPW" " "
 	dt_appfn "$DT_POPOWN" ${DT_RVB[$DT_POPITEM]+dt_rvbfn popdraw "$DT_POPITEM"} \
 		"${DT_POP}_popdraw" "$DT_POPR" "$DT_POPC" "$DT_POPH" "$DT_POPW"
 }

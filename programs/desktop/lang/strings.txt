@@ -1122,6 +1122,8 @@ Sound Server
 Sound Settings…
 Sound System
 Sound muted
+Space Above Menu Items
+Space Below Menu Items
 Special
 Standby displays join on their own
 Star

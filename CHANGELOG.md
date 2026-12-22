@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.611
+
+**The blank rows above and below a menu's items are settings** (the owner):
+Control Panel > Menu Bar > Space Above Menu Items, off, and Space Below Menu
+Items, on, which is how menus looked before 0.99.610. They cover the bar's
+menus, context menus, submenus, drop-down lists and the window list; the
+bar's panels follow the one above. The search keeps both, always.
+
 ## 0.99.610
 
 **The search is on Super+Escape, and Super+Space switches keyboards again**

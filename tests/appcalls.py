@@ -10,7 +10,9 @@ which the state survey classes by, can be read (tools/appstate.py).
 Reads, never runs, the tree's installables only: the catalogue checkout is
 other sessions' working tree, and its half is checked by ./stale there.
 """
+import glob
 import os
+import re
 import subprocess
 import sys
 
@@ -42,6 +44,23 @@ if state.returncode:
     said = (state.stdout + state.stderr).strip().splitlines()
     fails += [l for l in said if l.startswith("FAIL")] or said[-1:] or \
         ["FAIL tools/appstate.py exited %d" % state.returncode]
+# A pane of this tree is sent the settings its file reads: mirrors.hibr is
+# written by hand's asking (tools/appstate.py --write), and one written
+# before a pane read a new setting showed that setting's default for the
+# value kept (0.99.611). The tree's panes alone, since the catalogue moves
+# on its own.
+mir = open(os.path.join(ROOT, "programs", "desktop", "mirrors.hibr")).read()
+aud = dict(re.findall(r'\[([A-Z0-9_]+)\]="([^"]*)"', mir[mir.index("DT_RTAUD=("):mir.index("DT_RTKNOWN=")]))
+known = mir[mir.index("DT_RTKNOWN="):]
+sets = open(os.path.join(ROOT, "programs", "desktop", "wm", "settings.hibr")).read()
+kept = set(re.findall(r"\bDT_[A-Z0-9]+\b", sets[sets.index("DT_KEEP=("):].split(")", 1)[0]))
+for f in sorted(glob.glob(os.path.join(ROOT, "programs", "desktop", "control-panel", "*.hibr"))):
+    key = "control-panel/" + os.path.basename(f)
+    if key not in known:
+        continue
+    for n in sorted(kept & set(re.findall(r"\$\{?#?(DT_[A-Z0-9]+)\b", open(f).read()))):
+        if n in aud and aud[n] != "*" and key not in aud[n] or n not in aud:
+            fails.append("FAIL %s reads %s, which its process is not sent: tools/appstate.py --write" % (key, n))
 # Whether each installable can run in a process of its own (ADR 0050,
 # Decision 8): the tree's half -- a call by a platform prefix to a function
 # no file defines, and calls into a separate installable held to a count

@@ -213,6 +213,29 @@ d.t.keys([press(rule + 6, left + 20), release(rule + 6, left + 20), 0.3])
 check("a click on its blank rows keeps it open", d.t.screen().find("/ calc") is not None, d.t.screen())
 d.close()
 
+# --- the pane shows what is kept, not a default ------------------------------
+d = Desk("DT_SEARCHSET=0; DT_SEARCHWIN=0; DT_SEARCHCALC=0; DT_SEARCHFUZZY=0; DT_SEARCHLEARN=0; "
+         "DT_SEARCHICONS=0; DT_SEARCHLIT=0; DT_SEARCHSHADOW=0; DT_SEARCHBOX=fixed; "
+         "DT_SEARCHW=71; DT_SEARCHN=9; DT_SEARCHTRANS=30; DT_SEARCHORDER=az; DT_SEARCHAT=main",
+         post="dt_launch panel launchset")
+d.t.until(lambda s: s.find("Forget What I Used") is not None, 20 * SLOW)
+sc = d.t.screen()
+
+
+def val(label):
+    r = next((sc.row(r) for r in range(ROWS) if " %s " % label in sc.row(r)), "")
+    return r.split(label, 1)[-1]
+
+
+on = [l for l in ("Search Shadow", "Find Settings", "Find Open Windows", "Quick Answers",
+                  "Forgiving Matching", "Icons", "Light Matched Letters",
+                  "Remember What I Use") if "[ ]" not in val(l)]
+check("Control Panel > Search shows every switch as it is kept", on == [], (on, sc))
+check("and every other value", "(71)" in val("Width") and "(9)" in val("Results Shown") and
+      "Fixed" in val("Box Size") and "(30%)" in val("See Through") and
+      "A to Z" in val("Order") and "Main Display" in val("Opens On"), sc)
+d.close()
+
 # --- see-through ------------------------------------------------------------
 # Over a window painted red: a pattern wallpaper has nothing to show through
 # any menu, by the console's own rule.
@@ -243,4 +266,4 @@ check("the menu bar's See Through leaves the search solid",
 tint = facepen("DT_SEARCHTRANS=60")[0]
 check("and its own lets the window behind it show", tint != solid, (tint, solid))
 os.unlink(REDF)
-report(43)
+report(45)

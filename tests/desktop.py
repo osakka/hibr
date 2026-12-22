@@ -1753,12 +1753,12 @@ check("but clicking past its region does nothing",
       sc.find("[ ] Beep") == (5, 9), sc)
 sc, _ = run(WIDGETS, [press(7, 9)])
 check("clicking a dropdown opens a popup of its choices beneath it",
-      sc.find("one") == (9, 11) and sc.find("two") == (10, 11) and
-      sc.find("three") == (11, 11), sc)
+      sc.find("one") == (8, 11) and sc.find("two") == (9, 11) and
+      sc.find("three") == (10, 11), sc)
 sc, _ = run(WIDGETS, [press(7, 17)])
 check("and it aligns to the dropdown itself, not wherever inside it "
       "was clicked",
-      sc.find("one") == (9, 11), sc)
+      sc.find("one") == (8, 11), sc)
 
 # A note lasts only until the next key, and run()'s own qy teardown is a
 # key -- checked before it, the same way the about-note test is.
@@ -1766,7 +1766,7 @@ path = scratch("desktop-widgets.hibr")
 open(path, "w").write(fixture("%s. %s\n%s\ndt_open\n%s\ndt_run\ndt_close\n"
                       % (load(MOD), WM, "", WIDGETS)))
 t = Term(path, env={"DT_TICK": "60"}, rows=ROWS, cols=COLS, settle=0.6)
-t.keys([press(7, 9), press(10, 10)])
+t.keys([press(7, 9), press(9, 10)])
 sc = t.screen()
 check("choosing one runs the callback with the id and the value",
       sc.find("picked two") is not None and sc.find("three") is None, sc)
@@ -2163,11 +2163,11 @@ CTX = ('declare -gA CTX_N\n'
 
 sc, _ = run(CTX, [press(9, 15, 2)])
 check("a right-click on an app with _context opens it there, not at the bar",
-      sc.find("Bump") == (10, 17) and sc.row(0).find("Act") == -1, sc)
+      sc.find("Bump") == (9, 17) and sc.row(0).find("Act") == -1, sc)
 check("and does not also count as a click",
       sc.find("hits=0") is not None, sc)
 
-sc, _ = run(CTX, [press(9, 15, 2), press(10, 17)])
+sc, _ = run(CTX, [press(9, 15, 2), press(9, 17)])
 check("choosing its item runs the item's own command",
       sc.find("hits=10") is not None, sc)
 
@@ -2248,17 +2248,17 @@ check("without _context, a right-click still reaches _click as it always did",
 
 sc, _ = run(ONE, [press(15, 40, 2)])
 check("a right-click on the bare desktop opens its own menu at the pointer",
-      sc.find("Arrange Icons") == (16, 42) and
+      sc.find("Arrange Icons") == (15, 42) and
       sc.find("Change Wallpaper") is not None, sc)
 
 sc, _ = run(ONE, [press(6, 20, 2)])
 check("a right-click on a title bar opens the Window menu's own items there",
-      sc.find("Move") == (7, 22) and sc.find("Resize") is not None and
+      sc.find("Move") == (6, 22) and sc.find("Resize") is not None and
       sc.find("Close") is not None, sc)
 # The session ends with q, which now ends move mode on its way to quitting,
 # so whether the note was drawn is read from everything sent, not from the
 # last frame.
-sc, raw = run(ONE, [press(6, 20, 2), press(7, 22)])
+sc, raw = run(ONE, [press(6, 20, 2), press(6, 22)])
 check("choosing Move from it starts moving, the same as from the menu bar",
       b"moving" in raw, sc)
 
@@ -2342,7 +2342,7 @@ sc, _ = run(STALE, [press(4, 10), press(0, bc), press(fb[0], fb[1]), press(22, 5
                     press(0, wc)])
 mv = sc.find("Move")
 check("a bar menu opens under its title, not where a submenu held that index",
-      mv is not None and mv[0] == 2 and abs(mv[1] - wc) <= 3, (wc, mv, sc))
+      mv is not None and mv[0] == 1 and abs(mv[1] - wc) <= 3, (wc, mv, sc))
 
 TWO = TWO_DEF
 
@@ -2510,12 +2510,10 @@ check("and the application menu names it",
 
 sc, raw = run(MENUS, [press(0, 6)])
 check("clicking a title drops the menu under it",
-      sc.find("Bump") == (2, 6) and sc.find("Reset") == (4, 6), sc)
-check("and a blank row above its first item", sc.at(1, 6) == " " and
-      sc.p[1][6] == sc.p[6][6], sc)
-check("a separator is drawn between the groups", sc.at(3, 5) == "─", sc)
+      sc.find("Bump") == (1, 6) and sc.find("Reset") == (3, 6), sc)
+check("a separator is drawn between the groups", sc.at(2, 5) == "─", sc)
 check("and a blank row closes it, not a line -- Close is the last item",
-      sc.find("Close") == (5, 6) and sc.at(6, 6) == " ", sc)
+      sc.find("Close") == (4, 6) and sc.at(5, 6) == " ", sc)
 # #55: an accelerator that is a real letter of the label is underlined
 # in place, not repeated after it -- Bump and Reset are both picked by
 # their own first letter, so column 16 (the old trailing column) is
@@ -2524,9 +2522,9 @@ check("and a blank row closes it, not a line -- Close is the last item",
 # letter anywhere in "Close" -- an author's own pick, not a spelled-out
 # one -- so it still falls back to showing up there, same as always.
 check("the old trailing column is blank for an on-label accelerator",
-      sc.at(2, 16) == " " and sc.at(4, 16) == " ", sc)
+      sc.at(1, 16) == " " and sc.at(3, 16) == " ", sc)
 check("but still shows an off-label one, Close's own w",
-      sc.at(5, 16) == "w", sc)
+      sc.at(4, 16) == "w", sc)
 check("and the on-label accelerator is underlined in the label itself",
       re.search(rb"\x1b\[[0-9;]*\b4\b[0-9;]*mB", raw) is not None and
       re.search(rb"\x1b\[[0-9;]*\b4\b[0-9;]*mR", raw) is not None, raw)
@@ -2534,9 +2532,23 @@ check("and the on-label accelerator is underlined in the label itself",
 sc, _ = run(MENUS, [press(0, 6), press(0, 6)])
 check("clicking it again puts it away", sc.find("Bump") is None, sc)
 
-sc, _ = run(MENUS, [press(0, 6), press(1, 8), release(1, 8), press(6, 8), release(6, 8)])
-check("a click on a blank row of it, first or last, leaves it open",
+sc, _ = run(MENUS, [press(0, 6), press(5, 8), release(5, 8)])
+check("a click on its blank last row leaves it open",
       sc.find("Bump") is not None, sc)
+# Control Panel > Menu Bar: a blank row above the first item, and the one
+# below the last taken away.
+sc, _ = run(MENUS, [press(0, 6), press(1, 8), release(1, 8)], pre="DT_MENUTOP=1")
+check("with Space Above Menu Items on, a blank row is above the first, and a "
+      "click on it leaves the menu open", sc.find("Bump") == (2, 6) and
+      sc.at(1, 6) == " " and sc.p[1][6] == sc.p[6][6], sc)
+sc, _ = run(MENUS, [press(0, 6), press(2, 8), release(2, 8)], pre="DT_MENUTOP=1")
+check("and its items answer where they are drawn", sc.find("Bump") is None and
+      sc.find("count 1") is not None, sc)
+with_, _ = run(MENUS, [press(0, 6)], pre="DT_MSHADOW=0")
+sc, _ = run(MENUS, [press(0, 6)], pre="DT_MENUBOT=0\nDT_MSHADOW=0")
+check("with Space Below Menu Items off, the menu ends at its last item",
+      sc.find("Close") == (4, 6) and with_.p[5][6] == with_.p[4][6] and
+      sc.p[5][6] != with_.p[5][6], (sc, with_.p[5][6], sc.p[5][6]))
 sc, _ = run(MENUS, [press(0, 6), press(15, 60)])
 check("clicking away from an open menu shuts it",
       sc.find("Bump") is None, sc)
@@ -2816,7 +2828,7 @@ check("and a dimmed letter does nothing", sc.find("Move") is not None, sc)
 
 sc, _ = run(MENUS, [press(0, 12)])
 check("an item with a submenu shows an arrow, not a letter",
-      sc.find("Set To") is not None and sc.at(3, 27) == "▸", sc)
+      sc.find("Set To") is not None and sc.at(2, 27) == "▸", sc)
 
 sc, _ = run(MENUS, [press(0, 12), b"\x1b[B", b"\x1b[C"])
 check("right opens it beside its parent",
@@ -5076,7 +5088,7 @@ STACKD = ('DT_DISPLAYS=("0 0 8 80 self" "8 0 16 80 self")\n'
 sc, _ = run(STACKD, [press(9, 40, 2)])
 check("a right-click on a display below the primary opens its menu there, "
       "at the pointer",
-      sc.find("Arrange Icons") == (10, 42), sc)
+      sc.find("Arrange Icons") == (9, 42), sc)
 # The bar is above everything (Gitea #293), here on a primary with a
 # display stacked *above* it, so the bar is at row 8 with a display's worth
 # of room over it. A window filling that display cast its shadow on the bar,
@@ -5130,10 +5142,10 @@ check("and one dragged across the bar goes under it",
 WL = STACKUP + 'id := dt_new "Zed" 6 30 12 5\ndt_min "$id"\ndt_new "Yon" 6 30 12 40\n'
 sc, _ = run(WL, [press(8, 72), release(8, 72)], env=PIN)
 check("the window list opens under the bar on the primary",
-      "Zed" in sc.row(10)[60:] and "Yon" in sc.row(11)[60:] and
-      "Zed" not in sc.row(1), (sc.row(1), sc.row(10), sc.row(11)))
-sc, _ = run(WL, [press(8, 72), release(8, 72), 0.2, press(10, 68),
-                 release(10, 68)], env=PIN)
+      "Zed" in sc.row(9)[60:] and "Yon" in sc.row(10)[60:] and
+      "Zed" not in sc.row(1), (sc.row(1), sc.row(9), sc.row(10)))
+sc, _ = run(WL, [press(8, 72), release(8, 72), 0.2, press(9, 68),
+                 release(9, 68)], env=PIN)
 check("and a click on its row picks that window",
       sc.find("┤ Zed ├") is not None, sc)
 # A dialog opens over the window being worked in, on that window's display,
@@ -11192,4 +11204,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1155)
+report(1157)

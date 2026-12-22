@@ -12,7 +12,7 @@
 strict
 
 
-app launchset "The Control Panel pane for the search" 1.2.0
+app launchset "The Control Panel pane for the search" 1.2.1
 command -v cp_pane > /dev/null && cp_pane launchset "Search" "⌕"
 
 LS_LOOKS=(centre bar)
@@ -103,11 +103,13 @@ fn launchset_slide(int w, k, int value) {
 	return 0
 }
 
-# One switch, as the next row.
-fn ls_switch(int w, int n, text, var) {
+# One switch, as the next row. Its value is given, never read here through
+# the name: what a pane's process is sent of the desktop's settings is what
+# its file names (tools/appstate.py), and ${!var} names nothing.
+fn ls_switch(int w, int n, text, var, on) {
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]=$text
 	CP[$w][$n]["wtype"]=bool
-	CP[$w][$n]["val"]=off; [ "${!var:-1}" = 1 ] && CP[$w][$n]["val"]=on
+	CP[$w][$n]["val"]=off; [ "$on" = 1 ] && CP[$w][$n]["val"]=on
 	CP[$w][$n]["key"]=$var
 }
 
@@ -134,24 +136,24 @@ fn launchset_rows(int w) {
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Box Size"; CP[$w][$n]["key"]=box
 	cp_choice "$w" "$n" "${DT_SEARCHBOX:-fit}" cp_set_launchbox "${LS_BOXES[@]}"
 	CP[$w][$n]["vname"]=ls_boxname; n=$((n + 1))
-	ls_switch "$w" "$n" "Search Shadow" DT_SEARCHSHADOW; n=$((n + 1))
+	ls_switch "$w" "$n" "Search Shadow" DT_SEARCHSHADOW "${DT_SEARCHSHADOW:-1}"; n=$((n + 1))
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="See Through"
 	CP[$w][$n]["after"]="(${DT_SEARCHTRANS:-0}%)"; CP[$w][$n]["wtype"]=slider
 	CP[$w][$n]["val"]=${DT_SEARCHTRANS:-0}
 	CP[$w][$n]["min"]=0; CP[$w][$n]["max"]=100
 	CP[$w][$n]["key"]=trans; n=$((n + 1))
 	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Finds"; n=$((n + 1))
-	ls_switch "$w" "$n" "Find Settings" DT_SEARCHSET; n=$((n + 1))
-	ls_switch "$w" "$n" "Find Open Windows" DT_SEARCHWIN; n=$((n + 1))
-	ls_switch "$w" "$n" "Quick Answers" DT_SEARCHCALC; n=$((n + 1))
-	ls_switch "$w" "$n" "Forgiving Matching" DT_SEARCHFUZZY; n=$((n + 1))
+	ls_switch "$w" "$n" "Find Settings" DT_SEARCHSET "${DT_SEARCHSET:-1}"; n=$((n + 1))
+	ls_switch "$w" "$n" "Find Open Windows" DT_SEARCHWIN "${DT_SEARCHWIN:-1}"; n=$((n + 1))
+	ls_switch "$w" "$n" "Quick Answers" DT_SEARCHCALC "${DT_SEARCHCALC:-1}"; n=$((n + 1))
+	ls_switch "$w" "$n" "Forgiving Matching" DT_SEARCHFUZZY "${DT_SEARCHFUZZY:-1}"; n=$((n + 1))
 	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Results"; n=$((n + 1))
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Order"; CP[$w][$n]["key"]=order
 	cp_choice "$w" "$n" "${DT_SEARCHORDER:-best}" cp_set_launchorder "${LS_ORDERS[@]}"
 	CP[$w][$n]["vname"]=ls_ordername; n=$((n + 1))
-	ls_switch "$w" "$n" "Icons" DT_SEARCHICONS; n=$((n + 1))
-	ls_switch "$w" "$n" "Light Matched Letters" DT_SEARCHLIT; n=$((n + 1))
-	ls_switch "$w" "$n" "Remember What I Use" DT_SEARCHLEARN; n=$((n + 1))
+	ls_switch "$w" "$n" "Icons" DT_SEARCHICONS "${DT_SEARCHICONS:-1}"; n=$((n + 1))
+	ls_switch "$w" "$n" "Light Matched Letters" DT_SEARCHLIT "${DT_SEARCHLIT:-1}"; n=$((n + 1))
+	ls_switch "$w" "$n" "Remember What I Use" DT_SEARCHLEARN "${DT_SEARCHLEARN:-1}"; n=$((n + 1))
 	CP[$w][$n]["kind"]=action; CP[$w][$n]["text"]="Forget What I Used"
 	CP[$w][$n]["val"]=""; CP[$w][$n]["key"]=forget; n=$((n + 1))
 	ret "$n"

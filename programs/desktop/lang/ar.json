@@ -1,6 +1,6 @@
 {
  "dir": "rtl",
- "version": "3.99.27",
+ "version": "3.99.28",
  "language": "ar",
  "name": "العربية",
  "plural": "ar",
@@ -1586,6 +1586,8 @@
   "Type to search applications, settings and windows": "اكتب للبحث في التطبيقات والإعدادات والنوافذ",
   "Type to search applications and windows": "اكتب للبحث في التطبيقات والنوافذ",
   "Type to search applications": "اكتب للبحث في التطبيقات",
+  "Space Above Menu Items": "مسافة فوق عناصر القائمة",
+  "Space Below Menu Items": "مسافة تحت عناصر القائمة",
   "Width": "العرض"
  }
 }

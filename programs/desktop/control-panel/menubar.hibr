@@ -15,7 +15,7 @@
 strict
 
 
-app barset "The Control Panel pane for the menu bar" 1.3.4
+app barset "The Control Panel pane for the menu bar" 1.3.5
 command -v cp_pane > /dev/null && cp_pane barset "Menu Bar" "@menu"
 
 # How much of a picture wallpaper shows through the menu bar, in tens.
@@ -150,6 +150,14 @@ fn barset_rows(int w) {
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Menu Width"; CP[$w][$n]["key"]=menumax
 	cp_choice "$w" "$n" "${DT_MENUMAX:-40}" cp_set_menumax "${CP_MENUMAXV[@]}"
 	CP[$w][$n]["vname"]=cp_menumaxname; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Space Above Menu Items"
+	CP[$w][$n]["wtype"]=bool
+	CP[$w][$n]["val"]=off; [ "${DT_MENUTOP:-0}" = 1 ] && CP[$w][$n]["val"]=on
+	CP[$w][$n]["key"]=DT_MENUTOP; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Space Below Menu Items"
+	CP[$w][$n]["wtype"]=bool
+	CP[$w][$n]["val"]=off; [ "${DT_MENUBOT:-1}" = 1 ] && CP[$w][$n]["val"]=on
+	CP[$w][$n]["key"]=DT_MENUBOT; n=$((n + 1))
 	if [ -n "${GL[huil]-}" ]; then
 		CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Menu Mark"; CP[$w][$n]["key"]=menumark
 		g := cp_markcur
@@ -173,7 +181,7 @@ fn barset_do(int w, k, int dir) {
 		dt_set DT_BARGAP "$v"
 		return 0
 		;;
-	DT_BARSHADOW | DT_MENUBOLD) cp_toggle "$k" ;;
+	DT_BARSHADOW | DT_MENUBOLD | DT_MENUTOP | DT_MENUBOT) cp_toggle "$k" ;;
 	bari:*)
 		dt_baritoggle "${k#bari:}"
 		cp_save

@@ -367,7 +367,7 @@ try:
               until=lambda sc: slider(sc) is not None)
     sl = slider(sc)
     check("a left click on the speaker opens a volume slider beneath it, not the menu",
-          sl is not None and sl[0] == 2 and sc.find_from("50%", 1) is not None and
+          sl is not None and sl[0] == 1 and sc.find_from("50%", 1) is not None and
           sc.find("Headphones") is None, sc)
     # The track is ten rows and the slider's last row is blank, as every
     # drop-down's is (the owner, 2026-10-21).
@@ -476,7 +476,7 @@ try:
     sc = srun([press(10, scol), release(10, scol)], pre=stack,
               until=lambda sc: slider(sc, 11) is not None)
     sl2 = slider(sc, 11)
-    check("and so does the slider", sl2 is not None and sl2[0] == 12, (sl2, sc))
+    check("and so does the slider", sl2 is not None and sl2[0] == 11, (sl2, sc))
 
     # Control Panel > Sound.
     reset()
