@@ -2116,13 +2116,13 @@ check("and it cycles through the other actions",
 # How keys reach a terminal window is Shortcuts' since hibr's Keyboard pane
 # was folded into it (Gitea #531): one Keyboard, Blit's, says what a key is,
 # and Shortcuts what combinations do.
-sc = cprun(reach("shortcuts", "Shortcuts in Terminals"))
+sc = cprun(reach("shortcuts", "Shortcuts in Terminals"), caps={"kbd": True})
 check("Shortcuts holds Shortcuts in Terminals and Terminals Keep Ctrl+A-Z, "
       "both on, under a heading of their own",
       "[x]" in brow(sc, "Shortcuts in Terminals") and
       "[x]" in brow(sc, "Terminals Keep Ctrl+A-Z") and
       brow(sc, "Terminals") != "", sc)
-sc = cprun(reach("shortcuts", "Shortcuts in Terminals") + [b"\r"])
+sc = cprun(reach("shortcuts", "Shortcuts in Terminals") + [b"\r"], caps={"kbd": True})
 check("and each can be switched off",
       "[ ]" in brow(sc, "Shortcuts in Terminals"), sc)
 check("the Terminal pane no longer has it",

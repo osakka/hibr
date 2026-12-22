@@ -72,22 +72,29 @@ fn dt_appaction(app, act, name, key = "") {
 # a terminal can where it speaks the kitty keyboard protocol. Held, the
 # server says it of each display (hold keys), asked as the displays change
 # (dt_size); on a terminal of its own the console knows, and learns it a
-# moment after it opens, so it is asked on a key.
+# moment after it opens, so it is asked every pass, which costs nothing, and
+# settles as the desktop starts: found out on the first key instead, telling
+# the apps drew every window once more under that key.
 DT_SUPHELD=
 dt_supcheck() {
-	local l was=$DT_NOSUPER
+	local l now=1
 
 	if [ -n "$DT_SUPHELD" ]; then
 		l := hold keys 2> /dev/null || l=
-		DT_NOSUPER=0
-		[[ $'\n'"$l"$'\n' == *" no"$'\n'* ]] && DT_NOSUPER=1
+		[[ $'\n'"$l"$'\n' == *" no"$'\n'* ]] || now=0
 	elif console keyphases 2> /dev/null; then
-		DT_NOSUPER=0
-	else
-		DT_NOSUPER=1
+		now=0
 	fi
+	# Set only when it changes: it is shared, and each setting is told to
+	# every app that reads it.
+	[ "$now" != "$DT_NOSUPER" ] || return 0
+	DT_NOSUPER=$now
 	# What the menus show beside their items.
-	[ "$was" = "$DT_NOSUPER" ] || DT_MENUIN=
+	DT_MENUIN=
+	return 0
+}
+dt_suptick() {
+	[ -n "$DT_SUPHELD" ] || dt_supcheck
 	return 0
 }
 

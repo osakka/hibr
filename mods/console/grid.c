@@ -874,13 +874,16 @@ static unsigned cn_fade1(unsigned v, unsigned deflt, unsigned to, int pct)
 
 /* Fade what pane p shows pct percent towards colour `to`: every cell of its
    that no pane above it covers and no picture is drawn in, since a picture
-   is not cells and its own would only frame it wrongly. A cell already faded
+   is not cells and its own would only frame it wrongly. A cell with no
+   background of its own shows what is behind it -- the wallpaper's picture,
+   or, on the pane's edge, whatever is past a rounded corner's curve -- and
+   that is not the pane's to fade: only what is drawn in it is. A cell already faded
    is left as it is (CN_FADED), so this runs after a window is drawn, whole
    or in part, and costs what that drew. How many cells it faded. */
 int cn_fade(const cn_pane *p, int pct, unsigned to)
 {
 	size_t i, at = cn_panes.n;
-	int r, c, n = 0, over;
+	int r, c, n = 0, over, thru;
 	cn_cell *k;
 
 	if (pct <= 0 || cn_fitq() != HIBR_OK)
@@ -905,13 +908,16 @@ int cn_fade(const cn_pane *p, int pct, unsigned to)
 				over = r >= q->row && r < q->row + q->h &&
 				       c >= q->col && c < q->col + q->w;
 			}
-			if (over || cn_ptopat(r, c) ||
-			    (cn_imgn() && (cn_imgat(r, c) ||
-					 (k->bg == DP_DEFAULT &&
-					  cn_imgunderat(r, c)))))
+			if (over || cn_ptopat(r, c) || (cn_imgn() && cn_imgat(r, c)))
 				continue;
+			thru = k->bg == DP_DEFAULT &&
+			       (r == p->row || r == p->row + p->h - 1 ||
+				c == p->col || c == p->col + p->w - 1 ||
+				(cn_imgn() && cn_imgunderat(r, c)));
 			k->fg = cn_fade1(k->fg, cn_deffg, to, pct);
-			k->bg = cn_opaque(r, c, cn_fade1(k->bg, cn_defbg, to, pct));
+			if (!thru)
+				k->bg = cn_opaque(r, c, cn_fade1(k->bg, cn_defbg,
+								 to, pct));
 			if (k->ul != DP_DEFAULT)
 				k->ul = cn_fade1(k->ul, cn_deffg, to, pct);
 			k->attr |= CN_FADED;

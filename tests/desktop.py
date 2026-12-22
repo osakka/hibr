@@ -6131,6 +6131,10 @@ RENV = {"HOME": RESUME, "TMPDIR": RESUME,
         "XDG_STATE_HOME": os.path.join(RESUME, "state"),
         "XDG_DATA_HOME": os.path.join(RESUME, "data")}
 SESSION = tree("programs/desktop/session.hibr")
+# The menu bar's key there, as this harness's terminal sends it: the shipped
+# session is on the desktop's own keys, a Super tap, which a terminal that
+# cannot send Super has Ctrl+Alt+B for.
+MENUKEY = b"\x1b\x02"
 
 
 def unresume():
@@ -6187,7 +6191,7 @@ check("and what reading an installed entry logs went to desktop.log, none of it 
 # the same way a person would from the hibr menu. A letter on a submenu row
 # opens it -- dt_mkey's letter branch goes through dt_mdo, which descends
 # when the row has a submenu.
-t.send(b"\x1b[21~", settle=0.3)
+t.send(MENUKEY, settle=0.3)
 t.send(b"p", settle=0.4)
 t.send(b"f", settle=0.6)
 t.send(b"\x1c", settle=0.6)
@@ -6205,7 +6209,7 @@ t = Term(SESSION, "--resume", env=RENV)
 sc = t.until(lambda s: s.find("┤ Files [") is not None, 300)
 check("--resume comes back to the same desktop, windows and all",
       sc.find("┤ Files [") is not None, sc)
-t.send(b"\x1b[21~", settle=0.6)
+t.send(MENUKEY, settle=0.6)
 t.send(b"\x1b", settle=1.0)
 sc = t.screen()
 check("a lone escape reaches a held desktop on its own, not with the next "
@@ -6219,7 +6223,7 @@ if hm:
 t.send(b"\x1bc", settle=1.0)
 check("Copy in a held desktop reaches the terminal attached to it",
       hm is not None and b"\x1b]52;c;" in t.out, t.screen())
-t.send(b"\x1b[21~")
+t.send(MENUKEY)
 t.send(b"q", settle=1.0)
 t.collect(0.5)
 check("and quitting it from there ends the whole session",
@@ -6273,7 +6277,7 @@ def unsession():
 atexit.register(unsession)
 
 t = Term(SESSION, "--session", "work", env=S2ENV, settle=2.0)
-t.send(b"\x1b[21~", settle=0.3)
+t.send(MENUKEY, settle=0.3)
 t.send(b"p", settle=0.4)
 t.send(b"f", settle=0.6)
 t.send(b"\x1c", settle=0.5)
@@ -6292,7 +6296,7 @@ t = Term(SESSION, "--session", "work", "--resume", env=S2ENV, settle=2.0)
 sc = t.screen()
 check("--session with --resume comes back to that one specifically",
       sc.find("┤ Files [") is not None, sc)
-t.send(b"\x1b[21~")
+t.send(MENUKEY)
 t.send(b"q", settle=1.0)
 t.close()
 r = subprocess.run([screen.HIBR, "-c", HOLDC + "hold list"],
@@ -6920,7 +6924,7 @@ check("the first one is still there, unaffected",
 rc, j = ctl("move", fid, joined)
 check("a move to the display that detached says it is detached", rc == 1 and j.get("error") == "detached", j)
 
-t1.send(b"\x1b[21~")
+t1.send(MENUKEY)
 t1.send(b"q", settle=1.0)
 t1.collect(0.5)
 check("quitting from the first ends the whole session",
@@ -6997,7 +7001,7 @@ check("the desktop log says where its control socket listens, made with no mkdir
       os.path.exists(blog) and "control socket: listening at" in open(blog).read(),
       open(blog).read()[-800:] if os.path.exists(blog) else "no log")
 b2.close()
-b1.send(b"\x1b[21~")
+b1.send(MENUKEY)
 b1.send(b"q", settle=1.0)
 b1.close()
 subprocess.run([screen.HIBR, "-c", HOLDC + "hold kill blit"], env=dict(os.environ, **BENV), capture_output=True)
@@ -8259,7 +8263,7 @@ open(os.path.join(SBDIR, "spare.join"), "w").close()
 ts.until(lambda sc: "spare" in sbclients(), 150)
 check("asked by the desktop (Displays > Standby), it joins again",
       "spare" in sbclients(), sbclients())
-t1.send(b"\x1b[21~")
+t1.send(MENUKEY)
 t1.send(b"q", settle=1.0)
 sc = ts.until(lambda sc: sc.find("waiting for the desktop") is not None and
               sbstate("spare") == "waiting", 150)
@@ -8276,7 +8280,7 @@ st = sc.style(10, 30)
 check("a blank display stays joined and goes dark",
       "spare" in sbclients() and st.get("bg") == "#000000" and
       st.get("fg") == "#000000", (sbclients(), st, sc))
-t1.send(b"\x1b[21~")
+t1.send(MENUKEY)
 t1.send(b"q", settle=1.0)
 ts.collect(2.0)
 ts.send(b"q", settle=1.0)
@@ -10905,6 +10909,31 @@ sc, _ = run(TICKER + PAINTED + 'dt_new "Under" 8 30 6 10 tkr\ndt_new "Over" 8 30
 check("a faded window that goes on drawing stays at the one fade, under a window "
       "that is not", twocells(sc) == (faded, RAW, RAW) and
       re.search(r"n([5-9]|\d\d)", sc.row(8)) is not None, (twocells(sc), sc))
+# A rounded corner is a cell with no background: its curve is the window's
+# and fades, and past the curve is whatever is behind, which does not. Every
+# curved style has such cells, at any size, over a pattern or a picture.
+def corners(pre, picture, size):
+    """The two top corners' pens, and the title bar's between them."""
+    body = CURVED.replace(" 8 30 6 10 bx", " %s 6 10 bx" % size) + 'dt_new "Front" 6 20 16 50\n'
+    env = dict({"DT_GLYPHSET": "blit"}, **pre)
+    if picture:
+        env.update({"HIBR_GFX": "kitty", "DT_IMGMODE": "pixels", "DT_WALLMODE": "stretch",
+                    "DT_WALLIMG": tree("tests/img-2x2.png")})
+    sc, _ = run(body, env=env, cell=(8, 16) if picture else (0, 0))
+    w = int(size.split()[1])
+    fg = lambda c: re.search(r"38;2;(\d+);(\d+);(\d+)", sc.p[6][c] or "")
+    get = lambda c: tuple(int(x) for x in fg(c).groups()) if fg(c) else None
+    return get(10), get(10 + w - 1), pbg(sc, 6, 10), pbg(sc, 6, 10 + w - 1), pbg(sc, 6, 13), sc
+
+
+for picture in (False, True):
+    for size in ("8 30", "5 18"):
+        a = corners({}, picture, size)
+        b = corners(DIM30, picture, size)
+        want = tuple(tinted((0, 0, 0), a[0], 30)) if a[0] else None
+        check("a faded window's rounded corners fade with its title bar, %s, and what "
+              "is past the curve does not (%s)" % ("over a picture" if picture else "over a pattern", size),
+              a[0] is not None and b[0] == b[1] == want == b[4] and b[2:4] == a[2:4], (a[:5], b[:5], b[5]))
 # Never Dim, on the Window menu while windows are faded, and only then.
 sc, _ = run(DIMTWO, [press(8, 13), release(8, 13), 0.2, b"\x1b ", 0.3, b"d", 0.3,
                      press(15, 45), release(15, 45), 0.3], env=DIM30)
@@ -11298,4 +11327,4 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1175)
+report(1179)

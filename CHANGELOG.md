@@ -16,6 +16,12 @@ find, for Super+Escape, which with Ctrl and Alt arrives as Escape twice. A
 key some action already has stays that action's. Apple's Terminal and xterm
 are such terminals; Blit, kitty, foot and WezTerm are not.
 
+**A dimmed window's rounded corners dim with it** (reported by the owner).
+A corner past whose curve the wallpaper shows has no background of its own,
+and the fade passed such a cell over whole, over a picture, or painted a dark
+square past the curve, over a pattern. Now the curve fades and what is past
+it does not, whatever the curved style and the window's size.
+
 `hold keys [name]` says, a line a display, which of a session's displays can
 send it: one that cannot is enough for the stand-ins to answer, Super
 answering beside them.
