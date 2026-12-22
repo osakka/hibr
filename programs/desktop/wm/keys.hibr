@@ -71,12 +71,16 @@ fn dt_appaction(app, act, name, key = "") {
 # Whether every display can send Super, into DT_NOSUPER, 1 when one cannot:
 # a terminal can where it speaks the kitty keyboard protocol. Held, the
 # server says it of each display (hold keys), asked as the displays change
-# (dt_size); on a terminal of its own the console knows, and learns it a
-# moment after it opens, so it is asked every pass, which costs nothing, and
-# settles as the desktop starts: found out on the first key instead, telling
-# the apps drew every window once more under that key.
+# (dt_size). On a terminal of its own the console knows, once the terminal
+# has answered: asked every pass, where no is not believed for the first
+# DT_SUPWAIT ms, which an answer takes, and on every key, where it is, since
+# an answer comes ahead of a key pressed after it. So it is settled as the
+# desktop starts and not under the first key: telling the apps draws every
+# window once more.
 DT_SUPHELD=
-dt_supcheck() {
+DT_SUPFROM=
+DT_SUPWAIT=100
+fn dt_supcheck(wait = "") {
 	local l now=1
 
 	if [ -n "$DT_SUPHELD" ]; then
@@ -84,6 +88,13 @@ dt_supcheck() {
 		[[ $'\n'"$l"$'\n' == *" no"$'\n'* ]] || now=0
 	elif console keyphases 2> /dev/null; then
 		now=0
+	elif [ -n "$wait" ]; then
+		l=${EPOCHREALTIME/./}
+		[ -n "$DT_SUPFROM" ] || DT_SUPFROM=$l
+		if [ $((l - DT_SUPFROM)) -lt $((DT_SUPWAIT * 1000)) ]; then
+			dt_want "$DT_SUPWAIT"
+			return 0
+		fi
 	fi
 	# Set only when it changes: it is shared, and each setting is told to
 	# every app that reads it.
@@ -94,9 +105,10 @@ dt_supcheck() {
 	return 0
 }
 dt_suptick() {
-	[ -n "$DT_SUPHELD" ] || dt_supcheck
+	[ -n "$DT_SUPHELD" ] || dt_supcheck wait
 	return 0
 }
+dt_ticker dt_suptick
 
 # Launch whichever app, if any, has key as its own shortcut -- the general
 # form the desktop's fixed actions are not: any number of apps, not a few
