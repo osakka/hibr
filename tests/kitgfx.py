@@ -331,6 +331,20 @@ sc = run(pane2(40, 0) + pane2(20, 0) + HOLDON)
 t = tints(sc)
 check("another strength is another tint, the first gone", len(t) == 2 and gone(sc, t[0])
       and not gone(sc, t[1]), sc.apc)
+# Two pictures apart in one window: a tint each and none between, where a cell
+# with no background shows the wallpaper; two that overlap by a film's kind of
+# layering share one (tests/native.py's subsurfaces).
+APART = ("console pane w1 5 10 8 40\nconsole pen default default\nconsole fill -p w1 0 0 8 40 \" \"\n"
+         "img draw %s 1 1 4 8 -m pixels -p w1\nimg draw %s 2 25 4 8 -m pixels -p w1\n"
+         "console fade w1 %%d \"#000000\"\nconsole flush\nconsole key 100\n" % (GRAD, FLAT))
+sc = run(APART % 40 + APART % 40 + HOLDON)
+t = tints(sc)
+check("two pictures apart in a faded window have a tint each, the size of each",
+      len(t) == 2 and all((keyof(c, "c"), keyof(c, "r")) == (8, 4) for c in t) and
+      keyof(t[0], "i") != keyof(t[1], "i") and not gone(sc, t[0]), sc.apc)
+sc = run(APART % 40 + APART % 0 + HOLDON)
+t = tints(sc)
+check("and both go with the fade", len(t) == 2 and all(gone(sc, c) for c in t), sc.apc)
 sc = run(pane2(40, 0) + HOLDON, gfx="sixel")
 check("a terminal drawing sixels is sent none, its cells faded all the same",
       not [c for c in sc.apc if "a=T" in c] and bg(sc, 11, 20) == (60, 60, 60), (sc.apc, bg(sc, 11, 20)))
@@ -1475,4 +1489,4 @@ check("a picture in a top pane moves with it as a placement, never deleted or se
       and not [a for a in deletes(sc) if "d=A" not in a], (places(sc), mv, deletes(sc)))
 shutil.rmtree(D, True)
 
-report(138)
+report(140)

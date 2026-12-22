@@ -724,13 +724,14 @@ int cn_imgdmas(sh *s, const char *pane, int row, int col, int h, int w,
 	return 1;
 }
 
-/* The box a pane's own pictures under the cells fill, in screen cells; 0
-   with none a terminal keeps. One of its own size inside another counts by
-   the cells it reaches. */
-int cn_imgbox(const char *pane, int *row, int *col, int *h, int *w)
+/* The boxes a pane's own pictures under the cells fill, in screen cells, into
+   *box -- row, column, height and width each -- which the caller frees; how
+   many. Pictures that overlap share one: a program's window and its
+   subsurfaces are drawn over each other, and are one thing to look at. */
+size_t cn_imgboxes(const char *pane, int **box)
 {
-	int r1 = 0, c1 = 0, any = 0;
-	size_t i;
+	size_t i, k, n = 0;
+	int *b = 0, r, c, r1, c1;
 
 	for (i = 0; i < cn_nimg; i++) {
 		cn_img *im = &cn_imgs[i];
@@ -738,21 +739,41 @@ int cn_imgbox(const char *pane, int *row, int *col, int *h, int *w)
 		if (!im->lo || im->al || !im->id || im->h < 1 || im->w < 1 ||
 		    !im->pane || strcmp(im->pane, pane))
 			continue;
-		if (!any || im->row < *row)
-			*row = im->row;
-		if (!any || im->col < *col)
-			*col = im->col;
-		if (!any || im->row + im->h > r1)
-			r1 = im->row + im->h;
-		if (!any || im->col + im->w > c1)
-			c1 = im->col + im->w;
-		any = 1;
+		r = im->row;
+		c = im->col;
+		r1 = r + im->h;
+		c1 = c + im->w;
+		for (k = 0; k < n;) {
+			int *q = b + k * 4;
+
+			if (q[0] >= r1 || r >= q[0] + q[2] || q[1] >= c1 ||
+			    c >= q[1] + q[3]) {
+				k++;
+				continue;
+			}
+			/* Taken in, and those before it looked at again: the
+			   box has grown. */
+			if (q[0] + q[2] > r1)
+				r1 = q[0] + q[2];
+			if (q[1] + q[3] > c1)
+				c1 = q[1] + q[3];
+			if (q[0] < r)
+				r = q[0];
+			if (q[1] < c)
+				c = q[1];
+			n--;
+			memmove(q, q + 4, (n - k) * 4 * sizeof *b);
+			k = 0;
+		}
+		b = xr(b, (n + 1) * 4 * sizeof *b);
+		b[n * 4] = r;
+		b[n * 4 + 1] = c;
+		b[n * 4 + 2] = r1 - r;
+		b[n * 4 + 3] = c1 - c;
+		n++;
 	}
-	if (!any)
-		return 0;
-	*h = r1 - *row;
-	*w = c1 - *col;
-	return 1;
+	*box = b;
+	return n;
 }
 
 /* The picture under a kitty id has n new frames. */

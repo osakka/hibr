@@ -5,9 +5,9 @@
 **A dimmed window's pictures dim with it** (the owner): a web page, a
 photograph, a program's own window, by the same percentage as the cells
 round them, under the one setting -- Control Panel > Windows > Dim Other
-Windows. Over each such window's pictures goes one of the desktop's own: a
-single pixel of the fade's colour, as opaque as the fade is strong, which the
-terminal stretches over them. It is in the window's own layer, so a window, a
+Windows. Over each such picture goes one of the desktop's own: a single
+pixel of the fade's colour, as opaque as the fade is strong, which the
+terminal stretches over it. It is in the window's own layer, so a window, a
 menu or a note in front covers it, and it moves with the window as its own
 placement and nothing more.
 

@@ -2,9 +2,10 @@
  *
  * `console fade` changes cells, and a picture is not cells: a film, a page
  * or a program's window stood at full colour in a faded frame. So over each
- * faded pane's pictures goes one of ours: a single pixel of the fade's
+ * of a faded pane's pictures goes one of ours: a single pixel of the fade's
  * colour, as opaque as the fade is strong, stretched by the terminal over
- * the box those pictures fill (agreed with Blit, 2026-12-22). It is placed
+ * it -- one for pictures that overlap, and none over what lies between two,
+ * where the wallpaper may show (agreed with Blit, 2026-12-22). It is placed
  * above the last of the pane's own layers and below the next pane's, all of
  * them under the cells (cn_imgz), so a window, a menu or a note in front
  * covers it as it covers the picture, and nothing has to be cut as windows
@@ -39,6 +40,7 @@ void cn_imgowe(unsigned id);
 
 typedef struct cn_veil {
 	char *pane;
+	size_t nth;
 	unsigned id;
 	int row, col, h, w, pct, seen;
 	unsigned to;
@@ -111,88 +113,95 @@ void cn_tintframe(const char *pane, int n)
 	p->film = 1;
 	if (!p->fpct)
 		return;
-	for (i = 0; i < cn_tn; i++)
-		if (!strcmp(cn_veils[i].pane, pane)) {
-			s_init(&b);
+	s_init(&b);
+	for (i = 0; i < cn_tn;) {
+		if (strcmp(cn_veils[i].pane, pane))
+			i++;
+		else
 			cn_tdrop(i, &b);
-			cn_wr(cn_fd, b.p, b.n);
-			s_free(&b);
-			break;
-		}
+	}
+	if (b.n)
+		cn_wr(cn_fd, b.p, b.n);
+	s_free(&b);
 	p->held = 1;
 	lg(HIBR_LDBG, "console: %s plays, its tint held back", pane);
 }
 
-/* The tints as they should be, into b: each faded pane's over the box of its
-   pictures, placed, moved or given another colour only where that changed,
-   and gone where there is no such pane, fade or picture any more. Answers
-   how many bytes, the cursor being anywhere after any. */
+/* One tint of a pane's as it should be, into b: its nth, over the h by w
+   cells at r, c, in layer z. Sent when it is new or of another colour, placed
+   again when only its place is another. */
+static void cn_tput(str *b, const cn_pane *p, size_t nth, const int *q, long z)
+{
+	unsigned char px[4];
+	cn_veil *t;
+	size_t k;
+
+	for (k = 0; k < cn_tn; k++)
+		if (cn_veils[k].nth == nth && !strcmp(cn_veils[k].pane, p->nm))
+			break;
+	if (k == cn_tn) {
+		if (cn_tn == cn_tcap) {
+			cn_tcap = cn_tcap ? cn_tcap * 2 : 4;
+			cn_veils = xr(cn_veils, cn_tcap * sizeof *cn_veils);
+		}
+		memset(&cn_veils[cn_tn++], 0, sizeof *cn_veils);
+		cn_veils[k].pane = xs(p->nm);
+		cn_veils[k].nth = nth;
+	}
+	t = &cn_veils[k];
+	t->seen = 1;
+	if (t->id && t->pct == p->fpct && t->to == p->fto) {
+		if (t->row == q[0] && t->col == q[1] && t->h == q[2] &&
+		    t->w == q[3] && t->z == z)
+			return;
+		cn_tgo(b, q[0], q[1]);
+		kt_placep(q[3], q[2], t->id, CN_KPLACE, z, b);
+	} else {
+		if (t->id)
+			kt_del(b, t->id);
+		t->id = kt_id();
+		t->pct = p->fpct;
+		t->to = p->fto;
+		px[0] = (unsigned char)(p->fto >> 16);
+		px[1] = (unsigned char)(p->fto >> 8);
+		px[2] = (unsigned char)p->fto;
+		px[3] = (unsigned char)((p->fpct * 255 + 50) / 100);
+		cn_tgo(b, q[0], q[1]);
+		kt_encode(px, 1, 1, q[3], q[2], t->id, z, CN_COMP_NONE, 1, b);
+	}
+	t->row = q[0];
+	t->col = q[1];
+	t->h = q[2];
+	t->w = q[3];
+	t->z = z;
+}
+
+/* The tints as they should be, into b: one over each of a faded pane's
+   pictures, and those gone whose pane, fade or picture is. Answers how many
+   bytes, the cursor being anywhere after any. */
 size_t cn_tintdo(str *b)
 {
-	size_t i, k, was = b->n;
+	size_t i, k, n, was = b->n;
 	long long now = 0;
-	cn_veil *t;
 	cn_pane *p;
-	int r, c, h, w;
-	long z;
-	unsigned char px[4];
+	int *box;
 
 	for (i = 0; i < cn_tn; i++)
 		cn_veils[i].seen = 0;
 	for (i = 0; i < cn_panes.n; i++) {
 		p = (cn_pane *)cn_panes.p[i];
 		p->held = 0;
-		if (p->fpct <= 0 || !cn_imgbox(p->nm, &r, &c, &h, &w))
+		if (p->fpct <= 0)
 			continue;
-		if (p->film && !now)
+		n = cn_imgboxes(p->nm, &box);
+		if (n && p->film && !now)
 			now = cn_tms();
-		if (p->film && cn_tplays(p, now)) {
+		if (n && p->film && cn_tplays(p, now))
 			p->held = 1;
-			continue;
-		}
-		z = cn_imgz(p->nm, 1, 0) + CN_ZBAND / 2;
-		for (k = 0; k < cn_tn; k++)
-			if (!strcmp(cn_veils[k].pane, p->nm))
-				break;
-		if (k < cn_tn && cn_veils[k].pct == p->fpct &&
-		    cn_veils[k].to == p->fto) {
-			t = &cn_veils[k];
-			t->seen = 1;
-			if (t->row == r && t->col == c && t->h == h &&
-			    t->w == w && t->z == z)
-				continue;
-			cn_tgo(b, r, c);
-			kt_placep(w, h, t->id, CN_KPLACE, z, b);
-		} else {
-			if (k == cn_tn) {
-				if (cn_tn == cn_tcap) {
-					cn_tcap = cn_tcap ? cn_tcap * 2 : 4;
-					cn_veils = xr(cn_veils,
-						      cn_tcap * sizeof *cn_veils);
-				}
-				t = &cn_veils[cn_tn++];
-				memset(t, 0, sizeof *t);
-				t->pane = xs(p->nm);
-			} else {
-				t = &cn_veils[k];
-				kt_del(b, t->id);
-			}
-			t->id = kt_id();
-			t->pct = p->fpct;
-			t->to = p->fto;
-			t->seen = 1;
-			px[0] = (unsigned char)(p->fto >> 16);
-			px[1] = (unsigned char)(p->fto >> 8);
-			px[2] = (unsigned char)p->fto;
-			px[3] = (unsigned char)((p->fpct * 255 + 50) / 100);
-			cn_tgo(b, r, c);
-			kt_encode(px, 1, 1, w, h, t->id, z, CN_COMP_NONE, 1, b);
-		}
-		t->row = r;
-		t->col = c;
-		t->h = h;
-		t->w = w;
-		t->z = z;
+		for (k = 0; k < n && !p->held; k++)
+			cn_tput(b, p, k, box + k * 4,
+				cn_imgz(p->nm, 1, 0) + CN_ZBAND / 2);
+		free(box);
 	}
 	for (i = 0; i < cn_tn;) {
 		if (cn_veils[i].seen)

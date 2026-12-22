@@ -348,7 +348,7 @@ void cn_darken1(int row, int col, int h, int w, int pct, int once, int half);
 unsigned cn_mix(unsigned a, unsigned b, int pct);
 int cn_fade(cn_pane *p, int pct, unsigned to);
 void cn_imgframes(unsigned id, int n);
-int cn_imgbox(const char *pane, int *row, int *col, int *h, int *w);
+size_t cn_imgboxes(const char *pane, int **box);
 void cn_tintframe(const char *pane, int n);
 size_t cn_tintdo(str *b);
 long cn_tintwait(void);
