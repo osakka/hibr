@@ -336,7 +336,7 @@ check("backspace goes back up", sc.find(" alpha/") == (3, 3) and
 # not the folder itself (the owner, 2026-11-13) -- so D, the window's
 # parent, is the first row -- and choosing one goes there; the list opens
 # at the column clicked. 8 in a mouse report's button is alt.
-DROW = 3
+DROW = 4
 sc = run("files", FW, [press(2, 8, 8), press(DROW, 12)],
          pre="FB_DIR=%s" % os.path.join(D, "alpha"))
 check("an alt-click on the title drops the folders above, and choosing one "
@@ -346,7 +346,7 @@ check("an alt-click on the title drops the folders above, and choosing one "
 # From the root, a folder is /name and never //name: the title's list of
 # the folders above read / / //home //home/osakka from a doubled slash.
 sc = run("files", FW, [b"\x1b[F", b"\x1b[H"] + [press(2, 8, 8), 0.4], pre="FB_DIR=/tmp", end=None)
-rows = [(sc.row(r)[8:30].split() or [""])[0] for r in range(3, 6)]
+rows = [(sc.row(r)[8:30].split() or [""])[0] for r in range(4, 7)]
 check("the folder above /tmp is /, once, not /tmp itself, and no doubled slash",
       rows[0] == "/" and "/tmp" not in rows and "//" not in sc.text(), rows)
 # A folder changed from outside -- a file written by a terminal, another
@@ -1211,7 +1211,8 @@ check("the Search pane's Look steps from Centred to From the Menu Bar",
 sc = cprun(reach("launchset", "Opens On") + [b"\x1b[C"])
 check("and Opens On from Display With the Pointer to Main Display",
       "Main Display" in brow(sc, "Opens On"), sc)
-sc = cprun(reach("shortcuts", "Copy") + [b"+", b"\x1bk"])
+# The pane draws in a process of its own, so its row follows the capture.
+sc = cprun(reach("shortcuts", "Copy") + [b"+", b"\x1bk", 1.5])
 check("and + on a row adds the next key beside the one it has",
       "alt-c alt-k" in brow(sc, "Copy"), sc)
 
@@ -1511,7 +1512,7 @@ check("a second tab leaves the pane, back to moving the picker",
 sc = cprun(DOWN_APP + [press(R0 + 1, VALCOL)])
 check("clicking the dropdown's own cell opens a real popup of choices",
       sc.find("construction") is not None and sc.find("meadow") is not None, sc)
-sc = cprun(DOWN_APP + [press(R0 + 1, VALCOL), press(R0 + 5, VALCOL + 3)],
+sc = cprun(DOWN_APP + [press(R0 + 1, VALCOL), press(R0 + 6, VALCOL + 3)],
            geom=PWTALL)
 check("choosing one there applies it, the same as cycling would",
       "construction" in brow(sc, "Theme") and "hazard" in brow(sc, "Colours"), sc)
@@ -1519,10 +1520,10 @@ sc = cprun(DOWN_APP + [press(R0 + 2, VALCOL)])
 check("the colour popup offers black, neon, phosphor and amber",
       all(sc.find(t) is not None for t in ("black", "neon", "phosphor",
                                             "amber")), sc)
-sc = cprun(DOWN_APP + [press(R0 + 2, VALCOL), press(R0 + 7, VALCOL + 3)])
+sc = cprun(DOWN_APP + [press(R0 + 2, VALCOL), press(R0 + 8, VALCOL + 3)])
 check("and choosing dracula applies it",
       "dracula" in brow(sc, "Colours") and sc.find("midnight") is None, sc)
-sc = cprun(DOWN_APP + [press(R0 + 2, VALCOL), press(R0 + 18, VALCOL + 3)])
+sc = cprun(DOWN_APP + [press(R0 + 2, VALCOL), press(R0 + 19, VALCOL + 3)])
 check("and phosphor, further down the list",
       "phosphor" in brow(sc, "Colours"), sc)
 # One click on a checkbox switches it: it took one to select the row and a
@@ -4478,7 +4479,7 @@ HPRE = "FB_DIR=%s\nDT_FBOPENWITH=0" % HD
 
 sc = run("files", FW, [press(3, 10, 2)], pre=HPRE)
 check("a right-click opens a File menu at the pointer, on the entry there",
-      sc.find("Open") == (3, 12) and sc.find("Rename") is not None and
+      sc.find("Open") == (4, 12) and sc.find("Rename") is not None and
       sc.find("Cut") is not None and
       sc.find("Copy") is not None and sc.find("Paste") is not None and
       sc.find("Info") is not None and sc.find("Move to Trash") is not None,
@@ -4637,7 +4638,7 @@ check("a space in the new name does not scramble what is typed after it",
       os.path.exists(os.path.join(RD2, "new file.txt")), sc)
 shutil.rmtree(RD2, True)
 
-sc = run("files", FW, [press(3, 10, 2), press(10, 12)], pre=HPRE, end=None)
+sc = run("files", FW, [press(3, 10, 2), press(11, 12)], pre=HPRE, end=None)
 check("Info opens a real Get Info window with the entry's own details",
       sc.find("┤ Get Info ├") is not None and
       sc.find("Name: note.txt") is not None and
@@ -4657,18 +4658,18 @@ check("and the nine permission bits read as checkboxes, matching -rw-r--r--",
 
 NP = os.path.join(HD, "note.txt")
 os.chmod(NP, 0o644)
-sc = run("files", FW, [press(3, 10, 2), press(10, 12),
+sc = run("files", FW, [press(3, 10, 2), press(11, 12),
                        press(gir + 1, gic + 6)],
          pre=HPRE, end=None)
 check("clicking a permission box chmods the real file at once",
       oct(os.stat(NP).st_mode & 0o777) == "0o664", sc)
 os.chmod(NP, 0o644)
 
-sc = run("files", FW, [press(3, 10, 2), press(10, 12), b"\x1b"], pre=HPRE)
+sc = run("files", FW, [press(3, 10, 2), press(11, 12), b"\x1b"], pre=HPRE)
 check("escape closes Get Info without applying a pending name edit",
       os.path.exists(NP) and sc.find("┤ Get Info ├") is None, sc)
 
-sc = run("files", FW, [press(3, 10, 2), press(6, 12)], pre=HPRE)
+sc = run("files", FW, [press(3, 10, 2), press(7, 12)], pre=HPRE)
 check("Cut puts its paths on the clipboard, the same as Copy does",
       b"\x1b]52;c;" in sc.out, sc)
 
@@ -4707,9 +4708,9 @@ HWPRE = "FB_DIR=%s\ndt_handler txt touch %s\n" % (HW, MARK)
 
 sc = run("files", FW, [press(3, 10, 2)], pre=HWPRE)
 check("a registered handler adds Open With to the menu",
-      sc.find("Open With") == (4, 12), sc)
+      sc.find("Open With") == (5, 12), sc)
 
-sc = run("files", FW, [press(3, 10, 2), press(4, 12)], pre=HWPRE)
+sc = run("files", FW, [press(3, 10, 2), press(5, 12)], pre=HWPRE)
 check("and lists it by its own program name, the default for its type",
       sc.find("touch (default)") is not None, sc)
 
@@ -4717,7 +4718,7 @@ check("and lists it by its own program name, the default for its type",
 # eye -- a hardcoded one is exactly what let the submenu-position bug
 # below go unnoticed: it happened to match the (buggy) implementation.
 pos = sc.find("touch (default)")
-sc = run("files", FW, [press(3, 10, 2), press(4, 12), press(*pos)],
+sc = run("files", FW, [press(3, 10, 2), press(5, 12), press(*pos)],
          pre=HWPRE)
 check("choosing it runs that handler on the entry", os.path.exists(MARK), sc)
 if os.path.exists(MARK):
@@ -5439,7 +5440,7 @@ sc = run("files", FW, [b"\x1b[21~", b"\x1b[C", b"h"], pre="FB_DIR=%s" % HID,
 check("File > Home goes to the home directory",
       sc.find("homesub/") is not None, sc)
 shutil.rmtree(HOMED, True)
-sc = run("files", FW, [press(5, 10, 2), press(12, 12), b"\x7f", b"X", b"\r"],
+sc = run("files", FW, [press(5, 10, 2), press(13, 12), b"\x7f", b"X", b"\r"],
          pre="FB_DIR=%s\nDT_FBOPENWITH=0" % HID)
 check("enter in Get Info's name field applies the new name",
       os.path.exists(os.path.join(HID, "shown.txX")), sc)

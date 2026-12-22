@@ -5076,7 +5076,7 @@ STACKD = ('DT_DISPLAYS=("0 0 8 80 self" "8 0 16 80 self")\n'
 sc, _ = run(STACKD, [press(9, 40, 2)])
 check("a right-click on a display below the primary opens its menu there, "
       "at the pointer",
-      sc.find("Arrange Icons") == (9, 42), sc)
+      sc.find("Arrange Icons") == (10, 42), sc)
 # The bar is above everything (Gitea #293), here on a primary with a
 # display stacked *above* it, so the bar is at row 8 with a display's worth
 # of room over it. A window filling that display cast its shadow on the bar,
@@ -5130,10 +5130,10 @@ check("and one dragged across the bar goes under it",
 WL = STACKUP + 'id := dt_new "Zed" 6 30 12 5\ndt_min "$id"\ndt_new "Yon" 6 30 12 40\n'
 sc, _ = run(WL, [press(8, 72), release(8, 72)], env=PIN)
 check("the window list opens under the bar on the primary",
-      "Zed" in sc.row(9)[60:] and "Yon" in sc.row(10)[60:] and
-      "Zed" not in sc.row(1), (sc.row(1), sc.row(9), sc.row(10)))
-sc, _ = run(WL, [press(8, 72), release(8, 72), 0.2, press(9, 68),
-                 release(9, 68)], env=PIN)
+      "Zed" in sc.row(10)[60:] and "Yon" in sc.row(11)[60:] and
+      "Zed" not in sc.row(1), (sc.row(1), sc.row(10), sc.row(11)))
+sc, _ = run(WL, [press(8, 72), release(8, 72), 0.2, press(10, 68),
+                 release(10, 68)], env=PIN)
 check("and a click on its row picks that window",
       sc.find("┤ Zed ├") is not None, sc)
 # A dialog opens over the window being worked in, on that window's display,
