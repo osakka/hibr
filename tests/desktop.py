@@ -6053,7 +6053,7 @@ t = Term("-c", RZC + "hold attach rz", env=RZENV, rows=18, cols=60,
          settle=2.0)
 t.collect(1.5)
 t.send(b" ", settle=1.2)
-t.collect(1.2)
+t.until(lambda s: rzstrip(s, 18) is not None, 60)
 sc = t.screen(rows=18, cols=60)
 check("a resize that arrived while the saver was up is acted on when it ends",
       len(sc.row(0).rstrip()) <= 60 and rzstrip(sc, 18) is not None,
