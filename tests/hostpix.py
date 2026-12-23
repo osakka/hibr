@@ -899,6 +899,7 @@ def apppic(lg):
     return [x["id"] for x in memframes(lg) if x["first"][:2] == [200, 80]]
 
 
+open(lca + ".pixels", "w").close()
 cdo("dt_rthost picapp")
 wait(lambda: cres('echo "${DT_RTHOST[picapp]-}"'), 10 * SLOW)
 c0, c1 = len(tc0.out), len(tc1.out)
@@ -912,6 +913,11 @@ check("through the real runtime: an installed app started in its own process "
       "draws a picture with img draw, and its frames reach both displays' "
       "Blits from that process", Ic and Ic in pb_ and cpid.isdigit()
       and int(cpid) in apps(nmc), (pa, pb_, cpid, apps(nmc)))
+last = ([x for x in memframes(lca, Ic) if x.get("raw")] or [None])[-1]
+pix = open("%s.frame.%d.raw" % (lca, Ic), "rb").read() if last else b""
+check("and the picture that arrived is the one it drew, to its last row",
+      last and len(pix) == last["w"] * last["h"] * last["bpp"] and pix[:2] == bytes((200, 80))
+      and pix[-last["bpp"]] == 200, (last, pix[:4], pix[-4:]))
 s0, s1 = ctls(tc0, c0), ctls(tc1, c1)
 check("and the desktop places it on both displays' terminals where the "
       "window shows it", placed(s0, Ic) and placed(s1, Ic), (s0[-6:], s1[-6:]))
@@ -1076,4 +1082,4 @@ check("outside a held session an app's picture is drawn as cells, and no "
       "picture is said to the desktop",
       any(l.startswith(b"r ") for l in recs) and not any(l.startswith(b"p ") for l in recs),
       recs[:8])
-report(51)
+report(52)

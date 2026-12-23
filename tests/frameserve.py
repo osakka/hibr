@@ -35,6 +35,13 @@ do what Blit does when a peer's uid stops matching: "FRAME error 0 EACCES"
 to every connection, and each closed, which lets go of every dmabuf frame
 it held.
 
+While a file LOG.pixels exists the picture itself is kept as well: each
+frame leaves LOG.frame.<id>.raw, the whole picture as it now is, w by h, bpp
+bytes a pixel (3 or 4, in the frame's JSON line beside w and h) with no
+padding between rows, an edit put into the picture it changes. It is written
+whole before its line is, and a line says raw=true when it is there: an edit
+to a picture whose first frame came before LOG.pixels leaves none.
+
 Glyph sets (Blit ADR 0245 phase 2c, version 6 only; a version 5 client's
 GLYPHS line is `GLYPHS error <req> EINVAL`): `sets`, paged by after= and
 limit= (and cut to pagemax= sets a page, a stand-in's own knob, so paging
@@ -145,6 +152,30 @@ def placement(ctrl):
          cells=[num("c"), num("r")] if size is None else None)
 
 
+def keep(iid, mfd, w, h, bpp, stride, x, y, rw, rh):
+    """The picture under iid as this frame leaves it, in LOG.frame.<id>.raw.
+    Whether it is there."""
+    name = "%s.frame.%d.raw" % (LOG, iid)
+    if not os.path.exists(LOG + ".pixels"):
+        return False
+    edit = bool(rw and rh)
+    if not edit:
+        x, y, rw, rh = 0, 0, w, h
+    try:
+        buf = bytearray(open(name, "rb").read()) if edit else bytearray(w * h * bpp)
+    except OSError:
+        return False
+    if len(buf) != w * h * bpp or x + rw > w or y + rh > h:
+        return False
+    for r in range(rh):
+        at = ((y + r) * w + x) * bpp
+        buf[at:at + rw * bpp] = os.pread(mfd, rw * bpp, r * stride)
+    with open(name + ".tmp", "wb") as f:
+        f.write(buf)
+    os.rename(name + ".tmp", name)
+    return True
+
+
 def frame(conn, st, data, fds):
     if len(data) != 48 or data[:4] != b"FRM1" or len(fds) != 1:
         for fd in fds:
@@ -183,9 +214,10 @@ def frame(conn, st, data, fds):
         return
     st[iid] = seq
     head = os.pread(mfd, min(size, 3), 0)
+    raw = keep(iid, mfd, w, h, fmt // 8, stride, x, y, rw, rh)
     os.close(mfd)
     note(kind="frame", id=iid, seq=seq, w=w, h=h, x=x, y=y, rw=rw, rh=rh,
-         size=size, first=list(head))
+         size=size, first=list(head), bpp=fmt // 8, raw=raw)
 
 
 def frame3(conn, held, data, fds):
