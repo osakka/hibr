@@ -12,6 +12,15 @@ and the repositories' `hibr.asc` holds each key as a block of its own, since
 two in one block, which is what gpg writes, is a file Fedora's dnf refuses.
 Tried on Debian 12 and 13, Arch, Fedora, and EL8 and EL9.
 
+**hibr says how it is built in one file, `packaging/build`**, which is what
+hibr-distributor's builder runs: `packaging/build deb|rpm|arch OUT`. Tried
+with that builder, with no network, for Debian 12, Debian 13 and Arch.
+
+**The documentation's servers choose a port no outgoing connection has.** The
+examples took one from 20000 to 39999, and from 32768 up the system gives
+them to whoever connects, so now and then the server could not start and the
+example waited for ever. They stay below 32000 now.
+
 ## 0.99.619
 
 **`<(...)` works in a container whose /dev is bare** (found by lab deploying

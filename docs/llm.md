@@ -542,7 +542,7 @@ which calls a handler for each connection with the connection as its
 standard input and output:
 
 ```sh
-port=$(( 20000 + $$ % 20000 ))
+port=$(( 20000 + $$ % 12000 ))
 fn answer(peer) {
   local line out='{"id":7,"ok":true}'
   while IFS= read -r line && [ -n "${line%$'\r'}" ]; do :; done
@@ -707,7 +707,7 @@ function declares its options and parses them on every call.
 ## Sockets without nc
 
 ```sh
-port=$(( 20000 + $$ % 20000 ))
+port=$(( 20000 + $$ % 12000 ))
 listen -b "$port" LFD
 { exec 3<>/dev/tcp/127.0.0.1/$port; echo ping >&3; read -r r <&3; echo "client got: $r"; } &
 accept "$LFD" C

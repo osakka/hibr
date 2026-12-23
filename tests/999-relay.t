@@ -11,7 +11,7 @@
 # point: the relay is forked before any handshake, so it starts and exits
 # either way, and what this checks is who is left holding it.
 command -v python3 > /dev/null 2>&1 || { echo "no zombie relay left behind"; exit 0; }
-port=$((20000 + $$ % 20000))
+port=$((20000 + $$ % 12000))
 python3 -c "
 import socket, time
 s = socket.socket()

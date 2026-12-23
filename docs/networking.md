@@ -121,7 +121,7 @@ count inside one datagram is lost --
 returns 142 and empties its names, as in bash:
 
 ```sh
-port=$(( 20000 + $$ % 20000 ))
+port=$(( 20000 + $$ % 12000 ))
 listen -b -u $port U
 connect -u 127.0.0.1 $port C
 send -n $C "one
@@ -141,7 +141,7 @@ status 142 []
 ### A server and a client, whole
 
 ```sh
-port=$(( 20000 + $$ % 20000 ))
+port=$(( 20000 + $$ % 12000 ))
 listen -b $port LFD
 
 srv() {
@@ -324,7 +324,7 @@ option.
 
 ```sh
 need fetch
-port=$(( 20000 + $$ % 20000 ))
+port=$(( 20000 + $$ % 12000 ))
 listen -b $port LFD
 srv() {
   local n

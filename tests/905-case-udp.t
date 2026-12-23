@@ -9,7 +9,7 @@ echo "${z,,}"
 declare -u up=éa; echo "$up"
 str upper "élan" u; str lower "ÉLAN" l; echo "$u $l"
 b=$'\xe9x'; printf '%s\n' "${b^^}" | od -c | head -1
-port=$(( 20000 + $$ % 20000 ))
+port=$(( 20000 + $$ % 12000 ))
 listen -u -b "$port" L
 exec 3<>/dev/udp/127.0.0.1/$port
 send 3 hello; recv "$L" got; echo "recv a line: [$got]"

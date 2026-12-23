@@ -65,7 +65,7 @@ check() {
       if [ "$line" = '```' ]; then
         n=$((n + 1))
         d=$(mktemp -d)
-        got=$(cd "$d" && "$h" -c "$setup$src" 2>&1)
+        got=$(cd "$d" && timeout 120 "$h" -c "$setup$src" 2>&1)
         rm -rf "$d"
         if [ "$got" != "${want%$'\n'}" ]; then
           bad=$((bad + 1))

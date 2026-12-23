@@ -4,7 +4,7 @@
 # trap runs, and a trap that exits ends the listen with its status, where
 # before the accept was restarted and the trap waited for a connection that
 # might never come.
-port=$(( 20000 + $$ % 20000 ))
+port=$(( 20000 + $$ % 12000 ))
 listen -b "127.0.0.1:$port" A && echo "127.0.0.1:PORT binds"
 exec {A}>&-
 if listen -b "[::1]:$port" B 2> /dev/null; then

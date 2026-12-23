@@ -3,7 +3,7 @@
 # its first byte and lost the rest. -N matches bash, which reads -N in
 # blocks; a line and -n are deliberately better than bash, which reads those
 # a byte at a time on a socket and keeps only "h".
-port=$(( 20000 + $$ % 20000 ))
+port=$(( 20000 + $$ % 12000 ))
 listen -u -b "$port" L
 exec 3<>/dev/udp/127.0.0.1/$port
 printf 'hello world\nsecond line\n' >&3

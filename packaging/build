@@ -1,0 +1,31 @@
+#!/bin/sh
+# builds: debian fedora arch
+# hibr's packages, one FORMAT into the folder OUT, as hibr-distributor's builder
+# asks (its docs/packaging-build.md), and as anyone may run it:
+#   packaging/build deb|rpm|arch OUT
+# The rpm and the Arch package hold the .deb's own files, so it is made first,
+# in a folder of its own.
+set -eu
+[ $# = 2 ] || { echo "usage: packaging/build deb|rpm|arch OUT" >&2; exit 2; }
+cd "$(dirname "$0")/.."
+rev=${PKG_REVISION:-1}
+case $1 in
+deb)
+	DEB_REVISION=$rev packaging/deb/build-deb.sh "$2"
+	;;
+rpm | arch)
+	work=$(mktemp -d)
+	trap 'rm -rf "$work"' EXIT
+	packaging/deb/build-deb.sh "$work"
+	deb=$(find "$work" -maxdepth 1 -name 'hibr_*.deb')
+	if [ "$1" = rpm ]; then
+		RPM_RELEASE=$rev packaging/rpm/build-rpm.sh "$deb" "$2"
+	else
+		ARCH_PKGREL=$rev packaging/arch/build-pkg.sh "$deb" "$2"
+	fi
+	;;
+*)
+	echo "packaging/build: hibr makes deb, rpm and arch, not $1" >&2
+	exit 2
+	;;
+esac
