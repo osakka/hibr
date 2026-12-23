@@ -347,6 +347,7 @@ char *asg_at(char *kv, char *p);
 int ex(sh *s, node *n);
 int rd_isfd(const char *t);
 int rd_do(sh *s, redir *r, vec *sv);
+char *fd_path(sh *s, char *t);
 void rd_undo(vec *sv);
 node *fn_find(sh *s, const char *nm);
 int fn_isro(const char *nm);

@@ -312,6 +312,28 @@ int rd_isfd(const char *t)
 	return 1;
 }
 
+/* The path a shell's name for a descriptor is opened by: itself, or where /dev has no such name -- a container given only null and its like -- the one under /proc/self/fd it stands for. Without it `<(...)` had no path to give, and `> /dev/stderr` made a file of that name and lost what was said. */
+char *fd_path(sh *s, char *t)
+{
+	const char *n;
+	struct stat st;
+	str p;
+
+	if (strncmp(t, "/dev/", 5))
+		return t;
+	n = !strcmp(t + 5, "stdin") ? "0" : !strcmp(t + 5, "stdout") ? "1" :
+	    !strcmp(t + 5, "stderr") ? "2" : !strncmp(t + 5, "fd/", 3) ? t + 8 : 0;
+	if (!n || !*n || n[strspn(n, "0123456789")] || lstat(t, &st) == 0 ||
+	    stat("/proc/self/fd", &st) != 0)
+		return t;
+	s_init(&p);
+	s_cat(&p, "/proc/self/fd/");
+	s_cat(&p, n);
+	t = ar_dup(s->xa, p.p, p.n);
+	s_free(&p);
+	return t;
+}
+
 /* Apply a redirection list, optionally recording the old descriptors. */
 int rd_do(sh *s, redir *r, vec *sv)
 {
@@ -364,6 +386,8 @@ int rd_do(sh *s, redir *r, vec *sv)
 			}
 			continue;
 		}
+		if (r->k != R_DUP && r->k != R_HERE)
+			t = fd_path(s, t);
 		switch (r->k) {
 		case R_IN:
 			fd = open(t, O_RDONLY);
@@ -1886,6 +1910,7 @@ char *xpsub(sh *s, part *p)
 	s_num(&nm, fd);
 	r = ar_dup(s->xa, nm.p, nm.n);
 	s_free(&nm);
+	r = fd_path(s, r);
 	lg(HIBR_LDBG, "process substitution on %s", r);
 	return r;
 }

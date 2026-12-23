@@ -1,0 +1,13 @@
+0
+no /dev/fd
+loop: one
+loop: two
+three
+four
+five
+to stdout
+to stderr
+to six
+from stdin: typed
+seven
+left in /dev: null urandom zero

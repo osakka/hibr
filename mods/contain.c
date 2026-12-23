@@ -415,6 +415,8 @@ void cj_closerest(void)
 	int dfd;
 
 	d = opendir("/dev/fd");
+	if (!d)
+		d = opendir("/proc/self/fd");
 	if (!d) {
 		for (fd = 3; fd < 1024; fd++)
 			close((int)fd);

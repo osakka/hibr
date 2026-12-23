@@ -38,6 +38,8 @@ void hd_shed(int keep)
 	long fd;
 
 	if (!d)
+		d = opendir("/proc/self/fd");
+	if (!d)
 		return;
 	memset(&fds, 0, sizeof fds);
 	while ((e = readdir(d))) {

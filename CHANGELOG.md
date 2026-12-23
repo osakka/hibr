@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.99.619
+
+**`<(...)` works in a container whose /dev is bare** (found by lab deploying
+hibr-distributor on Cix). Where `/dev/fd`, `/dev/stdin`, `/dev/stdout` or
+`/dev/stderr` is not there, the name under `/proc/self/fd` it stands for is
+used. A loop over `<(...)` read nothing there, and `> /dev/stderr`, run as
+root, made a file of that name with the message in it. bash, tried in the
+same place, fails too.
+
 ## 0.99.618
 
 **A `.deb` can be opened** (Gitea #739, for hibr-distributor): `archive open`
