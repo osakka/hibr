@@ -168,6 +168,16 @@ set -e
 if [ "$1" = configure ] && command -v add-shell > /dev/null; then
 	add-shell /usr/bin/hibr
 fi
+# The key apt checks this repository with, as its install lines saved it:
+# brought up to the one shipped here, so a new signing key arrives with an
+# ordinary upgrade, signed with the one before it. Written only where the
+# file is there already, and never taken away: other packages of the same
+# repository need it when hibr has gone. A package of its own to hold it
+# would be a new dependency, which `apt-get upgrade` holds back.
+k=/usr/share/keyrings/hibr.gpg
+if [ "$1" = configure ] && [ -f "$k" ] && ! cmp -s /usr/share/hibr/keyring.gpg "$k"; then
+	install -m 644 /usr/share/hibr/keyring.gpg "$k.new" && mv "$k.new" "$k"
+fi
 # An **upgrade** does not pull in a Recommends that is new -- apt only
 # installs recommended packages on a fresh install -- so somebody who had
 # the applications before 0.99.194 and upgrades gets the desktop without

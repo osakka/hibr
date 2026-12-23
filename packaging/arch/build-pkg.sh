@@ -58,9 +58,9 @@ CHOST="$CARCH-pc-linux-gnu"
 BUILDENV=(!distcc !color !ccache !check !sign)
 OPTIONS=(!strip !docs !libtool !staticlibs emptydirs zipman !purge !debug !lto)
 INTEGRITY_CHECK=(sha256)
-PKGEXT='.pkg.tar.zst'
+PKGEXT='.pkg.tar.gz'
 SRCEXT='.src.tar.gz'
-COMPRESSZST=(zstd -c -T0 -19 -)
+COMPRESSGZ=(gzip -c -9 -n)
 PACKAGER="osakka <osakka@gmail.com>"
 EOF
 
@@ -98,6 +98,6 @@ EOF
 	makepkg --nodeps --noconfirm --force --skipinteg > "$TOP/log" 2>&1) ||
 	{ cat "$TOP/log" >&2; exit 1; }
 mkdir -p "$OUT"
-pkg=$(find "$TOP/out" -name '*.pkg.tar.zst' | head -1)
+pkg=$(find "$TOP/out" -name '*.pkg.tar.gz' | head -1)
 cp "$pkg" "$OUT/"
 echo "== $OUT/$(basename "$pkg")"

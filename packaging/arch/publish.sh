@@ -2,7 +2,7 @@
 # Add built packages to the pacman repository and publish it.
 #
 #   packaging/arch/publish.sh --prune    # keep the newest three, nothing added
-#   packaging/arch/publish.sh build/arch/hibr-<ver>-1-x86_64.pkg.tar.zst [...]
+#   packaging/arch/publish.sh build/arch/hibr-<ver>-1-x86_64.pkg.tar.gz [...]
 #
 # The repository is a checkout of itdlabs/hibr-arch (ARCH_REPO, default
 # ~/hibr-arch), which mirrors itself to github.com/osakka/hibr-arch, where
@@ -25,7 +25,7 @@
 set -eu
 . "$(dirname "$0")/../keep.sh"
 
-[ $# -ge 1 ] || { echo "usage: publish.sh package.pkg.tar.zst... | --prune" >&2; exit 2; }
+[ $# -ge 1 ] || { echo "usage: publish.sh package.pkg.tar.gz... | --prune" >&2; exit 2; }
 # --prune publishes what is there, keeping the newest three of each and
 # making the history one commit, with nothing new added.
 if [ "$1" = --prune ]; then
@@ -68,13 +68,13 @@ for pkg in "$@"; do
 done
 
 cd "$REPO"
-find . -path ./.git -prune -o -name '*.pkg.tar.zst' -print |
-	sed -n 's|^\(.*/\)\([^/]*\)-\([^-/]*-[^-/]*\)-\([^-/]*\)\.pkg\.tar\.zst$|\2 \4 \3 &|p' |
+find . -path ./.git -prune -o \( -name '*.pkg.tar.gz' -o -name '*.pkg.tar.zst' \) -print |
+	sed -n 's|^\(.*/\)\([^/]*\)-\([^-/]*-[^-/]*\)-\([^-/]*\)\.pkg\.tar\.[a-z]*$|\2 \4 \3 &|p' |
 	keep_prune
 gpg --armor --export "$KEY" > hibr.asc
 touch .nojekyll
 
-what="Publish $(for pkg in "$@"; do basename "$pkg" .pkg.tar.zst; done | tr '\n' ' ')"
+what="Publish $(for pkg in "$@"; do basename "$pkg" | sed 's/\.pkg\.tar\..*//'; done | tr '\n' ' ')"
 [ $# -eq 0 ] && what="Keep the newest $KEEP of each package"
 keep_publish "$what" || exit 1
 echo "== published https://osakka.github.io/hibr-arch"

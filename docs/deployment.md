@@ -53,7 +53,7 @@ Options: `--prefix DIR` (default `/usr/local`), `--yes`, `--quiet`,
    | `share/hibr/desktop/` | the window manager, its apps and accessories: what `packaging/ships` lists and what those bring (below); `make install SHIP=all` places every one, and `make install-extras` only the ones the default leaves out |
    | `share/applications/hibr-open.desktop`, `hibr-mimeapps.list` | so that in a hibr session `xdg-open` hands a folder, file or link to the running desktop (0.99.494) |
    | `share/hibr/calendars/`, `share/hibr/salat/` | the calendar systems and prayer-time methods the `hcal` and `salat` modules read |
-   | `share/hibr/keyring.gpg` | the key the catalogue checks its index against |
+   | `share/hibr/keyring.gpg` | the public key hibr's packages and catalogue are signed with: what the catalogue checks its index against, and what an upgrade refreshes apt's and pacman's copies from |
    | `var/lib/hibr/` | the system scope, where `catalogue --system` installs for every user; `/var/lib/hibr` when the prefix is `/usr`, and left for the catalogue to make with `MKSYSDIR=no` |
    | `bin/please` | runs a command as root ([please.md](please.md)); on macOS always, on Linux only with the prefix `/usr`, beside the helpers below |
    | `lib/hibr/hibr-access`, `hibr-settime`, `hibr-locale`, `hibr-run`, `hibr-catalogue`, `hibr-loginset` | the root helpers `pkexec` runs, Linux with the prefix `/usr` only |

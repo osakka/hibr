@@ -19,6 +19,13 @@ and `HIBR_TLS_KEY` are what this shell shows a server that asks, for
 certificate a connection made with another. Nothing changes for a server or a
 client that names none.
 
+**This version brings a new signing key's public half.** Packages will be
+signed with it from the next change of publisher on. An ordinary upgrade
+takes it in: apt's copy (`/usr/share/keyrings/hibr.gpg`) is refreshed by the
+package, pacman's by its upgrade step, and dnf fetches it by itself. Whoever
+skips this version sees `NO_PUBKEY` and saves the key again, as the first
+install did.
+
 ## 0.99.617
 
 **The first settings search no longer holds the desktop.** It starts a
