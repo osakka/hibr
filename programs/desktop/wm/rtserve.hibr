@@ -315,7 +315,8 @@ fn dt_rtwants(int c, name) {
 	local f=${DT_RTCFILE["$c"]-}
 
 	[ -n "$f" ] && [ -n "${DT_RTKNOWN["$f"]+x}" ] || f=
-	[ "$DT_RTWANTN" = "${#DT_SHARED[@]}" ] && [ -n "${DT_RTWANTOF["-$f"]+x}" ] ||
+	[ "$DT_RTWANTN" = "${#DT_SHARED[@]}" ] || dt_rtwantnew
+	[ -n "${DT_RTWANTOF["-$f"]+x}" ] ||
 		dt_rtwantlist "$c" > /dev/null
 	[ -n "${DT_RTWANTSET["-$f $name"]+x}" ]
 }
@@ -323,27 +324,52 @@ fn dt_rtwants(int c, name) {
 # Which shared names connection c is sent, tab-separated: those the app
 # interface reads, and those the file that connected (or one of its parts)
 # reads -- and for a file the inventory never read every name but a
-# secret, so it is never silently empty. Worked out once per file and
-# again when a name is shared that was not: asked name by name, a hello
-# was 5 ms of 400 calls, and a search of the Control Panel starts 35
-# processes at once (ADR 0050, measured).
-declare -gA DT_RTWANTOF DT_RTWANTSET
+# secret, so it is never silently empty. Worked out once per file: asked
+# name by name, a hello was 5 ms of 400 calls, and a search of the Control
+# Panel starts 35 processes at once (ADR 0050, measured). A name shared
+# since is added to each list (dt_rtwantnew), whose own files are kept for
+# it, tab-separated.
+declare -gA DT_RTWANTOF DT_RTWANTSET DT_RTWANTMINE DT_RTWANTSEEN
 DT_RTWANTN=0
-fn dt_rtwantlist(int c) {
-	local f=${DT_RTCFILE["$c"]-} x a m p out=
+
+# Names shared since the lists were made, asked of each list. Every list
+# worked out again was 200 ms in one pass with 35 processes up, and one
+# name did it: the savers', shared as the first settings search started
+# their pane. One no longer shared starts them all again.
+dt_rtwantnew() {
+	local x k
 	local -a mine
 
-	if [ "$DT_RTWANTN" != "${#DT_SHARED[@]}" ]; then
+	if [ "${#DT_SHARED[@]}" -lt "$DT_RTWANTN" ]; then
 		DT_RTWANTOF=()
 		DT_RTWANTSET=()
-		DT_RTWANTN=${#DT_SHARED[@]}
+		DT_RTWANTSEEN=()
 	fi
+	DT_RTWANTN=${#DT_SHARED[@]}
+	for x in "${!DT_SHARED[@]}"; do
+		[ -z "${DT_RTWANTSEEN["$x"]+x}" ] || continue
+		DT_RTWANTSEEN["$x"]=1
+		for k in "${!DT_RTWANTOF[@]}"; do
+			IFS=$'\t' read -ra mine <<< "${DT_RTWANTMINE["$k"]}"
+			dt_rtreads "$x" "${mine[@]}" || continue
+			DT_RTWANTOF["$k"]+=${DT_RTWANTOF["$k"]:+$'\t'}$x
+			DT_RTWANTSET["$k $x"]=1
+		done
+	done
+	return 0
+}
+fn dt_rtwantlist(int c) {
+	local f=${DT_RTCFILE["$c"]-} x m p out=
+	local -a mine
+
+	[ "$DT_RTWANTN" = "${#DT_SHARED[@]}" ] || dt_rtwantnew
 	[ -n "$f" ] && [ -n "${DT_RTKNOWN["$f"]+x}" ] || f=
 	if [ -z "${DT_RTWANTOF["-$f"]+x}" ]; then
 		# A bundle is one process: what any of its members reads is its
 		# process's to be sent, as its own file's is (a pane that keeps
 		# a setting its app's file does not name).
-		mine=("$f")
+		mine=()
+		[ -z "$f" ] || mine=("$f")
 		if [ -n "$f" ] && [ -n "${DT_RTCSRC["$c"]-}" ] && p := dt_rtpartfiles "${DT_RTCSRC["$c"]}"; then
 			while IFS= read -r m; do
 				[ -n "$m" ] || continue
@@ -352,30 +378,32 @@ fn dt_rtwantlist(int c) {
 			done <<< "$p"
 		fi
 		for x in "${!DT_SHARED[@]}"; do
-			a=${DT_RTAUD["$x"]-}
-			if [ "$a" = "*" ]; then
-				:
-			elif [ -z "$f" ]; then
-				[ -z "${DT_SHARED["$x"]-}" ] || continue
-			else
-				dt_rtaudhas "$a" "${mine[@]}" || continue
-			fi
+			dt_rtreads "$x" "${mine[@]}" || continue
 			out+=${out:+$'\t'}$x
 			DT_RTWANTSET["-$f $x"]=1
 		done
 		DT_RTWANTOF["-$f"]=$out
+		m=
+		for x in "${mine[@]}"; do
+			m+=${m:+$'\t'}$x
+		done
+		DT_RTWANTMINE["-$f"]=$m
 	fi
 	ret "${DT_RTWANTOF["-$f"]}"
 }
 
-# Whether a reader list a (DT_RTAUD's, space-separated, its paths may hold
-# spaces) names any of the files given after it. Asked once per shared name
+# Whether shared name x is read by any of the files given after it: one the
+# app interface reads is everybody's, and with no file -- one the inventory
+# never read -- every name is but a secret. DT_RTAUD's lists are
+# space-separated, their paths may hold spaces. Asked once per shared name
 # per file, so it reads nothing and forks nothing.
-fn dt_rtaudhas(a, ...mine) {
-	local m
+fn dt_rtreads(x, ...mine) {
+	local a=" ${DT_RTAUD["$x"]-} " m
 
+	[ "$a" = " * " ] && return 0
+	[ "${#mine[@]}" -gt 0 ] || { [ -z "${DT_SHARED["$x"]-}" ]; return; }
 	for m in "${mine[@]}"; do
-		[[ " $a " == *" $m "* ]] && return 0
+		[[ $a == *" $m "* ]] && return 0
 	done
 	return 1
 }

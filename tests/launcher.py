@@ -266,4 +266,33 @@ check("the menu bar's See Through leaves the search solid",
 tint = facepen("DT_SEARCHTRANS=60")[0]
 check("and its own lets the window behind it show", tint != solid, (tint, solid))
 os.unlink(REDF)
-report(45)
+# A settings search starts a process for every pane that has not said what its
+# rows hold, and one of them, the savers', shares a name of its own. Which
+# shared names each process is sent is worked out once a file, and that one
+# name is added to the lists: worked out again for all of them, the desktop
+# stood still for a fifth of a second with the search open.
+WLOG = scratch("launcher-wants")
+open(WLOG, "w").close()
+d = Desk(post="""eval "$(declare -f dt_rtwantlist | sed '1s/dt_rtwantlist/tst_wantlist/')"
+fn dt_rtwantlist(int c) {
+	local f=${DT_RTCFILE["$c"]-}
+	[ -n "$f" ] && [ -n "${DT_RTKNOWN["$f"]+x}" ] || f=none
+	[ "$f" = none ] || [ -n "${DT_RTWANTOF["-$f"]+x}" ] || echo "$f" >> %s
+	tst_wantlist "$c" > /dev/null
+	ret -k
+}
+tst_said() { [ -z "${DT_SHARED[SV_LIST]+x}" ] || echo shared > %s.sv; }
+dt_ticker tst_said""" % (WLOG, WLOG))
+d.ask("dim other", "Dim Other Windows")
+d.t.collect(2.0 * SLOW)
+wl = open(WLOG).read().split("\n")[:-1]
+check("what each app's process is sent is worked out once in a settings search, "
+      "though a name is shared in the middle of it",
+      len(wl) > 15 and len(set(wl)) == len(wl) and os.path.exists(WLOG + ".sv"),
+      (len(wl), sorted({f for f in wl if wl.count(f) > 1})[:5], os.path.exists(WLOG + ".sv")))
+d.close()
+for f in (WLOG, WLOG + ".sv"):
+    if os.path.exists(f):
+        os.unlink(f)
+
+report(46)

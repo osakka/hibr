@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.99.617
+
+**The first settings search no longer holds the desktop.** It starts a
+process for each pane that has not said what its rows hold, and one of them,
+the savers', shares a name with the desktop. Which shared names each process
+is sent was then worked out again for all of them, 35 lists in one pass:
+about 200 ms with the search open and the letters waiting. The one name is
+added to each list now, and the longest pass in that search went from 250 ms
+to about 100.
+
 ## 0.99.616
 
 **A page in the Browser no longer opens without its words** (found by
