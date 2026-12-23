@@ -62,7 +62,7 @@ level, as it does any variable a module sets for it.
 ## What it does on the wire
 
 - **Connections** are kept per scheme, host and port -- and, for HTTPS,
-  the `HIBR_TLS_CAFILE` in force, so a connection trusted through one
+  the `HIBR_TLS_CAFILE` and `HIBR_TLS_CERT` in force, so a connection trusted through one
   authority is never handed to a request that names another or none --
   for the life of the process. One that the server closed while it was
   kept is opened again and the request sent once more, which is safe

@@ -677,15 +677,18 @@ ft_conn *ft_connget(ft_job *j, const ft_url *u, int noverify, int *viaproxy)
 	ft_conn *c = 0;
 	ft_url px;
 	int sock, haspx;
-	const char *ca;
+	const char *ca, *own;
 
 	memset(&px, 0, sizeof px);
 	haspx = ft_proxy(u, &px);
 	*viaproxy = haspx && !u->tls;
 	s_init(&key);
 	ca = getenv("HIBR_TLS_CAFILE");
-	s_fmt(&key, "%d %s %s %c %s", u->tls, u->host.p, u->port.p,
-	      noverify ? 'k' : 'v', u->tls && ca && *ca ? ca : "-");
+	/* A connection made with one certificate is not another's to use. */
+	own = getenv("HIBR_TLS_CERT");
+	s_fmt(&key, "%d %s %s %c %s %s", u->tls, u->host.p, u->port.p,
+	      noverify ? 'k' : 'v', u->tls && ca && *ca ? ca : "-",
+	      u->tls && own && *own ? own : "-");
 	if (haspx)
 		s_fmt(&key, " via %s:%s", px.host.p, px.port.p);
 	for (i = 0; i < ft_conns.n; i++) {

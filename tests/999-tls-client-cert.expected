@@ -1,0 +1,25 @@
+0
+-A without -s: 2
+an authority that cannot be read: 1
+--- listen 
+[CN=distributor,O=itdlabs] one
+[CN=distributor,O=itdlabs] one file for both
+[CN=x\,CN=distributor] a comma in a name
+no certificate: refused
+another authority's: refused
+a server's, not a client's: refused
+the handler ran: 3
+--- listen -f
+[CN=distributor,O=itdlabs] one
+[CN=distributor,O=itdlabs] one file for both
+[CN=x\,CN=distributor] a comma in a name
+no certificate: refused
+another authority's: refused
+a server's, not a client's: refused
+the handler ran: 3
+[CN=distributor,O=itdlabs] with a silent client waiting
+not held up by it
+5
+--- one that cannot be used
+hibr: HIBR_TLS_CERT: the key cannot be used: key values mismatch
+refused

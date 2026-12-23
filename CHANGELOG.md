@@ -11,6 +11,14 @@ away with no other program. Compressed with xz a member can be listed and
 taken out, not opened: `dpkg-deb --no-uniform-compression -Zxz` leaves the
 control part gzip, and hibr's own packages are built so from here.
 
+**TLS knows both ends** (Gitea #741). `listen -s CERT KEY -A CA` serves only
+a client whose own certificate leads to CA, and its handler reads who that is
+in `$REMOTE_CERT`; anyone else is dropped at the handshake. `HIBR_TLS_CERT`
+and `HIBR_TLS_KEY` are what this shell shows a server that asks, for
+`/dev/tls`, `connect -s` and `fetch` alike, and `fetch` never reuses for one
+certificate a connection made with another. Nothing changes for a server or a
+client that names none.
+
 ## 0.99.617
 
 **The first settings search no longer holds the desktop.** It starts a

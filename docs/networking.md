@@ -217,7 +217,27 @@ libssl's reason, and each connection reads them again, so a certificate
 renewed on disk is served from the next connection with no restart. A client
 that does not speak TLS, or does not trust the certificate, costs one relay
 and is gone; one that connects and says nothing is dropped after ten
-seconds. No client certificate is asked for.
+seconds.
+
+**Only the clients you know.** `-A ca` beside `-s` serves a client only when it
+shows a certificate that leads to `ca`, a PEM file of authorities, and that is
+made for a client; anyone else is dropped at the handshake and the handler
+never runs. Who it is is in `$REMOTE_CERT`, the certificate's subject as RFC
+2253 writes one, `CN=distributor,O=itdlabs`: a comma inside a name comes with a
+backslash, so one name cannot read as another. It is set only by `-A`; compare
+the whole of it. With `-f` each connection is checked in its own child, so one
+that says nothing holds up nobody.
+
+<!-- not run: serves until stopped, and wants certificates -->
+```sh
+fn sign(peer) {
+	[ "$REMOTE_CERT" = "CN=distributor,O=itdlabs" ] || return 1
+	local line
+	read -r line
+	echo "signed: $line"
+}
+listen -f -s server.pem server.key -A our-ca.pem 8443 sign
+```
 
 <!-- not run: serves until stopped -->
 ```sh
@@ -253,6 +273,17 @@ Any value but empty or `0` does, so `HIBR_TLS_INSECURE=0` keeps checking.
 libssl is loaded with `dlopen` on the first TLS connection, so a shell that
 never uses TLS pays nothing for it — linking it would have cost 1.6 MB of
 memory in every shell. No OpenSSL headers are needed to build.
+
+**A certificate of your own.** `HIBR_TLS_CERT` names the one to show a server
+that asks for a client's, and `HIBR_TLS_KEY` its key, which may be left out
+when both are in the one file. Everything that speaks TLS here reads them:
+`/dev/tls`, `connect -s` and `fetch`. One that cannot be used ends the
+connection and says why, rather than going without.
+
+<!-- not run: it needs a server that asks for one -->
+```sh
+HIBR_TLS_CERT=me.pem HIBR_TLS_KEY=me.key fetch https://signer.example/v1/log
+```
 
 **Your own certificate authority.** `HIBR_TLS_CAFILE` names a file of
 certificates to trust **besides** the ones the system already trusts, which is

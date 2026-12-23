@@ -29,6 +29,12 @@
 #define TLS_CTRL_HOST 55
 #define TLS_NAME_HOST 0
 #define TLS_VERIFY_PEER 1
+/* A server's: ask for a certificate, and refuse a client with none. */
+#define TLS_VERIFY_MUST 3
+/* X509_NAME_print_ex's RFC 2253 form, every odd byte escaped, and a memory
+   BIO's BIO_ctrl for where its bytes are. */
+#define TLS_RFC2253 0x1110317UL
+#define TLS_BIO_INFO 3
 #define TLS_X509_OK 0
 #ifndef HIBR_TLSHS
 #define HIBR_TLSHS 10
@@ -60,6 +66,13 @@ struct tlsapi {
 	int (*checkkey)(const void *);
 	int (*accept)(void *);
 	void (*ctx_free)(void *);
+	void *(*peercert)(const void *);
+	void *(*subject)(const void *);
+	void *(*bio_mem)(void);
+	void *(*bio_new)(void *);
+	long (*bio_ctrl)(void *, int, long, void *);
+	int (*bio_free)(void *);
+	int (*name_print)(void *, const void *, int, unsigned long);
 };
 
 struct tlsapi tls;
@@ -659,6 +672,49 @@ int net_insecure(void)
 	return p && *p && strcmp(p, "0");
 }
 
+/* The certificate this process shows a server that asks for one, and its key: HIBR_TLS_CERT and HIBR_TLS_KEY, the key in the certificate's own file when only that is named. 0 when none is. */
+const char *net_owncert(const char **key)
+{
+	const char *c = getenv("HIBR_TLS_CERT"), *k = getenv("HIBR_TLS_KEY");
+
+	*key = k && *k ? k : c;
+	return c && *c ? c : 0;
+}
+
+/* Bind what using a certificate of one's own takes, apart from the rest, so a library missing one never stops a client that has none. */
+int tls_loadcert(void)
+{
+	if (!tls.usecert) {
+		tls.usecert = dlsym(tls_lib, "SSL_CTX_use_certificate_chain_file");
+		tls.usekey = dlsym(tls_lib, "SSL_CTX_use_PrivateKey_file");
+		tls.checkkey = dlsym(tls_lib, "SSL_CTX_check_private_key");
+		tls.ctx_free = dlsym(tls_lib, "SSL_CTX_free");
+	}
+	return tls.usecert && tls.usekey && tls.checkkey && tls.ctx_free ?
+		       HIBR_OK : HIBR_FAIL;
+}
+
+/* Bind what reading a client's certificate takes: that is asked only of a server told to require one, which then refuses to serve without them. */
+int tls_loadpeer(void)
+{
+	if (!tls.peercert) {
+		tls.peercert = dlsym(tls_lib, "SSL_get1_peer_certificate");
+		if (!tls.peercert)
+			tls.peercert = dlsym(tls_lib, "SSL_get_peer_certificate");
+		tls.subject = dlsym(tls_lib, "X509_get_subject_name");
+		tls.bio_mem = dlsym(tls_lib, "BIO_s_mem");
+		tls.bio_new = dlsym(tls_lib, "BIO_new");
+		tls.bio_ctrl = dlsym(tls_lib, "BIO_ctrl");
+		tls.bio_free = dlsym(tls_lib, "BIO_free");
+		tls.name_print = dlsym(tls_lib, "X509_NAME_print_ex");
+	}
+	if (tls.ctx_loadv && tls.peercert && tls.subject && tls.bio_mem &&
+	    tls.bio_new && tls.bio_ctrl && tls.bio_free && tls.name_print)
+		return HIBR_OK;
+	lg(HIBR_LERR, "libssl lacks what checking a client's certificate needs");
+	return HIBR_FAIL;
+}
+
 /* Bind the calls a TLS server needs, apart from the client's, so a library missing one never stops client TLS. */
 int tls_loadsrv(void)
 {
@@ -666,14 +722,9 @@ int tls_loadsrv(void)
 		return HIBR_FAIL;
 	if (!tls.smeth) {
 		tls.smeth = dlsym(tls_lib, "TLS_server_method");
-		tls.usecert = dlsym(tls_lib, "SSL_CTX_use_certificate_chain_file");
-		tls.usekey = dlsym(tls_lib, "SSL_CTX_use_PrivateKey_file");
-		tls.checkkey = dlsym(tls_lib, "SSL_CTX_check_private_key");
 		tls.accept = dlsym(tls_lib, "SSL_accept");
-		tls.ctx_free = dlsym(tls_lib, "SSL_CTX_free");
 	}
-	if (!tls.smeth || !tls.usecert || !tls.usekey || !tls.checkkey ||
-	    !tls.accept || !tls.ctx_free) {
+	if (!tls.smeth || !tls.accept || tls_loadcert() != HIBR_OK) {
 		lg(HIBR_LERR, "libssl lacks what a TLS server needs");
 		return HIBR_FAIL;
 	}
@@ -683,10 +734,10 @@ int tls_loadsrv(void)
 /* Why the last server context could not be made, in libssl's words where it has some. */
 str tls_srvwhy;
 
-/* A server context holding a certificate chain and its key, or 0 with *why set. */
-void *tls_srvctx(const char *cert, const char *key, const char **why)
+/* A context holding a certificate chain and its key, a server's or (server 0) a client's of its own, or 0 with *why set. */
+void *tls_certctx(int server, const char *cert, const char *key, const char **why)
 {
-	void *ctx = tls.ctx_new(tls.smeth());
+	void *ctx = tls.ctx_new(server ? tls.smeth() : tls.meth());
 	const char *what = 0, *lib;
 
 	if (!ctx) {
@@ -799,20 +850,41 @@ done:
 	_exit(0);
 }
 
-/* The server end of a relay: accept the handshake within HIBR_TLSHS seconds, then pump. */
-void tls_srelay(int plain, int sock, const char *cert, const char *key)
+/* Who a client's certificate says it is, its subject as RFC 2253 writes one ("CN=distributor,O=itdlabs"), onto o: what could be taken for a separator or would end a line is escaped, so one name cannot be made to read as another. */
+void tls_who(void *ssl, str *o)
+{
+	void *x = tls.peercert(ssl), *b = tls.bio_new(tls.bio_mem());
+	char *p = 0;
+	long n;
+
+	if (x && b && tls.name_print(b, tls.subject(x), 0, TLS_RFC2253) >= 0 &&
+	    (n = tls.bio_ctrl(b, TLS_BIO_INFO, 0, &p)) > 0 && p)
+		s_add(o, p, (size_t)n);
+	if (b)
+		tls.bio_free(b);
+}
+
+/* The server end of a relay: accept the handshake within HIBR_TLSHS seconds, then pump. With ca a client must hold a certificate that leads to it, and who that is goes to the handler's end first, a line of its own (net_tlspeer); nothing does when the handshake fails. */
+void tls_srelay(int plain, int sock, const char *cert, const char *key,
+		const char *ca)
 {
 	struct timeval tv;
 	const char *why = 0;
 	void *ctx, *ssl;
 
 	relay_detach(plain, sock);
-	ctx = tls_srvctx(cert, key, &why);
+	ctx = tls_certctx(1, cert, key, &why);
 	if (!ctx) {
 		lg(HIBR_LERR, "tls server: %s", why);
 		_exit(1);
 	}
+	if (ca && tls.ctx_loadv(ctx, ca, 0) != 1) {
+		lg(HIBR_LERR, "tls server: %s: cannot be read as certificates", ca);
+		_exit(1);
+	}
 	ssl = tls.new(ctx);
+	if (ca)
+		tls.set_verify(ssl, TLS_VERIFY_MUST, 0);
 	tls.set_fd(ssl, sock);
 	tv.tv_sec = HIBR_TLSHS;
 	tv.tv_usec = 0;
@@ -820,9 +892,18 @@ void tls_srelay(int plain, int sock, const char *cert, const char *key)
 	setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
 	if (tls.accept(ssl) != 1) {
 		why = tls.err_str && tls.err_get ? tls.err_str(tls.err_get()) : 0;
-		lg(HIBR_LDBG, "tls server handshake failed: %s",
+		lg(ca ? HIBR_LINF : HIBR_LDBG, "tls server handshake failed: %s",
 		   why && *why ? why : "handshake error");
 		_exit(1);
+	}
+	if (ca) {
+		str who;
+
+		s_init(&who);
+		tls_who(ssl, &who);
+		s_ch(&who, '\n');
+		hibr_wrall(plain, who.p, who.n);
+		s_free(&who);
 	}
 	tv.tv_sec = 0;
 	setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
@@ -833,11 +914,22 @@ void tls_srelay(int plain, int sock, const char *cert, const char *key)
 /* Pump plaintext between a socket pair and a TLS connection. */
 void tls_relay(int plain, int sock, const char *host)
 {
-	const char *ca = net_cafile();
+	const char *ca = net_cafile(), *key, *own = net_owncert(&key), *bad = 0;
 	void *ctx, *ssl;
 
 	relay_detach(plain, sock);
-	ctx = tls.ctx_new(tls.meth());
+	/* One that cannot be used ends it here, said: sent without it, the
+	   server's refusal would be the only thing to go by. */
+	if (own) {
+		ctx = tls_loadcert() == HIBR_OK ? tls_certctx(0, own, key, &bad) : 0;
+		if (!ctx) {
+			lg(HIBR_LERR, "HIBR_TLS_CERT: %s", bad ? bad :
+			   "libssl lacks what a client's certificate needs");
+			_exit(1);
+		}
+	} else {
+		ctx = tls.ctx_new(tls.meth());
+	}
 	if (!ctx)
 		_exit(1);
 	tls.ctx_paths(ctx);
@@ -977,8 +1069,9 @@ fail:
 #endif
 }
 
-/* Serve TLS on an accepted socket through a relay that belongs to init: the plain descriptor to use in its place, or -1 with *why set, the socket closed either way. */
-int hibr_tlsserve(int sock, const char *cert, const char *key, const char **why)
+/* Serve TLS on an accepted socket through a relay that belongs to init: the plain descriptor to use in its place, or -1 with *why set, the socket closed either way. With ca only a client whose certificate leads to it is served, and what the descriptor gives first is net_tlspeer's to read. */
+int net_tlsserve(int sock, const char *cert, const char *key, const char *ca,
+		 const char **why)
 {
 #ifdef HIBR_TLS
 	int sp[2];
@@ -1011,7 +1104,7 @@ int hibr_tlsserve(int sock, const char *cert, const char *key, const char **why)
 		if (p)
 			_exit(0);
 		fcntl(sock, F_SETFL, fcntl(sock, F_GETFL) & ~O_NONBLOCK);
-		tls_srelay(sp[1], sock, cert, key);
+		tls_srelay(sp[1], sock, cert, key, ca);
 		_exit(0);
 	}
 	close(sp[1]);
@@ -1022,14 +1115,37 @@ int hibr_tlsserve(int sock, const char *cert, const char *key, const char **why)
 #else
 	(void)cert;
 	(void)key;
+	(void)ca;
 	close(sock);
 	*why = "this hibr was built without TLS";
 	return -1;
 #endif
 }
 
-/* Check once, before serving, that a certificate and key load and match. */
-int net_srvcheck(const char *cert, const char *key)
+/* Serve TLS to any client, as a module may (hibr.h). */
+int hibr_tlsserve(int sock, const char *cert, const char *key, const char **why)
+{
+	return net_tlsserve(sock, cert, key, 0, why);
+}
+
+/* Wait for a relay that checks its client's certificate to say who that is, onto who, for as long as the handshake may take: 1, or 0 when it was refused. A byte at a time, since what follows the line is the client's. */
+int net_tlspeer(int fd, str *who)
+{
+	ssize_t n;
+	char c;
+
+	while ((n = read(fd, &c, 1)) == 1 || (n < 0 && errno == EINTR)) {
+		if (n < 0)
+			continue;
+		if (c == '\n')
+			return 1;
+		s_ch(who, c);
+	}
+	return 0;
+}
+
+/* Check once, before serving, that a certificate and key load and match, and that the authority clients must come from can be read. */
+int net_srvcheck(const char *cert, const char *key, const char *ca)
 {
 #ifdef HIBR_TLS
 	const char *why = 0;
@@ -1037,9 +1153,16 @@ int net_srvcheck(const char *cert, const char *key)
 
 	if (tls_loadsrv() != HIBR_OK)
 		return HIBR_FAIL;
-	ctx = tls_srvctx(cert, key, &why);
+	if (ca && tls_loadpeer() != HIBR_OK)
+		return HIBR_FAIL;
+	ctx = tls_certctx(1, cert, key, &why);
 	if (!ctx) {
 		lg(HIBR_LERR, "listen: %s (%s, %s)", why, cert, key);
+		return HIBR_FAIL;
+	}
+	if (ca && tls.ctx_loadv(ctx, ca, 0) != 1) {
+		lg(HIBR_LERR, "listen: %s: cannot be read as certificates", ca);
+		tls.ctx_free(ctx);
 		return HIBR_FAIL;
 	}
 	tls.ctx_free(ctx);
@@ -1047,6 +1170,7 @@ int net_srvcheck(const char *cert, const char *key)
 #else
 	(void)cert;
 	(void)key;
+	(void)ca;
 	lg(HIBR_LERR, "listen: this hibr was built without TLS");
 	return HIBR_FAIL;
 #endif
@@ -1494,6 +1618,20 @@ int net_lwait(int lfd)
 	return poll(&p, 1, -1) < 0 ? -1 : 0;
 }
 
+/* Hear from the relay whether a client was let in, and put who it is in REMOTE_CERT for the handler. */
+int net_lwho(sh *s, int fd)
+{
+	str who;
+	int ok;
+
+	s_init(&who);
+	ok = net_tlspeer(fd, &who);
+	if (ok)
+		hibr_set(s, "REMOTE_CERT", who.p ? who.p : "", 0);
+	s_free(&who);
+	return ok;
+}
+
 /* Serve connections, running a handler with the socket as stdin and stdout. */
 int b_listen(sh *s, int ac, char **av)
 {
@@ -1501,7 +1639,7 @@ int b_listen(sh *s, int ac, char **av)
 	socklen_t sl;
 	int i = 1, forky = 0, udp = 0, lim = 0, bnd = 0, lfd, cfd, served = 0;
 	int o0, o1;
-	char *peer, *cert = 0, *key = 0;
+	char *peer, *cert = 0, *key = 0, *ca = 0;
 	const char *why;
 	str cmd;
 	pid_t pid;
@@ -1524,13 +1662,19 @@ int b_listen(sh *s, int ac, char **av)
 		else if (!strcmp(av[i], "-s") && i + 2 < ac) {
 			cert = av[++i];
 			key = av[++i];
+		} else if (!strcmp(av[i], "-A") && i + 1 < ac) {
+			ca = av[++i];
 		} else {
 			lg(HIBR_LERR, "listen: %s: unknown option", av[i]);
 			return 2;
 		}
 	}
-	if (bnd && (forky || lim || cert)) {
-		lg(HIBR_LERR, "listen: -b only binds, so -f, -n and -s mean nothing");
+	if (bnd && (forky || lim || cert || ca)) {
+		lg(HIBR_LERR, "listen: -b only binds, so -f, -n, -s and -A mean nothing");
+		return 2;
+	}
+	if (ca && !cert) {
+		lg(HIBR_LERR, "listen: -A checks a TLS client's certificate, so it wants -s");
 		return 2;
 	}
 	if (cert && udp) {
@@ -1539,10 +1683,10 @@ int b_listen(sh *s, int ac, char **av)
 	}
 	if (ac - i < (bnd ? 1 : 2)) {
 		lg(HIBR_LERR, bnd ? "usage: listen -b port [var]"
-				  : "usage: listen [-f] [-n count] [-s cert key] port handler");
+				  : "usage: listen [-f] [-n count] [-s cert key [-A ca]] port handler");
 		return 2;
 	}
-	if (cert && net_srvcheck(cert, key) != HIBR_OK)
+	if (cert && net_srvcheck(cert, key, ca) != HIBR_OK)
 		return HIBR_FAIL;
 	lfd = strchr(av[i], '/') ? net_bindunix(av[i]) : net_bind(av[i], udp);
 	if (lfd < 0)
@@ -1586,12 +1730,17 @@ int b_listen(sh *s, int ac, char **av)
 		fcntl(cfd, F_SETFL, fcntl(cfd, F_GETFL) & ~O_NONBLOCK);
 		peer = net_who(cfd, (struct sockaddr *)&ss, sl);
 		if (cert) {
-			cfd = hibr_tlsserve(cfd, cert, key, &why);
+			cfd = net_tlsserve(cfd, cert, key, ca, &why);
 			if (cfd < 0) {
 				lg(HIBR_LERR, "listen: %s", why);
 				free(peer);
 				continue;
 			}
+		}
+		if (ca && !forky && !net_lwho(s, cfd)) {
+			close(cfd);
+			free(peer);
+			continue;
 		}
 		hibr_set(s, "REMOTE", peer, 0);
 		s_init(&cmd);
@@ -1619,6 +1768,11 @@ int b_listen(sh *s, int ac, char **av)
 				if (pid)
 					_exit(0);
 				close(lfd);
+				/* Asked here, in the connection's own
+				   child: one that is slow to say who it
+				   is holds up nobody else. */
+				if (ca && !net_lwho(s, cfd))
+					_exit(1);
 				dup2(cfd, 0);
 				dup2(cfd, 1);
 				close(cfd);
