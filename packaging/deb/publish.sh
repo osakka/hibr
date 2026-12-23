@@ -137,9 +137,9 @@ apt-ftparchive \
 	release "dists/$SUITE" > "dists/$SUITE/Release.new"
 mv "dists/$SUITE/Release.new" "dists/$SUITE/Release"
 rm -f "dists/$SUITE/Release.gpg" "dists/$SUITE/InRelease"
-gpg --batch --yes --local-user "$KEY" --armor --detach-sign \
+gpg --batch --yes --local-user "$KEY!" --armor --detach-sign \
 	-o "dists/$SUITE/Release.gpg" "dists/$SUITE/Release"
-gpg --batch --yes --local-user "$KEY" --clearsign \
+gpg --batch --yes --local-user "$KEY!" --clearsign \
 	-o "dists/$SUITE/InRelease" "dists/$SUITE/Release"
 gpg --export "$KEY" > hibr.gpg
 gpg --armor --export "$KEY" > hibr.asc

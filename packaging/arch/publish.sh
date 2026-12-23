@@ -36,7 +36,7 @@ REPO=${ARCH_REPO:-$HOME/hibr-arch}
 GNUPGHOME=${APT_GNUPGHOME:-$HOME/.local/share/hibr-apt/gnupg}
 export GNUPGHOME
 KEY=${APT_KEY:-A1E3CA788A8FB02052DA22B413035BE1B1674431}
-GPGKEY=$KEY
+GPGKEY=$KEY!
 export GPGKEY
 
 [ -d "$REPO/.git" ] || { echo "publish: $REPO is not a checkout" >&2; exit 1; }
@@ -52,13 +52,13 @@ for pkg in "$@"; do
 	cp "$pkg" "$d/"
 	f=$d/$(basename "$pkg")
 	rm -f "$f.sig"
-	gpg --batch --yes --local-user "$KEY" --detach-sign --no-armor -o "$f.sig" "$f"
+	gpg --batch --yes --local-user "$KEY!" --detach-sign --no-armor -o "$f.sig" "$f"
 	gpg --batch --verify "$f.sig" "$f" 2> /dev/null ||
 		{ echo "publish: $f.sig does not verify" >&2; exit 1; }
 	for l in hibr.db hibr.files; do
 		[ -f "$d/$l.tar.gz" ] && [ ! -L "$d/$l" ] && rm -f "$d/$l" "$d/$l.sig"
 	done
-	repo-add -q --sign --key "$KEY" "$d/hibr.db.tar.gz" "$f"
+	repo-add -q --sign --key "$KEY!" "$d/hibr.db.tar.gz" "$f"
 	for l in hibr.db hibr.files; do
 		rm -f "$d/$l" "$d/$l.sig"
 		cp "$d/$l.tar.gz" "$d/$l"

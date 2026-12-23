@@ -52,7 +52,7 @@ for rpm in "$@"; do
 	mkdir -p "$REPO/packages/$arch"
 	cp "$rpm" "$REPO/packages/$arch/"
 	f=$REPO/packages/$arch/$(basename "$rpm")
-	rpmsign --define "__gpg $(command -v gpg)" --define "_gpg_name $KEY" \
+	rpmsign --define "__gpg $(command -v gpg)" --define "_gpg_name $KEY!" \
 		--define "_gpg_path $GNUPGHOME" --addsign "$f" < /dev/null > /dev/null 2>&1
 	rpm --dbpath "$DB" -Kv "$f" | grep -q 'Signature, key ID.*: OK' ||
 		{ echo "publish: $f is not signed by $KEY" >&2; exit 1; }
@@ -66,7 +66,7 @@ for f in packages/*/*.rpm; do
 done | keep_prune
 createrepo_c -q --update --general-compress-type=gz .
 rm -f repodata/repomd.xml.asc
-gpg --batch --yes --local-user "$KEY" --armor --detach-sign \
+gpg --batch --yes --local-user "$KEY!" --armor --detach-sign \
 	-o repodata/repomd.xml.asc repodata/repomd.xml
 gpg --armor --export "$KEY" > hibr.asc
 cat > hibr.repo <<EOF
