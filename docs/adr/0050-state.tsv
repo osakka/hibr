@@ -233,6 +233,7 @@ DT_NATREMEMBER	2	0	wm/native.hibr	shared
 DT_NATX11	2	0	wm/native.hibr	shared
 DT_NETRULE	2	0	wm/settings.hibr	shared
 DT_NEWON	2	0	wm/settings.hibr	shared
+DT_NOSUPER	2	0	wm/settings.hibr	shared
 DT_NOTEAPP	2	0	wm/notify.hibr	shared
 DT_NOTECOLOUR	2	0	wm/notify.hibr	shared
 DT_NOTECOLOURS	2	0	wm/frame.hibr	shared
@@ -299,6 +300,7 @@ DT_SHOTLAST	2	0	wm/shot.hibr	shared
 DT_SLIDERSTYLE	2	0	wm/glyphs.hibr	shared
 DT_SLIDERSTYLES	2	0	wm/glyphs.hibr	local
 DT_STANDBYAUTO	2	0	wm/standby.hibr	shared
+DT_SUPERAS	2	0	wm/settings.hibr	shared
 DT_SWITCHER	2	0	wm/settings.hibr	shared
 DT_SWMS	2	0	wm/settings.hibr	shared
 DT_SWSKIP	2	0	wm/settings.hibr	shared
@@ -338,6 +340,7 @@ DTW_C	1	0	wm/winfacts.hibr	local
 DTW_H	1	0	wm/winfacts.hibr	local
 DTW_R	1	0	wm/winfacts.hibr	local
 DTW_W	1	0	wm/winfacts.hibr	local
+DT_DIMFILM	1	0	wm/settings.hibr	shared
 DT_FITLINES	1	0	widgets/textfit.hibr	local
 DT_IMEAT	1	0	wm/ime.hibr	local
 DT_KEYBASE	1	0	wm/loop.hibr	call
@@ -346,8 +349,6 @@ DT_KEYMODS	1	0	wm/loop.hibr	call
 DT_KEYPHASE	1	0	wm/loop.hibr	call
 DT_LCD	1	0	wm/settings.hibr	shared
 DT_LCDINK	1	0	wm/settings.hibr	shared
-DT_NOSUPER	1	0	wm/settings.hibr	shared
-DT_SUPERAS	1	0	wm/settings.hibr	shared
 FP	1	0	wm/filepick.hibr	shared
 HIBR_GLYPHS	1	0	wm/glyphs.hibr	local
 MB_CX	1	0	wm/menus.hibr	shared

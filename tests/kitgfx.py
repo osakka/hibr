@@ -355,6 +355,10 @@ FILM = pane2(40, 0) + "for ((i = 0; i < 14; i++)); do\nimg draw $([ $((i %% 2)) 
 sc = run(FILM + "console key 300\n")
 t = tints(sc)
 check("a picture that plays loses its tint", len(t) == 1 and gone(sc, t[0]), (t, sc.apc[-6:]))
+sc = run(FILM.replace('fade w1 40 "#000000"', 'fade w1 40 "#000000" playing') + "console key 300\n")
+t = tints(sc)
+check("asked for a film too, its tint stays while it plays, the one all along",
+      len(t) == 1 and not gone(sc, t[0]), (t, sc.apc[-6:]))
 SLOWED = "for ((i = 0; i < 8; i++)); do\nimg draw $([ $((i % 2)) = 0 ] && echo " + FLAT + " || echo " + GRAD + ") 1 1 4 8 -m pixels -p w1\nconsole flush\nconsole key 450\ndone\n"
 sc = run(FILM + SLOWED, settle=4.5)
 t = tints(sc)
@@ -1489,4 +1493,4 @@ check("a picture in a top pane moves with it as a placement, never deleted or se
       and not [a for a in deletes(sc) if "d=A" not in a], (places(sc), mv, deletes(sc)))
 shutil.rmtree(D, True)
 
-report(140)
+report(141)

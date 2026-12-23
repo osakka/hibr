@@ -128,6 +128,8 @@ struct cn_pane {
 	unsigned fto;
 	long long fsince, flast;
 	int fn, film, held;
+	/* Its film is tinted too (`console fade ... playing`). */
+	int fplay;
 };
 
 /* A pane marked `top` is above everything, whatever the stack says: a cell
@@ -346,7 +348,7 @@ unsigned cn_rgbof(unsigned v);
 unsigned cn_opaque(int row, int col, unsigned bg);
 void cn_darken1(int row, int col, int h, int w, int pct, int once, int half);
 unsigned cn_mix(unsigned a, unsigned b, int pct);
-int cn_fade(cn_pane *p, int pct, unsigned to);
+int cn_fade(cn_pane *p, int pct, unsigned to, int play);
 void cn_imgframes(unsigned id, int n);
 size_t cn_imgboxes(const char *pane, int **box);
 void cn_tintframe(const char *pane, int n);

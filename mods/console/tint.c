@@ -17,6 +17,7 @@
  * draws with no graphics card costs more than the frame (Blit measured 33 ms
  * become 58 at 1080p). Its tint goes on the frame that makes it one, and
  * comes back a second after the last, from inside the wait, waking nobody.
+ * Unless the fade was asked for `playing` too.
  *
  * Kitty graphics only: a sixel is paint in the cells.
  */
@@ -111,7 +112,7 @@ void cn_tintframe(const char *pane, int n)
 	if (p->fn < CN_FILMN || p->film)
 		return;
 	p->film = 1;
-	if (!p->fpct)
+	if (!p->fpct || p->fplay)
 		return;
 	s_init(&b);
 	for (i = 0; i < cn_tn;) {
@@ -194,9 +195,9 @@ size_t cn_tintdo(str *b)
 		if (p->fpct <= 0)
 			continue;
 		n = cn_imgboxes(p->nm, &box);
-		if (n && p->film && !now)
+		if (n && p->film && !p->fplay && !now)
 			now = cn_tms();
-		if (n && p->film && cn_tplays(p, now))
+		if (n && p->film && !p->fplay && cn_tplays(p, now))
 			p->held = 1;
 		for (k = 0; k < n && !p->held; k++)
 			cn_tput(b, p, k, box + k * 4,

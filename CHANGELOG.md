@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.99.615
+
+**A playing video can dim too** (the owner): Control Panel > Windows > Dim
+Playing Video, off by default, since a video left playing in another window
+is one being watched. On, it dims with its window as a still picture does.
+What kept it out was the cost where the terminal draws with no graphics card;
+Blit 0.3.150 brought a tint over half the screen from 25 ms to 3 at 1080p and
+from 100 to 27 at 4K. `console fade PANE PCT COLOUR playing` is the console's
+side of it.
+
 ## 0.99.614
 
 **A dimmed window's pictures dim with it** (the owner): a web page, a

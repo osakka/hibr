@@ -13,7 +13,7 @@
 strict
 
 
-app windows "The Control Panel pane for how a window looks and where it opens" 1.11.7
+app windows "The Control Panel pane for how a window looks and where it opens" 1.11.8
 command -v cp_pane > /dev/null && cp_pane windows "Windows" "▭"
 
 fn cp_set_frame(int? id = "", value = "") { dt_set DT_FRAME "$value"; }
@@ -71,6 +71,10 @@ fn windows_rows(int w) {
 	CP[$w][$n]["min"]=0; CP[$w][$n]["max"]=60
 	CP[$w][$n]["after"]="(${DT_DIMWIN:-0}%)"
 	CP[$w][$n]["key"]=dimwin; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Dim Playing Video"
+	CP[$w][$n]["wtype"]=bool
+	CP[$w][$n]["val"]=off; [ "${DT_DIMFILM:-0}" = 1 ] && CP[$w][$n]["val"]=on
+	CP[$w][$n]["key"]=DT_DIMFILM; n=$((n + 1))
 	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Placement"; CP[$w][$n]["key"]=place
 	cp_choice "$w" "$n" "$DT_PLACE" cp_set_place "${DT_PLACES[@]}"
 	n=$((n + 1))
@@ -182,6 +186,7 @@ fn windows_do(int w, k, int dir) {
 	local v
 
 	case $k in
+	DT_DIMFILM) cp_toggle DT_DIMFILM ;;
 	DT_NATIVE) cp_toggle DT_NATIVE ;;
 	DT_NATX11) cp_toggle DT_NATX11 ;;
 	DT_NATREMEMBER) cp_toggle DT_NATREMEMBER ;;

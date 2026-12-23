@@ -1033,7 +1033,7 @@ int m_console(sh *s, int ac, char **av)
 		if (!cn_need())
 			return HIBR_FAIL;
 		if (ac < 5) {
-			lg(HIBR_LERR, "usage: console fade pane pct colour");
+			lg(HIBR_LERR, "usage: console fade pane pct colour [playing]");
 			return 2;
 		}
 		if (!(p = cn_pfind(av[2]))) {
@@ -1044,8 +1044,12 @@ int m_console(sh *s, int ac, char **av)
 			lg(HIBR_LERR, "console fade: %s: not a colour", av[4]);
 			return HIBR_FAIL;
 		}
+		if (ac > 5 && strcmp(av[5], "playing")) {
+			lg(HIBR_LERR, "console fade: %s: only `playing` goes there", av[5]);
+			return 2;
+		}
 		pct = atoi(av[3]);
-		cn_fade(p, pct > 100 ? 100 : pct, to);
+		cn_fade(p, pct > 100 ? 100 : pct, to, ac > 5);
 		return HIBR_OK;
 	}
 	/* console iconpen colour|auto|black|white: how Blit draws its colour

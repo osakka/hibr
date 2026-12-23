@@ -425,6 +425,7 @@ Dialog Buttons
 Did again
 Digits
 Dim Other Windows
+Dim Playing Video
 Directory
 Discard
 Discard this message?

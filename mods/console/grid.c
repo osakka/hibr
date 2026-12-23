@@ -880,7 +880,7 @@ static unsigned cn_fade1(unsigned v, unsigned deflt, unsigned to, int pct)
    that is not the pane's to fade: only what is drawn in it is. A cell already faded
    is left as it is (CN_FADED), so this runs after a window is drawn, whole
    or in part, and costs what that drew. How many cells it faded. */
-int cn_fade(cn_pane *p, int pct, unsigned to)
+int cn_fade(cn_pane *p, int pct, unsigned to, int play)
 {
 	size_t i, at = cn_panes.n;
 	int r, c, n = 0, over, thru;
@@ -888,9 +888,10 @@ int cn_fade(cn_pane *p, int pct, unsigned to)
 
 	if (to & DP_PAL)
 		to = DP_RGB | cn_rgbof(to);
-	if (p->fpct != pct || p->fto != to) {
+	if (p->fpct != pct || p->fto != to || p->fplay != play) {
 		p->fpct = pct;
 		p->fto = to;
+		p->fplay = play;
 		cn_wrote++;
 	}
 	if (pct <= 0 || cn_fitq() != HIBR_OK)
