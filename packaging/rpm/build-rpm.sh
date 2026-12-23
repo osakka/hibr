@@ -74,6 +74,7 @@ Recommends:     /usr/bin/pkexec
 Recommends:     libdbus-1.so.3()(64bit)
 Conflicts:      pleaser
 Suggests:       libssl.so.3()(64bit)
+Suggests:       libssl.so.4()(64bit)
 Suggests:       libargon2.so.1()(64bit)
 Suggests:       libpoppler-glib.so.8()(64bit)
 Suggests:       libldap.so.2()(64bit)

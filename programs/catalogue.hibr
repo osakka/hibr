@@ -262,20 +262,20 @@ declare -gA CAT_KEXT=(
 )
 # A glyph set's four parts, by the names Blit reads them by.
 CAT_GLPARTS=(glyphs.manifest glyphs.sig font licence)
-# What signs the catalogue. The apt repository's own key: one key for the
-# two things this project publishes, rather than a second to lose. The
-# *fingerprint* is the check and the keyring is only where to look -- a
-# swapped keyring verifies nothing unless it holds a key with these forty
-# characters, which is the point of pinning one.
+# What signs the catalogue: the keys in the keyring hibr ships
+# (`cat_keyring`), the ones its packages are signed by, and no other. That
+# file is the one place a key is named, so one added or taken out there is
+# added or taken out here.
 #
-# HIBR_APPS_KEYFP names a different one, because a catalogue is a folder
-# anybody may copy and serve (`catalogue index URL`) and somebody running their
-# own signs it with their own key. That is a real need and not only a
+# HIBR_APPS_KEYFP narrows it to one fingerprint, because a catalogue is a
+# folder anybody may copy and serve (`catalogue index URL`) and somebody
+# running their own signs it with their own key, in a keyring of their own. That is a real need and not only a
 # test hook, and it is not a hole in the model: what this defends against
 # is **a catalogue or a mirror that has been changed**, not an attacker
 # who can already set your environment -- one who can do that can put
 # their own `gpg` on your PATH, or their own `apps` for that matter.
-CAT_KEYFP=${HIBR_APPS_KEYFP:-A1E3CA788A8FB02052DA22B413035BE1B1674431}
+CAT_KEYFP=${HIBR_APPS_KEYFP-}
+CAT_SIGFP=
 CAT_SIGOK=
 CAT_SIGWHY=
 CAT_SIGSAID=
@@ -448,21 +448,25 @@ fn cat_keyring() {
 	return 1
 }
 
-# Whether the index this is about to read was signed by the key pinned
-# above. Three outcomes, not two, and the third is the one that matters:
-# **verified**, **not signed by that key**, and **nothing here can tell**
+# Whether the index this is about to read was signed by a key hibr
+# ships. Three outcomes, not two, and the third is the one that matters:
+# **verified**, **not signed by one of them**, and **nothing here can tell**
 # -- a host with no gpg. The last two are the same answer for a module
 # (refuse) and the same answer for a script (say so once and go on), but
 # they are different sentences, and a person debugging one wants to know
 # which it was.
 #
-# The fingerprint is the check. gpg's own exit status says "a good
-# signature by somebody in this keyring", which is a different question,
-# so the status line is read and VALIDSIG's own fingerprint is compared --
-# first field, and the last, which is the primary key when the signature
-# was made by a subkey.
+# gpg is given a home of its own, empty, for this one question. In the
+# person's own it may be told to keep its keys in keyboxd, which a home
+# made since GnuPG 2.4.1 is, and then it ignores --keyring altogether: it
+# finds none of hibr's keys and answers from the person's own. In an empty
+# one the keyring is all it can answer from.
+#
+# VALIDSIG names the key, the primary one in its last field; it is said of
+# a revoked key's signature as well, after REVKEYSIG where a good one has
+# GOODSIG, and one of those is no signature.
 fn cat_verify() {
-	local kr out tag word fp rest
+	local kr out tag word fp rest home revoked=""
 
 	[ -n "$CAT_SIGOK" ] && return 0
 	CAT_SIGOK=0
@@ -482,19 +486,32 @@ fn cat_verify() {
 		CAT_SIGWHY="hibr's own copy of the catalogue key is not installed"
 		return 0
 	fi
-	out=$(command gpg --batch --no-default-keyring --keyring "$kr" \
-		--status-fd 1 --verify "$CAT_SIG" "$CAT_INDEX" 2> /dev/null)
+	if ! home=$(command mktemp -d 2> /dev/null); then
+		CAT_SIGWHY="there is no room for a temporary folder to check it in"
+		return 0
+	fi
+	out=$(GNUPGHOME=$home command gpg --batch --no-default-keyring \
+		--keyring "$kr" --status-fd 1 --verify "$CAT_SIG" \
+		"$CAT_INDEX" 2> /dev/null)
+	rm -rf -- "$home"
 	while read -r tag word fp rest; do
 		[ "$tag" = "[GNUPG:]" ] || continue
+		[ "$word" = REVKEYSIG ] && revoked=1
 		[ "$word" = VALIDSIG ] || continue
-		if [ "$fp" = "$CAT_KEYFP" ] || [ "${rest##* }" = "$CAT_KEYFP" ]; then
+		if [ -n "$revoked" ]; then
+			CAT_SIGWHY="it is signed by $fp, a key that has been revoked"
+			return 0
+		fi
+		if [ -z "$CAT_KEYFP" ] || [ "$fp" = "$CAT_KEYFP" ] ||
+			[ "${rest##* }" = "$CAT_KEYFP" ]; then
 			CAT_SIGOK=1
+			CAT_SIGFP=${rest##* }
 			return 0
 		fi
 		CAT_SIGWHY="it is signed by $fp, not by $CAT_KEYFP"
 		return 0
 	done <<< "$out"
-	CAT_SIGWHY="the signature does not check out against $CAT_KEYFP"
+	CAT_SIGWHY="the signature does not check out against ${CAT_KEYFP:-the keys hibr ships}"
 	return 0
 }
 
@@ -2120,7 +2137,7 @@ fn cat_info(want, int j = 0) {
 	printf 'index     %s\n' "$u"
 	cat_verify
 	if [ "$CAT_SIGOK" = 1 ]; then
-		printf 'signed    yes, by %s\n' "$CAT_KEYFP"
+		printf 'signed    yes, by %s\n' "$CAT_SIGFP"
 	else
 		printf 'signed    no -- %s\n' "$CAT_SIGWHY"
 	fi

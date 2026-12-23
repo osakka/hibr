@@ -114,7 +114,8 @@ int tls_load(void)
 		"/usr/local/opt/openssl@3/lib/libssl.3.dylib", 0
 	};
 #else
-	const char *names[] = { "libssl.so.3", "libssl.so.1.1", "libssl.so", 0 };
+	const char *names[] = { "libssl.so.3", "libssl.so.4", "libssl.so.1.1",
+		"libssl.so", 0 };
 #endif
 	int i;
 

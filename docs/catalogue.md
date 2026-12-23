@@ -270,16 +270,16 @@ is the same case — scripts unaffected, modules refused.
 
 `--verified` makes the module's rule the rule for every kind: an index
 this cannot verify -- no `gpg`, no signature, one that does not check out,
-or one by a key other than the pinned one -- ends the run before a word of
+one by a key hibr does not ship, or by one that was revoked -- ends the run before a word of
 it is read, script or module, install or update. It is a flag on the
 command and deliberately not a setting: a setting in a file you can write
 is off wherever the file is missing, which is the wrong way round for a
 build that must never install something unverified.
 
-`HIBR_APPS_KEYFP` pins a different fingerprint, for somebody serving a
-catalogue of their own; the keyring `catalogue` reads is
-`$PREFIX/share/hibr/keyring.gpg`, installed beside the shell, and
-`HIBR_APPS_KEYRING` points elsewhere.
+The keys trusted are the ones in `$PREFIX/share/hibr/keyring.gpg`,
+installed beside the shell, and no others: your own `gpg` keys and settings
+play no part. For a catalogue of your own, `HIBR_APPS_KEYRING` points at
+another keyring, and `HIBR_APPS_KEYFP` takes one fingerprint in it alone.
 
 ### A copy of the catalogue, with no network
 

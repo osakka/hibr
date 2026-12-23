@@ -16,6 +16,19 @@ Tried on Debian 12 and 13, Arch, Fedora, and EL8 and EL9.
 hibr-distributor's builder runs: `packaging/build deb|rpm|arch OUT`. Tried
 with that builder, with no network, for Debian 12, Debian 13 and Arch.
 
+**https works on Fedora 45.** It ships OpenSSL 4, and hibr looked for 1.1
+and 3 only, so there was no catalogue, no fetch and no `/dev/tls` there.
+Tried on a clean Fedora 45: the catalogue, an install from it, and a server
+that asks for a client's certificate.
+
+**The catalogue trusts the keys hibr ships, and its check no longer depends
+on your own gpg.** The key was named in the program as well as in the
+keyring; the keyring is the one place now, so a second key needs nothing
+else. And in a gpg home made since GnuPG 2.4.1, as on Fedora and Arch, gpg
+keeps its keys in keyboxd and ignores the keyring it is given: the catalogue
+read as unsigned there, and modules were refused. It is asked in an empty
+home of its own. A signature by a key that was revoked is refused.
+
 **The documentation's servers choose a port no outgoing connection has.** The
 examples took one from 20000 to 39999, and from 32768 up the system gives
 them to whoever connects, so now and then the server could not start and the

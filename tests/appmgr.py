@@ -1381,6 +1381,44 @@ try:
         check("a signature by a key this does not pin is not a signature",
               rc != 0 and "cannot verify" in err, (rc, err))
 
+        # The keyring is the one place a key is named: any key in it signs.
+        rc, out, err = apps("install", "mods/greet",
+                            env=dict(E221, HIBR_APPS_KEYRING=KR,
+                                     XDG_DATA_HOME=os.path.join(HOME, "dkr")))
+        check("a key in the shipped keyring signs without being named",
+              rc == 0, (rc, out, err))
+        # A gpg home made since 2.4.1 keeps its keys in keyboxd, and gpg
+        # then ignores the keyring it is given.
+        KBX = os.path.join(D, "kbx")
+        os.makedirs(KBX, mode=0o700, exist_ok=True)
+        with open(os.path.join(KBX, "common.conf"), "w") as f:
+            f.write("use-keyboxd\n")
+        rc, out, err = apps("install", "mods/greet",
+                            env=dict(E221S, GNUPGHOME=KBX,
+                                     XDG_DATA_HOME=os.path.join(HOME, "dkbx")))
+        check("a person's own gpg settings play no part in the check",
+              rc == 0, (rc, out, err))
+        # The key withdrawn: its signatures are none, though gpg goes on
+        # saying VALIDSIG of them.
+        REV = os.path.join(GH, "openpgp-revocs.d", FP + ".rev")
+        GR = os.path.join(D, "rev")
+        os.makedirs(GR, mode=0o700, exist_ok=True)
+        KRR = os.path.join(D, "revoked.gpg")
+        for d in (open(KR, "rb").read(),
+                  open(REV, "rb").read().replace(b":-----", b"-----")):
+            subprocess.run([GPG, "--batch", "--import"], input=d,
+                           env=dict(os.environ, GNUPGHOME=GR),
+                           capture_output=True)
+        with open(KRR, "wb") as f:
+            f.write(subprocess.run([GPG, "--batch", "--export", FP],
+                                   env=dict(os.environ, GNUPGHOME=GR),
+                                   capture_output=True).stdout)
+        rc, out, err = apps("install", "mods/greet",
+                            env=dict(E221S, HIBR_APPS_KEYRING=KRR,
+                                     XDG_DATA_HOME=os.path.join(HOME, "drev")))
+        check("a signature by a key that was revoked is not a signature",
+              rc != 0 and "revoked" in " ".join(err.split()), (rc, err))
+
         # What an app declares it needs is fetched before the app, so the
         # app is never on disk in a state where its first `need` fails.
         # The index field has been read since `apps` was written and
@@ -2220,4 +2258,4 @@ finally:
     srv.wait()
     shutil.rmtree(D, True)
 
-report(182)
+report(185)
