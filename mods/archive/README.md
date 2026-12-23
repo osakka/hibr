@@ -1,6 +1,6 @@
-# archive — a tarball, a zip or a disc image as a folder
+# archive — a tarball, a package, a zip or a disc image as a folder
 
-Open a `.tar`, a `.tar.gz`, a zip or a disc image (ISO 9660, or a CUE
+Open a `.tar`, a `.tar.gz`, an `ar` archive (what a `.deb` is), a zip or a disc image (ISO 9660, or a CUE
 sheet and its BIN) and walk it as though it were a folder (Gitea #102,
 #488). What `archivemount` does with FUSE, without a kernel mount, because
 the shell already has the one mechanism it needs: a module can register a
@@ -24,12 +24,24 @@ archive create [-z] OUT [-C DIR] PATH...
 ```
 
 What FILE is is decided from its bytes, never from its name, in this
-order: gzip (a tar inside it), a zip (`PK` and a local header or an empty
+order: gzip (a tar inside it), an `ar` archive (`!<arch>` and a newline), a
+zip (`PK` and a local header or an empty
 archive's end record at the start), a tar (a first header whose checksum
 adds up), a raw disc image (a CD sector's sync pattern at the start), an
 ISO 9660 image (`CD001` at sector 16), a CUE sheet (text with a `FILE` and
 a `TRACK` line), and anything else is read as a tar, which says when it is
-not one. A zip and a disc image are read only; `create` writes tar.
+not one. An `ar` archive, a zip and a disc image are read only; `create` writes tar.
+
+FILE may be a member of an archive that is open already, named as anywhere
+else: a package's control file is
+
+```text
+archive open d demo.deb
+archive open c /dev/archive/d/control.tar.gz
+read -r first < /dev/archive/c/control
+```
+
+The outer one may be closed once the inner is open.
 
 A line is `kind TAB size TAB mtime TAB name`, the shape `dav ls` already
 has: `f`, `d` or `l`. With `:=`, `ls` fills a map per entry (`kind`, `size`,

@@ -206,7 +206,7 @@ fi
 EOF
 chmod 755 "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/postrm"
 
-fakeroot dpkg-deb --build --root-owner-group "$STAGE" "$OUT/$PKG.deb" > /dev/null
+fakeroot dpkg-deb --build --root-owner-group --no-uniform-compression -Zxz "$STAGE" "$OUT/$PKG.deb" > /dev/null
 rm -rf "$STAGE"
 echo "== $OUT/$PKG.deb"
 
@@ -237,7 +237,7 @@ Description: headers, shared sources and test harness for hibr modules
  the shared module sources in mods/, tests/screen.py, and build/hibr and
  build/mods pointing at the installed shell and modules.
 EOF
-fakeroot dpkg-deb --build --root-owner-group "$DEVSTAGE" "$OUT/$DEVPKG.deb" > /dev/null
+fakeroot dpkg-deb --build --root-owner-group --no-uniform-compression -Zxz "$DEVSTAGE" "$OUT/$DEVPKG.deb" > /dev/null
 rm -rf "$DEVSTAGE"
 echo "== $OUT/$DEVPKG.deb"
 

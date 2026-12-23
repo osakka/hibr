@@ -14,7 +14,7 @@
  *   archive extract NAME DEST [PATH]   write it into a folder, every name checked first
  *   archive create [-z] OUT [-C DIR] PATH...   write a new tar
  *
- * .tar and .tar.gz, zip, and ISO 9660 disc images directly, as raw sectors
+ * .tar and .tar.gz, ar (a .deb), zip, and ISO 9660 disc images directly, as raw sectors
  * or through a CUE sheet, each known by its bytes. A compressed tar is
  * expanded once, at open, into a file of its own that nothing else can see;
  * a zip member is inflated when it is read; everything else is read where it
@@ -44,6 +44,11 @@
    the machine's memory. Raise it with ARCHIVE_MAX. */
 #ifndef ARC_MAXGZ
 #define ARC_MAXGZ (512ull * 1024 * 1024)
+#endif
+
+/* The longest name, or table of long names, an ar archive may hold. */
+#ifndef ARC_MAXNAMES
+#define ARC_MAXNAMES (1 << 20)
 #endif
 
 /* What an ISO 9660 volume descriptor says after its type byte. */
@@ -85,6 +90,24 @@ struct arcf {
 };
 
 static vec arc_list;
+
+int arc_scheme(sh *s, const char *rest);
+
+/* A decimal field, blanks after it; -1 when it is not one. */
+long long arc_dec(const char *p, size_t n)
+{
+	long long v = 0;
+	size_t i;
+
+	for (i = 0; i < n && p[i] >= '0' && p[i] <= '9'; i++)
+		v = v * 10 + (p[i] - '0');
+	if (!i)
+		return -1;
+	for (; i < n; i++)
+		if (p[i] != ' ')
+			return -1;
+	return v;
+}
 
 /* An octal field, which tar writes space or NUL padded, and GNU sometimes
    writes as base 256 with the top bit set. */
@@ -166,12 +189,6 @@ arcf *arc_find(const char *nm)
 			return a;
 	}
 	return 0;
-}
-
-/* Read the whole of a file. */
-int arc_slurp(const char *path, str *o)
-{
-	return hibr_slurp(path, o) == 0;
 }
 
 /* A path with the leading ./ and any trailing / taken off, so what a person
@@ -1330,11 +1347,17 @@ int arc_cue(arcf *a, const char *t, size_t n)
 int arc_gunzip(arcf *a)
 {
 	str raw, out;
+	ssize_t k;
 	int ok;
 
 	s_init(&raw);
 	s_init(&out);
-	if (!arc_slurp(a->path, &raw)) {
+	/* Off the descriptor, not the path: what is opened may be a member of
+	   another archive, whose path only this module knows. */
+	s_grow(&raw, (size_t)a->len);
+	while ((k = arc_pread(a, raw.p + raw.n, (size_t)a->len - raw.n, (long long)raw.n)) > 0)
+		raw.n += (size_t)k;
+	if ((long long)raw.n != a->len) {
 		lg(HIBR_LERR, "archive open: %s: cannot be read", a->path);
 		s_free(&raw);
 		return 0;
@@ -1360,7 +1383,98 @@ int arc_gunzip(arcf *a)
 	return 1;
 }
 
-/* Decide what an archive is from its bytes, never its name, and read its index: gzip (a tar inside), a zip, a tar, a raw disc image, an ISO 9660 image, a CUE sheet, and anything else as a tar, which says when it is not one. */
+/* Index an ar archive, which is what a .deb is: a 60-byte text header before each member, padded to an even offset. A name is in the header (GNU ends it with a slash), in the archive's own table of long ones ("//", asked for as "/OFFSET"), or before the member's bytes (BSD's "#1/LENGTH"). A library's symbol tables are not members. */
+int arc_ar(arcf *a)
+{
+	/* Sized by the format: an ar member's header is 60 bytes. */
+	char h[60];
+	long long off = 8, size, at;
+	str names, nm;
+	size_t n;
+	arcm *m;
+
+	s_init(&names);
+	s_init(&nm);
+	while (off < a->len) {
+		if (arc_pread(a, h, sizeof h, off) != (ssize_t)sizeof h || h[58] != '`' || h[59] != '\n') {
+			lg(HIBR_LERR, "archive open: %s: an ar header is damaged at %lld", a->path, off);
+			goto bad;
+		}
+		off += (long long)sizeof h;
+		size = arc_dec(h + 48, 10);
+		if (size < 0 || size > a->len - off) {
+			lg(HIBR_LERR, "archive open: %s: a member of the ar archive ends early", a->path);
+			goto bad;
+		}
+		at = off;
+		off += size + (size & 1);
+		for (n = 16; n && h[n - 1] == ' '; n--)
+			;
+		nm.n = 0;
+		if (n == 2 && h[0] == '/' && h[1] == '/') {
+			if (size > ARC_MAXNAMES)
+				goto damaged;
+			names.n = 0;
+			s_grow(&names, (size_t)size);
+			if (arc_pread(a, names.p, (size_t)size, at) != (ssize_t)size)
+				goto damaged;
+			names.n = (size_t)size;
+			continue;
+		}
+		if ((n == 1 && h[0] == '/') || (n == 7 && !memcmp(h, "/SYM64/", 7)))
+			continue;
+		if (h[0] == '/') {
+			long long i = arc_dec(h + 1, 15);
+
+			if (i < 0 || i >= (long long)names.n)
+				goto damaged;
+			for (n = (size_t)i; n < names.n && names.p[n] != '\n' && names.p[n]; n++)
+				;
+			s_add(&nm, names.p + i, n - (size_t)i);
+		} else if (n > 3 && !memcmp(h, "#1/", 3)) {
+			long long l = arc_dec(h + 3, 13);
+
+			if (l < 1 || l > size || l > ARC_MAXNAMES)
+				goto damaged;
+			s_grow(&nm, (size_t)l);
+			if (arc_pread(a, nm.p, (size_t)l, at) != (ssize_t)l)
+				goto damaged;
+			nm.n = strnlen(nm.p, (size_t)l);
+			at += l;
+			size -= l;
+		} else {
+			s_add(&nm, h, n);
+		}
+		if (nm.n && nm.p[nm.n - 1] == '/')
+			nm.n--;
+		if (!nm.n)
+			goto damaged;
+		nm.p[nm.n] = 0;
+		if (!strncmp(nm.p, "__.SYMDEF", 9))
+			continue;
+		m = xm(sizeof *m);
+		memset(m, 0, sizeof *m);
+		m->name = xs(nm.p);
+		m->size = size;
+		m->off = at;
+		m->mtime = arc_dec(h + 16, 12) < 0 ? 0 : arc_dec(h + 16, 12);
+		m->mode = (unsigned)arc_num(h + 40, 8) & 07777;
+		m->kind = 'f';
+		v_add(&a->mem, m);
+	}
+	s_free(&names);
+	s_free(&nm);
+	lg(HIBR_LDBG, "archive: %s: an ar archive of %zu members", a->path, a->mem.n);
+	return 1;
+damaged:
+	lg(HIBR_LERR, "archive open: %s: a member of the ar archive has no name that can be read", a->path);
+bad:
+	s_free(&names);
+	s_free(&nm);
+	return 0;
+}
+
+/* Decide what an archive is from its bytes, never its name, and read its index: gzip (a tar inside), an ar archive, a zip, a tar, a raw disc image, an ISO 9660 image, a CUE sheet, and anything else as a tar, which says when it is not one. */
 int arc_sniff(arcf *a)
 {
 	/* Sized by the format: a tar header is one 512-byte block. */
@@ -1370,6 +1484,8 @@ int arc_sniff(arcf *a)
 
 	if (k >= 2 && h[0] == 0x1f && h[1] == 0x8b)
 		return arc_gunzip(a) && arc_index(a);
+	if (k >= 8 && !memcmp(h, "!<arch>\n", 8))
+		return arc_ar(a);
 	if (k >= 4 && h[0] == 'P' && h[1] == 'K' && ((h[2] == 3 && h[3] == 4) || (h[2] == 5 && h[3] == 6)))
 		return arc_zip(a);
 	if (k == 512 && !arc_zero(h) && arc_sum(h) == (unsigned)arc_num((const char *)h + 148, 8))
@@ -1399,7 +1515,7 @@ int arc_sniff(arcf *a)
 	return arc_index(a);
 }
 
-/* Open an archive under a name. */
+/* Open an archive under a name. FILE may be a member of one open already, a .deb's control.tar.gz say, named as anywhere else a filename goes. */
 int arc_openarch(sh *s, const char *nm, const char *path)
 {
 	arcf *a;
@@ -1411,7 +1527,7 @@ int arc_openarch(sh *s, const char *nm, const char *path)
 		lg(HIBR_LERR, "archive open: %s is open already", nm);
 		return HIBR_FAIL;
 	}
-	fd = open(path, O_RDONLY);
+	fd = strncmp(path, "/dev/archive/", 13) ? open(path, O_RDONLY) : arc_scheme(s, path + 13);
 	if (fd < 0 || fstat(fd, &st) != 0) {
 		lg(HIBR_LERR, "archive open: %s: cannot be read", path);
 		if (fd >= 0)

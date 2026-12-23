@@ -1,0 +1,49 @@
+0
+--- demo.deb
+open 0
+f	1700000000	debian-binary
+f	1700000000	control.tar.gz
+f	1700000000	data.tar.xz
+--- gnu.a
+open 0
+f	1700000000	a-name-longer-than-sixteen.o
+f	1700000000	another-quite-long-name.o
+f	1700000000	short.o
+--- bsd.a
+open 0
+f	1700000000	a bsd name.o
+--- empty.a
+open 0
+--- a member's bytes
+one
+two
+bytes
+--- an archive in an archive
+open 0
+Package is demo
+Version is 1.2-3
+Architecture is amd64
+its outer one closed: 1
+--- extract
+extract 0
+same
+a name that climbs: 1
+out:
+control.tar.gz
+data.tar.xz
+debian-binary
+--- damaged
+hibr: archive open: short.a: a member of the ar archive ends early
+short.a 1
+hibr: archive open: cut.a: an ar header is damaged at 8
+cut.a 1
+hibr: archive open: end.a: an ar header is damaged at 8
+end.a 1
+hibr: archive open: off.a: a member of the ar archive has no name that can be read
+off.a 1
+hibr: archive open: noname.a: a member of the ar archive has no name that can be read
+noname.a 1
+hibr: archive open: neg.a: a member of the ar archive ends early
+neg.a 1
+hibr: archive open: bsdlong.a: a member of the ar archive has no name that can be read
+bsdlong.a 1

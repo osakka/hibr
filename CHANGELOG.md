@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.99.618
+
+**A `.deb` can be opened** (Gitea #739, for hibr-distributor): `archive open`
+reads an `ar` archive, which is what a package and a static library are, told
+by its bytes, with GNU's and BSD's ways of writing a long name. And FILE may
+be a member of an archive open already -- `archive open c
+/dev/archive/d/control.tar.gz` -- so a package's control file is two opens
+away with no other program. Compressed with xz a member can be listed and
+taken out, not opened: `dpkg-deb --no-uniform-compression -Zxz` leaves the
+control part gzip, and hibr's own packages are built so from here.
+
 ## 0.99.617
 
 **The first settings search no longer holds the desktop.** It starts a
