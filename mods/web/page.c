@@ -467,6 +467,7 @@ void wb_hidetext(wb_tab *t, int on)
 	str o;
 
 	s_init(&o);
+	t->veil = on;
 	wb_eval(t, wb_hidejs(on), &o);
 	s_free(&o);
 }
@@ -868,6 +869,32 @@ void wb_aclear(wb_tab *t)
 	t->ax = t->as = 0;
 }
 
+/* Ask for the page's text to be hidden, or shown again, and its answer
+   waited for by nothing: the id, or 0. */
+int wb_veilreq(wb_tab *t, int on)
+{
+	str p;
+	int id;
+
+	s_init(&p);
+	s_cat(&p, "{\"expression\":");
+	jv_quote(&p, wb_hidejs(on));
+	s_cat(&p, ",\"returnByValue\":true}");
+	id = wb_req("Runtime.evaluate", p.p, t->session);
+	s_free(&p);
+	if (id)
+		t->veil = on;
+	return id;
+}
+
+/* Show a page's text again if it was hidden, whatever way of drawing it has
+   come to since. */
+void wb_unveil(wb_tab *t)
+{
+	if (t->veil && wb_evalsend(t, wb_hidejs(0)) == HIBR_OK)
+		t->veil = 0;
+}
+
 /* Send what an async render asks the page for, in turn: the screenshot
    at the scroll position the reading found, once the text is hidden. The
    page runs a session's messages in order, but the screenshot is the
@@ -886,15 +913,26 @@ void wb_ashoot(wb_tab *t)
 }
 
 /* Move an async render on with what has come in: the reading's reply
-   hides the text (cells) or asks for the screenshot (pixels), the hide's
+   hides the text (cells) or asks for the screenshot (pixels, its text shown
+   first where an earlier render left it hidden), the hide's
    asks for the screenshot, and the screenshot's makes the pair fresh and
    shows the text again. A request out longer than WB_WAITMS is the
    browser not answering. Whether the tab is fresh. */
 int wb_aprog(wb_tab *t)
 {
 	jv *r;
-	str p;
 
+	/* Begun for the other way of drawing (`web mode` since): its picture
+	   would be of another size, or with its text hidden in a page nothing
+	   is drawn over -- which then stayed hidden, every picture after
+	   without a word in it, since what showed the text again asked how
+	   the page is drawn now. */
+	if ((t->aid || t->hid || t->sid || t->fresh) && t->apix != t->pixels) {
+		wb_unveil(t);
+		wb_aclear(t);
+		t->dirty = 1;
+		return 0;
+	}
 	if (t->aid && (r = wb_reply(t->aid))) {
 		t->aid = 0;
 		wb.stuck = 0;
@@ -905,15 +943,10 @@ int wb_aprog(wb_tab *t)
 		}
 		t->sx = (long)jv_num(jv_get(t->ax, "sx"));
 		t->sy = (long)jv_num(jv_get(t->ax, "sy"));
-		if (t->pixels)
+		if (t->pixels && !t->veil)
 			wb_ashoot(t);
 		else {
-			s_init(&p);
-			s_cat(&p, "{\"expression\":");
-			jv_quote(&p, wb_hidejs(1));
-			s_cat(&p, ",\"returnByValue\":true}");
-			t->hid = wb_req("Runtime.evaluate", p.p, t->session);
-			s_free(&p);
+			t->hid = wb_veilreq(t, !t->pixels);
 			t->asent = wb_ms();
 			t->hushto = t->asent + 200;
 		}
@@ -928,7 +961,7 @@ int wb_aprog(wb_tab *t)
 		jv_free(r);
 		wb_ashoot(t);
 		if (!t->sid) {
-			wb_evalsend(t, wb_hidejs(0));
+			wb_unveil(t);
 			wb_aclear(t);
 			t->dirty = 1;
 			return 0;
@@ -937,15 +970,13 @@ int wb_aprog(wb_tab *t)
 	if (t->sid && (r = wb_reply(t->sid))) {
 		t->sid = 0;
 		wb.stuck = 0;
-		if (!t->pixels)
-			wb_evalsend(t, wb_hidejs(0));
+		wb_unveil(t);
 		t->as = wb_result("Page.captureScreenshot", r);
 		t->fresh = 1;
 		t->hushto = wb_ms() + 200;
 	}
 	if ((t->aid || t->hid || t->sid) && wb_ms() - t->asent > WB_WAITMS) {
-		if (t->hid || t->sid)
-			wb_evalsend(t, wb_hidejs(0));
+		wb_unveil(t);
 		wb_noanswer(t->sid ? "Page.captureScreenshot" : "Runtime.evaluate",
 			    t->session);
 		wb_aclear(t);
@@ -995,6 +1026,7 @@ int wb_arender(wb_tab *t)
 	t->asent = wb_ms();
 	t->arows = t->rows;
 	t->acols = t->cols;
+	t->apix = t->pixels;
 	if (!t->aid) {
 		t->dirty = 1;
 		return HIBR_FAIL;

@@ -115,6 +115,10 @@ struct wb_tab {
 	   both are in and not yet built. dirty stays the engine's own word
 	   that the page repainted, and `web dirty` answers it or fresh. */
 	int async, aid, hid, sid, arows, acols, fresh;
+	/* The page's text was last told to hide, and which way of drawing the
+	   render out was begun for: either can be another by the time its
+	   answers come (`web mode`). */
+	int veil, apix;
 	long asent;
 	jv *ax, *as;
 	/* `web evask`: the ids of scripts asked and not yet read. */
@@ -216,6 +220,8 @@ void wb_shotreq(wb_tab *t, str *b);
 void wb_shotput(wb_tab *t, jv *r);
 void wb_hidetext(wb_tab *t, int on);
 const char *wb_hidejs(int on);
+int wb_veilreq(wb_tab *t, int on);
+void wb_unveil(wb_tab *t);
 void wb_ashoot(wb_tab *t);
 void wb_pixels(wb_tab *t);
 int wb_sndguard(wb_tab *t);

@@ -240,6 +240,27 @@ def blocked(mode):
         return int(w[1]), (int(w[3]) if len(w) > 3 else None), out + err
     except (IndexError, ValueError):
         return None, None, out + err
+# A page drawn as cells has its text hidden while its picture is taken, and
+# shown again after. Going over to pixels in between -- a Browser opening
+# before the desktop has heard the screen can show pictures -- left it
+# hidden for good, and every picture after had no words in it (found by
+# hibr-browser's own check of Gitea #210). The switch is made after each
+# number of steps in turn, so one lands in every part of a render; what is
+# asked is whether the page still holds the style that hides its text.
+out, err = hb("t := web open %s; web wait $t 10000; web size $t 20 70;"
+              " web set $t render async; bad=; mid=0; k=1;"
+              " while [ $k -le 16 ]; do"
+              "   web mode $t cells; n=0;"
+              "   while [ $n -lt $k ]; do web render $t > /dev/null; sleep 0.01; n=$((n + 1)); done;"
+              "   h := web eval $t '!!document.getElementById(\"__hibr_hide\")';"
+              "   [ \"$h\" = true ] && mid=1;"
+              "   web mode $t pixels; n=0;"
+              "   while [ $n -lt 40 ]; do web render $t > /dev/null; sleep 0.01; n=$((n + 1)); done;"
+              "   h := web eval $t '!!document.getElementById(\"__hibr_hide\")';"
+              "   [ \"$h\" = true ] && bad+=\" $k\"; k=$((k + 1));"
+              " done; echo \"mid $mid bad[$bad ]\"" % A)
+check("going over to pixels in the middle of a render leaves the page's text "
+      "showing", "mid 1 bad[ ]" in out, out + err)
 # `web evask` / `web evget` (cap evask, the shape hibr-browser's webkit.so
 # offers): a script asked now and read on a later frame. While the page is
 # busy the answer is "not yet" (1); then the value (0), read once -- a
@@ -558,4 +579,4 @@ check("a page with no root element renders and zooms without a script error",
 SRV2.shutdown()
 SRV.shutdown()
 shutil.rmtree(D, True)
-report(28)
+report(29)

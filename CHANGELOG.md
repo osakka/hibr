@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.99.616
+
+**A page in the Browser no longer opens without its words** (found by
+hibr-browser's own check). With Chromium, a page drawn as text has its words
+hidden while its picture is taken and shown again after. When the window went
+over to pictures in between, as one opening before the desktop has heard that
+the screen can show them does, they were never shown again: the picture had
+the page's colours and images and no text, until another page was loaded. A
+render begun for one way of drawing is now dropped when the way changes, and
+hidden text is shown again whatever way the page has come to be drawn.
+
 ## 0.99.615
 
 **A playing video can dim too** (the owner): Control Panel > Windows > Dim
