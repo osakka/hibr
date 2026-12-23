@@ -68,7 +68,7 @@ createrepo_c -q --update --general-compress-type=gz .
 rm -f repodata/repomd.xml.asc
 gpg --batch --yes --local-user "$KEY!" --armor --detach-sign \
 	-o repodata/repomd.xml.asc repodata/repomd.xml
-gpg --armor --export "$KEY" > hibr.asc
+keep_asc hibr.asc
 cat > hibr.repo <<EOF
 [hibr]
 name=hibr

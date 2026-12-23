@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.99.620
+
+**`webserve static` may be said once for each folder.** Only the last was
+kept, without a word, and the others answered 404 (found by lab with
+hibr-distributor). The longest prefix that fits has a path.
+
+**A second signing key can reach every machine by an ordinary upgrade.** On
+Arch the upgrade trusts each key hibr ships where ours is trusted already;
+and the repositories' `hibr.asc` holds each key as a block of its own, since
+two in one block, which is what gpg writes, is a file Fedora's dnf refuses.
+Tried on Debian 12 and 13, Arch, Fedora, and EL8 and EL9.
+
 ## 0.99.619
 
 **`<(...)` works in a container whose /dev is bare** (found by lab deploying

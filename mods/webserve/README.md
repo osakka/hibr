@@ -232,7 +232,9 @@ its connection.
 `webserve static /static DIR` serves `GET /static/...` from `DIR`. A
 piece of the path that is empty, starts with a dot, or is `..` (encoded or
 not) is a 404, and so is anything whose real path, links followed, is not
-under `DIR`.
+under `DIR`. Say it once for each folder; where one prefix is inside
+another the longer one has the path, and the same prefix again takes the new
+folder.
 
 ## Event streams
 

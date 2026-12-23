@@ -13,6 +13,26 @@
 
 KEEP=${PKG_KEEP:-${APT_KEEP:-3}}
 
+# The public keys people install from this repository with, as KEYS (hibr's
+# own keyring file) holds them: hibr.asc as text, each key a block of its own.
+# Two keys in one block is what gpg writes, and Fedora's dnf refuses the whole
+# file for it, where apt, pacman and dnf on EL8 and EL9 do not mind (tried on
+# each, 2026-12-23): a new signing key would have locked every Fedora out.
+KEYS=${PKG_KEYS:-$(cd "$(dirname "$0")/.." && pwd)/hibr-apps.gpg}
+keep_asc() {
+	keep_k=$(mktemp -d) || return 1
+	chmod 700 "$keep_k"
+	gpg --homedir "$keep_k" --batch --quiet --import "$KEYS" 2> /dev/null
+	: > "$1"
+	for keep_f in $(gpg --show-keys --with-colons "$KEYS" 2> /dev/null |
+		awk -F: '$1 == "pub" { p = 1 } $1 == "fpr" && p { print $10; p = 0 }'); do
+		gpg --homedir "$keep_k" --batch --armor --export "$keep_f" >> "$1" 2> /dev/null
+	done
+	gpgconf --homedir "$keep_k" --kill all 2> /dev/null
+	rm -rf "$keep_k"
+	[ -s "$1" ] || { echo "publish: no public key could be read from $KEYS" >&2; return 1; }
+}
+
 # Before anything changes: the repository must be exactly what its origin
 # has, with nothing uncommitted -- or a stale clone's force-push would wipe a
 # newer publish made elsewhere. Says why and fails otherwise; the commit

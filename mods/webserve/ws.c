@@ -13,7 +13,7 @@
 
 int b_json(sh *s, int ac, char **av);
 
-char *ws_sdir, *ws_stpre, *ws_stroot, *ws_lgpath, *ws_lgnext, *ws_lopath,
+char *ws_sdir, *ws_lgpath, *ws_lgnext, *ws_lopath,
 	*ws_lgtmpl;
 long ws_lim[WS_NLIM] = { WS_HEADMAX, WS_HEADN, WS_BODYMAX, WS_SECS, WS_IDLE,
 			 WS_LIFE, WS_SESSN, WS_LOGINS, WS_LOGINSECS, WS_LOGINADDRS,
@@ -204,8 +204,72 @@ const char *ws_type(const char *p)
 	return "application/octet-stream";
 }
 
-/* Serve a file under the static folder: the path after the prefix, decoded, each piece checked, and the real path still under the root. */
-int ws_static(const char *rest)
+/* The static folders, each under a prefix of its own. */
+typedef struct ws_fold {
+	char *pre, *dir;
+} ws_fold;
+
+static vec ws_folds;
+
+/* Serve dir under pre, in place of what pre had. One pair was kept for all of them, and a second folder took the first one away without a word. */
+void ws_stadd(const char *pre, const char *dir)
+{
+	size_t i, n = strlen(pre);
+	ws_fold *f;
+
+	while (n > 1 && pre[n - 1] == '/')
+		n--;
+	for (i = 0; i < ws_folds.n; i++) {
+		f = ws_folds.p[i];
+		if (strlen(f->pre) == n && !strncmp(f->pre, pre, n)) {
+			ws_keep(&f->dir, dir);
+			return;
+		}
+	}
+	f = xm(sizeof *f);
+	memset(f, 0, sizeof *f);
+	ws_keep(&f->pre, pre);
+	f->pre[n] = 0;
+	ws_keep(&f->dir, dir);
+	v_add(&ws_folds, f);
+}
+
+/* The folder a path is under and how long its prefix is, the longest of those that fit, or 0. */
+ws_fold *ws_stfind(const char *path, size_t *pl)
+{
+	size_t i, n;
+	ws_fold *f, *hit = 0;
+
+	for (i = 0; i < ws_folds.n; i++) {
+		f = ws_folds.p[i];
+		n = strlen(f->pre);
+		if (n == 1)
+			n = 0;
+		if (strncmp(path, f->pre, n) || path[n] != '/' || (hit && n < *pl))
+			continue;
+		hit = f;
+		*pl = n;
+	}
+	return hit;
+}
+
+/* Forget every static folder. */
+void ws_stfree(void)
+{
+	size_t i;
+
+	for (i = 0; i < ws_folds.n; i++) {
+		ws_fold *f = ws_folds.p[i];
+
+		free(f->pre);
+		free(f->dir);
+		free(f);
+	}
+	v_free(&ws_folds);
+}
+
+/* Serve a file under a static folder, dir: the path after its prefix, decoded, each piece checked, and the real path still under the root. */
+int ws_static(const char *dir, const char *rest)
 {
 	str dec, full, body;
 	char *real = 0, *root = 0;
@@ -227,9 +291,9 @@ int ws_static(const char *rest)
 		}
 	}
 	s_init(&full);
-	s_fmt(&full, "%s/%s", ws_stroot, dec.p);
+	s_fmt(&full, "%s/%s", dir, dec.p);
 	s_free(&dec);
-	root = realpath(ws_stroot, 0);
+	root = realpath(dir, 0);
 	real = realpath(full.p, 0);
 	s_free(&full);
 	rl = root ? strlen(root) : 0;
@@ -454,7 +518,8 @@ int ws_serve(sh *s)
 	vec pn = { 0, 0, 0 }, pv = { 0, 0, 0 };
 	str tok, num, dv;
 	int st, other = 0, have;
-	size_t i, pl;
+	size_t i, pl = 0;
+	ws_fold *fold;
 	char *k;
 
 	ws_sent = 0;
@@ -471,13 +536,11 @@ int ws_serve(sh *s)
 	}
 	ws_head = !strcmp(q.meth, "HEAD");
 	ws_fill(s, &q);
-	if (ws_stpre && (!strcmp(q.meth, "GET") || !strcmp(q.meth, "HEAD"))) {
-		pl = strlen(ws_stpre);
-		if (!strncmp(q.path, ws_stpre, pl) && q.path[pl] == '/') {
-			ws_static(q.path + pl + 1);
-			ws_reqfree(&q);
-			return HIBR_OK;
-		}
+	if ((!strcmp(q.meth, "GET") || !strcmp(q.meth, "HEAD")) &&
+	    (fold = ws_stfind(q.path, &pl))) {
+		ws_static(fold->dir, q.path + pl + 1);
+		ws_reqfree(&q);
+		return HIBR_OK;
 	}
 	memset(&e, 0, sizeof e);
 	s_init(&tok);
@@ -984,8 +1047,7 @@ int ws_bi(sh *s, int ac, char **av)
 			lg(HIBR_LERR, "usage: webserve static /PREFIX DIR");
 			return 2;
 		}
-		ws_keep(&ws_stpre, av[2]);
-		ws_keep(&ws_stroot, av[3]);
+		ws_stadd(av[2], av[3]);
 		return HIBR_OK;
 	}
 	if (!strcmp(sub, "login")) {
@@ -1052,8 +1114,7 @@ void ws_fini(sh *s)
 	v_free(&ws_routes);
 	ws_keep(&ws_sdir, 0);
 	ws_keep(&ws_edir, 0);
-	ws_keep(&ws_stpre, 0);
-	ws_keep(&ws_stroot, 0);
+	ws_stfree();
 	ws_keep(&ws_lgpath, 0);
 	ws_keep(&ws_lgnext, 0);
 	ws_keep(&ws_lopath, 0);

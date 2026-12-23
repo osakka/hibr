@@ -71,7 +71,7 @@ cd "$REPO"
 find . -path ./.git -prune -o \( -name '*.pkg.tar.gz' -o -name '*.pkg.tar.zst' \) -print |
 	sed -n 's|^\(.*/\)\([^/]*\)-\([^-/]*-[^-/]*\)-\([^-/]*\)\.pkg\.tar\.[a-z]*$|\2 \4 \3 &|p' |
 	keep_prune
-gpg --armor --export "$KEY" > hibr.asc
+keep_asc hibr.asc
 touch .nojekyll
 
 what="Publish $(for pkg in "$@"; do basename "$pkg" | sed 's/\.pkg\.tar\..*//'; done | tr '\n' ' ')"

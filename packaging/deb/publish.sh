@@ -141,8 +141,8 @@ gpg --batch --yes --local-user "$KEY!" --armor --detach-sign \
 	-o "dists/$SUITE/Release.gpg" "dists/$SUITE/Release"
 gpg --batch --yes --local-user "$KEY!" --clearsign \
 	-o "dists/$SUITE/InRelease" "dists/$SUITE/Release"
-gpg --export "$KEY" > hibr.gpg
-gpg --armor --export "$KEY" > hibr.asc
+cp "$KEYS" hibr.gpg
+keep_asc hibr.asc
 
 keep_publish "$what" || exit 1
 echo "== published $SUITE: $(echo $archs)"

@@ -100,6 +100,9 @@ webserve on GET /staff me -g staff
 webserve on GET /ops me -g ops
 webserve on POST /post post
 webserve static /static "$D/static"
+webserve static /docs "$D/elsewhere"
+webserve static /docs/ "$D/docs"
+webserve static /docs/api "$D/api"
 feed() { webserve stream; }
 webserve on GET /feed feed
 mmap() {
@@ -285,6 +288,9 @@ def hb(script):
 
 try:
     os.makedirs(os.path.join(D, "static"))
+    for fd, fn, tx in (("docs", "one.txt", "one\n"), ("api", "two.txt", "two\n"), ("elsewhere", "one.txt", "wrong\n")):
+        os.makedirs(os.path.join(D, fd))
+        open(os.path.join(D, fd, fn), "w").write(tx)
     os.makedirs(os.path.join(D, "t"))
     open(os.path.join(D, "static", "a.css"), "w").write("body{}\n")
     open(os.path.join(D, "static", ".hidden"), "w").write("no\n")
@@ -363,6 +369,11 @@ try:
             ".hidden", "a.css%00.txt", "")]
     check("nothing outside the static folder is reached: dots, encoded dots, a link out, a dotfile, a NUL",
           sts == [404] * 7, sts)
+
+    got = [raw(P, ("GET %s HTTP/1.1\r\n\r\n" % p).encode())[::2] for p in
+           ("/static/a.css", "/docs/one.txt", "/docs/api/two.txt", "/docsx/one.txt", "/docs/api")]
+    check("each static folder is served under its own prefix, the longest that fits, and the last said for a prefix has it",
+          [g[0] for g in got] == [200, 200, 200, 404, 404] and [g[1] for g in got[:3]] == ["body{}\n", "one\n", "two\n"], got)
 
     # -- login and sessions
     c = Client(P)
@@ -1121,4 +1132,4 @@ finally:
         p.kill()
         p.wait()
 
-report(113)
+report(114)

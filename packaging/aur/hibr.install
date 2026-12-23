@@ -2,14 +2,19 @@ post_install() {
 	grep -qx '/usr/bin/hibr' etc/shells || echo '/usr/bin/hibr' >> etc/shells
 }
 
-# Where this repository's key is trusted already, the one shipped with this
-# version is added to it, so a new signing key arrives with an ordinary
-# upgrade. Never where it is not: trusting it is the person's own step.
+# Where this repository's key is trusted already, the keys shipped with this
+# version are added and trusted as it is, so a new signing key arrives with an
+# ordinary upgrade, in a package the one before it signed. Never where it is
+# not: trusting it is the person's own step.
 post_upgrade() {
 	post_install
-	if pacman-key --list-keys A1E3CA788A8FB02052DA22B413035BE1B1674431 > /dev/null 2>&1; then
-		pacman-key --add usr/share/hibr/keyring.gpg > /dev/null 2>&1 || true
-	fi
+	pacman-key --list-keys A1E3CA788A8FB02052DA22B413035BE1B1674431 > /dev/null 2>&1 || return 0
+	pacman-key --add usr/share/hibr/keyring.gpg > /dev/null 2>&1 || return 0
+	gpg --show-keys --with-colons usr/share/hibr/keyring.gpg 2> /dev/null |
+		awk -F: '$1 == "pub" { p = 1 } $1 == "fpr" && p { print $10; p = 0 }' |
+		while read -r k; do
+			pacman-key --lsign-key "$k" > /dev/null 2>&1 || true
+		done
 }
 
 post_remove() {

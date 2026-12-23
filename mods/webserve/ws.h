@@ -81,7 +81,7 @@ struct ws_sess {
 
 /* What the module holds, set up before listen forks and inherited. */
 extern vec ws_routes;
-extern char *ws_sdir, *ws_stpre, *ws_stroot, *ws_lgpath, *ws_lgnext,
+extern char *ws_sdir, *ws_lgpath, *ws_lgnext,
 	*ws_lopath, *ws_lgtmpl;
 extern char *ws_lurl, *ws_luser, *ws_lgbase, *ws_lfind, *ws_lfilter, *ws_lsvc, *ws_lsvcpw;
 void ws_svcforget(void);
