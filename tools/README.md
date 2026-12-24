@@ -225,14 +225,9 @@ benchmark.
 
 Suggests the next `HIBR_VER` and `DT_VER` from what changed since the last
 release tag: a change to `HIBR_ABI`, or a commit carrying a `Breaking:`
-trailer, means more than a patch. `make next-version` runs it; `release.sh`
-still does the bump.
-
-## homebrew-sync.sh
-
-Keeps the published Homebrew tap's formula on the newest tag the public
-mirror can serve: it fetches that tag's tarball, takes its checksum and pushes
-the formula when it is behind. Run on a timer, not by hand.
+trailer, means more than a patch. `make next-version` runs it; the bump is an
+edit of `include/hibr.h` and the changelog, and the release its tag
+(`docs/deployment.md`).
 
 ## desktop-launcher.in, catalogue-launcher.in, contacts-launcher.in
 

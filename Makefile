@@ -398,8 +398,7 @@ check-all: all
 # What HIBR_VER and the desktop's own DT_VER should probably become next,
 # from what actually changed since the last release tag (or FROM, given
 # explicitly) -- see tools/next-version.sh's own comment for what decides
-# minor from major. Suggests; release.sh still does the real bump, with
-# its own gates (clean tree, CHANGELOG entry, passing tests) intact.
+# minor from major. Suggests; the bump is an edit, and a release is a tag.
 next-version:
 	tools/next-version.sh $(FROM)
 

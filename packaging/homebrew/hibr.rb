@@ -1,5 +1,5 @@
-# The copy to edit. tools/homebrew-sync.sh takes this file out of each
-# release's tarball, fills in the three lines below for that release, and
+# The copy to edit. The packager (hibr-distributor) takes this file out of
+# each release, fills in the three lines below for that release, and
 # pushes it to osakka/homebrew-hibr, so what they say here is only the
 # release it was last brought up to date with.
 class Hibr < Formula
