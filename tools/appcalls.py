@@ -1076,7 +1076,7 @@ def main():
         # contract never classified -- which is how Audio Player 0.8.0's
         # dt_fader and dt_fadepos went unlisted: the table was written before
         # it was published and nothing read the catalogue again. Run with the
-        # catalogue present (as a release does, ./stale beside it), this
+        # catalogue present beside this tree, this
         # names what the catalogue calls as well as what the tree does.
         committed = readtable(open(OUT).read()) if os.path.exists(OUT) else {}
         norow = sorted(r[1] for r in rows if r[1] not in committed)

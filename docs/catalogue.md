@@ -424,7 +424,7 @@ bundles/apps/Internet/mail.hibr   ->  dir: "Internet"
                                   ->  ~/.local/share/hibr/apps/Internet/mail.hibr
 ```
 
-`addapp` takes the folder from where the file lives, `mkindex` reads it
+`packaging/catalogue` names the folder a file goes to, `mkindex` reads it
 back out of the bundle's path exactly as it already reads the `kind`, so
 the two cannot disagree, and `dt_apps` turns it into a submenu because
 it already recursed. Only `apps` has folders; every other scan root is
@@ -873,7 +873,7 @@ not run without the catalogue would be useless on the machine something
 had gone wrong on.
 
 An orphan is recognised by its `sha256`. A catalogue of plain files, which
-is what `addapp` publishes, stores the installed file itself, so its hash
+is what the packager publishes, stores the installed file itself, so its hash
 names the entry it came from; a **tarball**'s hash is the tarball's, so an
 orphan from one is reported as unknown rather than guessed at.
 
