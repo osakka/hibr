@@ -320,7 +320,7 @@ int cn_wait(int ms)
 	long left = ms;
 	int r;
 
-	if (!cn_fdhookn() && cn_tintwait() < 0)
+	if (!cn_fdhookn())
 		return cn_wait1(ms);
 	clock_gettime(CLOCK_MONOTONIC, &t0);
 	for (;;) {
@@ -345,7 +345,7 @@ int cn_wait1(int ms)
 	struct timespec ts;
 	sigset_t blk, old;
 	int k, mx, i, e, w;
-	long gw, tw;
+	long gw;
 
 	sigemptyset(&blk);
 	sigaddset(&blk, SIGWINCH);
@@ -376,14 +376,6 @@ int cn_wait1(int ms)
 		ms = (int)gw;
 	else
 		gw = -1;
-	/* A film in a faded window gone still is tinted again (tint.c). */
-	tw = cn_tintwait();
-	if (tw >= 0 && (ms < 0 || tw < ms)) {
-		ms = (int)tw;
-		gw = -1;
-	} else {
-		tw = -1;
-	}
 	ts.tv_sec = ms / 1000;
 	ts.tv_nsec = (long)(ms % 1000) * 1000000L;
 	k = pselect(mx + 1, &r, 0, 0, ms < 0 ? 0 : &ts, &old);
@@ -402,10 +394,6 @@ int cn_wait1(int ms)
 			if (cn_wis((size_t)i) && FD_ISSET(cn_wfd[i], &r))
 				return 2;
 		return w ? 2 : 3;
-	}
-	if (k == 0 && tw >= 0) {
-		cn_tintdue();
-		return 3;
 	}
 	if (k == 0 && gw >= 0) {
 		bf_gltick();

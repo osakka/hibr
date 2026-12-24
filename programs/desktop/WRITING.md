@@ -370,6 +370,11 @@ no hold to set and no hold to forget, and a frame costs nothing while a
 video plays. Control Panel > YouTube > Keep the Screen Saver Away While
 Playing makes its answer always no.
 
+The same answer keeps the window's pictures bright where Dim Other Windows
+is on and Dim Playing Video is off: a window that says it plays is being
+watched. It is told whenever it changes, and nothing is worked out from how
+often a picture is drawn again, so a busy page dims and stays dimmed.
+
 **A window that is done asks to be closed, from its own `_draw`, with
 `dt_wantclose id`.** The terminal calls it once the program inside has
 exited cleanly, instead of leaving `[exited 0 — close this window]` sitting

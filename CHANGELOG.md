@@ -8,6 +8,15 @@ signer, which made it itself; its secret half has never been anywhere else.
 It arrives with this upgrade, signed by today's key, and is trusted beside
 it. Nothing is signed with it yet.
 
+**A dimmed window stays dimmed.** Windows without the focus lit up and dimmed
+again by themselves: a picture that changed eight times in a second was taken
+for a film and left bright until a second after it stopped, and every picture
+of a window was counted together, so a page of ten did it by being drawn
+again once. Nothing is counted now. A window is bright while it says itself
+that a video plays, as it does to keep the screen saver away (an app's
+`_awake`, a program's request), and dimmed the rest of the time, whatever
+moves in it (the owner, on the Mac).
+
 **The commands that add a repository have one home**, `packaging/setup`, which
 each repository carries as `setup.txt`. The README and the tutorial show the
 same lines, and a test holds them to it, and Arch's to every key hibr ships.

@@ -48,12 +48,6 @@
 #ifndef HD_APPLOGMS
 #define HD_APPLOGMS 5000
 #endif
-/* The shortest time between two words to the desktop on one picture's new
-   frames, in milliseconds. */
-#ifndef HD_APPTELL
-#define HD_APPTELL 125
-#endif
-
 struct hd_app {
 	int fd;
 	long pid;
@@ -67,10 +61,6 @@ struct hd_aslot {
 	long pid;
 	unsigned slot, id;
 	int granter, kind;
-	/* The frames taken since the desktop was last told of any, and when
-	   that was (hd_appcount). */
-	int fresh;
-	long long told;
 	struct hd_frm f;
 };
 
@@ -340,30 +330,6 @@ void hd_appback(struct hd_app *ap, const unsigned char *h, const int *fds, int n
 	s_free(&o);
 }
 
-/* Tell the desktop, whose console places an app's picture and sees none of
-   its frames, how many have come -- `FRAME new ID N` on the connection its
-   grant came on -- so it can tell a film from a still picture (the console's
-   tint.c). No more often than every HD_APPTELL milliseconds; a console that
-   does not know the line passes over it. */
-static void hd_appcount(struct hd_aslot *a)
-{
-	long long now = hd_appms();
-	str o;
-
-	a->fresh++;
-	if (a->granter < 0 || now - a->told < HD_APPTELL)
-		return;
-	s_init(&o);
-	s_cat(&o, "FRAME new ");
-	s_num(&o, (long)a->id);
-	s_ch(&o, ' ');
-	s_num(&o, a->fresh);
-	hd_send(a->granter, HD_FRMANS, o.p, o.n);
-	s_free(&o);
-	a->fresh = 0;
-	a->told = now;
-}
-
 /* A frame an app sent on its own connection: a memfd (HD_FRAME) or a
    dmabuf (HD_FRM3), its header naming the app's slot. 1 when the displays'
    pictures are owed a render: a placement held back for want of a frame
@@ -453,7 +419,6 @@ int hd_appmsg(vec *cls, int tid, int fd, int t, const char *p, size_t n,
 			return 0;
 		hd_frmpush(cls, tid, a->f.h);
 	}
-	hd_appcount(a);
 	if (!first)
 		return 0;
 	for (k = 0; k < (int)cls->n; k++)

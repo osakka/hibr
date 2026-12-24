@@ -124,9 +124,10 @@ show the keys as they are on that screen.
 Windows fades every window without the focus, up to 60 percent, 0 being
 off. Never Dim on a window's own Window menu leaves that one alone -- a log
 or a chart watched while typing elsewhere. A picture, a web page or a
-program's own window dims as much; a film keeps its colours while it plays,
-and dims a second after it stops -- or dims while it plays as well, with Dim
-Playing Video on, in the row below. On a terminal that draws sixels every
+program's own window dims as much, and stays so whatever moves in it. Only a
+window playing a video keeps its colours while it plays, which it says
+itself, the way it keeps the screen saver away -- or dims all the same, with
+Dim Playing Video on, in the row below. On a terminal that draws sixels every
 picture keeps its colours.
 
 **Where a new window goes** is Control Panel > Windows > Placement, on

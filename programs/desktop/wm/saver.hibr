@@ -193,6 +193,24 @@ fn dt_winawake(int id, on = "") {
 	else
 		unset DT_RVAWAKE[$id]
 	fi
+	dt_playnew "$id"
+	return 0
+}
+
+# Whether a window is one being watched though it has not the focus: its app
+# or its program keeps the screen awake, as a video playing does. Told, never
+# worked out from how often its pictures change, which lit a dimmed window
+# for a second each time a page of many pictures drew itself (dt_fade).
+fn dt_plays(int id) {
+	[ -n "${DT_RVAWAKE[$id]-}" ] || [ "${NW[$id]["inhibit"]-}" = on ]
+}
+
+# That has changed for a window: where it is dimmed, it is drawn again now.
+fn dt_playnew(int id) {
+	[ "${DT_DIMWIN:-0}" = 0 ] || [ "${DT_DIMFILM:-0}" = 1 ] ||
+		[ "$DT_FOCUS" = "$id" ] && return 0
+	DT_FORCEWIN="${DT_FORCEWIN:- }$id "
+	dt_want 1
 	return 0
 }
 

@@ -81,6 +81,11 @@ open(p, "w").write(
     "%s. %s\nDT_NATBIN=%s\nDT_SUPERVISE=off\n"
     # What the saver is doing, a line each time it changes.
     "TST_ST=\n"
+    # And whether the program's window counts as playing (dt_plays), which
+    # keeps it bright where the other windows are dimmed.
+    "TST_PL=\ntst_pl() { local n s=; for n in \"${!NWN[@]}\"; do "
+    "if dt_plays \"${NWN[$n]}\"; then s=on; else s=off; fi; done; "
+    "[ \"$s\" = \"$TST_PL\" ] && return 0; TST_PL=$s; echo \"$s\" >> %s.plays; }\n"
     "tst_st() { local s=\"saving=${DT_SAVING:-0}\"; [ \"$s\" = \"$TST_ST\" ] && return 0; "
     "TST_ST=$s; echo \"$s\" >> %s; }\n"
     # The suite's marks: minimise or raise the program's window, close it,
@@ -91,9 +96,9 @@ open(p, "w").write(
     "[ $a = start ] && dt_saverstart; done; "
     "if [ -f %s.hon ]; then read -r v < %s.hon; rm -f %s.hon; dt_set DT_SAVERHONOUR \"$v\"; fi; "
     "dt_want 200; return 0; }\n"
-    "dt_ticker tst_st\ndt_ticker tst_do\n"
+    "dt_ticker tst_st\ndt_ticker tst_pl\ndt_ticker tst_do\n"
     "dt_open\ndt_run\ndt_close\n"
-    % (load("console"), tree("programs/desktop/desktop.hibr"), wrap, STATE,
+    % (load("console"), tree("programs/desktop/desktop.hibr"), wrap, STATE, STATE,
        MARK, MARK, MARK, MARK, MARK))
 env = {"HIBR_GFX": "kitty", "BLIT_FRAME_SOCKET": "@" + nm, "BLIT_FRAME_TOKEN": "tok",
        "XDG_RUNTIME_DIR": D, "WAYLAND_DISPLAY": None, "DISPLAY": None,
@@ -111,6 +116,13 @@ def scr():
 def states():
     try:
         return [l.strip() for l in open(STATE) if l.strip()]
+    except OSError:
+        return []
+
+
+def plays():
+    try:
+        return open(STATE + ".plays").read().split()
     except OSError:
         return []
 
@@ -178,6 +190,8 @@ open(complog + ".inhibit", "w").write("on\n")
 said = wait(lambda: comp("inhibit"), 4)
 check("the compositor says the window's request, to a desktop that takes it",
       said and said[-1]["said"] is True, said)
+check("and that window counts as playing, which keeps its picture bright in a "
+      "dimmed window", wait(lambda: plays()[-2:] == ["off", "on"], 3), plays())
 check("a program's window asking the screen to stay awake holds the saver off",
       held(), states())
 check("and the desktop's log says what held it",
@@ -213,8 +227,10 @@ check("and on again, it is", held(), states())
 
 # The program lets go.
 open(complog + ".inhibit", "w").write("off\n")
+check("once the program lets go, it no longer plays",
+      wait(lambda: plays()[-1:] == ["off"], 4), plays())
 st = wait(saving, 3 * IDLE)
-check("once the program lets go, the saver starts on idle again", st, states())
+check("and the saver starts on idle again", st, states())
 endsaver()
 
 # Asked again, then the window goes: its request goes with it.
@@ -277,4 +293,4 @@ for pr in (blit,):
 if daemon:
     daemon.kill()
 shutil.rmtree(D, True)
-report(20)
+report(22)

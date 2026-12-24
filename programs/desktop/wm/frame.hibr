@@ -913,10 +913,11 @@ fn dt_contentonly(int id) {
 # with nothing focused; nor one the person has said never to; nor a sticky
 # note or a mini player, which stand there to be glanced at -- a window with
 # no chrome that is not a full-screen one. What it shows as a picture is
-# tinted as much, unless it plays and DT_DIMFILM is off (mods/console/tint.c).
+# tinted as much (mods/console/tint.c), unless it plays a video, which it
+# says itself (dt_plays), and DT_DIMFILM is off.
 fn dt_fade(int id) {
 	local to="#000000" pct=$DT_DIMWIN
-	local -a play=()
+	local -a stay=()
 
 	if [ -z "$DT_FOCUS" ] || [ "$DT_FOCUS" = "$id" ] ||
 	   [ "${DT[$id]["nodim"]-}" = 1 ] ||
@@ -927,8 +928,8 @@ fn dt_fade(int id) {
 	# Said as well when it is not faded: its pictures were tinted while it
 	# was, and that is what takes the tint off.
 	dt_islight "$DT_FACE" && to=$DT_FACE
-	[ "$DT_DIMFILM" = 1 ] && play=(playing)
-	console fade "w$id" "$pct" "$to" "${play[@]}"
+	[ "$DT_DIMFILM" != 1 ] && dt_plays "$id" && stay=(bright)
+	console fade "w$id" "$pct" "$to" "${stay[@]}"
 	return 0
 }
 

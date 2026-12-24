@@ -338,10 +338,8 @@ subprocess.run([screen.HIBR, "-c", load("hold") + "hold kill %s" % nm],
 for p in (ph, ph2):
     p.terminate()
     p.wait()
-# In a window faded for not having the focus (mods/console/tint.c): a still
-# frame is tinted; frames many to a second are a film, and the tint is off
-# before the next flush, which no frame brings; a second after the last it is
-# back. The program sleeps through all of it.
+# In a window faded for not having the focus (mods/console/tint.c): a stream's
+# picture is tinted, and stays so however many frames it is sent.
 pf, lgf, ef = blit("tint")
 outf = os.path.join(D, "tint")
 progf = prog(outf)
@@ -369,17 +367,13 @@ def veils():
 
 v0 = veils()
 check("a stream's still picture in a faded window is tinted", len(v0) == 1 and not v0[0][1], v0)
-l0 = int(info(outf).get("loops", 0))
 for _ in range(12):
     br.send()
     time.sleep(0.03)
+time.sleep(1.3)
 v1 = veils()
-check("playing, it is not: the tint goes with the frames", len(v1) == 1 and v1[0][1], v1)
-got = wait(lambda: len(veils()) == 2, 6 * SLOW)
-v2 = veils()
-check("and it is back once they stop, the program asleep all the while",
-      got and not v2[1][1] and int(info(outf).get("loops", 0)) == l0,
-      (v2, l0, info(outf)))
+check("and stays so while its frames come many to a second, and after them",
+      len(v1) == 1 and not v1[0][1], v1)
 open(outf + ".stop", "w").close()
 t.quit(b"z", 0.5)
 br.close()
@@ -387,4 +381,4 @@ pf.terminate()
 pf.wait()
 
 shutil.rmtree(D, True)
-report(26)
+report(25)

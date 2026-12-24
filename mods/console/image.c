@@ -776,18 +776,6 @@ size_t cn_imgboxes(const char *pane, int **box)
 	return n;
 }
 
-/* The picture under a kitty id has n new frames. */
-void cn_imgframes(unsigned id, int n)
-{
-	size_t i;
-
-	for (i = 0; i < cn_nimg; i++)
-		if (id && cn_imgs[i].id == id && cn_imgs[i].pane) {
-			cn_tintframe(cn_imgs[i].pane, n);
-			return;
-		}
-}
-
 /* The kitty id a stream's picture has now, or 0 when it has none. */
 unsigned cn_imgdmaid(unsigned sid)
 {
@@ -1405,8 +1393,6 @@ int cn_image(sh *s, const char *pane, int row, int col, int h, int w,
 			}
 			return 1;
 		}
-		if (lo && im->sum != sum)
-			cn_tintframe(pane, 1);
 		/* A different picture in the same rectangle takes a **new**
 		   id, and the one it replaces is deleted after it has gone
 		   out (cn_imgowelate). Keeping the id was tried first and

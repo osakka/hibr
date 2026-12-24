@@ -857,8 +857,11 @@ open(PICAPP, "w").write(
     "\tlocal p=%s\n"
     "\t[ ! -e %s.play ] || { PK=$((1 - ${PK:-0})); [ \"$PK\" = 0 ] || p=%s; dt_want 40; }\n"
     "\timg draw \"$p\" 2 1 $((h - 2)) 12 -m pixels -p \"w$id\"\n"
-    "}\nPK=0\n" % (os.path.join(D, "picapp-%d" % os.getpid()), P[2],
-                    os.path.join(D, "picapp-%d" % os.getpid()), P[1]))
+    "}\nPK=0\n"
+    "fn picapp_awake(int id) { [ -e %s.watch ]; }\n"
+    % (os.path.join(D, "picapp-%d" % os.getpid()), P[2],
+       os.path.join(D, "picapp-%d" % os.getpid()), P[1],
+       os.path.join(D, "picapp-%d" % os.getpid())))
 sessc = os.path.join(D, "sessC-%d.hibr" % os.getpid())
 open(sessc, "w").write(
     "%s. %s\n"
@@ -963,10 +966,11 @@ time.sleep(1.5 * SLOW)
 # Drawn again at another size, the picture is a new slot of its own.
 Ic = (apppic(lca) or [Ic])[-1]
 # Dim Other Windows: the window without the focus has its picture tinted, on
-# both displays (the console's tint.c); while it plays it has none, which the
-# desktop knows only from hold, its app's frames never passing its console;
-# and when it stops the tint is back. Focused, it has none.
+# both displays (the console's tint.c), and keeps it whatever its pictures do;
+# only while its app keeps the screen awake (_awake, a video playing) has it
+# none, and has it back when that ends. Focused, it has none.
 PLAY = os.path.join(D, "picapp-%d.play" % os.getpid())
+WATCH = os.path.join(D, "picapp-%d.watch" % os.getpid())
 
 
 def veils(t, since):
@@ -986,11 +990,14 @@ check("a window without the focus has its app's picture tinted, on both "
       "displays", len(va) == 1 and va == vb and not va[0][1], (va, vb))
 open(PLAY, "w").close()
 cdo("dt_resize $W 10 31")
-got = wait(lambda: veils(tc0, c0)[0][1] if veils(tc0, c0) else 0, 8 * SLOW)
-time.sleep(1.0 * SLOW)
+time.sleep(2.5 * SLOW)
 va = veils(tc0, c0)
-check("playing, it is left bright, though its frames go from its app to hold "
-      "and not through the desktop", got and len(va) == 1, va)
+check("however often its picture changes, it stays so", len(va) == 1 and not va[0][1], va)
+open(WATCH, "w").close()
+got = wait(lambda: veils(tc0, c0)[0][1], 8 * SLOW)
+time.sleep(0.5 * SLOW)
+va = veils(tc0, c0)
+check("its app keeping the screen awake, a video playing, it is bright", got and len(va) == 1, va)
 cdo("dt_set DT_DIMFILM 1")
 got = wait(lambda: len(veils(tc0, c0)) == 2, 4 * SLOW)
 time.sleep(1.0 * SLOW)
@@ -999,10 +1006,11 @@ cdo("dt_set DT_DIMFILM 0")
 off = wait(lambda: veils(tc0, c0)[-1][1], 4 * SLOW)
 check("with Dim Playing Video on it is tinted while it plays, and off again it "
       "is not", got and len(va) == 2 and not va[1][1] and off, (va, off))
-os.unlink(PLAY)
+os.unlink(WATCH)
 got = wait(lambda: len(veils(tc0, c0)) == 3, 8 * SLOW)
 va = veils(tc0, c0)
-check("and stopped, it is tinted again", got and not va[2][1], va)
+check("and once it does not, it is tinted again", got and not va[2][1], va)
+os.unlink(PLAY)
 cdo("dt_raise $W")
 wait(lambda: veils(tc0, c0)[-1][1], 5 * SLOW)
 va = veils(tc0, c0)
@@ -1082,4 +1090,4 @@ check("outside a held session an app's picture is drawn as cells, and no "
       "picture is said to the desktop",
       any(l.startswith(b"r ") for l in recs) and not any(l.startswith(b"p ") for l in recs),
       recs[:8])
-report(52)
+report(53)

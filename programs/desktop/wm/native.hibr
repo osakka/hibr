@@ -597,7 +597,10 @@ fn dt_natevent(verb, n, rest = "") {
 	parent | hide) NW[$id]["$verb"]=$rest ;;
 	# A program asking that the screen stay awake, on or off (Blit #171):
 	# the saver asks dt_natawake at the moment it would start.
-	inhibit) NW[$id]["inhibit"]=$rest ;;
+	inhibit)
+		NW[$id]["inhibit"]=$rest
+		dt_playnew "$id"
+		;;
 	# A program asking for the focus (Blit 0.3.86): x-focus, x-active
 	# or xdg-activation; granted by raising it, refused by saying
 	# nothing, which Blit answers by keeping X's focus where it is.

@@ -348,26 +348,35 @@ check("and both go with the fade", len(t) == 2 and all(gone(sc, c) for c in t), 
 sc = run(pane2(40, 0) + HOLDON, gfx="sixel")
 check("a terminal drawing sixels is sent none, its cells faded all the same",
       not [c for c in sc.apc if "a=T" in c] and bg(sc, 11, 20) == (60, 60, 60), (sc.apc, bg(sc, 11, 20)))
-# A picture that plays is left bright: the frames come many to a second, its
-# tint goes with them, and is back a second after the last, from inside the
-# wait -- no flush, nothing of the script's.
+# However often a window's pictures change, its tint stays: one lit for a
+# second each time a page of ten pictures drew itself once, and whenever
+# something in it moved for half a second, since frames were counted to guess
+# at a film. Whether it plays is for the desktop to say, `bright`.
 FILM = pane2(40, 0) + "for ((i = 0; i < 14; i++)); do\nimg draw $([ $((i %% 2)) = 0 ] && echo %s || echo %s) 1 1 4 8 -m pixels -p w1\nconsole flush\nconsole key 30\ndone\n" % (FLAT, GRAD)
-sc = run(FILM + "console key 300\n")
+sc = run(FILM + "console key 1500\n", settle=2.0)
 t = tints(sc)
-check("a picture that plays loses its tint", len(t) == 1 and gone(sc, t[0]), (t, sc.apc[-6:]))
-sc = run(FILM.replace('fade w1 40 "#000000"', 'fade w1 40 "#000000" playing') + "console key 300\n")
-t = tints(sc)
-check("asked for a film too, its tint stays while it plays, the one all along",
+check("a dimmed window's picture that changes many times a second keeps its one tint, then and after",
       len(t) == 1 and not gone(sc, t[0]), (t, sc.apc[-6:]))
-SLOWED = "for ((i = 0; i < 8; i++)); do\nimg draw $([ $((i % 2)) = 0 ] && echo " + FLAT + " || echo " + GRAD + ") 1 1 4 8 -m pixels -p w1\nconsole flush\nconsole key 450\ndone\n"
-sc = run(FILM + SLOWED, settle=4.5)
+
+
+def page(f):
+    """A window of ten small pictures, all of them f."""
+    return "".join("img draw %s %d %d 2 3 -m pixels -p w1\n" % (f, 1 + 3 * (k // 5), 1 + 4 * (k % 5))
+                   for k in range(10)) + "console flush\n"
+
+
+sc = run("console pane w1 2 2 10 30\nconsole pen \"#c8c8c8\" \"#646464\"\nconsole fill -p w1 0 0 10 30 \" \"\n"
+         "console fade w1 40 \"#000000\"\n" + page(FLAT) + "console key 300\n" + page(GRAD) + "console key 1500\n",
+         settle=2.5)
 t = tints(sc)
-check("and one that only slows, to two frames a second, gets it back between them",
-      len(t) == 2 and gone(sc, t[0]) and not gone(sc, t[1]), (t, sc.apc[-6:]))
-sc = run(FILM + "console key 2500\n", settle=2.5)
+check("and a page of ten pictures drawn again once keeps all ten",
+      len(t) == 10 and not any(gone(sc, c) for c in t), (len(t), [gone(sc, c) for c in t]))
+sc = run(pane2(40, 0) + "console fade w1 40 \"#000000\" bright\nconsole flush\nconsole key 300\n"
+         "console fade w1 40 \"#000000\"\nconsole flush\n" + HOLDON)
 t = tints(sc)
-check("and has it again once it is still, the script not woken for it",
-      len(t) == 2 and gone(sc, t[0]) and not gone(sc, t[1]), (t, sc.apc[-6:]))
+check("faded `bright` its pictures lose their tint while its cells stay faded, and have it back when it is not",
+      len(t) == 2 and gone(sc, t[0]) and not gone(sc, t[1]) and bg(sc, 11, 20) == (60, 60, 60),
+      (t, bg(sc, 11, 20)))
 
 sc = run("g := console gfx\nconsole put 0 0 \"[$g]\"\nconsole flush\n"
          "console key 400\n")
@@ -1493,4 +1502,4 @@ check("a picture in a top pane moves with it as a placement, never deleted or se
       and not [a for a in deletes(sc) if "d=A" not in a], (places(sc), mv, deletes(sc)))
 shutil.rmtree(D, True)
 
-report(141)
+report(140)

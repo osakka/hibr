@@ -121,15 +121,11 @@ struct cn_pane {
 	   (Gitea #346). */
 	int drawn;
 	/* How far it is faded, percent, and to what (`console fade`): its
-	   pictures are tinted as much (tint.c). And the frames they are
-	   getting: since when they are counted, how many, the last, and
-	   whether that makes a film of them, whose tint is held back. */
+	   pictures are tinted as much (tint.c), unless they are to stay
+	   bright, a video being watched. */
 	int fpct;
 	unsigned fto;
-	long long fsince, flast;
-	int fn, film, held;
-	/* Its film is tinted too (`console fade ... playing`). */
-	int fplay;
+	int fbright;
 };
 
 /* A pane marked `top` is above everything, whatever the stack says: a cell
@@ -349,12 +345,8 @@ unsigned cn_opaque(int row, int col, unsigned bg);
 void cn_darken1(int row, int col, int h, int w, int pct, int once, int half);
 unsigned cn_mix(unsigned a, unsigned b, int pct);
 int cn_fade(cn_pane *p, int pct, unsigned to, int play);
-void cn_imgframes(unsigned id, int n);
 size_t cn_imgboxes(const char *pane, int **box);
-void cn_tintframe(const char *pane, int n);
 size_t cn_tintdo(str *b);
-long cn_tintwait(void);
-void cn_tintdue(void);
 void cn_tintclear(void);
 void cn_shadow(int row, int col, int h, int w, unsigned bits, unsigned ul,
 	       int r0, int c0, int r1, int c1, int inpane);

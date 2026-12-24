@@ -12,32 +12,18 @@
  * move; and a cell of the pane's own with a background hides it, so it shows
  * on the pictures alone.
  *
- * A picture getting frames fast is a film being watched: it is left bright,
- * since every frame under a tint is blended again, which where the terminal
- * draws with no graphics card costs more than the frame (Blit measured 33 ms
- * become 58 at 1080p). Its tint goes on the frame that makes it one, and
- * comes back a second after the last, from inside the wait, waking nobody.
- * Unless the fade was asked for `playing` too.
+ * Which windows play a video, and so stay bright, is the desktop's to say
+ * (`console fade ... bright`): it is told by the app or the program. Counting
+ * a picture's frames was tried first, and lit a window for a second whenever
+ * a page of ten pictures drew itself once.
  *
  * Kitty graphics only: a sixel is paint in the cells.
  */
 #include "cn.h"
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
-extern int cn_fd;
-void cn_wr(int fd, const char *p, size_t n);
 void cn_imgowe(unsigned id);
-
-/* Frames within a second that make a picture a film, and how long with none
-   make it still again, in milliseconds. */
-#ifndef CN_FILMN
-#define CN_FILMN 8
-#endif
-#ifndef CN_FILMMS
-#define CN_FILMMS 1000
-#endif
 
 typedef struct cn_veil {
 	char *pane;
@@ -50,22 +36,6 @@ typedef struct cn_veil {
 
 static cn_veil *cn_veils;
 static size_t cn_tn, cn_tcap;
-
-/* Milliseconds, from a clock nothing sets. */
-static long long cn_tms(void)
-{
-	struct timespec t;
-
-	clock_gettime(CLOCK_MONOTONIC, &t);
-	return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-
-/* Whether a pane's picture is playing: enough frames within the second, and
-   the last of them within the last one. */
-static int cn_tplays(const cn_pane *p, long long now)
-{
-	return p->film && now - p->flast < CN_FILMMS;
-}
 
 /* The cursor to a cell, for what is placed there. */
 static void cn_tgo(str *b, int r, int c)
@@ -83,49 +53,6 @@ static void cn_tdrop(size_t i, str *b)
 	kt_del(b, cn_veils[i].id);
 	free(cn_veils[i].pane);
 	cn_veils[i] = cn_veils[--cn_tn];
-}
-
-/* A picture of pane's has new pixels, n times over. The frame that makes it a film takes
-   its tint off at once, whoever sent it: a stream's frames pass with no
-   flush of the desktop's to do it in. */
-void cn_tintframe(const char *pane, int n)
-{
-	cn_pane *p = pane ? cn_pfind(pane) : 0;
-	long long now;
-	size_t i;
-	str b;
-
-	if (!p)
-		return;
-	now = cn_tms();
-	if (now - p->flast >= CN_FILMMS) {
-		p->film = 0;
-		p->fn = 0;
-	}
-	if (!p->fn || now - p->fsince >= CN_FILMMS) {
-		p->film = p->film && p->fn >= CN_FILMN / 2;
-		p->fsince = now;
-		p->fn = 0;
-	}
-	p->flast = now;
-	p->fn += n;
-	if (p->fn < CN_FILMN || p->film)
-		return;
-	p->film = 1;
-	if (!p->fpct || p->fplay)
-		return;
-	s_init(&b);
-	for (i = 0; i < cn_tn;) {
-		if (strcmp(cn_veils[i].pane, pane))
-			i++;
-		else
-			cn_tdrop(i, &b);
-	}
-	if (b.n)
-		cn_wr(cn_fd, b.p, b.n);
-	s_free(&b);
-	p->held = 1;
-	lg(HIBR_LDBG, "console: %s plays, its tint held back", pane);
 }
 
 /* One tint of a pane's as it should be, into b: its nth, over the h by w
@@ -183,7 +110,6 @@ static void cn_tput(str *b, const cn_pane *p, size_t nth, const int *q, long z)
 size_t cn_tintdo(str *b)
 {
 	size_t i, k, n, was = b->n;
-	long long now = 0;
 	cn_pane *p;
 	int *box;
 
@@ -191,15 +117,10 @@ size_t cn_tintdo(str *b)
 		cn_veils[i].seen = 0;
 	for (i = 0; i < cn_panes.n; i++) {
 		p = (cn_pane *)cn_panes.p[i];
-		p->held = 0;
-		if (p->fpct <= 0)
+		if (p->fpct <= 0 || p->fbright)
 			continue;
 		n = cn_imgboxes(p->nm, &box);
-		if (n && p->film && !p->fplay && !now)
-			now = cn_tms();
-		if (n && p->film && !p->fplay && cn_tplays(p, now))
-			p->held = 1;
-		for (k = 0; k < n && !p->held; k++)
+		for (k = 0; k < n; k++)
 			cn_tput(b, p, k, box + k * 4,
 				cn_imgz(p->nm, 1, 0) + CN_ZBAND / 2);
 		free(box);
@@ -213,52 +134,10 @@ size_t cn_tintdo(str *b)
 	return b->n - was;
 }
 
-/* How long until a tint held back may be due, in milliseconds; -1 when none
-   is. At once for a film whose frames have slowed rather than stopped. */
-long cn_tintwait(void)
-{
-	long long now = 0, d, best = -1;
-	size_t i;
-	cn_pane *p;
-
-	for (i = 0; i < cn_panes.n; i++) {
-		p = (cn_pane *)cn_panes.p[i];
-		if (!p->held)
-			continue;
-		if (!now)
-			now = cn_tms();
-		d = p->film ? p->flast + CN_FILMMS - now : 1;
-		if (d < 1)
-			d = 1;
-		if (best < 0 || d < best)
-			best = d;
-	}
-	return (long)best;
-}
-
-/* That time has passed: what is still again gets its tint back, the cursor
-   put back where the last flush left it. */
-void cn_tintdue(void)
-{
-	str b;
-
-	s_init(&b);
-	s_cat(&b, "\0337");
-	if (cn_tintdo(&b)) {
-		s_cat(&b, "\0338");
-		cn_wr(cn_fd, b.p, b.n);
-	}
-	s_free(&b);
-}
-
 /* Every tint forgotten, its delete owed with the pictures': they are all
    being cleared, and drawn again. */
 void cn_tintclear(void)
 {
-	size_t i;
-
-	for (i = 0; i < cn_panes.n; i++)
-		((cn_pane *)cn_panes.p[i])->held = 0;
 	while (cn_tn) {
 		cn_imgowe(cn_veils[cn_tn - 1].id);
 		free(cn_veils[--cn_tn].pane);
