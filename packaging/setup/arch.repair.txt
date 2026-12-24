@@ -1,0 +1,2 @@
+curl -fsSL https://osakka.github.io/hibr-arch/hibr.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key 432E7F1868E6EC7370412877F4257D64A0E93B3A

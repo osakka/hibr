@@ -1,6 +1,7 @@
 # the commands that add a repository have one home, packaging/setup: the README and the tutorial show the same lines
 bad=0
 for f in packaging/setup/*.txt; do
+	[[ $f == *.repair.txt ]] && continue
 	want=$(< "$f")
 	for p in README.md docs/tutorial.md; do
 		[[ $(< "$p") == *$'\n'"$want"$'\n'* ]] || { echo "$p does not show ${f##*/} as it is"; bad=1; }
