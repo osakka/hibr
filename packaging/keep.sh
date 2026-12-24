@@ -19,6 +19,8 @@ KEEP=${PKG_KEEP:-${APT_KEEP:-3}}
 # file for it, where apt, pacman and dnf on EL8 and EL9 do not mind (tried on
 # each, 2026-12-23): a new signing key would have locked every Fedora out.
 KEYS=${PKG_KEYS:-$(cd "$(dirname "$0")/.." && pwd)/hibr-apps.gpg}
+# The commands that add a repository to a machine, its setup.txt.
+SETUP=$(cd "$(dirname "$0")/.." && pwd)/setup
 keep_asc() {
 	keep_k=$(mktemp -d) || return 1
 	chmod 700 "$keep_k"

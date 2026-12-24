@@ -69,6 +69,7 @@ rm -f repodata/repomd.xml.asc
 gpg --batch --yes --local-user "$KEY!" --armor --detach-sign \
 	-o repodata/repomd.xml.asc repodata/repomd.xml
 keep_asc hibr.asc
+cp "$SETUP/rpm.txt" setup.txt
 cat > hibr.repo <<EOF
 [hibr]
 name=hibr

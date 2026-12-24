@@ -143,6 +143,7 @@ gpg --batch --yes --local-user "$KEY!" --clearsign \
 	-o "dists/$SUITE/InRelease" "dists/$SUITE/Release"
 cp "$KEYS" hibr.gpg
 keep_asc hibr.asc
+cp "$SETUP/apt.txt" setup.txt
 
 keep_publish "$what" || exit 1
 echo "== published $SUITE: $(echo $archs)"

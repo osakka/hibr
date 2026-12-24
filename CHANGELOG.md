@@ -8,6 +8,10 @@ signer, which made it itself; its secret half has never been anywhere else.
 It arrives with this upgrade, signed by today's key, and is trusted beside
 it. Nothing is signed with it yet.
 
+**The commands that add a repository have one home**, `packaging/setup`, which
+each repository carries as `setup.txt`. The README and the tutorial show the
+same lines, and a test holds them to it, and Arch's to every key hibr ships.
+
 **Output that cannot be written is a failure.** On a full disk, or a closed
 descriptor, `echo`, `printf` and every other builtin wrote nothing and still
 ended with status 0, so a script went on as if its file were there. They say

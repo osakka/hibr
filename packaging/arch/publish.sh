@@ -72,6 +72,7 @@ find . -path ./.git -prune -o \( -name '*.pkg.tar.gz' -o -name '*.pkg.tar.zst' \
 	sed -n 's|^\(.*/\)\([^/]*\)-\([^-/]*-[^-/]*\)-\([^-/]*\)\.pkg\.tar\.[a-z]*$|\2 \4 \3 &|p' |
 	keep_prune
 keep_asc hibr.asc
+cp "$SETUP/arch.txt" setup.txt
 touch .nojekyll
 
 what="Publish $(for pkg in "$@"; do basename "$pkg" | sed 's/\.pkg\.tar\..*//'; done | tr '\n' ' ')"

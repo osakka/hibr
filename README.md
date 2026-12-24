@@ -69,7 +69,8 @@ curl -fsSL https://osakka.github.io/hibr-apt/hibr.gpg \
   | sudo tee /usr/share/keyrings/hibr.gpg > /dev/null
 echo "deb [signed-by=/usr/share/keyrings/hibr.gpg] https://osakka.github.io/hibr-apt stable main" \
   | sudo tee /etc/apt/sources.list.d/hibr.list
-sudo apt update && sudo apt install hibr
+sudo apt update
+sudo apt install hibr
 ```
 
 `apt upgrade` keeps it current from then on.
@@ -85,7 +86,7 @@ sudo dnf install hibr
 
 **Arch Linux** (x86_64), from the signed pacman repository at
 [osakka.github.io/hibr-arch](https://osakka.github.io/hibr-arch): trust its
-key once, add it to `/etc/pacman.conf`, and install.
+two keys once, add it to `/etc/pacman.conf`, and install.
 
 ```text
 curl -fsSL https://osakka.github.io/hibr-arch/hibr.asc | sudo pacman-key --add -
@@ -95,7 +96,8 @@ printf '[hibr]\nServer = https://osakka.github.io/hibr-arch/$arch\n' | sudo tee 
 sudo pacman -Syu hibr
 ```
 
-One key signs all three repositories, and the three packages hold the same
+The same key signs all three repositories (the second one takes over from
+it), and the three packages hold the same
 files, byte for byte, but for the PAM files, which use each system's own
 rules; `dnf upgrade` and `pacman -Syu` keep them current.
 

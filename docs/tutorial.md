@@ -14,7 +14,8 @@ curl -fsSL https://osakka.github.io/hibr-apt/hibr.gpg \
   | sudo tee /usr/share/keyrings/hibr.gpg > /dev/null
 echo "deb [signed-by=/usr/share/keyrings/hibr.gpg] https://osakka.github.io/hibr-apt stable main" \
   | sudo tee /etc/apt/sources.list.d/hibr.list
-sudo apt update && sudo apt install hibr
+sudo apt update
+sudo apt install hibr
 ```
 
 On Fedora 36, RHEL 10, openSUSE Leap 15.6 or newer (x86_64), from the dnf
