@@ -159,11 +159,10 @@ A release is a version tag, and nothing is published by hand. The packager
 systems with no network, by `packaging/build`; installs what it built on
 clean machines, fresh and over the version published, and runs
 `packaging/check` there; signs it with a key of its own that no person holds;
-publishes it to the dnf and pacman repositories; and says so once it is
-public. A build or a check that fails publishes nothing and says why. The apt
-repository, the Homebrew formula and the catalogue move to it in turn; until
-then `packaging/deb/publish.sh` and `tools/homebrew-sync.sh` are what
-publishes there.
+publishes it to the apt, dnf and pacman repositories; and says so once it is
+public. A build or a check that fails publishes nothing and says why. The
+Homebrew formula and the catalogue move to it next; until then
+`tools/homebrew-sync.sh` and hibr-apps' own scripts are what publishes there.
 
 `packaging/deb/build-deb.sh` runs `make install` with `PREFIX=/usr` into a
 staging directory and packs it with `dpkg-deb`, depending on the newest glibc

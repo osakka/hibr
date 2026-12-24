@@ -821,15 +821,16 @@ went in the shell.
   the command's output is there -- after the prompt, on the prompt's line --
   rather than a fixed number of times (0.79). Before believing any pty
   test is intermittent, read what it counts.
-- **Before trying anything by hand that uses `need`, reinstall** -- on the
-  owner's machine that is the apt package now, not `deploy.sh`:
-  `packaging/deb/build-deb.sh`, `packaging/deb/publish.sh build/deb/...`,
-  then `sudo apt-get update && sudo apt-get install -y hibr`. The tests
-  `mod load` the module out of `build/mods`, but `need` autoloads from the
-  module path, which is the *installed* copy in `/usr/lib/hibr` -- so a green
-  test suite and a broken run by hand mean the installed module is
-  yesterday's. `deploy.sh` would put a second copy in `/usr/local`, which
-  comes first on `PATH` and shadows the package.
+- **Before trying anything by hand that uses `need`, point it at this
+  build**: `HIBR_MODPATH=$PWD/build/mods`. The tests `mod load` the module out
+  of `build/mods`, but `need` autoloads from the module path, which is the
+  *installed* copy in `/usr/lib/hibr` -- so a green test suite and a broken
+  run by hand mean the installed module is yesterday's. The installed one
+  changes with a release and in no other way: a version tag, which the
+  packager (`itdlabs/hibr-distributor`) builds, tries, signs and publishes,
+  and then `sudo apt-get update && sudo apt-get install -y hibr`. Nothing is
+  published by hand. `deploy.sh` would put a second copy in `/usr/local`,
+  which comes first on `PATH` and shadows the package.
 - **A module is built with `-fPIC`.** tcc does not need it; gcc refuses to
   link a shared object without it ("relocation against `hibr_lv` in
   read-only section"), so `make CC=gcc` built the shell and no modules, and
