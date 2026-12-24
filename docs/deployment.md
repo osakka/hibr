@@ -154,23 +154,25 @@ second `hibr-desktop-apps` package was built and dropped: it is the
 second route again, and `Recommends:` reaches a fresh install only,
 never an upgrade, so nobody upgrading would have received it.
 
-Each release is packaged from this tree. `packaging/deb/build-deb.sh` runs
-`make install` with `PREFIX=/usr` into a staging directory and packs it with
-`dpkg-deb`, depending on the newest glibc symbol version the binary and its
-modules actually use. `packaging/deb/publish.sh` adds the package to the
-repository (`itdlabs/hibr-apt`, mirrored to GitHub, served by Pages),
-regenerates its index with `apt-ftparchive`, signs it with the repository's
-own key, and pushes; it fails loudly if the push does. The pool keeps only
-the newest few versions of each package for each architecture -- `KEEP` in
-`packaging/keep.sh`, which all three repositories share -- and the
-repository's history is one commit of what it holds now, replaced on every
-publish, so nothing older can be fetched. `packaging/rpm/build-rpm.sh` and
-`packaging/arch/build-pkg.sh` repack that same Debian package for dnf and
-pacman, so the three hold the same files byte for byte -- only the PAM
-files differ, using each system's own `login` rules -- and each has a
-`publish.sh` beside it for its repository (`itdlabs/hibr-rpm`,
-`itdlabs/hibr-arch`). The Homebrew formula is refreshed by
-`release.sh --formula` and `tools/homebrew-sync.sh`.
+A release is a version tag, and nothing is published by hand. The packager
+(`itdlabs/hibr-distributor`) sees the tag, builds hibr from it in clean
+systems with no network, by `packaging/build`; installs what it built on
+clean machines, fresh and over the version published, and runs
+`packaging/check` there; signs it with a key of its own that no person holds;
+publishes it to the dnf and pacman repositories; and says so once it is
+public. A build or a check that fails publishes nothing and says why. The apt
+repository, the Homebrew formula and the catalogue move to it in turn; until
+then `packaging/deb/publish.sh` and `tools/homebrew-sync.sh` are what
+publishes there.
+
+`packaging/deb/build-deb.sh` runs `make install` with `PREFIX=/usr` into a
+staging directory and packs it with `dpkg-deb`, depending on the newest glibc
+symbol version the binary and its modules actually use.
+`packaging/rpm/build-rpm.sh` and `packaging/arch/build-pkg.sh` repack that
+same Debian package for dnf and pacman, so the three hold the same files byte
+for byte -- only the PAM files differ, using each system's own `login` rules.
+A repository keeps the newest three versions of each package, and its history
+is one commit of what it holds now.
 
 ## Privileged helpers
 

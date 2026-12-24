@@ -1,5 +1,6 @@
 # packaging/keep.sh -- what every package repository keeps, sourced by
-# packaging/{deb,rpm,arch}/publish.sh so the three cannot drift apart.
+# packaging/deb/publish.sh: the others are hibr-distributor's, and this goes
+# with the last.
 #
 # A repository holds the newest KEEP (3) versions of each package for each
 # architecture and nothing older, and its history is one commit: every
