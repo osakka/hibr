@@ -1,4 +1,5 @@
 #!/bin/sh
+# version: include/hibr.h
 # builds: debian fedora arch
 # hibr's packages, one FORMAT into the folder OUT, as hibr-distributor's builder
 # asks (its docs/packaging-build.md), and as anyone may run it:

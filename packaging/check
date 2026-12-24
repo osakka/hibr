@@ -1,0 +1,35 @@
+#!/usr/bin/env hibr
+# What an installed hibr must do before a release of it is published, run on
+# a clean system by hibr-distributor's trial (its docs/packaging-build.md):
+# as an ordinary user, with no network. The suites are run before a tag; this
+# is whether the package holds a hibr that works where it was installed.
+set -u
+fail=0
+ok() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: $2, not $3"; fail=1; fi; }
+d=$(mktemp -d) || exit 1
+trap 'rm -rf "$d"' EXIT
+
+ok "the version" "$HIBR_VERSION" "${PKG_VERSION:-$HIBR_VERSION}"
+json parse m '{"a": [1, {"b": "two"}]}'
+ok "json" "${m["a"][1]["b"]}" two
+n=0
+while read -r l; do n=$((n + 1)); done < <(printf '1\n2\n3\n')
+ok "a loop over a command" "$n" 3
+# every module loads here: built for this machine and this libc
+bad=""
+for f in "${HIBR%/bin/hibr}"/lib/hibr/*.so; do
+	b=${f##*/}
+	e=$("$HIBR" -c "mod load ${b%.so}" 2>&1) || bad+=" ${b%.so} ($e)"
+done
+ok "the modules load" "$bad" ""
+need bytes
+s := bytes sha256 abc
+ok "a module's answer" "${s:0:8}" ba7816bf
+echo hello > "$d/f"
+ok "a file written and read" "$(< "$d/f")" hello
+# the desktop, the catalogue and the keys it trusts are where they are looked for
+share=${HIBR%/bin/hibr}/share/hibr
+[ -s "$share/keyring.gpg" ]; ok "the catalogue's keys" $? 0
+"$HIBR" -n "$share/catalogue.hibr"; ok "the catalogue parses" $? 0
+"$HIBR" -n "$share/desktop/desktop.hibr"; ok "the desktop parses" $? 0
+exit "$fail"
