@@ -11,7 +11,7 @@
 # is needed to make one, only to install it.
 #
 # This is the binary package the pacman repository serves
-# (packaging/arch/publish.sh). packaging/aur/ is the other route, a recipe
+# (hibr-distributor publishes it). packaging/aur/ is the other route, a recipe
 # that builds from source on the user's machine, published only to the AUR.
 
 set -eu
