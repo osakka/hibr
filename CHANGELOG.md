@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.99.622
+
+**hibr is published by the packager alone.** A version tag is the whole of a
+release: hibr-distributor builds it from the tag in clean systems, tries it on
+clean machines, signs and publishes it for apt, dnf and pacman. The scripts
+that did it by hand are gone.
+
+**What the catalogue publishes has one home each.** `packaging/catalogue`
+lists it, and `catalogue/` holds what lived nowhere but in the published
+catalogue: Video, Audio, Quran, the MCP pieces and others.
+
+**`tools/floors.hibr` says the oldest hibr a catalogue entry works with**, by
+hibr's own inspector, where a Python script did.
+
 ## 0.99.621
 
 **The key that will sign hibr's packages and catalogue from now on.**
