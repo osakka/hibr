@@ -20,14 +20,26 @@ extern volatile sig_atomic_t jc_chld;
 char *xnum(sh *s, long v);
 char *xone(sh *s, word *w);
 
-/* What a builtin printed goes out as it ends (autoflush, on by default, as bash writes): asked of the buffer first, so a command that printed nothing costs no call. */
-void ex_flushout(void)
+/* What a builtin printed goes out as it ends (autoflush, on by default, as bash writes): asked of the buffer first, so a command that printed nothing costs no call. Output that could not be written, on a full disk or a closed descriptor, is said once in nm's name and is HIBR_FAIL, as in bash; whoever trusted a 0 lost the data. */
+int ex_flushout(const char *nm)
 {
+	int e;
+
 #ifdef __GLIBC__
-	if (stdout->_IO_write_ptr == stdout->_IO_write_base)
-		return;
+	if (stdout->_IO_write_ptr == stdout->_IO_write_base &&
+	    !ferror_unlocked(stdout))
+		return HIBR_OK;
 #endif
-	fflush(stdout);
+	errno = 0;
+	if (fflush(stdout) == 0 && !ferror(stdout))
+		return HIBR_OK;
+	e = errno;
+	clearerr(stdout);
+	if (e)
+		lg(HIBR_LERR, "%s: write error: %s", nm, strerror(e));
+	else
+		lg(HIBR_LERR, "%s: write error", nm);
+	return HIBR_FAIL;
 }
 
 /* Translate a wait status into a shell exit code. */
@@ -551,8 +563,10 @@ void rd_undo(vec *sv)
 
 	if (!i && !sv->p)
 		return;
-	if (i)
+	if (i) {
+		ex_flushout("redirection");
 		fflush(0);
+	}
 	while (i--) {
 		e = (int *)sv->p[i];
 		if (e[1] >= 0) {
@@ -2447,8 +2461,10 @@ int ex_cmd(sh *s, node *n)
 				s->decl += dcl;
 				if (st == HIBR_OK)
 					st = b->fn(s, ac, av);
-				if (s->sopt & O_AUTOFLUSH)
-					ex_flushout();
+				if (((s->sopt & O_AUTOFLUSH) || sv.n) &&
+				    ex_flushout(av[0]) != HIBR_OK &&
+				    st == HIBR_OK)
+					st = HIBR_FAIL;
 				s->decl -= dcl;
 				s->amask = oam;
 				if (st == HIBR_OK)

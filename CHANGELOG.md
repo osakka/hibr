@@ -8,6 +8,13 @@ signer, which made it itself; its secret half has never been anywhere else.
 It arrives with this upgrade, signed by today's key, and is trusted beside
 it. Nothing is signed with it yet.
 
+**Output that cannot be written is a failure.** On a full disk, or a closed
+descriptor, `echo`, `printf` and every other builtin wrote nothing and still
+ended with status 0, so a script went on as if its file were there. They say
+`echo: write error: No space left on device` and end with status 1 now, as
+in bash and dash; a group, a loop and a `$( )` pass it on, and `set -e` stops
+at it (found by hibr-distributor).
+
 ## 0.99.620
 
 **`webserve static` may be said once for each folder.** Only the last was

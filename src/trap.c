@@ -1057,7 +1057,8 @@ int b_printf(sh *s, int ac, char **av)
 			bad = 1;
 		} else {
 			fwrite(o.p ? o.p : "", 1, o.n, stdout);
-			fflush(stdout);
+			if (ex_flushout("printf") != HIBR_OK)
+				bad = 1;
 		}
 	}
 	s_free(&o);
