@@ -10,11 +10,14 @@ them. Everything a desktop scans for under programs/desktop is one, and all of
 catalogue/, which holds what this tree does not ship: apps whose only home is
 here. What is not published says so below, with the reason.
 """
-import os, sys
+import os, re, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIST = os.path.join(HERE, "packaging", "catalogue")
 KINDS = ("apps", "system", "control-panel", "control-strip", "menubar", "savers", "themes", "colours", "lang", "lib", "bundles", "glyphs", "cli")
+# A folder here whose name the packager's signer would refuse as a source, and
+# the catalogue's own name for it.
+FOLDERS = {"apps/sound-video/": "apps/Sound & Video/"}
 KEEP = {
     "control-panel/adminaccess.hibr": "the package's own: it needs the helper the package installs",
     "control-panel/wallpaper.hibr": "the wallpaper picker, a part of the desktop that the package brings",
@@ -52,11 +55,18 @@ def wanted():
                 # apps share is an entry, and has its home in catalogue/.
                 if top == "programs/desktop" and rel.startswith("lib/"):
                     continue
+                if top == "catalogue":
+                    for a, b in FOLDERS.items():
+                        if rel.startswith(a):
+                            rel = b + rel[len(a):]
                 if rel in KEEP or platform(full):
                     continue
                 if rel in out:
                     sys.exit("catalogue: %s is in %s and in %s" % (rel, out[rel], os.path.relpath(full, HERE)))
-                out[rel] = os.path.relpath(full, HERE)
+                src = os.path.relpath(full, HERE)
+                if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._+-]*(/[A-Za-z0-9_][A-Za-z0-9._+-]*)*", src):
+                    sys.exit("catalogue: the packager's signer refuses the path %s: letters, digits and . _ + - alone" % src)
+                out[rel] = src
     return out
 
 

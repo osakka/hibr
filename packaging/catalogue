@@ -17,8 +17,8 @@ programs/desktop/apps/Office/diagram.hibr	apps/Office/diagram.hibr
 programs/desktop/apps/Office/pdfr.hibr	apps/Office/pdfr.hibr
 programs/desktop/apps/Office/sheet.hibr	apps/Office/sheet.hibr
 programs/desktop/apps/Office/write.hibr	apps/Office/write.hibr
-catalogue/apps/Sound & Video/audio.hibr	apps/Sound & Video/audio.hibr
-catalogue/apps/Sound & Video/video.hibr	apps/Sound & Video/video.hibr
+catalogue/apps/sound-video/audio.hibr	apps/Sound & Video/audio.hibr
+catalogue/apps/sound-video/video.hibr	apps/Sound & Video/video.hibr
 programs/desktop/apps/archives.hibr	apps/archives.hibr
 programs/desktop/apps/calendar.hibr	apps/calendar.hibr
 programs/desktop/apps/contacts.hibr	apps/contacts.hibr

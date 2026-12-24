@@ -761,40 +761,6 @@ def floors(rows):
     return out
 
 
-def derivedfloors():
-    """Each catalogue entry's hibr floor as the contract says it: the newest
-    release among the platform functions it and its parts call (the calls
-    table's since column). Printed by --floors for the catalogue's mkindex,
-    which takes the later of this and a floor written by hand -- for what the
-    contract cannot see, a widget's file or a module's verb. Keyed as mkindex
-    keys an entry: kind/name."""
-    rows = tablerows()
-    since = {r[1]: r[8] for r in rows if len(r) > 8}
-    args = {r[1]: (r[9] if len(r) > 9 else "-") for r in rows}
-    vk = lambda v: tuple(int(x) for x in re.findall(r"\d+", v))
-    root = os.path.join(APPS, "bundles")
-    out = {}
-    for f in installables():
-        if not f.startswith(root + os.sep):
-            continue
-        rel = os.path.relpath(f, root)[:-5]
-        kind = rel.split(os.sep)[0]
-        files = [f]
-        for l in open(f, errors="replace"):
-            m = re.match(r"^# part:\s*(\S+)", l)
-            if m and m.group(1).endswith(".hibr") and os.path.exists(os.path.join(root, m.group(1))):
-                files.append(os.path.join(root, m.group(1)))
-        top = None
-        for g in files:
-            for c in records(g, "calls").get("calls", []):
-                v = callneeds(g, c, since, args)
-                if v != "-" and (top is None or vk(v) > vk(top)):
-                    top = v
-        if top:
-            out["%s/%s" % (kind, os.path.basename(rel))] = top
-    return out
-
-
 def defsall():
     """Every platform function and its file, all of them (defs keeps the first)."""
     where = {}
@@ -979,10 +945,6 @@ def main():
     # Floors read the table as written and the catalogue's own files, nothing
     # this run would survey, so they are answered first and alone: mkindex
     # reads every line as a floor.
-    if "--floors" in sys.argv:
-        for k, v in sorted(derivedfloors().items()):
-            print("%s\t%s" % (k, v))
-        return
     where = defs()
     use, users, bad = collections.Counter(), collections.defaultdict(set), []
     for f in installables():

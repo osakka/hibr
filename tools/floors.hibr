@@ -1,0 +1,87 @@
+#!/usr/bin/env hibr
+# floors -- the oldest hibr each entry of a catalogue works with, as the app
+# interface says it: the newest release among the desktop's functions it and
+# its parts call (interface.tsv's since column), or a later argument one of
+# those calls passes (its args column). For the catalogue's mkindex, which
+# takes the later of this and what an entry says itself (`# hibr:`).
+#
+#   hibr tools/floors.hibr BUNDLES      a kind/name, a tab, its release, a line each
+#
+# It needs hibr alone: no git, no network, nothing run of what it reads.
+set -u
+need inspect
+here=${BASH_SOURCE[0]%/*}
+[[ $here == "${BASH_SOURCE[0]}" ]] && here=.
+root=${1:?usage: hibr tools/floors.hibr BUNDLES}
+table=$here/../programs/desktop/interface.tsv
+
+# The later of two releases, "-" being none.
+fn later(a, b) {
+	local -a x y
+	local i
+	[[ $a != - && -n $a ]] || { ret "$b"; return 0; }
+	[[ $b != - && -n $b ]] || { ret "$a"; return 0; }
+	IFS=. read -ra x <<< "$a"
+	IFS=. read -ra y <<< "$b"
+	for ((i = 0; i < ${#x[@]} || i < ${#y[@]}; i++)); do
+		((${x[$i]:-0} > ${y[$i]:-0})) && { ret "$a"; return 0; }
+		((${x[$i]:-0} < ${y[$i]:-0})) && { ret "$b"; return 0; }
+	done
+	ret "$a"
+}
+
+declare -A SINCE ARGS
+names='[]' n=0
+while IFS=$'\t' read -ra f; do
+	[[ ${f[0]-} != '#'* && -n ${f[1]-} ]] || continue
+	SINCE["${f[1]}"]=${f[8]:--}
+	[[ ${f[9]:--} != - ]] || continue
+	ARGS["${f[1]}"]=${f[9]}
+	json set names "[$n]" "${f[1]}" -s
+	n=$((n + 1))
+done < "$table"
+((${#SINCE[@]})) || { echo "floors: $table holds no functions" >&2; exit 1; }
+want := json emit names
+[[ $n = 0 || $want == *dt_* ]] || { echo "floors: the calls to look into could not be listed" >&2; exit 1; }
+
+# The release FILE needs, "-" when it calls nothing newer than the interface.
+declare -A DONE
+fn needs(file) {
+	local top=- i c name v e
+	local -A r
+	[[ -n ${DONE["$file"]-} ]] && { ret "${DONE["$file"]}"; return 0; }
+	r := inspect calls "$file" --arguments "$want" 2> /dev/null || true
+	for i in "${!r["calls"][@]}"; do
+		name=${r["calls"][$i]["name"]-}
+		[[ -n $name && -n ${SINCE["$name"]-} ]] || continue
+		top := later "$top" "${SINCE["$name"]}"
+		[[ -n ${ARGS["$name"]-} ]] || continue
+		c=${#r["calls"][$i]["arguments"][@]}
+		IFS=';' read -ra e <<< "${ARGS["$name"]}"
+		for v in "${e[@]}"; do
+			((c >= ${v%%@*})) && top := later "$top" "${v#*@}"
+		done
+	done
+	DONE["$file"]=$top
+	ret "$top"
+}
+
+fn platform(file) {
+	local l
+	while IFS= read -r l; do [[ $l == '# platform:'* ]] && return 0; done < "$file"
+	return 1
+}
+
+for f in "$root"/**/*.hibr; do
+	platform "$f" && continue
+	rel=${f#"$root"/}
+	top := needs "$f"
+	while IFS= read -r l; do
+		[[ $l =~ ^#\ part:[[:space:]]*([^[:space:]]+) ]] || continue
+		p=$root/${BASH_REMATCH[1]}
+		[[ $p == *.hibr && -f $p ]] || continue
+		t := needs "$p"
+		top := later "$top" "$t"
+	done < "$f"
+	[[ $top == - ]] || { b=${rel##*/}; printf '%s/%s\t%s\n' "${rel%%/*}" "${b%.hibr}" "$top"; }
+done
