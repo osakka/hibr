@@ -25,11 +25,12 @@ sudo curl -fsSL -o /etc/yum.repos.d/hibr.repo https://osakka.github.io/hibr-rpm/
 sudo dnf install hibr
 ```
 
-On Arch Linux (x86_64), from the pacman repository, trusting its key once:
+On Arch Linux (x86_64), from the pacman repository, trusting its two keys once:
 
 ```text
 curl -fsSL https://osakka.github.io/hibr-arch/hibr.asc | sudo pacman-key --add -
 sudo pacman-key --lsign-key A1E3CA788A8FB02052DA22B413035BE1B1674431
+sudo pacman-key --lsign-key 432E7F1868E6EC7370412877F4257D64A0E93B3A
 printf '[hibr]\nServer = https://osakka.github.io/hibr-arch/$arch\n' | sudo tee -a /etc/pacman.conf
 sudo pacman -Syu hibr
 ```

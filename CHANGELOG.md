@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.621
+
+**The key that will sign hibr's packages and catalogue from now on.**
+`432E7F1868E6EC7370412877F4257D64A0E93B3A` belongs to hibr-distributor's
+signer, which made it itself; its secret half has never been anywhere else.
+It arrives with this upgrade, signed by today's key, and is trusted beside
+it. Nothing is signed with it yet.
+
 ## 0.99.620
 
 **`webserve static` may be said once for each folder.** Only the last was
