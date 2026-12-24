@@ -1,0 +1,377 @@
+#!/usr/bin/env hibr
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# mcpc -- a Model Context Protocol client for scripts (MCP revision 2025-11-25,
+# Streamable HTTP). A library (kind `lib`): a script sources it and calls a
+# server's tools in a few lines, with no JSON-RPC of its own to write:
+#
+#   h := mcpc_open https://tools.example/mcp -t ~/.config/site/token || exit
+#   r := mcpc_call "$h" ticket_read '{"id": 42}' || { echo "$MCPC_ERR"; exit 1; }
+#   [ "${r["isError"]}" = true ] && echo "the tool said no"
+#   mcpc_close "$h"
+#
+# Every call answers in one of four ways. 0: the tool answered, its result is
+# bound as a map, JSON types kept -- read r["isError"]. 2: it did not run (the
+# token refused, the session gone, the token at its cap, an error the server
+# answered, arguments refused before sending). 3: it may have run (no answer in
+# time, or the connection lost after the request went). 1: a usage mistake. On
+# 2 and 3 nothing is bound and MCPC_ERR says why. A call is never sent twice by
+# this library; see the guide (docs/mcpc.md) for the one window fetch leaves.
+#
+# Built on fetch, json and sys (fmode): it runs no program. Linux and macOS;
+# hibr 0.99.572 or later.
+# Found from a script with, in the catalogue's own order of library scopes:
+#
+#   for d in ~/.config/hibr/lib "$HIBR_SYSDIR/lib" "${XDG_DATA_HOME:-$HOME/.local/share}/hibr/lib"; do
+#   	[ -r "$d/mcpc.hibr" ] && { . "$d/mcpc.hibr"; break; }; done
+
+[ -z "${MCPC_LIBDONE-}" ] || return 0
+
+# The catalogue reads this library's name and version from its app line; the
+# script that sources it keeps its own APP_NAME, APP_DESC and APP_VER.
+declare -ga MCPC_APPWAS
+MCPC_APPWAS=("${APP_NAME-}" "${APP_DESC-}" "${APP_VER-}" "${APP_NAME+x}")
+app mcpc "An MCP client for scripts: open a server, call its tools, close" 1.0.0
+if [ -n "${MCPC_APPWAS[3]}" ]; then
+	APP_NAME=${MCPC_APPWAS[0]}
+	APP_DESC=${MCPC_APPWAS[1]}
+	APP_VER=${MCPC_APPWAS[2]}
+else
+	unset APP_NAME APP_DESC APP_VER
+fi
+unset MCPC_APPWAS
+
+MCPC_LIBDONE=1
+
+need fetch || return 1
+need sys || return 1
+
+declare -gA MCPC
+MCPC_N=0
+MCPC_ERR=
+MCPC_ST=0
+MCPC_ISERR=false
+MCPC_PROTO=2025-11-25
+
+# Set MCPC_ERR, and the status s in MCPC_ST, the one way a failure is said.
+# It answers 0 so that a caller under set -e is not stopped inside this file;
+# whoever calls it returns the status itself.
+fn mcpc_fail(int s, why) {
+	MCPC_ERR=$why
+	MCPC_ST=$s
+	return 0
+}
+
+# The token in file f, read only when the file is the owner's alone and holds
+# one line of printable text.
+fn mcpc_tokread(f) {
+	local m t
+
+	m := fmode "$f" 2> /dev/null || { mcpc_fail 1 "mcpc: the token file $f cannot be read"; return 1; }
+	case $m in
+	600 | 400) ;;
+	*) mcpc_fail 1 "mcpc: the token file $f is mode $m; it must be 600 or 400"; return 1 ;;
+	esac
+	t=$(< "$f") 2> /dev/null
+	t=${t%$'\r'}
+	if [ -z "$t" ] || [[ $t == *[[:cntrl:]]* ]] || [[ $t == *" "* ]]; then
+		mcpc_fail 1 "mcpc: the token file $f does not hold one token on one line"
+		return 1
+	fi
+	ret "$t"
+}
+
+# Handle h's request headers into MCPC_HD, its address into MCPC_URL and its
+# bound into MCPC_TO, for the caller's own `R := fetch ...`: fetch binds only
+# when called directly, never from inside a helper.
+declare -ga MCPC_HD
+MCPC_URL=
+MCPC_TO=60
+fn mcpc_hd(h) {
+	MCPC_HD=(-H "Content-Type: application/json" -H "Accept: application/json, text/event-stream")
+	[ -z "${MCPC["$h"]["tok"]}" ] || MCPC_HD+=(-H "Authorization: Bearer ${MCPC["$h"]["tok"]}")
+	[ -z "${MCPC["$h"]["sid"]}" ] || MCPC_HD+=(-H "Mcp-Session-Id: ${MCPC["$h"]["sid"]}")
+	[ -z "${MCPC["$h"]["pv"]}" ] || MCPC_HD+=(-H "MCP-Protocol-Version: ${MCPC["$h"]["pv"]}")
+	MCPC_URL=${MCPC["$h"]["url"]}
+	MCPC_TO=${MCPC["$h"]["to"]}
+}
+
+# The JSON-RPC message answering request id in reply map R's body -- plain
+# JSON, or an event stream whose data lines are joined event by event -- in
+# RET as text; status 1 when the body holds none.
+fn mcpc_answer(id) {
+	local l d= m got=
+	local -A J
+
+	if [[ ${R["type"]-} != text/event-stream* ]]; then
+		m=${R["body"]-}
+		json parse J "$m" 2> /dev/null || return 1
+		[ "$(json get J .id 2> /dev/null)" = "$id" ] || return 1
+		ret "$m"
+	fi
+	while IFS= read -r l; do
+		l=${l%$'\r'}
+		case $l in
+		data:*)
+			l=${l#data:}
+			l=${l# }
+			d+=${d:+$'\n'}$l
+			;;
+		"")
+			if [ -n "$d" ]; then
+				J=()
+				if json parse J "$d" 2> /dev/null && [ "$(json get J .id 2> /dev/null)" = "$id" ]; then
+					got=$d
+				fi
+				d=
+			fi
+			;;
+		esac
+	done <<< "${R["body"]-}"$'\n'
+	if [ -z "$got" ] && [ -n "$d" ]; then
+		J=()
+		json parse J "$d" 2> /dev/null && [ "$(json get J .id 2> /dev/null)" = "$id" ] && got=$d
+	fi
+	[ -n "$got" ] || return 1
+	ret "$got"
+}
+
+# Why a reply that is not an answer did not get one, for MCPC_ERR, with the
+# status it means: 2, refused before it ran; 3 for a server error, after
+# which it may have run.
+fn mcpc_refused(h, what) {
+	local c=${R["status"]-0}
+
+	case $c in
+	401) mcpc_fail 2 "mcpc: $what: the token was refused (401)" ;;
+	403) mcpc_fail 2 "mcpc: $what: forbidden (403)" ;;
+	404)
+		if [ "$what" = initialize ]; then
+			mcpc_fail 2 "mcpc: initialize: nothing answers MCP at this address (404)"
+		else
+			MCPC["$h"]["lost"]=1
+			mcpc_fail 2 "mcpc: $what: the session is gone (404); open a new one"
+		fi
+		;;
+	429) mcpc_fail 2 "mcpc: $what: the token is at its cap of sessions, every one busy (429)" ;;
+	5??) mcpc_fail 3 "mcpc: $what: the server failed ($c ${R["reason"]-}); it may have run" ;;
+	*) mcpc_fail 2 "mcpc: $what: the server answered $c ${R["reason"]-}" ;;
+	esac
+}
+
+# mcpc_open URL [-t TOKENFILE] [-c CAFILE] [-n CLIENTNAME] [-w SECONDS]:
+# initialize a session; its handle in RET. -w bounds every request (60 s).
+fn mcpc_open(url, ...rest) {
+	local h tok= ca= name=hibr-mcpc to=60 a out pv sid
+	local -A Q A R
+	local -i i=0
+
+	while [ "$i" -lt "${#rest[@]}" ]; do
+		a=${rest[$i]}
+		case $a in
+		-t | -c | -n | -w)
+			[ $((i + 1)) -lt "${#rest[@]}" ] || { mcpc_fail 1 "mcpc_open: $a needs a value"; return 1; }
+			case $a in
+			-t) tok := mcpc_tokread "${rest[$((i + 1))]}" || return 1 ;;
+			-c) ca=${rest[$((i + 1))]} ;;
+			-n) name=${rest[$((i + 1))]} ;;
+			-w) to=${rest[$((i + 1))]} ;;
+			esac
+			i+=2
+			;;
+		*) mcpc_fail 1 "mcpc_open: $a: not an option (-t TOKENFILE, -c CAFILE, -n NAME, -w SECONDS)"; return 1 ;;
+		esac
+	done
+	case $url in
+	http://* | https://*) ;;
+	*) mcpc_fail 1 "mcpc_open: $url: not an http or https address"; return 1 ;;
+	esac
+	[[ $to =~ ^[1-9][0-9]{0,4}$ ]] || { mcpc_fail 1 "mcpc_open: -w $to: a number of seconds"; return 1; }
+	[ -z "$ca" ] || [ -r "$ca" ] || { mcpc_fail 1 "mcpc_open: $ca cannot be read"; return 1; }
+	MCPC_N=$((MCPC_N + 1))
+	h=$MCPC_N
+	MCPC["$h"]["url"]=$url
+	MCPC["$h"]["tok"]=$tok
+	MCPC["$h"]["ca"]=$ca
+	MCPC["$h"]["to"]=$to
+	MCPC["$h"]["sid"]=
+	MCPC["$h"]["pv"]=
+	MCPC["$h"]["next"]=1
+	MCPC["$h"]["lost"]=0
+	local -x HIBR_TLS_CAFILE=${ca:-${HIBR_TLS_CAFILE-}}
+	json parse Q '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{}}}'
+	Q["params"]["protocolVersion"]=$MCPC_PROTO
+	Q["params"]["clientInfo"]["name"]=$name
+	Q["params"]["clientInfo"]["version"]=1.0.0
+	out := json emit Q
+	mcpc_hd "$h"
+	R := fetch post "$MCPC_URL" -i -t "$MCPC_TO" "${MCPC_HD[@]}" -d "$out" 2> /dev/null || :
+	if [ "${R["status"]-0}" = 0 ]; then
+		mcpc_forget "$h"
+		mcpc_fail 2 "mcpc_open: $url: no answer${R["error"]:+: ${R["error"]}}"
+		return 2
+	fi
+	if [ "${R["status"]}" -ge 300 ]; then
+		mcpc_refused "$h" "initialize"
+		a=$MCPC_ST
+		mcpc_forget "$h"
+		return "$a"
+	fi
+	sid=${R["headers"]["mcp-session-id"]-}
+	out := mcpc_answer 0 || { mcpc_forget "$h"; mcpc_fail 2 "mcpc_open: $url: the answer to initialize is not JSON-RPC"; return 2; }
+	json parse A "$out" 2> /dev/null || :
+	if [ -n "${A["error"]["code"]-}" ]; then
+		mcpc_forget "$h"
+		mcpc_fail 2 "mcpc_open: $url: ${A["error"]["message"]-} (${A["error"]["code"]})"
+		return 2
+	fi
+	pv=${A["result"]["protocolVersion"]-}
+	[ -n "$pv" ] || { mcpc_forget "$h"; mcpc_fail 2 "mcpc_open: $url: initialize answered no protocolVersion"; return 2; }
+	MCPC["$h"]["sid"]=$sid
+	MCPC["$h"]["pv"]=$pv
+	MCPC["$h"]["server"]=${A["result"]["serverInfo"]["name"]-}
+	Q=()
+	json parse Q '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+	out := json emit Q
+	mcpc_hd "$h"
+	R := fetch post "$MCPC_URL" -i -t "$MCPC_TO" "${MCPC_HD[@]}" -d "$out" 2> /dev/null || :
+	ret "$h"
+}
+
+# Forget handle h here, without telling the server.
+fn mcpc_forget(h) {
+	unset MCPC["$h"]
+}
+
+# Whether h is an open handle; MCPC_ERR and status 1 when not.
+fn mcpc_ok(h) {
+	[ -n "${MCPC["$h"]["url"]+x}" ] && return 0
+	mcpc_fail 1 "mcpc: $h is not an open handle"
+	return 1
+}
+
+# One request of method m with params p (JSON text, an object) on handle h:
+# the result's JSON in RET, or a failure as the file's header says.
+fn mcpc_req(h, m, p = "{}") {
+	local id out what=$m
+	local -x HIBR_TLS_CAFILE=${MCPC["$h"]["ca"]:-${HIBR_TLS_CAFILE-}}
+	local -A Q A R
+
+	mcpc_ok "$h" || return 1
+	[ "${MCPC["$h"]["lost"]}" = 0 ] || { mcpc_fail 2 "mcpc: $m: the session is gone (404); open a new one"; return 2; }
+	json parse Q '{"jsonrpc":"2.0"}'
+	id=${MCPC["$h"]["next"]}
+	MCPC["$h"]["next"]=$((id + 1))
+	json set Q .id "$id"
+	Q["method"]=$m
+	if ! json parse Q["params"] "$p" 2> /dev/null || [ "$(json type Q .params)" != object ]; then
+		mcpc_fail 2 "mcpc: $m: its arguments must be a JSON object; nothing was sent"
+		return 2
+	fi
+	out := json emit Q
+	mcpc_hd "$h"
+	R := fetch post "$MCPC_URL" -i -t "$MCPC_TO" "${MCPC_HD[@]}" -d "$out" 2> /dev/null || :
+	if [ "${R["status"]-0}" = 0 ]; then
+		mcpc_cancel "$h" "$id"
+		mcpc_fail 3 "mcpc: $what: no answer${R["error"]:+ (${R["error"]})}; it may have run"
+		return 3
+	fi
+	if [ "${R["status"]}" -ge 300 ]; then
+		mcpc_refused "$h" "$what"
+		return "$MCPC_ST"
+	fi
+	if ! out := mcpc_answer "$id"; then
+		mcpc_cancel "$h" "$id"
+		mcpc_fail 3 "mcpc: $what: the reply ended without an answer; it may have run"
+		return 3
+	fi
+	json parse A "$out" 2> /dev/null || :
+	if [ -n "${A["error"]["code"]-}" ]; then
+		mcpc_fail 2 "mcpc: $what: ${A["error"]["message"]-} (${A["error"]["code"]})"
+		return 2
+	fi
+	out := json get A .result
+	ret "$out"
+}
+
+# Tell the server to stop request id, best effort and bounded at five seconds
+# whatever -w says: a call that timed out here would otherwise keep the
+# session busy, and a hung server must not cost the caller the wait twice.
+fn mcpc_cancel(h, id) {
+	local out
+	local -x HIBR_TLS_CAFILE=${MCPC["$h"]["ca"]:-${HIBR_TLS_CAFILE-}}
+	local -A Q R
+
+	json parse Q '{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"reason":"the client gave up waiting"}}'
+	json set Q .params.requestId "$id"
+	out := json emit Q
+	mcpc_hd "$h"
+	R := fetch post "$MCPC_URL" -i -t 5 "${MCPC_HD[@]}" -d "$out" 2> /dev/null || :
+	return 0
+}
+
+# mcpc_call H TOOL [ARGS_JSON]: the tool's result, as a map with its JSON types.
+fn mcpc_call(h, tool, args = "{}") {
+	local p out
+	local -A Q
+
+	[ -n "$tool" ] || { mcpc_fail 1 "mcpc_call: no tool named"; return 1; }
+	if ! json parse Q["arguments"] "$args" 2> /dev/null || [ "$(json type Q .arguments)" != object ]; then
+		mcpc_fail 2 "mcpc_call: $tool: its arguments must be a JSON object; nothing was sent"
+		return 2
+	fi
+	Q["name"]=$tool
+	p := json emit Q
+	out := mcpc_req "$h" tools/call "$p" || return
+	json parse RET "$out"
+	ret -k
+}
+
+# mcpc_text H TOOL [ARGS_JSON]: the tool's text items joined by newlines, for
+# a tool whose answer is words. 0 also when the tool said isError, as mcpc_call.
+fn mcpc_text(h, tool, args = "{}") {
+	local -A r
+	local t= i
+
+	r := mcpc_call "$h" "$tool" "$args" || return
+	for i in "${!r["content"][@]}"; do
+		[ "${r["content"][$i]["type"]-}" = text ] || continue
+		t+=${t:+$'\n'}${r["content"][$i]["text"]-}
+	done
+	MCPC_ISERR=${r["isError"]-false}
+	ret "$t"
+}
+
+# mcpc_tools H: the server's tools/list result, as a map.
+fn mcpc_tools(h) {
+	local out
+
+	out := mcpc_req "$h" tools/list || return
+	json parse RET "$out"
+	ret -k
+}
+
+# mcpc_close H: end the session on the server (DELETE) and forget the handle.
+# 0 when the server ended it or it was already gone; 2 when it would not.
+fn mcpc_close(h) {
+	local st
+	local -A R
+
+	mcpc_ok "$h" || return 1
+	if [ -n "${MCPC["$h"]["sid"]}" ] && [ "${MCPC["$h"]["lost"]}" = 0 ]; then
+		local -x HIBR_TLS_CAFILE=${MCPC["$h"]["ca"]:-${HIBR_TLS_CAFILE-}}
+		mcpc_hd "$h"
+		R := fetch delete "$MCPC_URL" -t "$MCPC_TO" "${MCPC_HD[@]}" 2> /dev/null || :
+		st=${R["status"]-0}
+		case $st in
+		2?? | 404 | 405) ;;
+		*)
+			mcpc_forget "$h"
+			mcpc_fail 2 "mcpc_close: the server did not end the session (${st/#0/no answer})"
+			return 2
+			;;
+		esac
+	fi
+	mcpc_forget "$h"
+	return 0
+}

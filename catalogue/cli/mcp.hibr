@@ -1,0 +1,1595 @@
+#!/usr/bin/hibr
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# mcp -- serve a script's tools to Model Context Protocol clients (MCP
+# revision 2025-11-25), over stdio or Streamable HTTP, with roles.
+#
+#   mcp serve stdio --tools FILE [--role ROLE] [common options]
+#   mcp serve http  --tools FILE --listen [ADDR:]PORT --tokens DIR
+#                   [--tls CERT KEY] [--path /mcp] [--cap N] [--origin URL]...
+#                   [--max-body BYTES] [common options]
+#   mcp tools --tools FILE [--role ROLE]     print tools/list as JSON
+#
+# Common options: --call-timeout SECONDS (none), --idle MINUTES (none),
+# --state DIR (where sessions keep their sockets; a fresh private folder).
+#
+# It runs on Linux with hibr 0.99.570 or later and nothing else: no program
+# outside hibr is started, so a bare image with glibc and hibr serves it.
+#
+# The tools FILE is a hibr script that declares tools and their handlers:
+#
+#   mcp_server site-tools 1.0.0 --instructions "..."
+#   mcp_tool forge_issue fi_issue --description "Read one issue" --read-only --role read
+#   mcp_arg forge_issue repo string --required --description "OWNER/NAME"
+#   mcp_arg forge_issue number integer --required --min 1
+#   fn fi_issue() { mcp_text "issue ${MCP_ARGS["number"]} of ${MCP_ARGS["repo"]}"; }
+#
+# It is sourced once by the server and once in every session's process; its
+# top level runs in each. A handler reads MCP_ARGS (validated against what
+# mcp_arg declared), MCP_ROLE, MCP_TOKEN_NAME, MCP_SESSION and MCP_CLIENT,
+# and answers with mcp_text, mcp_image, mcp_json and mcp_error -- never with
+# standard output, which goes to the log. mcp_progress reports progress, and
+# mcp_cancelled says whether the client has cancelled the call. A handler
+# that fails without mcp_error answers isError with its status.
+#
+# Each session is one process of its own: its calls run there one at a time,
+# in order, and its state lives there for the session's life. mcp_on open FN
+# and mcp_on close FN run there as it starts and ends (the client ends it,
+# --idle passes, its token goes, the server stops). A call past
+# --call-timeout answers isError "timed out" and the session's process is
+# replaced, with everything it started: the open hook runs again, and the
+# session's state is lost with the call.
+#
+# Roles over HTTP: --tokens DIR holds one file per token, named ROLE.NAME
+# (several per role), its content the token, each 0600 or 0400 (others are
+# refused and named in the log). Files are read at every request, so
+# deleting one revokes it and closes its sessions. A tool with no --role is
+# offered to every role. On stdio the role is --role (default: all).
+#
+# A token's sessions number at most --cap (4): at the cap the one used
+# longest ago and not in a call is closed for the new one, and 429 comes
+# only when all are in calls. A session that has had no call yet is not
+# closed for room until it has gone unused for 30 s: a client between its
+# initialize and its first call must not lose the session it was just given. TERM, INT or HUP closes every session, close
+# hooks and all. A shell error that does not fail a handler is logged, not
+# isError, as `try` does.
+#
+# One audit line per call on standard error, no argument values:
+#   mcp: call time=... role=... token=... session=... tool=... ms=... result=ok|error|cancelled|timeout|refused
+#
+# How it runs: the server starts one owner process, which alone holds the
+# table of sessions and starts each session as a process group of its own;
+# HTTP connections ask the owner for a session and talk to it on its socket.
+#
+# Not in this version: 2026-07-28 (server/discover answers -32601, so a
+# client falls back), resources, prompts, sampling, elicitation,
+# tools/list_changed, OAuth metadata, batches, resumable streams.
+#
+# The guide, with every example run: docs/mcp.md in hibr-apps.
+
+# What the catalogue reads before it fetches this.
+app mcp "Serve a script's tools to MCP clients, over stdio or HTTP, with roles" 1.0.3
+
+strict
+need sys 2> /dev/null
+need bytes 2> /dev/null
+
+MCP_PROTO=2025-11-25
+MCP_SELF=${BASH_SOURCE[0]}
+MCP_SNAME=
+MCP_SVER=
+MCP_STITLE=
+MCP_SINSTR=
+MCP_TOOLSF=
+MCP_STATE=
+MCP_ROLE=
+MCP_TOKEN_NAME=
+MCP_SESSION=
+MCP_CLIENT=
+MCP_CTO=0
+MCP_IDLE=0
+MCP_CAP=4
+# A session not yet used for a call is not closed for room until it has gone
+# unused this long (s): a client between initialize and its first call keeps it.
+MCP_FRESH=30
+MCP_MAXBODY=8388608
+MCP_PATH=/mcp
+MCP_TOKENS=
+MCP_CERT=
+MCP_KEY=
+MCP_LISTEN=
+MCP_CFD=
+MCP_ISERR=0
+MCP_HASSTRUCT=0
+MCP_STRUCTTXT=
+MCP_IDT=
+MCP_IDV=
+MCP_REQKEY=
+MCP_CANCELF=
+MCP_WHY=
+MCP_IDLESET=0
+MCP_SRV=$$
+MCP_OWNER=
+MCP_STOPPING=0
+MCP_CTOENV=${HIBR_CONNTIMEO-}
+MCP_CTOSET=${HIBR_CONNTIMEO+1}
+MCP_OL=
+MCP_OC=
+MCP_OSTOP=0
+MCP_OPPID=
+MCP_SPPID=
+MCP_WPID=
+declare -ga MCP_TOOLS MCP_ORIGINS
+declare -gA MCP_ARGS MCP_MSG MCP_R MCP_PMSG MCPT MCPTD MCPTT MCPTR MCPTH MCPA MCPAT MCPAR MCPAD MCPAE MCPAMIN MCPAMAX MCPAP MCPADF MCP_HOOK
+declare -gA OS_PID OS_ROLE OS_TOK OS_TF OS_CLIENT OS_IDLE OS_BUSY OS_LAST OS_CLOSE OS_TOLD OS_READY OS_USED
+
+fn mcp_log(a, b = "") {
+	if [ -n "$b" ]; then
+		printf '%s\n' "mcp: $a: $b" >&2
+	else
+		printf '%s\n' "mcp: $a" >&2
+	fi
+}
+
+fn mcp_die(text, int code = 1) {
+	mcp_log "$text"
+	exit "$code"
+}
+
+# This process's own pid: $$ is the server's in every process it forked.
+fn mcp_mypid() {
+	local d
+
+	read -r d < /proc/self/stat || return 1
+	ret "${d%% *}"
+}
+
+# This process's parent: the fourth field of /proc/self/stat, read after the
+# name's closing bracket, since a name may hold brackets and blanks.
+fn mcp_ppid() {
+	local d
+	local -a f
+
+	read -r d < /proc/self/stat || return 1
+	read -ra f <<< "${d##*) }"
+	ret "${f[1]}"
+}
+
+# Whether a process has ended: gone, or a zombie its parent has not reaped.
+fn mcp_dead(int pid) {
+	local d
+
+	read -r d 2> /dev/null < "/proc/$pid/stat" || return 0
+	d=${d##*) }
+	[ "${d%% *}" = Z ]
+}
+
+# Seconds since the epoch.
+fn mcp_secs() {
+	ret "${EPOCHREALTIME%.*}"
+}
+
+# Milliseconds since the epoch.
+fn mcp_ms() {
+	local t=${EPOCHREALTIME/./}
+
+	ret "${t:0:${#t}-3}"
+}
+
+# --- declarations, called by the tools file
+
+fn mcp_server(name, ver, ...rest) {
+	local i a
+
+	MCP_SNAME=$name
+	MCP_SVER=$ver
+	for ((i = 0; i < ${#rest[@]}; i++)); do
+		a=${rest[i]}
+		case $a in
+		--title) i=$((i + 1)); MCP_STITLE=${rest[i]-} ;;
+		--instructions) i=$((i + 1)); MCP_SINSTR=${rest[i]-} ;;
+		*) mcp_die "mcp_server: unknown option $a" 2 ;;
+		esac
+	done
+}
+
+fn mcp_tool(name, handler, ...rest) {
+	local i a hints=""
+
+	[[ $name =~ ^[A-Za-z0-9_.-]{1,128}$ ]] || mcp_die "mcp_tool: $name: a name is 1-128 of A-Z a-z 0-9 _ - ." 2
+	[ -z "${MCPT["$name"]-}" ] || mcp_die "mcp_tool: $name is declared twice" 2
+	MCPT["$name"]=$handler
+	MCPTD["$name"]=
+	MCPTT["$name"]=
+	MCPTR["$name"]=
+	MCPA["$name"]=
+	for ((i = 0; i < ${#rest[@]}; i++)); do
+		a=${rest[i]}
+		case $a in
+		--description) i=$((i + 1)); MCPTD["$name"]=${rest[i]-} ;;
+		--title) i=$((i + 1)); MCPTT["$name"]=${rest[i]-} ;;
+		--role) i=$((i + 1)); MCPTR["$name"]+=" ${rest[i]-}" ;;
+		--read-only) hints+=" readOnlyHint" ;;
+		--destructive) hints+=" destructiveHint" ;;
+		--idempotent) hints+=" idempotentHint" ;;
+		--open-world) hints+=" openWorldHint" ;;
+		*) mcp_die "mcp_tool $name: unknown option $a" 2 ;;
+		esac
+	done
+	[ -n "${MCPTD["$name"]}" ] || mcp_die "mcp_tool $name: --description is required" 2
+	MCPTH["$name"]=${hints# }
+	MCP_TOOLS+=("$name")
+}
+
+# Whether a text is one JSON value of a type: string, number, integer, boolean, array or object.
+fn mcp_isjson(type, v) {
+	local -A dv
+	local t
+
+	json parse dv "{\"v\":$v}" 2> /dev/null || return 1
+	t := json type dv .v
+	case $type in
+	integer) [ "$t" = number ] && [[ $v =~ ^-?[0-9]{1,18}$ ]] ;;
+	*) [ "$t" = "$type" ] ;;
+	esac
+}
+
+fn mcp_arg(tool, name, type, ...rest) {
+	local i a k
+
+	[ -n "${MCPT["$tool"]-}" ] || mcp_die "mcp_arg: no tool $tool (declare it with mcp_tool first)" 2
+	[[ $name =~ ^[A-Za-z_][A-Za-z0-9_-]{0,63}$ ]] || mcp_die "mcp_arg $tool: $name: a name is a letter or _, then letters, digits, _ or -" 2
+	case $type in
+	string | integer | number | boolean | array | object) ;;
+	*) mcp_die "mcp_arg $tool $name: $type is not string, integer, number, boolean, array or object" 2 ;;
+	esac
+	k="$tool/$name"
+	[ -z "${MCPAT["$k"]-}" ] || mcp_die "mcp_arg $tool: $name is declared twice" 2
+	MCPAT["$k"]=$type
+	MCPAR["$k"]=0
+	MCPA["$tool"]+=" $name"
+	for ((i = 0; i < ${#rest[@]}; i++)); do
+		a=${rest[i]}
+		case $a in
+		--required) MCPAR["$k"]=1 ;;
+		--description) i=$((i + 1)); MCPAD["$k"]=${rest[i]-} ;;
+		--enum) i=$((i + 1)); MCPAE["$k"]=${rest[i]-} ;;
+		--min) i=$((i + 1)); MCPAMIN["$k"]=${rest[i]-} ;;
+		--max) i=$((i + 1)); MCPAMAX["$k"]=${rest[i]-} ;;
+		--pattern) i=$((i + 1)); MCPAP["$k"]=${rest[i]-} ;;
+		--default) i=$((i + 1)); MCPADF["$k"]=${rest[i]-} ;;
+		*) mcp_die "mcp_arg $tool $name: unknown option $a" 2 ;;
+		esac
+	done
+	[ -z "${MCPAMIN["$k"]-}" ] || mcp_lim "$tool" "$name" "$type" min "${MCPAMIN["$k"]}"
+	[ -z "${MCPAMAX["$k"]-}" ] || mcp_lim "$tool" "$name" "$type" max "${MCPAMAX["$k"]}"
+	[ -n "${MCPADF["$k"]-}" ] || return 0
+	[ "$type" = string ] && return 0
+	mcp_isjson "$type" "${MCPADF["$k"]}" && return 0
+	mcp_die "mcp_arg $tool $name: --default ${MCPADF["$k"]} is not of type $type" 2
+}
+
+# A --min or --max: only an integer or a number argument has one, of its own type.
+fn mcp_lim(tool, name, type, which, v) {
+	case $type in
+	integer | number) mcp_isjson "$type" "$v" && return 0 ;;
+	esac
+	mcp_die "mcp_arg $tool $name: --$which $v does not fit type $type" 2
+}
+
+fn mcp_idle(minutes) {
+	[[ $minutes =~ ^[0-9]{1,6}$ ]] || mcp_die "mcp_idle: minutes, a whole number, not $minutes" 2
+	[ "$MCP_IDLESET" = 1 ] || MCP_IDLE=$minutes
+}
+
+fn mcp_on(what, f) {
+	case $what in
+	open | close) MCP_HOOK["$what"]=$f ;;
+	*) mcp_die "mcp_on: open or close, not $what" 2 ;;
+	esac
+}
+
+# --- answers, called by a handler: each adds to the reply being built in MCP_MSG
+
+# The index the next content item takes.
+fn mcp_next() {
+	local n
+
+	n := json len MCP_MSG .result.content
+	ret "$n"
+}
+
+fn mcp_text(t) {
+	local n
+
+	[ "$t" = - ] && t=$(< /dev/stdin)
+	n := mcp_next
+	json parse MCP_MSG["result"]["content"][$n] '{"type":"text"}'
+	MCP_MSG["result"]["content"][$n]["text"]=$t
+}
+
+fn mcp_image(a, b = "", c = "") {
+	local data mime n
+
+	if [ "$a" = --data ]; then
+		data=$b
+		mime=$c
+		[ -n "$mime" ] || { mcp_log "mcp_image --data wants BASE64 MIME"; return 2; }
+	else
+		[ -r "$a" ] || { mcp_log "mcp_image: cannot read $a"; return 1; }
+		data := bytes b64 -f "$a" || return 1
+		mime=$b
+		if [ -z "$mime" ]; then
+			case ${a,,} in
+			*.png) mime=image/png ;;
+			*.jpg | *.jpeg) mime=image/jpeg ;;
+			*.gif) mime=image/gif ;;
+			*.webp) mime=image/webp ;;
+			*) mime=application/octet-stream ;;
+			esac
+		fi
+	fi
+	n := mcp_next
+	json parse MCP_MSG["result"]["content"][$n] '{"type":"image"}'
+	MCP_MSG["result"]["content"][$n]["data"]=$data
+	MCP_MSG["result"]["content"][$n]["mimeType"]=$mime
+}
+
+fn mcp_json(j) {
+	mcp_isjson object "$j" || { mcp_log "mcp_json: structured content is one JSON object"; return 2; }
+	json parse MCP_MSG["result"]["structuredContent"] "$j"
+	MCP_STRUCTTXT=$j
+	MCP_HASSTRUCT=1
+}
+
+fn mcp_error(t) {
+	mcp_text "$t"
+	MCP_ISERR=1
+}
+
+fn mcp_progress(done, total = "", msg = "") {
+	local o
+
+	[ "${MCP_PMSG["params"]["progressToken"]+x}" ] && [ -n "$MCP_CFD" ] || return 0
+	mcp_isjson number "$done" || { mcp_log "mcp_progress: $done is not a number"; return 2; }
+	[ -z "$total" ] || mcp_isjson number "$total" || { mcp_log "mcp_progress: $total is not a number"; return 2; }
+	json parse MCP_PMSG["params"]["progress"] "$done"
+	unset MCP_PMSG["params"]["total"] MCP_PMSG["params"]["message"]
+	[ -n "$total" ] && json parse MCP_PMSG["params"]["total"] "$total"
+	[ -n "$msg" ] && MCP_PMSG["params"]["message"]=$msg
+	o := json emit MCP_PMSG
+	send "$MCP_CFD" "$o" 2> /dev/null
+}
+
+fn mcp_cancelled() {
+	[ -n "$MCP_CANCELF" ] && [ -e "$MCP_CANCELF" ]
+}
+
+# --- the protocol
+
+# A request's id: its JSON type and value in MCP_IDT and MCP_IDV, empty for
+# a notification, and a key for its cancel mark in MCP_REQKEY (empty for an
+# id too long to name a file by).
+fn mcp_idof(var) {
+	local t
+
+	MCP_IDT=
+	MCP_IDV=
+	MCP_REQKEY=
+	t := json type "$var" .id 2> /dev/null || t=
+	case $t in
+	string | number) ;;
+	*) return 0 ;;
+	esac
+	MCP_IDT=$t
+	MCP_IDV := json get "$var" .id
+	t := bytes len "$MCP_IDV"
+	[ "$t" -le 100 ] && MCP_REQKEY := bytes hex "$MCP_IDT:$MCP_IDV"
+	return 0
+}
+
+# MCP_MSG starts again as a reply to the request MCP_IDT and MCP_IDV name.
+fn mcp_msg() {
+	MCP_MSG=()
+	MCP_MSG["jsonrpc"]="2.0"
+	case $MCP_IDT in
+	string) MCP_MSG["id"]=$MCP_IDV ;;
+	number) json parse MCP_MSG["id"] "$MCP_IDV" ;;
+	*) json parse MCP_MSG["id"] null ;;
+	esac
+}
+
+# An error reply, as text.
+fn mcp_err(int code, msg) {
+	local o
+
+	mcp_msg
+	json parse MCP_MSG["error"] "{\"code\":$code}"
+	MCP_MSG["error"]["message"]=$msg
+	o := json emit MCP_MSG
+	ret "$o"
+}
+
+# A reply whose result is MCP_R, as text.
+fn mcp_okr() {
+	local r o
+
+	r := json emit MCP_R
+	mcp_msg
+	json parse MCP_MSG["result"] "$r"
+	o := json emit MCP_MSG
+	ret "$o"
+}
+
+fn mcp_may(tool, role) {
+	local r=${MCPTR["$tool"]-}
+
+	[ -z "$r" ] || [ "$role" = all ] || [[ " ${r# } " == *" $role "* ]]
+}
+
+# tools/list's result for a role, in MCP_R.
+fn mcp_list(role) {
+	local t a k h e
+	local -a an hs ev
+	local -i i=0 n m
+
+	MCP_R=()
+	json parse MCP_R["tools"] "[]"
+	for t in "${MCP_TOOLS[@]}"; do
+		mcp_may "$t" "$role" || continue
+		json parse MCP_R["tools"][$i] "{}"
+		MCP_R["tools"][$i]["name"]=$t
+		[ -z "${MCPTT["$t"]}" ] || MCP_R["tools"][$i]["title"]=${MCPTT["$t"]}
+		MCP_R["tools"][$i]["description"]=${MCPTD["$t"]}
+		json parse MCP_R["tools"][$i]["inputSchema"] '{"type":"object","properties":{},"required":[],"additionalProperties":false}'
+		read -ra an <<< "${MCPA["$t"]}"
+		n=0
+		for a in "${an[@]}"; do
+			k="$t/$a"
+			json parse MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"] "{}"
+			MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"]["type"]=${MCPAT["$k"]}
+			[ -z "${MCPAD["$k"]-}" ] || MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"]["description"]=${MCPAD["$k"]}
+			if [ -n "${MCPAE["$k"]-}" ]; then
+				json parse MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"]["enum"] "[]"
+				IFS=, read -ra ev <<< "${MCPAE["$k"]}"
+				m=0
+				for e in "${ev[@]}"; do
+					json parse MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"]["enum"][$m] '""'
+					MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"]["enum"][$m]=$e
+					m+=1
+				done
+			fi
+			if [ -n "${MCPADF["$k"]-}" ]; then
+				if [ "${MCPAT["$k"]}" = string ]; then
+					MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"]["default"]=${MCPADF["$k"]}
+				else
+					json parse MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"]["default"] "${MCPADF["$k"]}"
+				fi
+			fi
+			[ -z "${MCPAMIN["$k"]-}" ] || json parse MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"]["minimum"] "${MCPAMIN["$k"]}"
+			[ -z "${MCPAMAX["$k"]-}" ] || json parse MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"]["maximum"] "${MCPAMAX["$k"]}"
+			[ -z "${MCPAP["$k"]-}" ] || MCP_R["tools"][$i]["inputSchema"]["properties"]["$a"]["pattern"]=${MCPAP["$k"]}
+			if [ "${MCPAR["$k"]}" = 1 ]; then
+				json parse MCP_R["tools"][$i]["inputSchema"]["required"][$n] '""'
+				MCP_R["tools"][$i]["inputSchema"]["required"][$n]=$a
+				n+=1
+			fi
+		done
+		if [ -n "${MCPTH["$t"]}" ]; then
+			json parse MCP_R["tools"][$i]["annotations"] "{}"
+			read -ra hs <<< "${MCPTH["$t"]}"
+			for h in "${hs[@]}"; do
+				json parse MCP_R["tools"][$i]["annotations"]["$h"] true
+			done
+		fi
+		i+=1
+	done
+}
+
+# initialize's result, in MCP_R.
+fn mcp_initresult() {
+	MCP_R=()
+	MCP_R["protocolVersion"]=$MCP_PROTO
+	json parse MCP_R["capabilities"] '{"tools":{}}'
+	json parse MCP_R["serverInfo"] "{}"
+	MCP_R["serverInfo"]["name"]=$MCP_SNAME
+	MCP_R["serverInfo"]["version"]=$MCP_SVER
+	[ -z "$MCP_STITLE" ] || MCP_R["serverInfo"]["title"]=$MCP_STITLE
+	[ -z "$MCP_SINSTR" ] || MCP_R["instructions"]=$MCP_SINSTR
+}
+
+# Check a call's arguments against what the tool declared, filling MCP_ARGS;
+# 1 with the reason in MCP_WHY when they do not fit.
+fn mcp_validate(var, tool) {
+	local a k t v type n
+	local -a an
+
+	MCP_ARGS=()
+	t := json type "$var" .params.arguments 2> /dev/null || t=absent
+	case $t in
+	absent | null) ;;
+	object)
+		for n in "${!REQ["params"]["arguments"][@]}"; do
+			if [ -z "${MCPAT["$tool/$n"]-}" ]; then
+				MCP_WHY="unknown argument $n"
+				return 1
+			fi
+		done
+		;;
+	*) MCP_WHY="arguments must be an object"; return 1 ;;
+	esac
+	read -ra an <<< "${MCPA["$tool"]}"
+	for a in "${an[@]}"; do
+		k="$tool/$a"
+		type=${MCPAT["$k"]}
+		t := json type "$var" ".params.arguments[$a]" 2> /dev/null || t=absent
+		if [ "$t" = absent ] || [ "$t" = null ]; then
+			if [ -n "${MCPADF["$k"]-}" ]; then
+				MCP_ARGS["$a"]=${MCPADF["$k"]}
+				continue
+			fi
+			[ "${MCPAR["$k"]}" = 1 ] && { MCP_WHY="$a is required"; return 1; }
+			continue
+		fi
+		case $type in
+		integer)
+			v := json get "$var" ".params.arguments[$a]"
+			[ "$t" = number ] && [[ $v =~ ^-?[0-9]{1,18}$ ]] || { MCP_WHY="$a must be an integer"; return 1; }
+			if [ -n "${MCPAMIN["$k"]-}" ] && ((v < MCPAMIN["$k"])); then MCP_WHY="$a must be at least ${MCPAMIN["$k"]}"; return 1; fi
+			if [ -n "${MCPAMAX["$k"]-}" ] && ((v > MCPAMAX["$k"])); then MCP_WHY="$a must be at most ${MCPAMAX["$k"]}"; return 1; fi
+			;;
+		number)
+			[ "$t" = number ] || { MCP_WHY="$a must be a number"; return 1; }
+			v := json get "$var" ".params.arguments[$a]"
+			;;
+		string)
+			[ "$t" = string ] || { MCP_WHY="$a must be a string"; return 1; }
+			v := json get "$var" ".params.arguments[$a]"
+			if [ -n "${MCPAE["$k"]-}" ] && [[ ",${MCPAE["$k"]}," != *",$v,"* ]]; then
+				MCP_WHY="$a must be one of ${MCPAE["$k"]}"
+				return 1
+			fi
+			if [ -n "${MCPAP["$k"]-}" ] && ! [[ $v =~ ${MCPAP["$k"]} ]]; then
+				MCP_WHY="$a does not match ${MCPAP["$k"]}"
+				return 1
+			fi
+			;;
+		boolean)
+			[ "$t" = boolean ] || { MCP_WHY="$a must be true or false"; return 1; }
+			v := json get "$var" ".params.arguments[$a]"
+			;;
+		array | object)
+			[ "$t" = "$type" ] || { MCP_WHY="$a must be an $type"; return 1; }
+			v := json get "$var" ".params.arguments[$a]"
+			;;
+		esac
+		MCP_ARGS["$a"]=$v
+	done
+	return 0
+}
+
+fn mcp_now() {
+	local t
+
+	TZ=UTC printf -v t '%(%Y-%m-%dT%H:%M:%SZ)T' -1
+	ret "$t"
+}
+
+fn mcp_audit(tool, int ms, result, sess = "") {
+	local t
+
+	t := mcp_now
+	printf 'mcp: call time=%s role=%s token=%s session=%s tool=%s ms=%d result=%s\n' \
+		"$t" "${MCP_ROLE:--}" "${MCP_TOKEN_NAME:--}" "${sess:-${MCP_SESSION:--}}" "$tool" "$ms" "$result" >&2
+}
+
+fn mcp_runh(h) {
+	"$h" >&2
+}
+
+# One tools/call, in a session's process: the answer and any progress are
+# sent to MCP_CFD, line by line, after a start mark the forwarder times from.
+fn mcp_call(var) {
+	local tool h st=0 res o t
+	local -i t0 t1
+
+	t0 := mcp_ms
+	tool := json get "$var" .params.name 2> /dev/null || tool=
+	MCP_PMSG=()
+	t := json type "$var" ".params._meta.progressToken" 2> /dev/null || t=
+	if [ "$t" = number ] || [ "$t" = string ]; then
+		json parse MCP_PMSG '{"jsonrpc":"2.0","method":"notifications/progress","params":{}}'
+		o := json get "$var" ".params._meta.progressToken"
+		if [ "$t" = string ]; then MCP_PMSG["params"]["progressToken"]=$o; else json parse MCP_PMSG["params"]["progressToken"] "$o"; fi
+	fi
+	MCP_CANCELF=
+	[ -n "$MCP_REQKEY" ] && MCP_CANCELF=$MCP_STATE/c.$MCP_SESSION.$MCP_REQKEY
+	send "$MCP_CFD" '{"hibr":"start"}' 2> /dev/null
+	if [ -z "$tool" ] || [ -z "${MCPT["$tool"]-}" ] || ! mcp_may "$tool" "$MCP_ROLE"; then
+		o := mcp_err -32602 "Unknown tool: ${tool:-(none)}"
+		send "$MCP_CFD" "$o" 2> /dev/null
+		[[ $tool =~ ^[A-Za-z0-9_.-]{1,128}$ ]] || tool=-
+		t1 := mcp_ms
+		mcp_audit "$tool" $((t1 - t0)) refused
+		return 0
+	fi
+	mcp_msg
+	json parse MCP_MSG["result"] '{"content":[]}'
+	MCP_ISERR=0
+	MCP_HASSTRUCT=0
+	if ! mcp_validate "$var" "$tool"; then
+		mcp_error "invalid arguments: $MCP_WHY"
+		res=error
+	else
+		h=${MCPT["$tool"]}
+		try mcp_runh "$h"
+		st=$ERRSTATUS
+		if [ "$st" != 0 ] && [ "$MCP_ISERR" = 0 ]; then
+			mcp_error "the tool failed (status $st)${ERRMSG:+: $ERRMSG}"
+		fi
+		res=ok
+		[ "$MCP_ISERR" = 1 ] && res=error
+	fi
+	t1 := mcp_ms
+	if mcp_cancelled; then
+		rm -f "$MCP_CANCELF"
+		mcp_audit "$tool" $((t1 - t0)) cancelled
+		send "$MCP_CFD" '{"hibr":"cancelled"}' 2> /dev/null
+		return 0
+	fi
+	[ "$MCP_HASSTRUCT" = 1 ] && mcp_text "$MCP_STRUCTTXT"
+	if [ "$MCP_ISERR" = 1 ]; then
+		json parse MCP_MSG["result"]["isError"] true
+	else
+		json parse MCP_MSG["result"]["isError"] false
+	fi
+	o := json emit MCP_MSG
+	send "$MCP_CFD" "$o" 2> /dev/null
+	mcp_audit "$tool" $((t1 - t0)) "$res"
+}
+
+# --- the owner: one process holding the table of sessions
+
+# Ask the owner one thing: the request is the map named VAR, the answer's
+# text in RET; 1 when the owner cannot be reached or does not answer.
+fn mcp_oask(var) {
+	local fd l o st
+
+	o := json emit "$var"
+	{ exec {fd}<> "/dev/unix/$MCP_STATE/o.sock"; } 2> /dev/null || return 1
+	send "$fd" "$o" 2> /dev/null
+	IFS= read -r -t 10 -u "$fd" l
+	st=$?
+	exec {fd}>&-
+	[ "$st" = 0 ] || return 1
+	ret "$l"
+}
+
+# Tell the owner something whose answer does not matter.
+fn mcp_otell(op, id, req = "") {
+	local -A T
+
+	T["op"]=$op
+	T["id"]=$id
+	[ -z "$req" ] || T["req"]=$req
+	mcp_oask T > /dev/null || mcp_log "session $id: the owner could not be told $op"
+	return 0
+}
+
+# Start a session's process for an id in the table.
+fn mcp_ostart(id) {
+	( mcp_session "$id" ) &
+	OS_PID["$id"]=$!
+	OS_BUSY["$id"]=
+	OS_CLOSE["$id"]=
+	OS_LAST["$id"]=${EPOCHREALTIME%.*}
+}
+
+# Ask a session to close; its group is killed if it has not gone by the deadline.
+fn mcp_oclose(id) {
+	[ -n "${OS_PID["$id"]-}" ] && [ -z "${OS_CLOSE["$id"]}" ] || return 0
+	OS_CLOSE["$id"]=$((${EPOCHREALTIME%.*} + 5))
+	OS_TOLD["$id"]=0
+	mcp_otellclose "$id"
+}
+
+# Hand a closing session its close, once its socket is there: one still
+# starting has none yet, and is told on a later tick.
+fn mcp_otellclose(id) {
+	local fd
+
+	[ "${OS_TOLD["$id"]-1}" = 0 ] || return 0
+	{ exec {fd}<> "/dev/unix/$MCP_STATE/$id.sock"; } 2> /dev/null || return 0
+	send "$fd" '{"jsonrpc":"2.0","method":"hibr/close"}' 2> /dev/null
+	exec {fd}>&-
+	OS_TOLD["$id"]=1
+	OS_CLOSE["$id"]=$((${EPOCHREALTIME%.*} + 5))
+}
+
+# Kill a session and everything it started, and reap it.
+fn mcp_okill(id) {
+	local p=${OS_PID["$id"]-}
+
+	[[ $p =~ ^[0-9]+$ ]] || return 0
+	kill -KILL -- "-$p" 2> /dev/null
+	wait "$p" 2> /dev/null
+	return 0
+}
+
+# Forget a session that has ended.
+fn mcp_oforget(id) {
+	rm -f "$MCP_STATE/$id.sock" "$MCP_STATE"/c."$id".*
+	unset OS_PID["$id"] OS_ROLE["$id"] OS_TOK["$id"] OS_TF["$id"] OS_CLIENT["$id"] OS_IDLE["$id"] OS_BUSY["$id"] OS_LAST["$id"] OS_CLOSE["$id"] OS_TOLD["$id"] OS_READY["$id"] OS_USED["$id"]
+}
+
+# What the owner does between requests: reap, enforce deadlines, idle and revocation.
+fn mcp_otick() {
+	local id p now idle
+
+	now=${EPOCHREALTIME%.*}
+	for id in "${!OS_PID[@]}"; do
+		p=${OS_PID["$id"]}
+		if mcp_dead "$p"; then
+			wait "$p" 2> /dev/null
+			[ -n "${OS_CLOSE["$id"]}" ] || mcp_log "session $id ended"
+			mcp_oforget "$id"
+			continue
+		fi
+		if [ -n "${OS_CLOSE["$id"]}" ]; then
+			mcp_otellclose "$id"
+			if [ "$now" -ge "${OS_CLOSE["$id"]}" ]; then
+				mcp_log "session $id did not close in time; its processes were killed"
+				mcp_okill "$id"
+				mcp_oforget "$id"
+			fi
+			continue
+		fi
+		if [ -n "${OS_TF["$id"]}" ] && [ ! -e "${OS_TF["$id"]}" ]; then
+			mcp_log "session $id: its token was revoked, closed"
+			mcp_oclose "$id"
+			continue
+		fi
+		# the one who asked for it says ready; one who died first never will
+		[ "${OS_READY["$id"]}" = 1 ] || ((now - OS_LAST["$id"] < 10)) || OS_READY["$id"]=1
+		idle=${OS_IDLE["$id"]}
+		if [ -z "${OS_BUSY["$id"]}" ] && [ "$idle" -gt 0 ] && ((now - OS_LAST["$id"] >= idle * 60)); then
+			mcp_log "session $id: idle for $idle min, closed"
+			mcp_oclose "$id"
+		fi
+	done
+}
+
+# initialize: a new session for a token, the cap applied; the answer in RET.
+fn mcp_onew() {
+	local tok=${Q["token"]-} d id old=""
+	local -i n=0 now=${EPOCHREALTIME%.*}
+	local -A A
+
+	if [ -n "$tok" ]; then
+		for d in "${!OS_PID[@]}"; do
+			[ "${OS_TOK["$d"]}" = "$tok" ] && [ -z "${OS_CLOSE["$d"]}" ] || continue
+			n+=1
+			[ -z "${OS_BUSY["$d"]}" ] && [ "${OS_READY["$d"]}" = 1 ] || continue
+			[ -n "${OS_USED["$d"]-}" ] || ((now - OS_LAST["$d"] >= MCP_FRESH)) || continue
+			if [ -z "$old" ] || [ "${OS_LAST["$d"]}" -lt "${OS_LAST["$old"]}" ]; then
+				old=$d
+			fi
+		done
+		if [ "$n" -ge "$MCP_CAP" ]; then
+			[ -n "$old" ] || ret '{"ok":false,"why":"full"}'
+			mcp_log "token $tok is at its cap of $MCP_CAP; session $old, the least recently used, is closed for the new one"
+			mcp_oclose "$old"
+		fi
+	fi
+	id := bytes rand 16
+	OS_ROLE["$id"]=${Q["role"]-}
+	OS_TOK["$id"]=$tok
+	OS_TF["$id"]=${Q["tokfile"]-}
+	OS_CLIENT["$id"]=${Q["client"]-}
+	OS_IDLE["$id"]=${Q["idle"]:-0}
+	[[ ${OS_IDLE["$id"]} =~ ^[0-9]{1,6}$ ]] || OS_IDLE["$id"]=0
+	OS_READY["$id"]=0
+	OS_USED["$id"]=
+	mcp_ostart "$id"
+	json parse A '{"ok":true}'
+	A["id"]=$id
+	id := json emit A
+	ret "$id"
+}
+
+# One request to the owner, read into Q; the answer in RET.
+fn mcp_odo() {
+	local op=${Q["op"]-} id=${Q["id"]-}
+	local -A A
+
+	if [ "$op" = new ]; then
+		mcp_onew
+		ret -k
+	fi
+	if [ "$op" = stop ]; then
+		MCP_OSTOP=1
+		ret '{"ok":true}'
+	fi
+	[[ $id =~ ^[0-9a-f]{32}$ ]] && [ -n "${OS_PID["$id"]-}" ] && [ -z "${OS_CLOSE["$id"]}" ] || ret '{"ok":false}'
+	case $op in
+	ready) OS_READY["$id"]=1 ;;
+	revoked)
+		if [ -n "${OS_TF["$id"]}" ] && [ ! -e "${OS_TF["$id"]}" ]; then
+			mcp_log "session $id: its token was revoked, closed"
+			mcp_oclose "$id"
+		fi
+		;;
+	find)
+		[ "${Q["token"]-}" = "${OS_TOK["$id"]}" ] || ret '{"ok":false}'
+		if [ -n "${OS_TF["$id"]}" ] && [ ! -e "${OS_TF["$id"]}" ]; then
+			mcp_log "session $id: its token was revoked, closed"
+			mcp_oclose "$id"
+			ret '{"ok":false}'
+		fi
+		OS_LAST["$id"]=${EPOCHREALTIME%.*}
+		ret '{"ok":true}'
+		;;
+	busy) OS_BUSY["$id"]=${Q["req"]:--}; OS_USED["$id"]=1 ;;
+	idle) OS_BUSY["$id"]=; OS_LAST["$id"]=${EPOCHREALTIME%.*} ;;
+	close) mcp_oclose "$id" ;;
+	timeout)
+		if [ -n "${Q["req"]-}" ] && [ "${OS_BUSY["$id"]}" = "${Q["req"]}" ]; then
+			mcp_okill "$id"
+			rm -f "$MCP_STATE/$id.sock"
+			mcp_ostart "$id"
+			ret '{"ok":true,"killed":true}'
+		fi
+		ret '{"ok":true,"killed":false}'
+		;;
+	*) ret '{"ok":false}' ;;
+	esac
+	ret '{"ok":true}'
+}
+
+# Close every session, wait for them a little, kill what is left.
+fn mcp_ostopall() {
+	local id
+	local -i i
+
+	for id in "${!OS_PID[@]}"; do mcp_oclose "$id"; done
+	for ((i = 0; i < 70 && ${#OS_PID[@]} > 0; i++)); do
+		mcp_otick
+		sleepms 100
+	done
+	for id in "${!OS_PID[@]}"; do
+		mcp_okill "$id"
+		mcp_oforget "$id"
+	done
+}
+
+fn mcp_otrap() {
+	local p
+
+	p := mcp_mypid
+	[ "$p" = "$MCP_OWNER" ] || exit 0
+	mcp_ostopall
+	exit 0
+}
+
+# The body of the owner process.
+fn mcp_owner() {
+	local line r p id w
+	local -A Q
+
+	MCP_OWNER := mcp_mypid
+	trap mcp_otrap TERM INT HUP
+	MCP_OPPID := mcp_ppid
+	export HIBR_CONNTIMEO=2000
+	rm -f "$MCP_STATE/o.sock"
+	listen -b "$MCP_STATE/o.sock" MCP_OL || exit 1
+	while [ "$MCP_OSTOP" = 0 ]; do
+		w=5
+		for id in "${!OS_CLOSE[@]}"; do [ -z "${OS_CLOSE["$id"]}" ] || { w=1; break; }; done
+		if accept -t "$w" "$MCP_OL" MCP_OC; then
+			line=
+			Q=()
+			if IFS= read -r -t 5 -u "$MCP_OC" line && json parse Q "$line" 2> /dev/null; then
+				r := mcp_odo
+				send "$MCP_OC" "$r" 2> /dev/null
+			fi
+			exec {MCP_OC}>&-
+			MCP_OC=
+		else
+			p := mcp_ppid
+			if [ "$p" != "$MCP_OPPID" ]; then
+				mcp_log "the server has gone; closing every session"
+				break
+			fi
+		fi
+		mcp_otick
+	done
+	mcp_ostopall
+	exit 0
+}
+
+# --- sessions: a process group each, a child of the owner, reached on its own socket
+
+fn mcp_hook(what) {
+	local f=${MCP_HOOK["$what"]-}
+
+	[ -n "$f" ] || return 0
+	try mcp_runh "$f" || mcp_log "session $MCP_SESSION: the $what hook failed: ${ERRMSG:-status $?}"
+}
+
+# A session told to stop by a signal: its close hook runs.
+fn mcp_sessend() {
+	mcp_hook close
+	exit 0
+}
+
+# The body of a session process, forked by the owner for an id in its table.
+fn mcp_session(id) {
+	local L C line m
+	local -A REQ
+
+	setpgrp
+	trap mcp_sessend TERM INT HUP
+	[ -z "$MCP_OL" ] || exec {MCP_OL}>&-
+	[ -z "$MCP_OC" ] || exec {MCP_OC}>&-
+	MCP_OL=
+	MCP_OC=
+	if [ "$MCP_CTOSET" = 1 ]; then export HIBR_CONNTIMEO=$MCP_CTOENV; else unset HIBR_CONNTIMEO; fi
+	MCP_SESSION=$id
+	MCP_ROLE=${OS_ROLE["$id"]}
+	MCP_TOKEN_NAME=${OS_TOK["$id"]}
+	MCP_CLIENT=${OS_CLIENT["$id"]}
+	MCP_SPPID := mcp_ppid
+	. "$MCP_TOOLSF"
+	rm -f "$MCP_STATE/$id.sock"
+	listen -b "$MCP_STATE/$id.sock" L || exit 1
+	mcp_hook open
+	while :; do
+		if ! accept -t 5 "$L" C; then
+			m := mcp_ppid
+			if [ "$m" != "$MCP_SPPID" ]; then
+				mcp_log "session $id: its owner has gone, closed"
+				break
+			fi
+			continue
+		fi
+		line=
+		IFS= read -r -u "$C" line || { exec {C}>&-; continue; }
+		REQ=()
+		if ! json parse REQ "$line" 2> /dev/null; then
+			exec {C}>&-
+			continue
+		fi
+		m := json get REQ .method 2> /dev/null || m=
+		if [ "$m" = hibr/close ]; then
+			exec {C}>&-
+			break
+		fi
+		mcp_idof REQ
+		mcp_otell busy "$id" "${MCP_REQKEY:--}"
+		MCP_CFD=$C
+		mcp_call REQ
+		MCP_CFD=
+		exec {C}>&-
+		mcp_otell idle "$id"
+	done
+	mcp_hook close
+	exit 0
+}
+
+# Ask the owner for a new session; its id in RET, 1 when there is none to be
+# had, with MCP_WHY "full" when the token is at its cap with every session busy.
+# The session is told ready here, once its socket is there for the one who asked:
+# until then no other initialize may close it for room.
+fn mcp_newsession(role, tokname, tokfile, client) {
+	local r id
+	local -A Q A
+	local -i i
+
+	MCP_WHY=
+	Q["op"]=new
+	Q["role"]=$role
+	Q["token"]=$tokname
+	Q["tokfile"]=$tokfile
+	Q["client"]=$client
+	Q["idle"]=$MCP_IDLE
+	r := mcp_oask Q || { mcp_ownerlost; return 1; }
+	json parse A "$r" 2> /dev/null || return 1
+	if [ "${A["ok"]}" != true ]; then
+		MCP_WHY=${A["why"]-}
+		return 1
+	fi
+	id=${A["id"]}
+	for ((i = 0; i < 100; i++)); do
+		if [ -S "$MCP_STATE/$id.sock" ]; then
+			mcp_otell ready "$id"
+			ret "$id"
+		fi
+		sleepms 50
+	done
+	mcp_log "session $id did not start"
+	mcp_otell close "$id"
+	return 1
+}
+
+# Whether a session exists and is this token's.
+fn mcp_findsession(id, tokname) {
+	local r
+	local -A Q A
+
+	Q["op"]=find
+	Q["id"]=$id
+	Q["token"]=$tokname
+	r := mcp_oask Q || { mcp_ownerlost; return 1; }
+	json parse A "$r" 2> /dev/null && [ "${A["ok"]}" = true ]
+}
+
+# The owner cannot be reached: the server is told to stop.
+fn mcp_ownerlost() {
+	mcp_log "the session owner cannot be reached; the server stops"
+	kill -TERM "$MCP_SRV" 2> /dev/null
+}
+
+# Connect to a session and hand it one request line; the descriptor in RET.
+fn mcp_dial(id, line) {
+	local fd
+
+	{ exec {fd}<> "/dev/unix/$MCP_STATE/$id.sock"; } 2> /dev/null || return 1
+	send "$fd" "$line" 2> /dev/null || { exec {fd}>&-; return 1; }
+	ret "$fd"
+}
+
+# Forward one tools/call to its session and hand each line it sends to EMIT
+# (a function given the line). The call's clock starts when the session
+# starts it; past --call-timeout the owner kills the session if that call is
+# still the one running, and starts it again, its state lost.
+fn mcp_forward(id, line, emit, tool = "", cfd = "") {
+	local fd=$cfd l o started=0 done=0 st key=$MCP_REQKEY ms
+	local -i deadline=0 now left tries=0
+
+	if [ -z "$fd" ]; then
+		if ! fd := mcp_dial "$id" "$line"; then
+			o := mcp_err -32603 "the session is gone"
+			"$emit" "$o"
+			return 1
+		fi
+	fi
+	while :; do
+		l=
+		if [ "$deadline" -gt 0 ]; then
+			now := mcp_ms
+			left=$((deadline - now))
+			[ "$left" -gt 0 ] || left=1
+			printf -v ms '%03d' $((left % 1000))
+			IFS= read -r -t "$((left / 1000)).$ms" -u "$fd" l
+		else
+			IFS= read -r -u "$fd" l
+		fi
+		st=$?
+		if [ "$st" -gt 128 ]; then
+			local -A Q A
+			local r
+			Q["op"]=timeout
+			Q["id"]=$id
+			Q["req"]=${key:--}
+			r := mcp_oask Q || r='{"ok":false}'
+			json parse A "$r" 2> /dev/null
+			if [ "${A["killed"]-}" = true ]; then
+				exec {fd}>&-
+				mcp_log "session $id: ${tool:-a call} passed ${MCP_CTO}s; its processes were replaced"
+				mcp_audit "${tool:--}" $((MCP_CTO * 1000)) timeout "$id"
+				mcp_msg
+				json parse MCP_MSG["result"] '{"content":[{"type":"text"}],"isError":true}'
+				MCP_MSG["result"]["content"][0]["text"]="timed out after ${MCP_CTO} s; the session's state was lost with the call"
+				o := json emit MCP_MSG
+				"$emit" "$o"
+				return 0
+			fi
+			deadline=0
+			continue
+		fi
+		if [ "$st" != 0 ]; then
+			[ "$started" = 0 ] && [ "$tries" -lt 100 ] || break
+			exec {fd}>&-
+			fd=
+			while [ "$tries" -lt 100 ]; do
+				tries+=1
+				sleepms 50
+				fd := mcp_dial "$id" "$line" && break
+				fd=
+			done
+			[ -n "$fd" ] && continue
+			break
+		fi
+		case $l in
+		'{"hibr":"start"}')
+			started=1
+			if [ "$MCP_CTO" -gt 0 ]; then
+				now := mcp_ms
+				deadline=$((now + MCP_CTO * 1000))
+			fi
+			continue
+			;;
+		'{"hibr":"cancelled"}') done=1; break ;;
+		esac
+		"$emit" "$l"
+		[[ $l == *'"method":"notifications/'* ]] || { done=1; break; }
+	done
+	[ -z "$fd" ] || exec {fd}>&-
+	[ "$done" = 1 ] && return 0
+	o := mcp_err -32603 "the session ended during the call"
+	"$emit" "$o"
+}
+
+# Mark a request cancelled for the session that runs it.
+fn mcp_markcancel(id) {
+	local -A C3
+	local t
+
+	t := json type REQ .params.requestId 2> /dev/null || t=
+	[ "$t" = string ] || [ "$t" = number ] || return 0
+	json parse C3 '{"id":0}'
+	if [ "$t" = string ]; then
+		C3["id"] := json get REQ .params.requestId
+	else
+		t := json get REQ .params.requestId
+		json parse C3["id"] "$t"
+	fi
+	mcp_idof C3
+	[ -n "$MCP_REQKEY" ] && : > "$MCP_STATE/c.$id.$MCP_REQKEY" 2> /dev/null
+	return 0
+}
+
+# --- HTTP
+
+fn mcp_hreply(code, reason, ctype = "", body = "", extra = "") {
+	local n h
+
+	n := bytes len "$body"
+	h="HTTP/1.1 $code $reason"$'\r\n'
+	[ -n "$ctype" ] && h+="Content-Type: $ctype"$'\r\n'
+	h+="Content-Length: $n"$'\r\n'"$extra"$'\r\n'
+	send -n 1 "$h$body" 2> /dev/null
+}
+
+fn mcp_sse(l) {
+	send -n 1 "event: message"$'\n'"data: $l"$'\n\n' 2> /dev/null
+}
+
+# Whether a token file may be used: a role other than all, and mode 0600 or 0400.
+fn mcp_tokok(f) {
+	local b=${f##*/} m
+
+	[ -f "$f" ] && [ "${b%%.*}" != all ] || return 1
+	m := fmode "$f" 2> /dev/null || return 1
+	[ "$m" = 600 ] || [ "$m" = 400 ]
+}
+
+# Which token file holds this token: ROLE NAME in RET, or 1.
+fn mcp_token(tok) {
+	local f b c
+
+	[ -n "$tok" ] || return 1
+	for f in "$MCP_TOKENS"/*.*; do
+		mcp_tokok "$f" || continue
+		c=$(< "$f")
+		str trim "$c" c
+		if [ -n "$c" ] && [ "$c" = "$tok" ]; then
+			b=${f##*/}
+			ret "${b%%.*} ${b#*.}"
+		fi
+	done
+	return 1
+}
+
+# One HTTP connection: requests in turn, until the client closes it.
+fn mcp_conn(peer) {
+	local line m path v k val len body sid role tokname tok proto origin o ok out t meth fwd
+	local -A h REQ
+	local -i n
+
+	while :; do
+		IFS= read -r -t 300 line || return 0
+		line=${line%$'\r'}
+		[ -z "$line" ] && continue
+		read -r m path v <<< "$line"
+		h=()
+		n=0
+		while IFS= read -r -t 30 line; do
+			line=${line%$'\r'}
+			[ -z "$line" ] && break
+			n+=1
+			[ "$n" -le 100 ] || { mcp_hreply 431 "Request Header Fields Too Large"; return 0; }
+			k=${line%%:*}
+			val=${line#*:}
+			str trim "$val" val
+			str lower "$k" k
+			h["$k"]=$val
+		done
+		if [ -n "${h["transfer-encoding"]-}" ]; then
+			mcp_hreply 411 "Length Required"
+			return 0
+		fi
+		len=${h["content-length"]:-0}
+		[[ $len =~ ^[0-9]{1,12}$ ]] || { mcp_hreply 400 "Bad Request"; return 0; }
+		if [ "$len" -gt "$MCP_MAXBODY" ]; then
+			mcp_hreply 413 "Content Too Large"
+			return 0
+		fi
+		body=
+		[ "$len" -gt 0 ] && { recv -n "$len" 0 body || return 0; }
+		if [ "${path%%\?*}" != "$MCP_PATH" ]; then
+			mcp_hreply 404 "Not Found"
+			continue
+		fi
+		origin=${h["origin"]-}
+		if [ -n "$origin" ]; then
+			ok=0
+			for o in "${MCP_ORIGINS[@]}"; do [ "$o" = "$origin" ] && ok=1; done
+			[ "$ok" = 1 ] || { mcp_hreply 403 Forbidden; continue; }
+		fi
+		val=${h["authorization"]-}
+		tok=
+		[[ $val == [Bb]earer\ * ]] && tok=${val#* }
+		if ! t := mcp_token "$tok"; then
+			sid=${h["mcp-session-id"]-}
+			[[ ! $sid =~ ^[0-9a-f]{32}$ ]] || mcp_otell revoked "$sid"
+			mcp_hreply 401 Unauthorized "" "" "WWW-Authenticate: Bearer"$'\r\n'
+			continue
+		fi
+		role=${t%% *}
+		tokname=${t#* }
+		MCP_ROLE=$role
+		MCP_TOKEN_NAME=$tokname
+		proto=${h["mcp-protocol-version"]-}
+		case $proto in
+		"" | 2025-11-25 | 2025-06-18 | 2025-03-26) ;;
+		*)
+			if [ "$m" = POST ] && [[ $body == *'"server/discover"'* ]]; then :
+			else mcp_hreply 400 "Bad Request" text/plain "unsupported MCP-Protocol-Version $proto"; continue
+			fi
+			;;
+		esac
+		sid=${h["mcp-session-id"]-}
+		if [ -n "$sid" ]; then
+			if [[ ! $sid =~ ^[0-9a-f]{32}$ ]] || ! mcp_findsession "$sid" "$tokname"; then
+				mcp_hreply 404 "Not Found"
+				continue
+			fi
+			MCP_SESSION=$sid
+		fi
+		case $m in
+		GET) mcp_hreply 405 "Method Not Allowed" "" "" "Allow: POST, DELETE"$'\r\n'; continue ;;
+		DELETE)
+			[ -n "$sid" ] || { mcp_hreply 400 "Bad Request"; continue; }
+			mcp_otell close "$sid"
+			mcp_hreply 200 OK
+			continue
+			;;
+		POST) ;;
+		*) mcp_hreply 405 "Method Not Allowed"; continue ;;
+		esac
+		REQ=()
+		MCP_IDT=
+		if ! json parse REQ "$body" 2> /dev/null || [ "$(json type REQ . 2> /dev/null)" != object ]; then
+			out := mcp_err -32700 "Parse error"
+			mcp_hreply 400 "Bad Request" application/json "$out"
+			continue
+		fi
+		meth := json get REQ .method 2> /dev/null || meth=
+		mcp_idof REQ
+		if [ -z "$MCP_IDT" ]; then
+			[ "$meth" = notifications/cancelled ] && [ -n "$sid" ] && mcp_markcancel "$sid"
+			mcp_hreply 202 Accepted
+			continue
+		fi
+		case $meth in
+		server/discover)
+			out := mcp_err -32601 "Method not found: server/discover"
+			mcp_hreply 200 OK application/json "$out"
+			continue
+			;;
+		initialize)
+			v := json get REQ .params.clientInfo.name 2> /dev/null || v=
+			if ! sid := mcp_newsession "$role" "$tokname" "$MCP_TOKENS/$role.$tokname" "$v"; then
+				if [ "$MCP_WHY" = full ]; then
+					out := mcp_err -32000 "this token already has $MCP_CAP sessions"
+					mcp_hreply 429 "Too Many Requests" application/json "$out"
+				else
+					out := mcp_err -32603 "could not start a session"
+					mcp_hreply 500 "Internal Server Error" application/json "$out"
+				fi
+				continue
+			fi
+			mcp_initresult
+			out := mcp_okr
+			mcp_hreply 200 OK application/json "$out" "Mcp-Session-Id: $sid"$'\r\n'
+			continue
+			;;
+		esac
+		if [ -z "$sid" ]; then
+			out := mcp_err -32600 "Mcp-Session-Id is required after initialize"
+			mcp_hreply 400 "Bad Request" application/json "$out"
+			continue
+		fi
+		case $meth in
+		ping) MCP_R=(); out := mcp_okr ;;
+		tools/list) mcp_list "$role"; out := mcp_okr ;;
+		tools/call)
+			send -n 1 "HTTP/1.1 200 OK"$'\r\n'"Content-Type: text/event-stream"$'\r\n'"Cache-Control: no-cache"$'\r\n'"Connection: close"$'\r\n\r\n' 2> /dev/null
+			t := json get REQ .params.name 2> /dev/null || t=
+			fwd := json emit REQ
+			mcp_forward "$sid" "$fwd" mcp_sse "$t"
+			return 0
+			;;
+		*) out := mcp_err -32601 "Method not found: $meth" ;;
+		esac
+		mcp_hreply 200 OK application/json "$out"
+	done
+}
+
+# Every token file that cannot be used is named, once, as the server starts.
+fn mcp_tokcheck() {
+	local f b m
+	local -i n=0
+
+	for f in "$MCP_TOKENS"/*.*; do
+		[ -f "$f" ] || continue
+		b=${f##*/}
+		if [ "${b%%.*}" = all ]; then
+			mcp_log "token file $b: the role all is stdio's, never a token's; refused"
+		elif mcp_tokok "$f"; then
+			n+=1
+		else
+			m := fmode "$f" 2> /dev/null || m=unreadable
+			mcp_log "token file $b is mode $m, not 0600: it is refused until that changes"
+		fi
+	done
+	[ "$n" -gt 0 ] || mcp_log "no usable token in $MCP_TOKENS yet: every request is refused until one is placed"
+}
+
+fn mcp_http() {
+	local port=${MCP_LISTEN##*:}
+
+	[[ $port =~ ^[0-9]+$ ]] || mcp_die "--listen wants [ADDR:]PORT" 2
+	[ -d "$MCP_TOKENS" ] || mcp_die "--tokens $MCP_TOKENS is not a folder" 2
+	mcp_tokcheck
+	mcp_log "serving ${#MCP_TOOLS[@]} tool(s) of $MCP_SNAME $MCP_SVER on port $port${MCP_CERT:+ with TLS}"
+	if [ -n "$MCP_CERT" ]; then
+		listen -f -s "$MCP_CERT" "$MCP_KEY" "$MCP_LISTEN" mcp_conn
+	else
+		listen -f "$MCP_LISTEN" mcp_conn
+	fi
+}
+
+# --- stdio: a reader, one session, and a writer that alone writes stdout
+
+fn mcp_wput(l) {
+	local fd
+
+	{ exec {fd}<> "/dev/unix/$MCP_STATE/w.sock"; } 2> /dev/null || return 1
+	send -n "$fd" "$l" 2> /dev/null
+	exec {fd}>&-
+}
+
+fn mcp_writer() {
+	local W C m
+
+	trap - TERM INT HUP
+	listen -b "$MCP_STATE/w.sock" W || exit 1
+	while :; do
+		if ! accept -t 5 "$W" C; then
+			kill -0 "$MCP_SRV" 2> /dev/null || break
+			continue
+		fi
+		m=
+		recv -a "$C" m
+		exec {C}>&-
+		[ "$m" = $'\x04' ] && break
+		printf '%s\n' "$m" >&1
+	done
+	exit 0
+}
+
+fn mcp_stdio() {
+	local line meth out sid="" v t fd
+	local -a fwd=()
+	local -A REQ
+	local -i i
+
+	( mcp_writer ) &
+	MCP_WPID=$!
+	for ((i = 0; i < 100; i++)); do [ -S "$MCP_STATE/w.sock" ] && break; sleepms 20; done
+	[ -n "$MCP_ROLE" ] || MCP_ROLE=all
+	while IFS= read -r line; do
+		[ -n "$line" ] || continue
+		REQ=()
+		MCP_IDT=
+		if ! json parse REQ "$line" 2> /dev/null; then
+			out := mcp_err -32700 "Parse error"
+			mcp_wput "$out"
+			continue
+		fi
+		meth := json get REQ .method 2> /dev/null || meth=
+		mcp_idof REQ
+		if [ -z "$MCP_IDT" ]; then
+			[ "$meth" = notifications/cancelled ] && [ -n "$sid" ] && mcp_markcancel "$sid"
+			continue
+		fi
+		case $meth in
+		initialize)
+			if [ -z "$sid" ]; then
+				v := json get REQ .params.clientInfo.name 2> /dev/null || v=
+				sid := mcp_newsession "$MCP_ROLE" "" "" "$v" || sid=
+				MCP_SESSION=$sid
+			fi
+			if [ -z "$sid" ]; then
+				out := mcp_err -32603 "could not start a session"
+			else
+				mcp_initresult
+				out := mcp_okr
+			fi
+			;;
+		ping) MCP_R=(); out := mcp_okr ;;
+		server/discover) out := mcp_err -32601 "Method not found: server/discover" ;;
+		tools/list) mcp_list "$MCP_ROLE"; out := mcp_okr ;;
+		tools/call)
+			if [ -z "$sid" ]; then
+				out := mcp_err -32600 "initialize first"
+			else
+				t := json get REQ .params.name 2> /dev/null || t=
+				line := json emit REQ
+				if fd := mcp_dial "$sid" "$line"; then
+					( mcp_forward "$sid" "$line" mcp_wput "$t" "$fd" ) &
+					fwd+=("$!")
+					exec {fd}>&-
+					continue
+				fi
+				out := mcp_err -32603 "the session is gone"
+			fi
+			;;
+		*) out := mcp_err -32601 "Method not found: $meth" ;;
+		esac
+		mcp_wput "$out"
+	done
+	for v in "${fwd[@]}"; do wait "$v" 2> /dev/null; done
+}
+
+# --- the command
+
+# The server is ending, for whatever reason: every session is closed, its
+# close hook run, the owner and the writer let go. Its exit status is kept.
+fn mcp_cleanup() {
+	local p
+	local -A Q
+
+	p := mcp_mypid
+	[ "$p" = "$MCP_SRV" ] || return 0
+	[ "$MCP_STOPPING" = 0 ] || return 0
+	MCP_STOPPING=1
+	if [ -n "$MCP_OWNER" ]; then
+		Q["op"]=stop
+		mcp_oask Q > /dev/null || kill -TERM "$MCP_OWNER" 2> /dev/null
+		wait "$MCP_OWNER" 2> /dev/null
+		MCP_OWNER=
+	fi
+	if [ -n "$MCP_WPID" ]; then
+		mcp_wput $'\x04'
+		wait "$MCP_WPID" 2> /dev/null
+		MCP_WPID=
+	fi
+	return 0
+}
+
+# The server is told to stop by a signal.
+fn mcp_stop() {
+	local p
+
+	p := mcp_mypid
+	[ "$p" = "$MCP_SRV" ] || exit 0
+	mcp_cleanup
+	mcp_log "stopped"
+	exit 0
+}
+
+fn mcp_usage() {
+	printf '%s\n' "usage: mcp serve stdio --tools FILE [--role ROLE] [--call-timeout S] [--idle M] [--state DIR]" \
+		"       mcp serve http --tools FILE --listen [ADDR:]PORT --tokens DIR [--tls CERT KEY] [--path /mcp]" \
+		"                      [--cap N] [--origin URL]... [--max-body BYTES] [--call-timeout S] [--idle M] [--state DIR]" \
+		"       mcp tools --tools FILE [--role ROLE]"
+}
+
+# What this hibr must offer: 0.99.570's sys and bytes, /proc and /dev/urandom.
+fn mcp_needs() {
+	local hv=${HIBR_VERSION:-0} d
+	local -a hp
+
+	IFS=. read -ra hp <<< "$hv"
+	if ((${hp[0]:-0} * 1000000 + ${hp[1]:-0} * 1000 + ${hp[2]:-0} < 99570)); then
+		mcp_die "this hibr is $hv; mcp needs 0.99.570 or later (the bytes module, setpgrp and fmode)" 2
+	fi
+	command -v bytes > /dev/null && command -v setpgrp > /dev/null && command -v fmode > /dev/null ||
+		mcp_die "this hibr has no bytes module or no setpgrp and fmode in sys: mcp needs both (hibr 0.99.570)" 2
+	read -r d 2> /dev/null < /proc/self/stat || mcp_die "/proc is not mounted: mcp reads its processes there (Linux only)" 2
+	bytes rand 1 > /dev/null || mcp_die "/dev/urandom cannot be read: mcp names its sessions from it" 2
+}
+
+fn mcp_main(...argv) {
+	local verb=${argv[0]-} mode="" a i out n
+	local -i k
+
+	case $verb in
+	"" | -h | --help | help) mcp_usage; exit 0 ;;
+	serve) mode=${argv[1]-}; i=2 ;;
+	tools) mode=tools; i=1 ;;
+	*) mcp_usage >&2; exit 2 ;;
+	esac
+	case $mode in stdio | http | tools) ;; *) mcp_usage >&2; exit 2 ;; esac
+	for (( ; i < ${#argv[@]}; i++)); do
+		a=${argv[i]}
+		case $a in
+		--tools) i=$((i + 1)); MCP_TOOLSF=${argv[i]-} ;;
+		--role) i=$((i + 1)); MCP_ROLE=${argv[i]-} ;;
+		--listen) i=$((i + 1)); MCP_LISTEN=${argv[i]-} ;;
+		--tokens) i=$((i + 1)); MCP_TOKENS=${argv[i]-} ;;
+		--tls) MCP_CERT=${argv[i + 1]-}; MCP_KEY=${argv[i + 2]-}; i=$((i + 2)) ;;
+		--path) i=$((i + 1)); MCP_PATH=${argv[i]-} ;;
+		--cap) i=$((i + 1)); MCP_CAP=${argv[i]-} ;;
+		--origin) i=$((i + 1)); MCP_ORIGINS+=("${argv[i]-}") ;;
+		--max-body) i=$((i + 1)); MCP_MAXBODY=${argv[i]-} ;;
+		--call-timeout) i=$((i + 1)); MCP_CTO=${argv[i]-} ;;
+		--idle) i=$((i + 1)); MCP_IDLE=${argv[i]-}; MCP_IDLESET=1 ;;
+		--state) i=$((i + 1)); MCP_STATE=${argv[i]-} ;;
+		*) mcp_die "unknown argument $a (mcp --help)" 2 ;;
+		esac
+	done
+	for a in MCP_CAP MCP_MAXBODY MCP_CTO MCP_IDLE; do
+		[[ ${!a} =~ ^[0-9]{1,12}$ ]] || mcp_die "${a#MCP_}: a whole number, not ${!a}" 2
+	done
+	mcp_needs
+	[ -n "$MCP_TOOLSF" ] || mcp_die "--tools FILE is required" 2
+	[ -r "$MCP_TOOLSF" ] || mcp_die "cannot read $MCP_TOOLSF" 2
+	case $MCP_TOOLSF in /*) ;; *) MCP_TOOLSF=$PWD/$MCP_TOOLSF ;; esac
+	if [ "$mode" = tools ]; then
+		. "$MCP_TOOLSF"
+		[ -n "$MCP_SNAME" ] || mcp_die "$MCP_TOOLSF declares no mcp_server NAME VERSION" 2
+		mcp_list "${MCP_ROLE:-all}"
+		out := json emit MCP_R
+		printf '%s\n' "$out"
+		exit 0
+	fi
+	if [ "$mode" = http ]; then
+		[ -n "$MCP_LISTEN" ] || mcp_die "--listen [ADDR:]PORT is required" 2
+		[ -n "$MCP_TOKENS" ] || mcp_die "--tokens DIR is required" 2
+		[ -z "$MCP_CERT" ] || [ -n "$MCP_KEY" ] || mcp_die "--tls wants CERT and KEY" 2
+	fi
+	umask 077
+	if [ -z "$MCP_STATE" ]; then
+		for ((k = 0; k < 5; k++)); do
+			n := bytes rand 8
+			MCP_STATE=${TMPDIR:-/tmp}/mcp-$n
+			mkdir -m 700 "$MCP_STATE" 2> /dev/null && break
+			MCP_STATE=
+		done
+		[ -n "$MCP_STATE" ] || mcp_die "cannot make a state folder in ${TMPDIR:-/tmp}"
+	else
+		[ -d "$MCP_STATE" ] || mkdir -m 700 "$MCP_STATE" || mcp_die "cannot make $MCP_STATE"
+		fmode -s 700 "$MCP_STATE" || mcp_die "cannot use $MCP_STATE"
+	fi
+	case $MCP_STATE in /*) ;; *) MCP_STATE=$PWD/$MCP_STATE ;; esac
+	n := bytes len "$MCP_STATE"
+	[ "$n" -le 60 ] || mcp_die "--state $MCP_STATE is too long for a session's socket path (60 bytes at most)" 2
+	trap mcp_stop TERM INT HUP
+	trap mcp_cleanup EXIT
+	( mcp_owner ) < /dev/null >&2 &
+	MCP_OWNER=$!
+	for ((k = 0; k < 100; k++)); do [ -S "$MCP_STATE/o.sock" ] && break; sleepms 20; done
+	[ -S "$MCP_STATE/o.sock" ] || mcp_die "the session owner did not start"
+	. "$MCP_TOOLSF"
+	[ -n "$MCP_SNAME" ] || mcp_die "$MCP_TOOLSF declares no mcp_server NAME VERSION" 2
+	case $mode in
+	stdio) mcp_stdio ;;
+	http) mcp_http ;;
+	esac
+}
+
+mcp_main "$@"

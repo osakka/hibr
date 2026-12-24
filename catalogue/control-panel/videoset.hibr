@@ -1,0 +1,217 @@
+#!/usr/bin/env hibr
+#
+# videoset -- the Control Panel pane for the Video player, the one place its settings are: how the picture is drawn, whether the next title plays by itself,
+# whether a title is taken up where it was left, whether a playing title keeps the screen saver away, the mini player; then each site in turn -- turned on or
+# off, its place in the order (the first is where a window starts, the order of Tab, and the first asked), whether the home's search asks it, the rows its
+# own provider adds (YouTube's quality and captions, Bilibili's resolution), and forgetting what was watched or kept there; then how the home searches (how
+# many sites at once, how long to wait for one), how many titles a history keeps, and forgetting everything. One pane for the one player (it was one for
+# YouTube and one for Tubi); the rows of a site are there when its provider is. Named videoset, not video, because the app owns the video_ prefix; its helpers
+# are vs_. Dropdowns are declared once with cp_choice (hibr 0.99.534).
+
+strict
+
+app videoset "The Control Panel pane for the Video Player" 1.3
+command -v cp_pane > /dev/null && cp_pane videoset "Video Player" "▶" app
+
+# follow is Control Panel > Pictures, which is the one setting meant to reach every picture the desktop draws; the rest say outright.
+VS_MODES=(follow half ascii mono pixels)
+
+# the setters of the dropdowns: (id, value[, which row of many])
+fn cp_set_vpmode(int? id = "", value = "") { dt_set VP_MODE "$value"; }
+fn vs_set_hubpar(int? id = "", value = "") { dt_set VP_HUBPAR "$value"; }
+fn vs_set_hubsecs(int? id = "", value = "") { dt_set VP_HUBSECS "$value"; }
+fn vs_set_keep(int? id = "", value = "") { dt_set VP_KEEP "$value"; }
+
+# A site moved to a place in the order (1 is first): the order is kept, and the player's own list of sites follows at once.
+fn vs_set_prio(int? id = "", value = "", site = "") {
+	local -a rest=() out=()
+	local k i pos=$((value - 1))
+
+	for k in "${VIDEO_ALL[@]}"; do
+		[ "$k" = "$site" ] || rest+=("$k")
+	done
+	[ "$pos" -gt "${#rest[@]}" ] && pos=${#rest[@]}
+	for ((i = 0; i <= ${#rest[@]}; i++)); do
+		[ "$i" = "$pos" ] && out+=("$site")
+		[ "$i" -lt "${#rest[@]}" ] && out+=("${rest[$i]}")
+	done
+	dt_set VP_SITEORDER "${out[*]}"
+	dt_needs video vp_sites_check && vp_sites_check
+	return 0
+}
+
+# One of a site's own rows, by its key: its type, its choices and its value now, into VS_T, VS_CH and VS_V (the site says all three).
+declare -g VS_T= VS_CH= VS_V=
+fn vs_spec(site, key) {
+	local p=${VIDEO_SITES["$site"]-} spec kk t lab ch v
+
+	VS_T=; VS_CH=; VS_V=
+	dt_has "${p}settings" || return 1
+	spec := ${p}settings
+	while IFS='|' read -r kk t lab ch; do
+		[ "$kk" = "$key" ] || continue
+		VS_T=$t; VS_CH=$ch
+		v := ${p}setget "$key"
+		VS_V=$v
+		return 0
+	done <<< "$spec"
+	return 1
+}
+# The setter of a site's own choice rows: `site:key` says which.
+fn cp_set_vpsite(int? id = "", value = "", sarg = "") {
+	local p=${VIDEO_SITES["${sarg%%:*}"]-}
+
+	[ -n "$p" ] || return 0
+	${p}setset "${sarg#*:}" "$value"
+	cp_save
+	return 0
+}
+
+# A heading, a switch, an action: rows in the shape the panel reads.
+fn vs_head(int w, int n, text) {
+	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="$text"
+}
+fn vs_bool(int w, int n, text, key, on) {
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="$text"; CP[$w][$n]["wtype"]=bool
+	CP[$w][$n]["val"]=off; [ "$on" = 1 ] && CP[$w][$n]["val"]=on
+	CP[$w][$n]["key"]="$key"
+}
+fn vs_act(int w, int n, text, key) {
+	CP[$w][$n]["kind"]=action; CP[$w][$n]["text"]="$text"; CP[$w][$n]["val"]=""; CP[$w][$n]["key"]="$key"
+}
+
+fn videoset_rows(int w) {
+	local n=0 md k x nm spec kk t lab ch on i pos np=0 c h
+	local -a nums=() ch2
+
+	dt_has video_draw || { cp_absent "$w" "Video Player"; ret 1; }
+	h := dt_tr "Playing"
+	vs_head "$w" "$n" "$h"; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Picture"; CP[$w][$n]["key"]=mode
+	cp_choice "$w" "$n" "$VP_MODE" cp_set_vpmode "${VS_MODES[@]}"
+	n=$((n + 1))
+	if [ "$VP_MODE" = follow ]; then
+		md := vp_drawmode
+		CP[$w][$n]["kind"]=info; CP[$w][$n]["text"]="Drawn Now"
+		CP[$w][$n]["val"]=$md; n=$((n + 1))
+	fi
+	vs_bool "$w" "$n" "Play Next Automatically" VP_AUTONEXT "${VP_AUTONEXT:-0}"; n=$((n + 1))
+	vs_bool "$w" "$n" "Take Up Where It Was Left" VP_RESUMEON "${VP_RESUMEON:-1}"; n=$((n + 1))
+	vs_bool "$w" "$n" "Keep the Screen Saver Away While Playing" VP_SAVERHOLD "${VP_SAVERHOLD:-1}"; n=$((n + 1))
+	vs_bool "$w" "$n" "Mini Player Shadow" VP_MINISHADOW "${VP_MINISHADOW:-1}"; n=$((n + 1))
+	vs_bool "$w" "$n" "Mini Player Sticky" VP_MINISTICKY "${VP_MINISTICKY:-1}"; n=$((n + 1))
+
+	# each site in turn, in the order the player has them: on or off, its place, the home's search, its own rows, forgetting
+	np=${#VIDEO_ALL[@]}
+	for ((i = 1; i <= np; i++)); do
+		nums+=("$i")
+	done
+	pos=0
+	for k in "${VIDEO_ALL[@]}"; do
+		pos=$((pos + 1))
+		nm=${VIDEO_NAMES["$k"]}
+		on=1
+		case " ${VP_SITEOFF-} " in *" $k "*) on=0 ;; esac
+		vs_head "$w" "$n" "$nm"; n=$((n + 1))
+		x := dt_tr "Use %s" "$nm"
+		vs_bool "$w" "$n" "$x" "siteuse:$k" "$on"; n=$((n + 1))
+		[ "$on" = 1 ] || continue
+		if [ "$np" -gt 1 ]; then
+			x := dt_tr "Place of %s in the Order" "$nm"
+			CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="$x"; CP[$w][$n]["key"]="prio:$k"
+			CP[$w][$n]["sarg"]=$k
+			cp_choice "$w" "$n" "$pos" vs_set_prio "${nums[@]}"
+			n=$((n + 1))
+		fi
+		if dt_has "${VIDEO_SITES["$k"]}url"; then
+			c=1
+			case " ${VP_HUBOFF-} " in *" $k "*) c=0 ;; esac
+			x := dt_tr "Search %s From the Home" "$nm"
+			vs_bool "$w" "$n" "$x" "hubsite:$k" "$c"; n=$((n + 1))
+		fi
+		# the rows its own provider adds (`<site>_settings`)
+		if dt_has "${VIDEO_SITES["$k"]}settings"; then
+			spec := ${VIDEO_SITES["$k"]}settings
+			while IFS='|' read -r kk t lab ch; do
+				[ -n "$kk" ] || continue
+				vs_spec "$k" "$kk"
+				if [ "$t" = bool ]; then
+					c=0
+					[ "$VS_V" = on ] && c=1
+					vs_bool "$w" "$n" "$lab" "ps:$k:$kk" "$c"
+				else
+					CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="$lab"; CP[$w][$n]["key"]="ps:$k:$kk"
+					CP[$w][$n]["sarg"]="$k:$kk"
+					read -ra ch2 <<< "$VS_CH"
+					cp_choice "$w" "$n" "$VS_V" cp_set_vpsite "${ch2[@]}"
+				fi
+				n=$((n + 1))
+			done <<< "$spec"
+		fi
+		x := dt_tr "Clear %s History" "$nm"
+		vs_act "$w" "$n" "$x" "histclear:$k"; n=$((n + 1))
+		x := dt_tr "Clear %s Favourites" "$nm"
+		vs_act "$w" "$n" "$x" "favclear:$k"; n=$((n + 1))
+	done
+
+	h := dt_tr "Search"
+	vs_head "$w" "$n" "$h"; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Sites Asked at Once"; CP[$w][$n]["key"]=hubpar
+	cp_choice "$w" "$n" "${VP_HUBPAR:-3}" vs_set_hubpar 1 2 3 4
+	n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Seconds to Wait for a Site"; CP[$w][$n]["key"]=hubsecs
+	cp_choice "$w" "$n" "${VP_HUBSECS:-45}" vs_set_hubsecs 10 20 30 45 60 90
+	n=$((n + 1))
+
+	h := dt_tr "History"
+	vs_head "$w" "$n" "$h"; n=$((n + 1))
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Titles Each History Keeps"; CP[$w][$n]["key"]=keep
+	cp_choice "$w" "$n" "${VP_KEEP:-500}" vs_set_keep 100 250 500 1000
+	n=$((n + 1))
+	vs_act "$w" "$n" "Clear All History" histclear:all; n=$((n + 1))
+	vs_act "$w" "$n" "Clear All Favourites" favclear:all; n=$((n + 1))
+	ret "$n"
+}
+
+# A switch pressed, an action asked for.
+fn videoset_do(int? w = "", k = "", int? dir = "") {
+	local v ps site key p so ho
+
+	case $k in
+	ps:*)
+		ps=${k#ps:}
+		site=${ps%%:*}
+		key=${ps#*:}
+		vs_spec "$site" "$key" || return 0
+		[ "$VS_T" = bool ] || return 0
+		[ "$VS_V" = on ] && v=off || v=on
+		p=${VIDEO_SITES["$site"]}
+		${p}setset "$key" "$v"
+		;;
+	VP_AUTONEXT | VP_SAVERHOLD | VP_RESUMEON) cp_toggle "$k" ;;
+	VP_MINISHADOW | VP_MINISTICKY)
+		cp_toggle "$k"
+		dt_needs video vp_miniapply && vp_miniapply
+		;;
+	siteuse:*)
+		v=${k#siteuse:}
+		case " ${VP_SITEOFF-} " in
+		*" $v "*) so=" ${VP_SITEOFF-} "; so=${so// $v / }; so=${so# }; so=${so% }; dt_set VP_SITEOFF "${so//  / }" ;;
+		*) dt_set VP_SITEOFF "${VP_SITEOFF:+$VP_SITEOFF }$v" ;;
+		esac
+		dt_needs video vp_sites_check && vp_sites_check
+		;;
+	hubsite:*)
+		v=${k#hubsite:}
+		case " ${VP_HUBOFF-} " in
+		*" $v "*) ho=" ${VP_HUBOFF-} "; ho=${ho// $v / }; ho=${ho# }; ho=${ho% }; dt_set VP_HUBOFF "${ho//  / }" ;;
+		*) dt_set VP_HUBOFF "${VP_HUBOFF:+$VP_HUBOFF }$v" ;;
+		esac
+		;;
+	histclear:all) dt_needs video vp_histclear_all && vp_histclear_all ;;
+	favclear:all) dt_needs video vp_favclear_all && vp_favclear_all ;;
+	histclear:*) dt_needs video vp_histclear_site && vp_histclear_site "${k#histclear:}" ;;
+	favclear:*) dt_needs video vp_favclear_site && vp_favclear_site "${k#favclear:}" ;;
+	esac
+	cp_save
+}

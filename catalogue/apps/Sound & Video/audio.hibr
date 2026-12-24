@@ -1,0 +1,1881 @@
+#!/usr/bin/env hibr
+#
+# audio -- a music player made of the desktop's own widgets: it takes its look
+# from the theme and colour scheme, speaks the desktop's language and keeps its
+# settings in the Control Panel.  Plays WAV, MP3, FLAC, Ogg, AAC and more
+# through the media module, with a playlist (.m3u), a seek bar, volume,
+# shuffle, repeat, a spectrum, left and right level meters and a ten-band
+# equalizer window.
+#
+# Licence: LGPL-3.0-or-later, as hibr's own apps are.
+#
+#   z previous  x play  c pause  v stop  b next  space play/pause
+#   up/down choose  enter play it  left/right seek 5 s  + - volume
+#   s shuffle  r repeat  o open  d remove  e equalizer
+#
+# A callback never waits: a frame asks the player how it is doing, which is a
+# read, and asks for another frame.  The equalizer keeps its numbers and hands
+# them to `media eq`; the spectrum is `media spectrum` and the meters are
+# `media wave`, when the media module has them (hibr 0.99.547).
+
+strict
+
+app audio "An audio player" 0.8.1
+# replaces: apps/huiamp
+# part: control-panel/audioset.hibr
+# part: menubar/audiobar.hibr
+# part: lang/audio.ar.json
+
+command -v dt_app > /dev/null && dt_app audio "Audio Player" 24 74 once "♫"
+
+# What the person chose, kept where the Control Panel shows it (Audio Player pane).
+AUDIO_VOLUME="${AUDIO_VOLUME-80}"
+AUDIO_SHUFFLE="${AUDIO_SHUFFLE-0}"
+AUDIO_REPEAT="${AUDIO_REPEAT-0}"
+AUDIO_AUTOPLAY="${AUDIO_AUTOPLAY-1}"
+AUDIO_EQPRESET="${AUDIO_EQPRESET-Flat}"
+AUDIO_SPECTRUM="${AUDIO_SPECTRUM-1}"
+AUDIO_LEVELS="${AUDIO_LEVELS-1}"
+AUDIO_REMEMBER="${AUDIO_REMEMBER-1}"
+command -v dt_keep > /dev/null &&
+	dt_keep AUDIO_VOLUME AUDIO_SHUFFLE AUDIO_REPEAT AUDIO_AUTOPLAY AUDIO_EQPRESET AUDIO_SPECTRUM AUDIO_LEVELS AUDIO_REMEMBER
+
+declare -gA AP
+declare -ga AP_WINS=()
+command -v dt_keepstate > /dev/null && dt_keepstate audio AP
+
+# Where the playlist starts: title, time, seek, a gap, the buttons (two rows
+# with their shadow), a gap, volume, the choices, a rule, then the list.
+
+# ---- small things ------------------------------------------------------------
+
+# The part of a path after its last slash, without the extension.
+fn ap_name(path) {
+	local n=${path##*/}
+
+	ret "${n%.*}"
+}
+
+# 83 -> 1:23.  An hour is still minutes, as it always was on a player.
+fn ap_clock(secs) {
+	local s=${secs%.*}
+
+	[ -n "$s" ] || s=0
+	printf -v s "%d:%02d" $((s / 60)) $((s % 60))
+	ret "$s"
+}
+
+# A setting changed from the window goes through dt_set, which keeps it for
+# every window and saves it: an app's own process holds the desktop's state
+# read-only (ADR 0050), and a read right after the set may still see the old
+# value, so what follows works from the value it set, not the variable.
+
+fn ap_bump(int id) {
+	AP[$id]["gen"]=$((AP[$id]["gen"] + 1))
+}
+
+# ---- the playlist: p0 p1 ... are paths, n how many --------------------------
+
+fn audio_open(int id, arg) {
+	local f
+	AP_WINS+=("$id")
+	AP[$id]["n"]=0
+	AP[$id]["cur"]=-1
+	AP[$id]["sel"]=0
+	AP[$id]["top"]=0
+	AP[$id]["seen"]=
+	AP[$id]["player"]=
+	AP[$id]["state"]=stopped
+	AP[$id]["pos"]=0
+	AP[$id]["dur"]=0
+	AP[$id]["title"]=
+	AP[$id]["gen"]=0
+	AP[$id]["err"]=
+	AP[$id]["drag"]=
+	AP[$id]["dragidx"]=0
+	AP[$id]["dragval"]=0
+	AP[$id]["remain"]=0
+	AP[$id]["codec"]=
+	AP[$id]["volc"]=10
+	AP[$id]["eqwin"]=
+	command -v media > /dev/null || mod load media 2> /dev/null ||
+		AP[$id]["err"]=media
+	AP[$id]["savedirty"]=0
+	AP[$id]["hist"]=
+	AP[$id]["sleep"]=0
+	AP[$id]["sleepat"]=0
+	AP[$id]["mini"]=0
+	AP[$id]["premute"]=
+	if [ "$AUDIO_REMEMBER" = 1 ]; then
+		f := ap_listfile
+		[ ! -r "$f" ] || ap_addm3u "$id" "$f"
+		AP[$id]["savedirty"]=0
+	fi
+	[ -z "$arg" ] || ap_addany "$id" "$arg"
+}
+
+fn audio_close(int id) {
+	local w=${AP[$id]["eqwin"]} x
+	local -a keep=()
+
+	for x in "${AP_WINS[@]}"; do [ "$x" = "$id" ] || keep+=("$x"); done
+	AP_WINS=("${keep[@]}")
+
+	[ "${AP[$id]["savedirty"]:-0}" = 0 ] || ap_savelist "$id"
+	ap_stop "$id"
+	[ -z "$w" ] || dt_del "$w"
+}
+
+# Add one file to the end of the list; a missing one is ignored.
+fn ap_add(int id, path) {
+	local n=${AP[$id]["n"]}
+
+	path=${path#file://}
+	case $path in
+	*"://"*) ;;
+	*) [ -f "$path" ] || return 0 ;;
+	esac
+	AP[$id]["p$n"]=$path
+	AP[$id]["n"]=$((n + 1))
+	AP[$id]["savedirty"]=1
+	ap_bump "$id"
+}
+
+# A file, or a playlist of files.
+fn ap_addany(int id, path) {
+	case ${path,,} in
+	*.m3u | *.m3u8) ap_addm3u "$id" "$path" ;;
+	*) ap_add "$id" "$path" ;;
+	esac
+}
+
+# M3U: one path a line, "#" lines are comments (#EXTINF is read past), a
+# relative path is from the playlist's own folder.
+fn ap_addm3u(int id, path) {
+	local line dir=${path%/*}
+
+	[ -r "$path" ] || return 0
+	while IFS= read -r line || [ -n "$line" ]; do
+		line=${line%$'\r'}
+		case $line in
+		"" | "#"*) continue ;;
+		/*) ap_add "$id" "$line" ;;
+		*) ap_add "$id" "$dir/$line" ;;
+		esac
+	done < "$path"
+}
+
+# d: take the chosen one out.
+fn ap_remove(int id) {
+	local sel=${AP[$id]["sel"]} n=${AP[$id]["n"]} cur=${AP[$id]["cur"]} i
+
+	[ "$n" -gt 0 ] || return 0
+	for ((i = sel; i < n - 1; i++)); do
+		AP[$id]["p$i"]=${AP[$id]["p$((i + 1))"]}
+	done
+	unset "AP[$id][p$((n - 1))]"
+	AP[$id]["n"]=$((n - 1))
+	AP[$id]["savedirty"]=1
+	if [ "$sel" = "$cur" ]; then
+		ap_stop "$id"
+		AP[$id]["cur"]=-1
+	elif [ "$sel" -lt "$cur" ]; then
+		AP[$id]["cur"]=$((cur - 1))
+	fi
+	[ "$sel" -lt $((n - 1)) ] || AP[$id]["sel"]=$((n > 1 ? n - 2 : 0))
+	ap_bump "$id"
+}
+
+# Move a track from one place in the list to another, the one playing and the
+# one chosen going with it as they should.
+fn ap_move(int id, int from, int to) {
+	local n=${AP[$id]["n"]} i item cur=${AP[$id]["cur"]}
+
+	[ "$from" != "$to" ] || return 0
+	[ "$from" -ge 0 ] && [ "$to" -ge 0 ] && [ "$from" -lt "$n" ] && [ "$to" -lt "$n" ] || return 0
+	item=${AP[$id]["p$from"]}
+	if [ "$from" -lt "$to" ]; then
+		for ((i = from; i < to; i++)); do AP[$id]["p$i"]=${AP[$id]["p$((i + 1))"]}; done
+	else
+		for ((i = from; i > to; i--)); do AP[$id]["p$i"]=${AP[$id]["p$((i - 1))"]}; done
+	fi
+	AP[$id]["p$to"]=$item
+	if [ "$cur" = "$from" ]; then
+		AP[$id]["cur"]=$to
+	elif [ "$cur" -gt "$from" ] && [ "$cur" -le "$to" ]; then
+		AP[$id]["cur"]=$((cur - 1))
+	elif [ "$cur" -ge "$to" ] && [ "$cur" -lt "$from" ]; then
+		AP[$id]["cur"]=$((cur + 1))
+	fi
+	AP[$id]["sel"]=$to
+	AP[$id]["hist"]=
+	AP[$id]["savedirty"]=1
+	ap_bump "$id"
+}
+
+# o: the Open dialog, for sound and for playlists.
+fn ap_openbox(int id) {
+	command -v dt_filepick > /dev/null || return 0
+	dt_filepick open "Open" "Sound:mp3 wav flac ogg oga opus m4a aac wma|Playlist:m3u m3u8|All files:*" "${HOME}" "" ap_picked "$id"
+}
+
+# The dialog's answer: `callback for path type`.
+fn ap_picked(int id, path, type) {
+	local n=${AP[$id]["n"]}
+
+	ap_addany "$id" "$path"
+	if [ -z "${AP[$id]["player"]}" ] && [ "$AUDIO_AUTOPLAY" = 1 ] && [ "${AP[$id]["n"]}" -gt "$n" ]; then
+		ap_play "$id" "$n"
+	fi
+	ap_bump "$id"
+}
+
+# Files dropped on the window are added to the list.
+fn audio_drop(int id, int r, int c, op = "", ...paths) {
+	local f n=${AP[$id]["n"]}
+
+	for f in "${paths[@]}"; do
+		ap_addany "$id" "$f"
+	done
+	if [ -z "${AP[$id]["player"]}" ] && [ "$AUDIO_AUTOPLAY" = 1 ] && [ "${AP[$id]["n"]}" -gt "$n" ]; then
+		ap_play "$id" "$n"
+	fi
+}
+
+# ---- the sleep timer ------------------------------------------------------
+# Off, then 15, 30, 45, 60 and 90 minutes, then "end of track".  In the last 8
+# seconds the sound is faded out, then the player stops.  AUDIO_SLEEPUNIT is
+# how many seconds a "minute" is, for the suites.
+
+AP_SLEEPUNIT="${AUDIO_SLEEPUNIT-60}"
+AP_SLEEPSTEPS=(0 15 30 45 60 90 track)
+
+# Set it: 0 for off, a number of minutes, or track.
+fn ap_sleepset(int id, v) {
+	AP[$id]["sleep"]=$v
+	AP[$id]["sleepat"]=0
+	case $v in
+	0 | track) ;;
+	*) AP[$id]["sleepat"]=$((EPOCHSECONDS + v * AP_SLEEPUNIT)) ;;
+	esac
+	ap_bump "$id"
+}
+
+# The next step round the list.
+fn ap_sleepnext(int id) {
+	local i n=${#AP_SLEEPSTEPS[@]} cur=${AP[$id]["sleep"]:-0}
+
+	for ((i = 0; i < n; i++)); do [ "${AP_SLEEPSTEPS[$i]}" != "$cur" ] || break; done
+	ap_sleepset "$id" "${AP_SLEEPSTEPS[$(((i + 1) % n))]}"
+}
+
+# Called from the ticker: fade out near the end, and stop at it.
+fn ap_sleepcheck(int id) {
+	local sl=${AP[$id]["sleep"]:-0} rem p=${AP[$id]["player"]}
+
+	case $sl in
+	0 | track) return 0 ;;
+	esac
+	rem=$((AP[$id]["sleepat"] - EPOCHSECONDS))
+	if [ "$rem" -le 0 ]; then
+		ap_stop "$id"
+		ap_sleepset "$id" 0
+	elif [ "$rem" -le 8 ] && [ -n "$p" ]; then
+		media volume "$p" $((AUDIO_VOLUME * rem / 8)) > /dev/null
+	fi
+	return 0
+}
+
+# What the lamp says beside it: the time left, or EOT for the end of the track.
+fn ap_sleeptext(int id) {
+	local sl=${AP[$id]["sleep"]:-0} rem
+
+	case $sl in
+	0) ret "" ;;
+	track) ret "EOT" ;;
+	*)
+		rem=$((AP[$id]["sleepat"] - EPOCHSECONDS))
+		[ "$rem" -ge 0 ] || rem=0
+		printf -v rem "%d:%02d" $((rem / 60)) $((rem % 60))
+		ret "$rem"
+		;;
+	esac
+}
+
+# ---- remembering, saving and clearing the list ----------------------------
+
+# Where the list is kept between sessions, as a playlist file anyone can read.
+fn ap_listfile() {
+	ret "${XDG_STATE_HOME:-$HOME/.local/state}/hibr/audio-playlist.m3u"
+}
+
+# The list as M3U text.
+fn ap_m3utext(int id) {
+	local i n=${AP[$id]["n"]} t=$'#EXTM3U\n'
+
+	for ((i = 0; i < n; i++)); do t+="${AP[$id]["p$i"]}"$'\n'; done
+	ret "$t"
+}
+
+# Write the list to its file, later, by a child (a disk can be slow).
+fn ap_savelist(int id) {
+	local f t
+
+	AP[$id]["savedirty"]=0
+	[ "$AUDIO_REMEMBER" = 1 ] || return 0
+	command -v dt_writelater > /dev/null || return 0
+	f := ap_listfile
+	t := ap_m3utext "$id"
+	dt_writelater "$f" "$t"
+}
+
+# File > Save Playlist: the same text, to a file the person names.
+fn ap_savebox(int id) {
+	command -v dt_filepick > /dev/null || return 0
+	dt_filepick save "Save Playlist" "Playlist:m3u" "${HOME}" "playlist.m3u" ap_savepicked "$id"
+}
+
+fn ap_savepicked(int id, path, type) {
+	local t
+
+	t := ap_m3utext "$id"
+	dt_writelater "$path" "$t"
+}
+
+# File > Clear Playlist.
+fn ap_clear(int id) {
+	local i n=${AP[$id]["n"]}
+
+	ap_stop "$id"
+	for ((i = 0; i < n; i++)); do unset "AP[$id][p$i]"; done
+	AP[$id]["n"]=0
+	AP[$id]["cur"]=-1
+	AP[$id]["sel"]=0
+	AP[$id]["top"]=0
+	AP[$id]["title"]=
+	AP[$id]["savedirty"]=1
+	ap_bump "$id"
+}
+
+# ---- playing -----------------------------------------------------------------
+
+fn ap_stop(int id) {
+	local p=${AP[$id]["player"]}
+
+	[ -z "$p" ] || media close "$p"
+	AP[$id]["player"]=
+	AP[$id]["state"]=stopped
+	AP[$id]["pos"]=0
+	AP[$id]["dur"]=0
+	ap_bump "$id"
+}
+
+# Stop for good: what the Stop key does, and what happens when the list runs
+# out.  A sleep timer is over with it; changing track is not a stop.
+fn ap_halt(int id) {
+	ap_stop "$id"
+	[ "${AP[$id]["sleep"]:-0}" = 0 ] || ap_sleepset "$id" 0
+}
+
+# Start the one at a place in the list.
+fn ap_play(int id, int i) {
+	local path p addr
+
+	[ "$i" -ge 0 ] && [ "$i" -lt "${AP[$id]["n"]}" ] || return 1
+	ap_stop "$id"
+	path=${AP[$id]["p$i"]}
+	case $path in
+	*"://"*) addr=$path ;;
+	/*) addr="file://$path" ;;
+	*) addr="file://$PWD/$path" ;;
+	esac
+	# An address is opened in the player's own thread, so this returns at once;
+	# a path would be opened and probed here, in the frame.
+	p := media open "$addr"
+	if [ -z "$p" ]; then
+		AP[$id]["err"]=play
+		AP[$id]["errarg"]=${path##*/}
+		return 1
+	fi
+	media volume "$p" "$AUDIO_VOLUME" > /dev/null
+	AP[$id]["vol"]=$AUDIO_VOLUME
+	AP[$id]["err"]=
+	AP[$id]["errarg"]=
+	AP[$id]["player"]=$p
+	AP[$id]["cur"]=$i
+	AP[$id]["sel"]=$i
+	AP[$id]["state"]=playing
+	ap_eqapply "$id"
+	path := ap_name "$path"
+	AP[$id]["title"]=$path
+	ap_bump "$id"
+}
+
+# The one after (or before) this, by the shuffle and repeat the person set.
+fn ap_step(int id, int dir) {
+	local n=${AP[$id]["n"]} c=${AP[$id]["cur"]} next h=${AP[$id]["hist"]}
+
+	[ "$n" -gt 0 ] || return 1
+	if [ "$AUDIO_SHUFFLE" = 1 ] && [ "$n" -gt 1 ]; then
+		if [ "$dir" = -1 ] && [ -n "$h" ]; then
+			# back along the way it came
+			next=${h##* }
+			case $h in *" "*) h=${h% *} ;; *) h= ;; esac
+			AP[$id]["hist"]=$h
+			ap_play "$id" "$next"
+			return
+		fi
+		next=$((RANDOM % n))
+		[ "$next" != "$c" ] || next=$(((c + 1) % n))
+		if [ "$c" -ge 0 ]; then
+			h="$h $c"
+			h=${h# }
+			[ "${#h}" -le 200 ] || h=${h#* }
+			AP[$id]["hist"]=$h
+		fi
+	else
+		next=$((c + dir))
+		if [ "$next" -ge "$n" ]; then
+			[ "$AUDIO_REPEAT" = 1 ] || return 1
+			next=0
+		fi
+		[ "$next" -ge 0 ] || next=$((n - 1))
+	fi
+	ap_play "$id" "$next"
+}
+
+# Play or pause; with nothing playing, start the chosen one.
+fn ap_toggle(int id) {
+	local p=${AP[$id]["player"]}
+
+	if [ -z "$p" ]; then
+		ap_play "$id" "$((AP[$id]["sel"]))"
+		return 0
+	fi
+	media toggle "$p" > /dev/null
+	if [ "${AP[$id]["state"]}" = playing ]; then
+		AP[$id]["state"]=paused
+	else
+		AP[$id]["state"]=playing
+	fi
+	ap_bump "$id"
+}
+
+fn ap_pause(int id) {
+	[ "${AP[$id]["state"]}" != playing ] || ap_toggle "$id"
+}
+
+# Read the player: where it is, how long, and whether it ended.
+fn ap_poll(int id) {
+	local p=${AP[$id]["player"]}
+	local -A i
+
+	[ -n "$p" ] || return 0
+	# `media info` notices the end itself since hibr 0.99.549 (the floor is
+	# 0.99.556), so no `media frame` -- a picture call, which a hosted app's
+	# process does not carry (ADR 0050)
+	i := media info "$p"
+	if [ "${i["loading"]:-0}" = 1 ]; then
+		AP[$id]["state"]=loading
+		return 0
+	fi
+	[ "${AP[$id]["state"]}" != loading ] || AP[$id]["state"]=playing
+	AP[$id]["codec"]=${i["audio"]:-}
+	AP[$id]["pos"]=${i["pos"]:-0}
+	AP[$id]["dur"]=${i["dur"]:-0}
+	if [ "${i["ended"]:-0}" = 1 ]; then
+		[ -z "${i["error"]}" ] || AP[$id]["err"]=${i["error"]}
+		if [ "${AP[$id]["sleep"]:-0}" = track ]; then
+			ap_stop "$id"
+			ap_sleepset "$id" 0
+			return 0
+		fi
+		ap_step "$id" 1 || ap_halt "$id"
+	fi
+}
+
+fn ap_vol(int id, int v) {
+	local p=${AP[$id]["player"]}
+
+	[ "$v" -le 100 ] || v=100
+	[ "$v" -ge 0 ] || v=0
+	dt_set AUDIO_VOLUME "$v"
+	[ -z "$p" ] || media volume "$p" "$v" > /dev/null
+	AP[$id]["vol"]=$v
+	ap_bump "$id"
+}
+
+fn ap_flip(int id, which) {
+	case $which in
+	shuffle) dt_set AUDIO_SHUFFLE $((1 - AUDIO_SHUFFLE)) ;;
+	repeat) dt_set AUDIO_REPEAT $((1 - AUDIO_REPEAT)) ;;
+	esac
+	ap_bump "$id"
+}
+
+# Seek to a place on the bar, 0-1000 of the track.
+fn ap_seekfrac(int id, int frac) {
+	local p=${AP[$id]["player"]} d=${AP[$id]["dur"]%.*}
+
+	[ -n "$p" ] && [ "${d:-0}" -gt 0 ] || return 0
+	media seek "$p" $((frac * d / 1000)) > /dev/null
+	ap_bump "$id"
+}
+
+# ---- drawing -----------------------------------------------------------------
+
+# ---- while the window is out of sight -----------------------------------------
+# A window that is minimised, or on another workspace, is not drawn, and the
+# frame is where the player is read: without this a track would end and the
+# next never start.  A ticker runs whether or not any window is shown, so it
+# reads each player a few times a second, and asks for its next turn.
+AP_TICKAT=0
+
+audio_tick() {
+	local id now=${EPOCHREALTIME/./} any=0
+
+	for id in "${AP_WINS[@]}"; do
+		[ "${AP[$id]["savedirty"]:-0}" = 0 ] || ap_savelist "$id"
+		# the volume set in the Control Panel reaches the sound playing
+		if [ -n "${AP[$id]["player"]:-}" ] && [ -n "${AP[$id]["vol"]:-}" ] && [ "${AP[$id]["vol"]}" != "$AUDIO_VOLUME" ]; then
+			media volume "${AP[$id]["player"]}" "$AUDIO_VOLUME" > /dev/null
+			AP[$id]["vol"]=$AUDIO_VOLUME
+		fi
+		ap_sleepcheck "$id"
+		[ -z "${AP[$id]["player"]:-}" ] || any=1
+	done
+	[ "$any" = 1 ] || return 0
+	if [ $((now - AP_TICKAT)) -ge 200000 ]; then
+		AP_TICKAT=$now
+		for id in "${AP_WINS[@]}"; do ap_poll "$id"; done
+	fi
+	for id in "${AP_WINS[@]}"; do
+		case ${AP[$id]["state"]} in
+		playing | loading) dt_want 250; break ;;
+		esac
+	done
+	return 0
+}
+command -v dt_ticker > /dev/null && dt_ticker audio_tick
+
+
+# ---- the faceplate ---------------------------------------------------------
+#
+# Rows of the window, from the top, on one grid: everything starts at column
+# 3 and ends two short of the right edge.
+#   1-6   the display, an LCD panel (the scheme's lcd and lcdink) edge to edge:
+#         1    what it is doing, and the lit words (shuffle, repeat, EQ, sleep)
+#         2-4  the time in big digits, and the spectrum beside it
+#         5    the track's title
+#         6    its format and place in the list, and the stereo level meter
+#   7     the time gone, the seek bar (hibr's dt_slider), the length
+#   9     the keys (previous, play or pause, stop, next, open), hibr's icon
+#         buttons, and the volume
+#   11    the playlist's heading, then its tracks, then a line of keys
+# Everything is drawn with the desktop's theme roles, widgets and named
+# glyphs; the pictures (the digits, the meter) are half blocks, two pixels to
+# a cell.  A glyph set with no half blocks (ASCII) gets the same player in
+# plain characters.
+
+AP_LISTROW=12
+AP_TIMEW=21
+AP_VISC=27
+AP_BG=
+AP_LDIM=
+
+# Blit's player glyphs (itdlabs/huiamp#1, Blit 0.3.126): big and small LCD
+# digits, LED meters, slider and fader parts, transport keys and turning discs.
+# Looked up by id in hibr's copy of Blit's catalogue (BG, from dt_blitread),
+# never written here as code points, and only with the blit glyph set; a Blit
+# older than its player glyphs has none, and the player draws as it does for
+# the other sets.  The table is made again when the glyph set changes.
+declare -gA APB
+AP_BLIT=
+AP_BLITSET=
+
+fn ap_blitload() {
+	local id c
+
+	AP_BLITSET=${HIBR_GLYPHS:-}
+	AP_BLIT=0
+	APB=()
+	[ "${HIBR_GLYPHS:-}" = blit ] || return 0
+	command -v dt_blitread > /dev/null || return 0
+	dt_blitread
+	for id in "${!BG[@]}"; do
+		case $id in
+		lcd-* | led-* | slider-* | fader-* | transport-* | vinyl-*)
+			case ${BG["$id"]} in
+			"" | *[!0-9A-Fa-f]*) continue ;;
+			esac
+			printf -v c "\U00${BG["$id"]}"
+			APB["$id"]=$c
+			;;
+		esac
+	done
+	[ -n "${APB["lcd-big-0-tl"]-}" ] && [ -n "${APB["led-v-8"]-}" ] && [ -n "${APB["transport-wide-play-left"]-}" ] || return 0
+	AP_BLIT=1
+}
+
+# Has this desktop Blit's player glyphs?
+fn ap_blitok() {
+	[ -n "$AP_BLIT" ] && [ "$AP_BLITSET" = "${HIBR_GLYPHS:-}" ] || ap_blitload
+	[ "$AP_BLIT" = 1 ]
+}
+
+# Blit's big LCD: each character two cells wide and two rows tall, a colon
+# one cell; Blit draws the unlit segments faint in the same colour.
+fn ap_lcdblit(int id, int r, int c, text, pen) {
+	local i ch k top="" bot=""
+
+	for ((i = 0; i < ${#text}; i++)); do
+		ch=${text:$i:1}
+		case $ch in
+		[0-9]) k=$ch ;;
+		-) k=minus ;;
+		:) top+=${APB["lcd-big-colon-t"]}; bot+=${APB["lcd-big-colon-b"]}; continue ;;
+		*) k=blank ;;
+		esac
+		top+=${APB["lcd-big-$k-tl"]}${APB["lcd-big-$k-tr"]}
+		bot+=${APB["lcd-big-$k-bl"]}${APB["lcd-big-$k-br"]}
+	done
+	console pen "$pen" "$AP_BG"
+	console put -p "w$id" "$r" "$c" "$top"
+	console put -p "w$id" $((r + 1)) "$c" "$bot"
+}
+
+# Do the glyphs here have half blocks to draw pictures with?
+fn ap_pixok() {
+	[ "${GL[upper]}" = $'\342\226\200' ] && [ "${GL[lower]}" = $'\342\226\204' ]
+}
+
+# A picture: rows of "#" (lit), "o" (ghost) and anything else (off), two rows
+# to a cell, drawn from row r, column c.  The top pixel is the glyph's colour
+# and the bottom one its background, so every pixel is any of the three.
+fn ap_pix(int id, int r, int c, lit, ghost, off, ...rows) {
+	local n=${#rows[@]} i x a b ta tb fg bg line pf pb rc pw=${#rows[0]}
+
+	for ((i = 0; i < n; i += 2)); do
+		a=${rows[$i]}
+		b=${rows[$((i + 1))]:-}
+		line=
+		pf=
+		pb=
+		rc=$c
+		for ((x = 0; x < pw; x++)); do
+			ta=${a:$x:1}
+			tb=${b:$x:1}
+			case $ta in
+			"#") fg=$lit ;;
+			o) fg=$ghost ;;
+			*) fg=$off ;;
+			esac
+			case $tb in
+			"#") bg=$lit ;;
+			o) bg=$ghost ;;
+			*) bg=$off ;;
+			esac
+			if [ -n "$line" ] && [ "$fg" = "$pf" ] && [ "$bg" = "$pb" ]; then
+				line+=${GL[upper]}
+			else
+				if [ -n "$line" ]; then
+					console pen "$pf" "$pb"
+					console put -p "w$id" $((r + i / 2)) "$rc" "$line"
+				fi
+				rc=$((c + x))
+				line=${GL[upper]}
+				pf=$fg
+				pb=$bg
+			fi
+		done
+		if [ -n "$line" ]; then
+			console pen "$pf" "$pb"
+			console put -p "w$id" $((r + i / 2)) "$rc" "$line"
+		fi
+	done
+}
+
+# The pixel digits: 3 wide and 5 high, a colon 1 wide, a minus and a blank.
+declare -gA AP_FONT
+AP_FONT["0"]="###|#.#|#.#|#.#|###"
+AP_FONT["1"]=".#.|##.|.#.|.#.|###"
+AP_FONT["2"]="###|..#|###|#..|###"
+AP_FONT["3"]="###|..#|###|..#|###"
+AP_FONT["4"]="#.#|#.#|###|..#|..#"
+AP_FONT["5"]="###|#..|###|..#|###"
+AP_FONT["6"]="###|#..|###|#.#|###"
+AP_FONT["7"]="###|..#|..#|..#|..#"
+AP_FONT["8"]="###|#.#|###|#.#|###"
+AP_FONT["9"]="###|#.#|###|..#|###"
+AP_FONT[":"]=".|#|.|#|."
+AP_FONT["-"]="...|...|###|...|..."
+AP_FONT[" "]="...|...|...|...|..."
+declare -ga AP_LCDROWS=()
+
+# Five rows of picture for a text of digits, colons, minuses and blanks.
+fn ap_lcdbuild(text) {
+	local i ch k n=${#text}
+	local -a g
+
+	AP_LCDROWS=("" "" "" "" "")
+	for ((i = 0; i < n; i++)); do
+		ch=${text:$i:1}
+		IFS='|' read -r -a g <<< "${AP_FONT["$ch"]:-${AP_FONT[" "]}}"
+		for ((k = 0; k < 5; k++)); do
+			AP_LCDROWS[$k]+=${g[$k]}
+			[ "$i" -ge $((n - 1)) ] || AP_LCDROWS[$k]+="."
+		done
+	done
+}
+
+# The time as big digits at row r, column c, lit on the display's own colour.
+fn ap_lcd(int id, int r, int c, text, pen) {
+	ap_lcdbuild "$text"
+	ap_pix "$id" "$r" "$c" "$pen" "$pen" "$AP_BG" "${AP_LCDROWS[@]}"
+}
+
+# The level meter: `media wave` gives the newest sound's peaks, 0-255 and
+# linear, so a quiet passage would barely show.  A table made once turns a peak
+# into where it sits on a -48..0 dB scale (0-1000).  The meter is one row of
+# segments, the left channel the top half of each and the right the bottom
+# half; a level rises at once and falls 80 a frame, and a hold segment stays at
+# the highest and falls slowly.  Without half blocks it is one row of bars for
+# the louder channel.
+declare -ga AP_DB=()
+
+fn ap_dbtable() {
+	local t
+
+	[ "${#AP_DB[@]}" -eq 0 ] || return 0
+	t=$(awk 'BEGIN { for (i = 0; i < 256; i++) { v = (i == 0) ? 0 : int((20 * log(i / 255) / log(10) + 48) / 48 * 1000); if (v < 0) v = 0; printf "%d ", v } }') # fork: once a desktop
+	read -r -a AP_DB <<< "$t"
+}
+
+# The colour of segment s of n lit: good, then warn, then bad near the top.
+fn ap_segpen(int s, int n) {
+	if [ $((s * 10)) -lt $((n * 7)) ]; then ret "$DT_GOOD"
+	elif [ $((s * 10)) -lt $((n * 9)) ]; then ret "$DT_WARN"
+	else ret "$DT_BAD"; fi
+}
+
+fn ap_lvldraw(int id, int r, int c, int n, pix) {
+	local p=${AP[$id]["player"]} ch x l1 v old h s fg bg pen t
+	local -a pk=(0 0) lit=(0 0) hold=(0 0)
+
+	AP[$id]["lvlany"]=0
+	[ "$AUDIO_LEVELS" = 1 ] || return 0
+	ap_eqprobe
+	[ "$APEQ_WAVE" = 1 ] || return 0
+	[ "$n" -ge 4 ] || return 0
+	ap_dbtable
+	if [ "${AP[$id]["state"]}" = playing ] && [ -n "$p" ]; then
+		x := media wave "$p" 1
+		read -r l1 <<< "$x"
+		read -r -a pk <<< "$l1"
+	fi
+	for ch in 0 1; do
+		v=${AP_DB[${pk[$ch]:-0}]:-0}
+		old=${AP[$id]["lv$ch"]:-0}
+		[ "$v" -ge $((old - 80)) ] || v=$((old - 80))
+		[ "$v" -ge 0 ] || v=0
+		h=${AP[$id]["lh$ch"]:-0}
+		if [ "$v" -ge "$h" ]; then h=$v; else h=$((h - 25)); [ "$h" -ge 0 ] || h=0; fi
+		AP[$id]["lv$ch"]=$v
+		AP[$id]["lh$ch"]=$h
+		[ "$h" -le 0 ] || AP[$id]["lvlany"]=1
+		lit[$ch]=$(((v * n + 999) / 1000))
+		[ "$v" -gt 0 ] || lit[$ch]=0
+		hold[$ch]=$((h * n / 1000))
+	done
+	if ap_blitok; then
+		ap_lvlblit "$id" "$r" "$c" $((n * 2 - 1))
+		return 0
+	fi
+	for ((s = 0; s < n; s++)); do
+		pen := ap_segpen "$s" "$n"
+		x=$((c + s * 2))
+		if [ "$pix" = 1 ]; then
+			fg=$AP_LDIM
+			bg=$AP_LDIM
+			if [ "$s" -lt "${lit[0]}" ]; then fg=$pen; elif [ "$s" = $((hold[0] - 1)) ]; then fg=$DT_LCDINK; fi
+			if [ "$s" -lt "${lit[1]}" ]; then bg=$pen; elif [ "$s" = $((hold[1] - 1)) ]; then bg=$DT_LCDINK; fi
+			console pen "$fg" "$bg"
+			console put -p "w$id" "$r" "$x" "${GL[upper]}"
+		else
+			if [ "$s" -lt "${lit[0]}" ] || [ "$s" -lt "${lit[1]}" ]; then console pen "$pen" "$AP_BG" bold; else console pen "$AP_LDIM" "$AP_BG"; fi
+			console put -p "w$id" "$r" "$x" "${GL[bar4]}"
+		fi
+	done
+	dt_wreg "$id" "$r" "$c" $((n * 2 - 1)) levels
+	t := dt_tr "Levels: left above, right below"
+	dt_tip "$id" levels "$t"
+}
+
+# The meter in Blit's LEDs: the left channel then the right, each a letter and
+# a row of cells of two LEDs, eight steps a cell, and a peak cap where the
+# hold is.  Blit draws an unlit LED faint in the colour it is given.
+fn ap_lvlblit(int id, int r, int c, int width) {
+	local n=$(((width - 5) / 2)) ch x s steps hold pen g t
+
+	[ "$n" -ge 2 ] || return 0
+	for ch in 0 1; do
+		x=$((c + ch * (n + 3)))
+		console pen "$AP_LDIM" "$AP_BG"
+		if [ "$ch" = 0 ]; then console put -p "w$id" "$r" "$x" "L"; else console put -p "w$id" "$r" "$x" "R"; fi
+		steps=$(((${AP[$id]["lv$ch"]:-0} * n * 8 + 999) / 1000))
+		[ "${AP[$id]["lv$ch"]:-0}" -gt 0 ] || steps=0
+		hold=$((${AP[$id]["lh$ch"]:-0} * n / 1000))
+		for ((s = 0; s < n; s++)); do
+			pen := ap_segpen "$s" "$n"
+			g=$((steps - s * 8))
+			[ "$g" -ge 0 ] || g=0
+			[ "$g" -le 8 ] || g=8
+			if [ "$g" = 0 ] && [ "$s" = "$hold" ] && [ "$hold" -gt 0 ]; then
+				g=${APB["led-peak-h"]}
+				pen=$DT_LCDINK
+			else
+				g=${APB["led-h-$g"]}
+			fi
+			console pen "$pen" "$AP_BG"
+			console put -p "w$id" "$r" $((x + 2 + s)) "$g"
+		done
+	done
+	dt_wreg "$id" "$r" "$c" "$width" levels
+	t := dt_tr "Levels: left and right"
+	dt_tip "$id" levels "$t"
+}
+
+# The spectrum: `media spectrum` bands the newest sound; a bar rises at once
+# and falls a step a frame, three rows high at eight steps a row, in the
+# colours the theme gives good, warn and bad, a column apart, over a floor so
+# a quiet band still shows where it is.  A cap marks each band's highest and
+# drifts down after it.
+fn ap_visdraw(int id, int c0, int n) {
+	local p=${AP[$id]["player"]} i k v old s line lvl cells any=0 pen cap g blit=0
+	local -a nv=()
+
+	ap_blitok && blit=1
+	AP[$id]["visany"]=0
+	[ "$AUDIO_SPECTRUM" = 1 ] || return 0
+	ap_eqprobe
+	[ "$APEQ_SPEC" = 1 ] || return 0
+	[ "$n" -ge 4 ] || return 0
+	if [ "${AP[$id]["state"]}" = playing ] && [ -n "$p" ]; then
+		s := media spectrum "$p" "$n"
+		read -r -a nv <<< "$s"
+	fi
+	for ((i = 0; i < n; i++)); do
+		v=$((${nv[$i]:-0} * 24 / 255))
+		old=${AP[$id]["v$i"]:-0}
+		[ "$v" -ge $((old - 2)) ] || v=$((old - 2))
+		[ "$v" -ge 0 ] || v=0
+		AP[$id]["v$i"]=$v
+		cap=${AP[$id]["cap$i"]:-0}
+		if [ "$v" -ge "$cap" ]; then cap=$v; AP[$id]["capt$i"]=6
+		elif [ "${AP[$id]["capt$i"]:-0}" -gt 0 ]; then AP[$id]["capt$i"]=$((AP[$id]["capt$i"] - 1))
+		else cap=$((cap - 1)); fi
+		[ "$cap" -ge 0 ] || cap=0
+		AP[$id]["cap$i"]=$cap
+		{ [ "$v" -le 0 ] && [ "$cap" -le 0 ]; } || any=1
+	done
+	AP[$id]["visany"]=$any
+	for ((k = 2; k >= 0; k--)); do
+		case $k in
+		2) pen=$DT_BAD ;;
+		1) pen=$DT_WARN ;;
+		*) pen=$DT_GOOD ;;
+		esac
+		for ((i = 0; i < n; i++)); do
+			lvl=${AP[$id]["v$i"]}
+			cap=${AP[$id]["cap$i"]}
+			cells=$((lvl - k * 8))
+			if [ "$blit" = 1 ]; then
+				[ "$cells" -ge 0 ] || cells=0
+				[ "$cells" -le 8 ] || cells=8
+				if [ "$cells" = 0 ] && [ "$cap" -gt "$lvl" ] && [ "$cap" -gt 2 ] && [ $(((cap - 1) / 8)) = "$k" ]; then
+					g=${APB["led-peak-v"]}
+					console pen "$DT_LCDINK" "$AP_BG"
+				else
+					g=${APB["led-v-$cells"]}
+					console pen "$pen" "$AP_BG"
+				fi
+			elif [ "$cells" -ge 8 ]; then
+				g=${GL[block]}
+				console pen "$pen" "$AP_BG"
+			elif [ "$cells" -gt 0 ]; then
+				g=${GL["spark$cells"]}
+				console pen "$pen" "$AP_BG"
+			elif [ "$cap" -gt "$lvl" ] && [ "$cap" -gt 2 ] && [ $(((cap - 1) / 8)) = "$k" ]; then
+				g=${GL["spark1"]}
+				console pen "$DT_LCDINK" "$AP_BG"
+			elif [ "$k" = 0 ]; then
+				g=${GL["spark1"]}
+				console pen "$AP_LDIM" "$AP_BG"
+			else
+				continue
+			fi
+			console put -p "w$id" $((4 - k)) $((c0 + i * 2)) "$g"
+		done
+	done
+	dt_wreg "$id" 2 "$c0" $((n * 2 - 1)) spectrum 3
+	line := dt_tr "Spectrum"
+	dt_tip "$id" spectrum "$line"
+}
+
+fn audio_dirty(int id) {
+	local s
+
+	case ${AP[$id]["state"]} in
+	playing | loading) return 0 ;;
+	esac
+	[ "${AP[$id]["visany"]:-0}" = 0 ] || return 0
+	[ "${AP[$id]["lvlany"]:-0}" = 0 ] || return 0
+	case ${AP[$id]["sleep"]:-0} in 0 | track) ;; *) return 0 ;; esac
+	# a setting changed elsewhere (the Control Panel, another window): since
+	# hibr 0.99.555 a dt_set draws nothing by itself
+	s := ap_sets
+	[ "$s" = "${AP[$id]["sets"]:-}" ] || return 0
+	[ "${AP[$id]["gen"]}" != "${AP[$id]["drawn"]:-x}" ]
+}
+
+# The settings a window draws, as one word, to see when one has changed.
+fn ap_sets() {
+	ret "$AUDIO_VOLUME/$AUDIO_SHUFFLE/$AUDIO_REPEAT/$AUDIO_SPECTRUM/$AUDIO_LEVELS"
+}
+
+# One of the lit words on the display: SHUF, REP, EQ, SLP, with a glyph before
+# it when it has one.  Lit when on, dim when off, brighter under the pointer; a
+# click on it is its key.  Answers how many columns it took.
+fn ap_led(int id, int r, int c, text, int on, tag) {
+	if dt_hot "$id" "$tag"; then
+		console pen "$DT_ACTIVE" "$AP_BG" bold
+	elif [ "$on" = 1 ]; then
+		console pen "$DT_LCDINK" "$AP_BG" bold
+	else
+		console pen "$AP_LDIM" "$AP_BG"
+	fi
+	console put -p "w$id" "$r" "$c" "$text"
+	dt_wreg "$id" "$r" "$c" "${#text}" "$tag"
+}
+
+# One of the keys: hibr's icon button w columns wide at row 9, column c --
+# lit while it is the key that is playing, down while the pointer holds it --
+# and its tip.
+fn ap_btn(int id, int c, int w, tag, glyph) {
+	local state="" name
+
+	[ "${AP[$id]["down"]:-}" != "$tag" ] || state=pressed
+	[ "$tag" != pause ] || state=lit
+	dt_button "$id" 9 "$c" "$glyph" 0 "$tag" "$w" "$state"
+	case $tag in
+	prev) name := dt_tr "Previous" ;;
+	play) name := dt_tr "Play" ;;
+	pause) name := dt_tr "Pause" ;;
+	stop) name := dt_tr "Stop" ;;
+	next) name := dt_tr "Next" ;;
+	open) name := dt_tr "Open" ;;
+	esac
+	dt_tip "$id" "$tag" "$name"
+}
+
+# A key's glyph: Blit's wide transport picture, or the glyph set's own.
+fn ap_kglyph(name, int blit) {
+	if [ "$blit" = 1 ] && [ -n "${APB["transport-wide-$name-left"]-}" ]; then
+		ret "${APB["transport-wide-$name-left"]}${APB["transport-wide-$name-right"]}"
+	else
+		ret "${GL["$name"]}"
+	fi
+}
+
+# What the codec is, in words a person knows.
+fn ap_format(codec) {
+	case $codec in
+	"") ret "" ;;
+	pcm_*) ret "WAV" ;;
+	mp3*) ret "MP3" ;;
+	flac) ret "FLAC" ;;
+	vorbis) ret "Ogg Vorbis" ;;
+	opus) ret "Opus" ;;
+	aac*) ret "AAC" ;;
+	alac) ret "ALAC" ;;
+	wma*) ret "WMA" ;;
+	*) ret "$codec" ;;
+	esac
+}
+
+fn audio_draw(int id, int h, int w, int row, int col) {
+	local t u line i vis top idx n sel cur frac off title iw secs rem text eqon=0 pix=0 x pl slp
+	local r c st glyph pen right lc vc vw sc sw nb dur sep blit kw
+
+	dt_wclear "$id"
+	ap_poll "$id"
+	AP[$id]["drawn"]=${AP[$id]["gen"]}
+	t := ap_sets
+	AP[$id]["sets"]=$t
+	AP[$id]["h"]=$h
+	AP[$id]["w"]=$w
+	AP[$id]["row"]=$row
+	AP[$id]["col"]=$col
+	ap_pixok && pix=1
+	blit=0
+	ap_blitok && blit=1
+	# the display is an LCD panel: the scheme's lcd colour, lit in its lcdink,
+	# and the unlit parts that ink at half strength
+	AP_BG=${DT_LCD:-$DT_WELL}
+	AP_LDIM := console shade "${DT_LCDINK:-$DT_GOOD}" 40 || AP_LDIM=$DT_DIM
+	n=${AP[$id]["n"]}
+	sel=${AP[$id]["sel"]}
+	cur=${AP[$id]["cur"]}
+	st=${AP[$id]["state"]}
+	right=$((w - 2))
+	[ -z "${AP[$id]["eqwin"]}" ] || eqon=1
+	case $st in
+	playing) if { [ "$AUDIO_SPECTRUM" = 1 ] && [ "$APEQ_SPEC" = 1 ]; } || { [ "$AUDIO_LEVELS" = 1 ] && [ "$APEQ_WAVE" = 1 ]; }; then dt_want 80; elif [ "$blit" = 1 ]; then dt_want 125; else dt_want 250; fi ;;
+	loading) dt_want 50 ;;
+	esac
+	sep=" ${GL[dot]} "
+
+	# the display: the LCD from edge to edge, rows 1 to 6
+	printf -v line "%*s" "$w" ""
+	console pen "$DT_LCDINK" "$AP_BG"
+	for ((r = 1; r <= 6; r++)); do console put -p "w$id" "$r" 1 "$line"; done
+
+	# row 1: what it is doing, and the lit words at the right
+	case $st in
+	playing) glyph=${GL[play]}; pen=$DT_LCDINK; text := dt_tr "Playing" ;;
+	paused) glyph=${GL[pause]}; pen=$DT_WARN; text := dt_tr "Paused" ;;
+	loading) glyph=${GL[ellipsis]}; pen=$AP_LDIM; text := dt_tr "Loading" ;;
+	*) glyph=${GL[stop]}; pen=$AP_LDIM; text := dt_tr "Stopped" ;;
+	esac
+	if [ "$blit" = 1 ] && [ -z "${APB["vinyl-big-0-r0c0"]-}" ] && [ -n "${APB["vinyl-0-left"]-}" ]; then
+		# Blit's record turns while it plays, eight frames a second
+		x=0
+		[ "$st" != playing ] || x=$(( (${EPOCHREALTIME/./} / 125000) % 8 ))
+		glyph=${APB["vinyl-$x-left"]}${APB["vinyl-$x-right"]}
+	fi
+	console pen "$pen" "$AP_BG" bold
+	console put -p "w$id" 1 3 "$glyph"
+	console pen "$AP_LDIM" "$AP_BG"
+	console put -p "w$id" 1 $((4 + ${#glyph})) "$text"
+	slp=0
+	[ "${AP[$id]["sleep"]:-0}" = 0 ] || slp=1
+	t=
+	[ "$slp" = 0 ] || t := ap_sleeptext "$id"
+	c=$((right + 1 - ${#t}))
+	if [ -n "$t" ]; then
+		console pen "$DT_LCDINK" "$AP_BG"
+		console put -p "w$id" 1 "$c" "$t"
+		c=$((c - 1))
+	fi
+	c=$((c - 3)); ap_led "$id" 1 "$c" "SLP" "$slp" sleep
+	c=$((c - 3)); ap_led "$id" 1 "$c" "EQ" "$eqon" eq
+	text="${GL[repeat]} REP"
+	c=$((c - 2 - ${#text})); ap_led "$id" 1 "$c" "$text" "$AUDIO_REPEAT" repeat
+	text="${GL[shuffle]} SHUF"
+	c=$((c - 2 - ${#text})); ap_led "$id" 1 "$c" "$text" "$AUDIO_SHUFFLE" shuffle
+	t := dt_tr "Shuffle"
+	dt_tip "$id" shuffle "$t"
+	t := dt_tr "Repeat"
+	dt_tip "$id" repeat "$t"
+	t := dt_tr "Equalizer"
+	dt_tip "$id" eq "$t"
+	t := dt_tr "Sleep Timer"
+	dt_tip "$id" sleep "$t"
+
+	# rows 2-4: the time in big digits when the glyphs can draw them; a click
+	# on it switches between the time gone and the time left
+	secs=${AP[$id]["pos"]%.*}
+	rem=" "
+	if [ "${AP[$id]["remain"]:-0}" = 1 ]; then
+		secs=$((${AP[$id]["dur"]%.*} - secs))
+		[ "$secs" -ge 0 ] || secs=0
+		rem="-"
+	fi
+	[ "$secs" -le 5999 ] || secs=5999
+	printf -v text "%s%02d:%02d" "$rem" $((secs / 60)) $((secs % 60))
+	pen=$DT_LCDINK
+	[ "$st" != paused ] || pen=$DT_WARN
+	[ "$cur" -ge 0 ] || pen=$AP_LDIM
+	if [ "$blit" = 1 ]; then
+		# eleven columns wide, after Blit's big record (four cells by two
+		# rows, Blit 0.3.127) where this Blit has it
+		if [ -n "${APB["vinyl-big-0-r0c0"]-}" ]; then
+			x=0
+			[ "$st" != playing ] || x=$(( (${EPOCHREALTIME/./} / 125000) % 8 ))
+			console pen "$DT_INK" "$AP_BG"
+			console put -p "w$id" 2 3 "${APB["vinyl-big-$x-r0c0"]}${APB["vinyl-big-$x-r0c1"]}${APB["vinyl-big-$x-r0c2"]}${APB["vinyl-big-$x-r0c3"]}"
+			console put -p "w$id" 3 3 "${APB["vinyl-big-$x-r1c0"]}${APB["vinyl-big-$x-r1c1"]}${APB["vinyl-big-$x-r1c2"]}${APB["vinyl-big-$x-r1c3"]}"
+		fi
+		ap_lcdblit "$id" 2 8 "$text" "$pen"
+	elif [ "$pix" = 1 ]; then
+		ap_lcd "$id" 2 3 "$text" "$pen"
+	else
+		t := dt_lcd "$text"
+		console pen "$pen" "$AP_BG" bold
+		console put -p "w$id" 3 3 "$t"
+	fi
+	dt_wreg "$id" 2 3 "$AP_TIMEW" time 3
+	t := dt_tr "Time gone or time left"
+	dt_tip "$id" time "$t"
+
+	# rows 2-4 beside it: the spectrum, a band every other column
+	nb=$(((right - AP_VISC + 2) / 2))
+	[ "$nb" -le 32 ] || nb=32
+	ap_visdraw "$id" "$AP_VISC" "$nb"
+
+	# row 5: the title, scrolled round when it is too long
+	iw=$((right - 2))
+	title=${AP[$id]["title"]}
+	if [ -z "$title" ]; then
+		title := dt_tr "Audio Player"
+		console pen "$AP_LDIM" "$AP_BG" bold
+	else
+		console pen "$DT_LCDINK" "$AP_BG" bold
+	fi
+	if [ "${#title}" -gt "$iw" ]; then
+		title="$title     "
+		off=$(( (${EPOCHREALTIME/./} / 250000) % ${#title} ))
+		title="${title:$off}${title:0:$off}"
+	fi
+	console put -p "w$id" 5 3 "${title:0:$iw}"
+
+	# row 6: what it is and where in the list, and the meter at the right
+	line=
+	if [ "$cur" -ge 0 ]; then
+		t := ap_format "${AP[$id]["codec"]:-}"
+		u := dt_tr "%s of %s" $((cur + 1)) "$n"
+		line=$u
+		[ -z "$t" ] || line="$t$sep$line"
+		dur=${AP[$id]["dur"]%.*}
+		if [ "${dur:-0}" -gt 0 ]; then u := ap_clock "$dur"; line+="$sep$u"; fi
+	fi
+	lc=$((right / 2 + 4))
+	console pen "$AP_LDIM" "$AP_BG"
+	console put -p "w$id" 6 3 "${line:0:$((lc - 5))}"
+	ap_lvldraw "$id" 6 "$lc" $(((right - lc + 2) / 2)) "$pix"
+	if [ "$st" != playing ]; then
+		{ [ "${AP[$id]["visany"]}" = 0 ] && [ "${AP[$id]["lvlany"]}" = 0 ]; } || dt_want 60
+	fi
+
+	# row 7: the time gone, the seek bar, the length
+	secs=${AP[$id]["pos"]%.*}
+	dur=${AP[$id]["dur"]%.*}
+	frac=0
+	if [ "${AP[$id]["drag"]}" = seek ]; then
+		frac=${AP[$id]["dragval"]}
+		secs=$((${dur:-0} * frac / 1000))
+	elif [ "${dur:-0}" -gt 0 ]; then
+		frac=$((secs * 1000 / dur))
+	fi
+	t := ap_clock "${secs:-0}"
+	u := ap_clock "${dur:-0}"
+	sc=9
+	sw=$((right - sc - 6))
+	AP[$id]["seekc"]=$sc
+	AP[$id]["seekw"]=$sw
+	console pen "$DT_DIM" "$DT_FACE"
+	printf -v line "%5s" "$t"
+	console put -p "w$id" 7 3 "$line"
+	console put -p "w$id" 7 $((right - 4)) "$u"
+	dt_slider "$id" 7 "$sc" "$sw" "$frac" 0 1000 seek
+	t := dt_tr "Seek"
+	dt_tip "$id" seek "$t"
+
+	# row 9: the keys, hibr's icon buttons (Blit's key caps in the blit set);
+	# one plays and pauses, as its glyph says, and stays down, lit, while it
+	# plays; a key is down while the pointer holds it
+	pl=play
+	[ "$st" != playing ] || pl=pause
+	glyph := ap_kglyph "$pl" "$blit"
+	# as wide as lets its glyph stand centred: two ends round the face, and
+	# the face two wider than a glyph of one cell or two
+	kw=$((4 + ${#glyph}))
+	c=3
+	t := ap_kglyph prev "$blit"
+	ap_btn "$id" "$c" "$kw" prev "$t"
+	c=$((c + kw + 1))
+	ap_btn "$id" "$c" $((kw + 2)) "$pl" "$glyph"
+	c=$((c + kw + 3))
+	t := ap_kglyph stop "$blit"
+	ap_btn "$id" "$c" "$kw" stop "$t"
+	c=$((c + kw + 1))
+	t := ap_kglyph next "$blit"
+	ap_btn "$id" "$c" "$kw" next "$t"
+	c=$((c + kw + 2))
+	t := ap_kglyph eject "$blit"
+	ap_btn "$id" "$c" "$kw" open "$t"
+	c=$((c + kw))
+
+	# the volume beside them: the speaker, a slider, a number
+	glyph=${GL[sound]}
+	[ "$AUDIO_VOLUME" -gt 0 ] || glyph=${GL[soundoff]}
+	vc=$((c + 3))
+	AP[$id]["volfrom"]=$vc
+	console pen "$DT_DIM" "$DT_FACE"
+	console put -p "w$id" 9 "$vc" "$glyph"
+	dt_wreg "$id" 9 "$vc" "${#glyph}" mute
+	vc=$((vc + ${#glyph} + 1))
+	vw=$((right - 4 - vc))
+	[ "$vw" -ge 6 ] || vw=6
+	AP[$id]["volc"]=$vc
+	AP[$id]["volw"]=$vw
+	AP[$id]["volr"]=9
+	dt_slider "$id" 9 "$vc" "$vw" "$AUDIO_VOLUME" 0 100 vol
+	console pen "$DT_DIM" "$DT_FACE"
+	printf -v line "%4s" "$AUDIO_VOLUME%"
+	console put -p "w$id" 9 $((vc + vw + 1)) "$line"
+	t := dt_tr "Volume"
+	dt_tip "$id" vol "$t"
+	t := dt_tr "Mute"
+	dt_tip "$id" mute "$t"
+
+	# row 11: the playlist's heading on a rule
+	console pen "$DT_IDLE" "$DT_FACE"
+	line=
+	for ((i = 0; i < w; i++)); do line+=${GL[hline]}; done
+	console put -p "w$id" $((AP_LISTROW - 1)) 1 "$line"
+	t := dt_tr "Playlist"
+	console pen "$DT_INK" "$DT_FACE" bold
+	console put -p "w$id" $((AP_LISTROW - 1)) 3 " $t "
+	if [ "$n" -gt 0 ]; then
+		if [ "$n" = 1 ]; then u := dt_tr "1 track"; else u := dt_tr "%s tracks" "$n"; fi
+		console pen "$DT_DIM" "$DT_FACE"
+		console put -p "w$id" $((AP_LISTROW - 1)) $((right - ${#u} - 1)) " $u "
+	fi
+
+	# the tracks; the one playing has the play glyph and its length
+	vis=$((h - AP_LISTROW))
+	[ "$vis" -ge 1 ] || return 0
+	if [ "$n" = 0 ]; then
+		r=$((AP_LISTROW + (vis - 2) / 2))
+		t := dt_tr "No tracks yet"
+		u := dt_tr "Drop audio files here, or press o to open some"
+		console pen "$DT_INK" "$DT_FACE" bold
+		console put -p "w$id" "$r" $(( (w - ${#t}) / 2 + 1)) "$t"
+		if [ "$vis" -ge 3 ]; then
+			console pen "$DT_DIM" "$DT_FACE"
+			console put -p "w$id" $((r + 1)) $(( (w - ${#u}) / 2 + 1)) "${u:0:$w}"
+		fi
+	fi
+	top := dt_scrollview "${AP[$id]["top"]}" "$n" "$vis" "$sel" "${AP[$id]["seen"]}"
+	AP[$id]["top"]=$top
+	AP[$id]["seen"]=$sel
+	for ((i = 0; i < vis; i++)); do
+		idx=$((top + i))
+		[ "$idx" -lt "$n" ] || break
+		line := ap_name "${AP[$id]["p$idx"]}"
+		u=
+		if [ "$idx" = "$cur" ]; then
+			glyph=${GL[play]}
+			[ "$st" != paused ] || glyph=${GL[pause]}
+			dur=${AP[$id]["dur"]%.*}
+			[ "${dur:-0}" -le 0 ] || u := ap_clock "$dur"
+		else
+			glyph=" "
+		fi
+		iw=$((w - 10 - ${#u}))
+		[ "${#line}" -le "$iw" ] || line="${line:0:$((iw - 1))}${GL[ellipsis]}"
+		printf -v line "  %3d %s %-*s %s " $((idx + 1)) "$glyph" "$iw" "$line" "$u"
+		dt_hotreg "$id" $((AP_LISTROW + i)) 1 $((w - 1)) "row:$idx"
+		if [ "$idx" = "$sel" ]; then
+			console pen "$DT_SELINK" "$DT_ACTIVE" bold
+		elif [ "$idx" = "$cur" ]; then
+			dt_hotpen "$id" "row:$idx" "$DT_GOOD" "$DT_FACE" bold
+		else
+			dt_hotpen "$id" "row:$idx" "$DT_INK" "$DT_FACE"
+		fi
+		console put -p "w$id" $((AP_LISTROW + i)) 1 "${line:0:$((w - 1))}"
+	done
+	dt_scrollbar "$id" "$AP_LISTROW" "$w" "$vis" "$n" "$vis" "$top" list
+
+	# a line of keys under it, or what went wrong
+	if [ -n "${AP[$id]["err"]}" ]; then
+		console pen "$DT_BAD" "$DT_FACE"
+		case ${AP[$id]["err"]} in
+		play) line := dt_tr "Cannot play %s" "${AP[$id]["errarg"]:-}" ;;
+		media) line := dt_tr "The media module is not available" ;;
+		*) line=${AP[$id]["err"]} ;;
+		esac
+		console put -p "w$id" "$h" 3 "${line:0:$((w - 4))}"
+	else
+		console pen "$DT_DIM" "$DT_FACE"
+		dt_khint "$id" "$h" 3 "Open o  Remove d  Move [ ]  Sleep l  Time t" Open o Remove d Sleep l Time t
+	fi
+}
+
+# ---- keys, mouse, wheel ------------------------------------------------------
+
+# m: silence, and back to what it was.
+fn ap_mute(int id) {
+	if [ "$AUDIO_VOLUME" -gt 0 ]; then
+		AP[$id]["premute"]=$AUDIO_VOLUME
+		ap_vol "$id" 0
+	else
+		ap_vol "$id" "${AP[$id]["premute"]:-50}"
+	fi
+}
+
+# w: the player without its playlist, as small as its display and keys; again
+# for the whole window.  The window is resized, and what it was is kept.
+fn ap_compact(int id) {
+	local h=$((${AP[$id]["h"]:-22} + 2)) w=$((${AP[$id]["w"]:-72} + 2))
+
+	# _draw is handed the size inside the border; the window's own is two more
+	if [ "${AP[$id]["mini"]:-0}" = 1 ]; then
+		AP[$id]["mini"]=0
+		dt_resize "$id" "${AP[$id]["fullh"]:-24}" "$w"
+	else
+		AP[$id]["mini"]=1
+		AP[$id]["fullh"]=$h
+		dt_resize "$id" 11 "$w"
+	fi
+	ap_bump "$id"
+}
+
+fn audio_key(int id, key) {
+	local p=${AP[$id]["player"]}
+
+	case $key in
+	z) ap_step "$id" -1 ;;
+	x) ap_play "$id" "$((AP[$id]["sel"]))" ;;
+	c) ap_pause "$id" ;;
+	" " | space) ap_toggle "$id" ;;
+	v) ap_halt "$id" ;;
+	b) ap_step "$id" 1 ;;
+	enter) ap_play "$id" "$((AP[$id]["sel"]))" ;;
+	up) [ "${AP[$id]["sel"]}" -le 0 ] || AP[$id]["sel"]=$((AP[$id]["sel"] - 1)) ;;
+	down) [ "${AP[$id]["sel"]}" -ge $((AP[$id]["n"] - 1)) ] || AP[$id]["sel"]=$((AP[$id]["sel"] + 1)) ;;
+	left) [ -z "$p" ] || media seek "$p" -5 > /dev/null ;;
+	right) [ -z "$p" ] || media seek "$p" +5 > /dev/null ;;
+	"+" | "=") ap_vol "$id" $((AUDIO_VOLUME + 5)) ;;
+	"-") ap_vol "$id" $((AUDIO_VOLUME - 5)) ;;
+	s) ap_flip "$id" shuffle ;;
+	r) ap_flip "$id" repeat ;;
+	o) ap_openbox "$id" ;;
+	d) ap_remove "$id" ;;
+	e) ap_eqtoggle "$id" ;;
+	t) AP[$id]["remain"]=$((1 - ${AP[$id]["remain"]:-0})) ;;
+	m) ap_mute "$id" ;;
+	l) ap_sleepnext "$id" ;;
+	"[") ap_move "$id" "$((AP[$id]["sel"]))" "$((AP[$id]["sel"] - 1))" ;;
+	"]") ap_move "$id" "$((AP[$id]["sel"]))" "$((AP[$id]["sel"] + 1))" ;;
+	w) ap_compact "$id" ;;
+	*) return 1 ;;
+	esac
+	ap_bump "$id"
+}
+
+# What a press, a drag and a release mean.  The two sliders are dragged; the
+# seek is made on the release, so a drag does not make the decoder chase
+# every column the pointer passes.
+fn audio_mouse(int id, act, button, int r, int c, mods) {
+	local tag v t2 vis
+
+	if [ "$act" = release ]; then
+		if [ "${AP[$id]["drag"]}" = seek ]; then ap_seekfrac "$id" "${AP[$id]["dragval"]}"; fi
+		AP[$id]["drag"]=
+		AP[$id]["down"]=
+		ap_bump "$id"
+		return 0
+	fi
+	if [ "$act" = drag ]; then
+		case ${AP[$id]["drag"]} in
+		seek) v := dt_slidepos "$c" "${AP[$id]["seekc"]:-9}" "${AP[$id]["seekw"]:-57}" 0 1000; AP[$id]["dragval"]=$v ;;
+		vol) v := dt_slidepos "$c" "${AP[$id]["volc"]}" "${AP[$id]["volw"]:-24}" 0 100; ap_vol "$id" $((v / 5 * 5)) ;;
+		row)
+			# a track dragged: it goes where the pointer is, and the list
+			# scrolls when the pointer leaves it above or below
+			t2 := dt_hothit "$id" "$r" "$c" || t2=
+			case $t2 in
+			row:*)
+				v=${t2#row:}
+				if [ "$v" != "${AP[$id]["dragidx"]}" ]; then
+					ap_move "$id" "${AP[$id]["dragidx"]}" "$v"
+					AP[$id]["dragidx"]=$v
+				fi
+				;;
+			esac
+			vis=$((${AP[$id]["h"]:-22} - AP_LISTROW))
+			if [ "$r" -lt "$AP_LISTROW" ] && [ "${AP[$id]["top"]}" -gt 0 ]; then
+				AP[$id]["top"]=$((AP[$id]["top"] - 1))
+			elif [ "$r" -ge $((AP_LISTROW + vis)) ] && [ $((AP[$id]["top"] + vis)) -lt "${AP[$id]["n"]}" ]; then
+				AP[$id]["top"]=$((AP[$id]["top"] + 1))
+			fi
+			;;
+		esac
+		ap_bump "$id"
+		return 0
+	fi
+	[ "$button" = left ] || return 0
+	tag := dt_hit "$id" "$r" "$c" || tag=
+	case $tag in
+	prev | play | pause | stop | next | open) AP[$id]["down"]=$tag ;;
+	esac
+	case $tag in
+	seek)
+		AP[$id]["drag"]=seek
+		v := dt_slidepos "$c" "${AP[$id]["seekc"]:-9}" "${AP[$id]["seekw"]:-57}" 0 1000
+		AP[$id]["dragval"]=$v
+		;;
+	vol)
+		AP[$id]["drag"]=vol
+		v := dt_slidepos "$c" "${AP[$id]["volc"]}" "${AP[$id]["volw"]:-24}" 0 100
+		ap_vol "$id" $((v / 5 * 5))
+		;;
+	mute) ap_mute "$id" ;;
+	prev) ap_step "$id" -1 ;;
+	play) if [ "${AP[$id]["state"]}" = paused ]; then ap_toggle "$id"; else ap_play "$id" "$((AP[$id]["sel"]))"; fi ;;
+	pause) ap_pause "$id" ;;
+	stop) ap_halt "$id" ;;
+	next) ap_step "$id" 1 ;;
+	shuffle) ap_flip "$id" shuffle ;;
+	repeat) ap_flip "$id" repeat ;;
+	eq) ap_eqtoggle "$id" ;;
+	open) ap_openbox "$id" ;;
+	sleep) ap_sleepnext "$id" ;;
+	time) AP[$id]["remain"]=$((1 - ${AP[$id]["remain"]:-0})) ;;
+	key:*) audio_key "$id" "${tag#key:}" ;;
+	*)
+		tag := dt_hothit "$id" "$r" "$c" || tag=
+		case $tag in
+		row:*)
+			v=${tag#row:}
+			AP[$id]["sel"]=$v
+			AP[$id]["drag"]=row
+			AP[$id]["dragidx"]=$v
+			if dt_isdbl "$id" "$r"; then ap_play "$id" "$v"; fi
+			;;
+		esac
+		;;
+	esac
+	ap_bump "$id"
+}
+
+# The wheel: over the volume it is the volume, elsewhere it scrolls the list.
+fn audio_wheel(int id, dir, int r, int c) {
+	local top=${AP[$id]["top"]} n=${AP[$id]["n"]}
+
+	if [ "$r" = "${AP[$id]["volr"]:-9}" ] && [ "$c" -ge "${AP[$id]["volfrom"]:-38}" ]; then
+		if [ "$dir" = up ]; then ap_vol "$id" $((AUDIO_VOLUME + 5)); else ap_vol "$id" $((AUDIO_VOLUME - 5)); fi
+		return 0
+	fi
+	if [ "$dir" = up ]; then top=$((top - 3)); else top=$((top + 3)); fi
+	[ "$top" -ge 0 ] || top=0
+	[ "$top" -lt "$n" ] || top=$((n > 0 ? n - 1 : 0))
+	AP[$id]["top"]=$top
+	ap_bump "$id"
+}
+
+# The scrollbar held and dragged: set the offset.
+fn audio_scroll(int id, key, int top) {
+	AP[$id]["top"]=$top
+	ap_bump "$id"
+}
+
+# ---- menus -------------------------------------------------------------------
+
+# ---- Edit: copy, cut and paste work on paths -------------------------------
+
+# Copy: the chosen track's path (or address); fails when there is none.
+fn audio_copy(int id) {
+	local sel=${AP[$id]["sel"]}
+
+	[ "${AP[$id]["n"]}" -gt 0 ] || return 1
+	ret "${AP[$id]["p$sel"]}"
+}
+
+# Cut: copy it, then take it out of the list.
+fn audio_cut(int id) {
+	local t
+
+	t := audio_copy "$id" || return 1
+	ap_remove "$id"
+	ret "$t"
+}
+
+# Paste: each line is a file, a file:// address or an http(s) address, added to
+# the list; with nothing playing and autoplay on, the first of them plays.
+fn audio_paste(int id, text, op = "") {
+	local line n=${AP[$id]["n"]}
+
+	while IFS= read -r line || [ -n "$line" ]; do
+		line=${line%$'\r'}
+		[ -n "$line" ] || continue
+		ap_addany "$id" "$line"
+	done <<< "$text"
+	if [ -z "${AP[$id]["player"]}" ] && [ "$AUDIO_AUTOPLAY" = 1 ] && [ "${AP[$id]["n"]}" -gt "$n" ]; then
+		ap_play "$id" "$n"
+	fi
+	ap_bump "$id"
+}
+
+
+# One thing from a menu, for the window that had focus when it opened.
+fn ap_menu(int id, what) {
+	case $what in
+	play) ap_play "$id" "$((AP[$id]["sel"]))" ;;
+	toggle) ap_toggle "$id" ;;
+	stop) ap_halt "$id" ;;
+	prev) ap_step "$id" -1 ;;
+	next) ap_step "$id" 1 ;;
+	shuffle) ap_flip "$id" shuffle ;;
+	repeat) ap_flip "$id" repeat ;;
+	remove) ap_remove "$id" ;;
+	open) ap_openbox "$id" ;;
+	eq) ap_eqtoggle "$id" ;;
+	spectrum) dt_set AUDIO_SPECTRUM $((1 - AUDIO_SPECTRUM)); ap_bump "$id" ;;
+	levels) dt_set AUDIO_LEVELS $((1 - AUDIO_LEVELS)); ap_bump "$id" ;;
+	mute) ap_mute "$id" ;;
+	compact) ap_compact "$id" ;;
+	sleep0) ap_sleepset "$id" 0 ;;
+	sleep15) ap_sleepset "$id" 15 ;;
+	sleep30) ap_sleepset "$id" 30 ;;
+	sleep45) ap_sleepset "$id" 45 ;;
+	sleep60) ap_sleepset "$id" 60 ;;
+	sleep90) ap_sleepset "$id" 90 ;;
+	sleeptrack) ap_sleepset "$id" track ;;
+	save) ap_savebox "$id" ;;
+	clear) ap_clear "$id" ;;
+	louder) ap_vol "$id" $((AUDIO_VOLUME + 10)) ;;
+	quieter) ap_vol "$id" $((AUDIO_VOLUME - 10)) ;;
+	esac
+}
+
+audio_menus() {
+	local id=$DT_FOCUS eqon=0 muted=0 sl0=0 sl15=0 sl30=0 sl45=0 sl60=0 sl90=0 slt=0
+
+	[ -z "${AP[$id]["eqwin"]:-}" ] || eqon=1
+	[ "$AUDIO_VOLUME" != 0 ] || muted=1
+	case ${AP[$id]["sleep"]:-0} in
+	0) sl0=1 ;;
+	15) sl15=1 ;;
+	30) sl30=1 ;;
+	45) sl45=1 ;;
+	60) sl60=1 ;;
+	90) sl90=1 ;;
+	track) slt=1 ;;
+	esac
+	dt_menu "File"
+	dt_item "Open…" o ap_menu "$id" open
+	dt_item "Save Playlist…" s ap_menu "$id" save
+	dt_item "Remove from List" d ap_menu "$id" remove
+	dt_item "Clear Playlist" c ap_menu "$id" clear
+	dt_sep
+	dt_item "Close" w dt_close_focused
+	dt_editmenu
+	dt_menu "Playback"
+	dt_item "Play" p ap_menu "$id" play
+	dt_item "Play/Pause" "" ap_menu "$id" toggle
+	dt_item "Stop" t ap_menu "$id" stop
+	dt_item "Previous" v ap_menu "$id" prev
+	dt_item "Next" n ap_menu "$id" next
+	dt_sub "Sleep Timer" z
+	dt_mark "Off" o "$sl0" ap_menu "$id" sleep0
+	dt_mark "15 Minutes" "" "$sl15" ap_menu "$id" sleep15
+	dt_mark "30 Minutes" "" "$sl30" ap_menu "$id" sleep30
+	dt_mark "45 Minutes" "" "$sl45" ap_menu "$id" sleep45
+	dt_mark "60 Minutes" "" "$sl60" ap_menu "$id" sleep60
+	dt_mark "90 Minutes" "" "$sl90" ap_menu "$id" sleep90
+	dt_mark "End of Track" e "$slt" ap_menu "$id" sleeptrack
+	dt_end
+	dt_sep
+	dt_mark "Shuffle" s "$AUDIO_SHUFFLE" ap_menu "$id" shuffle
+	dt_mark "Repeat" r "$AUDIO_REPEAT" ap_menu "$id" repeat
+	dt_sep
+	dt_mark "Mute" m "$muted" ap_menu "$id" mute
+	dt_item "Louder" l ap_menu "$id" louder
+	dt_item "Quieter" q ap_menu "$id" quieter
+	dt_menu "View"
+	dt_mark "Equalizer" e "$eqon" ap_menu "$id" eq
+	dt_mark "Compact" c "${AP[$id]["mini"]:-0}" ap_menu "$id" compact
+	dt_mark "Spectrum" "" "$AUDIO_SPECTRUM" ap_menu "$id" spectrum
+	dt_mark "Level Meters" "" "$AUDIO_LEVELS" ap_menu "$id" levels
+}
+
+# ============================================================================
+# The equalizer: a window of its own, opened with e.  Ten bands and a preamp,
+# each -12..+12 dB.  Its state is kept under its own window id; the player it
+# belongs to is APEQ[$id]["parent"].  What it holds is handed to the player's
+# `media eq` once the media module has the verb (hibr Gitea #590) and is
+# simply kept until then.
+# ============================================================================
+
+command -v dt_app > /dev/null && dt_app audioeq "Audio Player Equalizer" 19 74 once "≋" fixed hidden
+
+declare -gA APEQ
+APEQ_FREQ=("60" "170" "310" "600" "1K" "3K" "6K" "12K" "14K" "16K")
+APEQ_CAN=
+APEQ_SPEC=
+APEQ_WAVE=
+APEQ_TOP=3
+APEQ_ROWS=11
+
+# The presets, in the order the list shows them: the preamp, then ten bands.
+APEQ_NAMES=("Flat" "Rock" "Pop" "Bass Boost" "Treble Boost" "Vocal" "Dance" "Classical")
+declare -gA APEQ_SET
+APEQ_SET["Flat"]="0 0 0 0 0 0 0 0 0 0 0"
+APEQ_SET["Rock"]="-2 5 4 2 -1 -3 -2 1 3 4 5"
+APEQ_SET["Pop"]="-1 -2 -1 2 4 5 4 2 -1 -2 -2"
+APEQ_SET["Bass Boost"]="-4 8 7 5 3 1 0 0 0 0 0"
+APEQ_SET["Treble Boost"]="-3 0 0 0 0 0 1 3 5 7 8"
+APEQ_SET["Vocal"]="0 -3 -2 -1 2 4 4 3 1 0 -1"
+APEQ_SET["Dance"]="-2 6 5 3 0 0 -2 -3 -3 0 0"
+APEQ_SET["Classical"]="0 0 0 0 0 0 0 -3 -3 -3 -5"
+
+# Does this media module have the verb?  Its usage line says which it has.
+fn ap_eqprobe() {
+	local u
+
+	[ -z "$APEQ_CAN" ] || return 0
+	u=$(media 2>&1) # fork: once a desktop
+	case $u in
+	*" eq "* | *"|eq|"* | *"eq id"*) APEQ_CAN=1 ;;
+	*) APEQ_CAN=0 ;;
+	esac
+	case $u in
+	*spectrum*) APEQ_SPEC=1 ;;
+	*) APEQ_SPEC=0 ;;
+	esac
+	case $u in
+	*wave*) APEQ_WAVE=1 ;;
+	*) APEQ_WAVE=0 ;;
+	esac
+}
+
+fn audioeq_open(int id, arg) {
+	local b
+
+	ap_eqprobe
+	APEQ[$id]["parent"]=$arg
+	APEQ[$id]["focus"]=0
+	APEQ[$id]["on"]=1
+	APEQ[$id]["gen"]=0
+	APEQ[$id]["preset"]=Flat
+	if [ -n "${AP["$arg"]["eq"]:-}" ]; then
+		# what the player's last equalizer held
+		APEQ[$id]["on"]=${AP["$arg"]["eqon"]}
+		APEQ[$id]["preamp"]=${AP["$arg"]["eqpre"]}
+		APEQ[$id]["preset"]=${AP["$arg"]["eqname"]}
+		for ((b = 0; b < 10; b++)); do APEQ[$id]["b$b"]=${AP["$arg"]["eqb$b"]}; done
+	else
+		ap_eqpreset "$id" "$AUDIO_EQPRESET"
+	fi
+}
+
+fn audioeq_close(int id) {
+	local pid=${APEQ[$id]["parent"]}
+
+	AP[$pid]["eqwin"]=
+	ap_bump "$pid"
+}
+
+# Keep the player's copy of the numbers, so a new window starts from them
+# and the next track gets them, then tell the engine.
+fn ap_eqsave(int id) {
+	local pid=${APEQ[$id]["parent"]} b
+
+	AP[$pid]["eq"]=1
+	AP[$pid]["eqon"]=${APEQ[$id]["on"]}
+	AP[$pid]["eqpre"]=${APEQ[$id]["preamp"]}
+	AP[$pid]["eqname"]=${APEQ[$id]["preset"]}
+	for ((b = 0; b < 10; b++)); do AP[$pid]["eqb$b"]=${APEQ[$id]["b$b"]}; done
+	APEQ[$id]["gen"]=$((APEQ[$id]["gen"] + 1))
+	ap_eqapply "$pid"
+}
+
+# Hand the numbers to the engine: media eq ID on|off|preamp DB|band N DB.
+fn ap_eqapply(int pid) {
+	local p=${AP[$pid]["player"]} b
+
+	[ -n "$p" ] && [ "${AP[$pid]["eq"]:-}" = 1 ] || return 0
+	ap_eqprobe
+	[ "$APEQ_CAN" = 1 ] || return 0
+	media eq "$p" preamp "${AP[$pid]["eqpre"]}" > /dev/null
+	for ((b = 0; b < 10; b++)); do media eq "$p" band "$b" "${AP[$pid]["eqb$b"]}" > /dev/null; done
+	if [ "${AP[$pid]["eqon"]}" = 1 ]; then media eq "$p" on > /dev/null; else media eq "$p" off > /dev/null; fi
+}
+
+# Take a preset by name: the preamp and the ten bands.
+fn ap_eqpreset(int id, name) {
+	local -a v
+	local b
+
+	[ -n "${APEQ_SET["$name"]:-}" ] || name=Flat
+	read -r -a v <<< "${APEQ_SET["$name"]}"
+	APEQ[$id]["preset"]=$name
+	APEQ[$id]["preamp"]=${v[0]}
+	for ((b = 0; b < 10; b++)); do APEQ[$id]["b$b"]=${v[$((b + 1))]}; done
+	ap_eqsave "$id"
+}
+
+# A value in dB as text: +3, -5, 0.
+fn ap_db(int v) {
+	if [ "$v" -gt 0 ]; then ret "+$v"; else ret "$v"; fi
+}
+
+fn ap_eqvalue(int id, int b) {
+	if [ "$b" = -1 ]; then ret "${APEQ[$id]["preamp"]}"; else ret "${APEQ[$id]["b$b"]}"; fi
+}
+
+# Set a band (-1 is the preamp) to a value in dB, kept to -12..12.
+fn ap_eqset(int id, int b, int v) {
+	[ "$v" -le 12 ] || v=12
+	[ "$v" -ge -12 ] || v=-12
+	if [ "$b" = -1 ]; then APEQ[$id]["preamp"]=$v; else APEQ[$id]["b$b"]=$v; fi
+	APEQ[$id]["preset"]=Custom
+	ap_eqsave "$id"
+}
+
+# A band's column in the window.
+fn ap_eqcol(int b) {
+	if [ "$b" = -1 ]; then ret 8; else ret $((14 + b * 6)); fi
+}
+
+fn audioeq_dirty(int id) {
+	[ "${APEQ[$id]["gen"]}" != "${APEQ[$id]["drawn"]:-x}" ]
+}
+
+fn audioeq_draw(int id, int h, int w, int row, int col) {
+	local b r c v line lab name zero
+	local bot=$((APEQ_TOP + APEQ_ROWS))
+
+	dt_wclear "$id"
+	APEQ[$id]["drawn"]=${APEQ[$id]["gen"]}
+	zero=$((APEQ_TOP + APEQ_ROWS / 2))
+
+	# on or off, the preset in a dropdown, and a word when the engine has none
+	console pen "$DT_INK" "$DT_FACE"
+	dt_check "$id" 1 3 "${APEQ[$id]["on"]}" "On" on
+	name=${APEQ[$id]["preset"]}
+	[ "$name" != Custom ] || name := dt_tr "Custom"
+	dt_wdrop "$id" 1 13 18 "$name" preset
+	if [ "$APEQ_CAN" != 1 ]; then
+		line := dt_tr "The media module here has no equalizer"
+		console pen "$DT_WARN" "$DT_FACE"
+		console put -p "w$id" 1 34 "${line:0:$((w - 35))}"
+	fi
+
+	# the scale at the left, and a rule between the preamp and the bands
+	console pen "$DT_DIM" "$DT_FACE"
+	console put -p "w$id" "$APEQ_TOP" 3 "+12"
+	console put -p "w$id" "$zero" 3 "  0"
+	console put -p "w$id" $((bot - 1)) 3 "-12"
+	console pen "$DT_IDLE" "$DT_FACE"
+	for ((r = APEQ_TOP; r <= bot + 1; r++)); do console put -p "w$id" "$r" 11 "${GL[vline]}"; done
+
+	# the faders, hibr's dt_fader (Blit's in the blit set), -12 dB at the
+	# bottom and +12 at the top, a tick either side at zero; the one the
+	# arrows move has its value and name lit.  A click anywhere in a band's
+	# three columns sets it.
+	for ((b = -1; b < 10; b++)); do
+		v := ap_eqvalue "$id" "$b"
+		c := ap_eqcol "$b"
+		console pen "$DT_IDLE" "$DT_FACE"
+		console put -p "w$id" "$zero" $((c - 1)) "${GL[hline]}"
+		console put -p "w$id" "$zero" $((c + 1)) "${GL[hline]}"
+		dt_wreg "$id" "$APEQ_TOP" $((c - 1)) 3 "band:$b" "$APEQ_ROWS"
+		dt_fader "$id" "$APEQ_TOP" "$c" "$APEQ_ROWS" "$v" -12 12 "band:$b"
+		if [ "$b" = "${APEQ[$id]["focus"]}" ]; then console pen "$DT_ACTIVE" "$DT_FACE" bold; else console pen "$DT_DIM" "$DT_FACE"; fi
+		line := ap_db "$v"
+		printf -v line "%3s" "$line"
+		console put -p "w$id" "$bot" $((c - 1)) "$line"
+		if [ "$b" = -1 ]; then lab := dt_tr "Pre"; else lab=${APEQ_FREQ[$b]}; fi
+		printf -v lab "%3s" "$lab"
+		console put -p "w$id" $((bot + 1)) $((c - 1)) "$lab"
+		if [ "$b" = -1 ]; then lab := dt_tr "Preamp"; else lab="${APEQ_FREQ[$b]} Hz"; fi
+		dt_tip "$id" "band:$b" "$lab"
+	done
+	console pen "$DT_DIM" "$DT_FACE"
+	dt_khint "$id" "$h" 3 "Preset p  Flat 0  On/Off o  Close e" Preset p Flat 0 On/Off o Close e
+}
+
+# Which band a tag names; -9 when it names none.
+fn ap_eqtagband(tag) {
+	case $tag in
+	band:*) ret "${tag#band:}" ;;
+	*) ret -9 ;;
+	esac
+}
+
+# The preset the dropdown chose.
+fn audioeq_pick(int id, value) {
+	ap_eqpreset "$id" "$value"
+	APEQ[$id]["gen"]=$((APEQ[$id]["gen"] + 1))
+}
+
+fn audioeq_key(int id, key) {
+	local f=${APEQ[$id]["focus"]} v i=0 n
+
+	case $key in
+	left) [ "$f" -le -1 ] || APEQ[$id]["focus"]=$((f - 1)) ;;
+	right) [ "$f" -ge 9 ] || APEQ[$id]["focus"]=$((f + 1)) ;;
+	up) v := ap_eqvalue "$id" "$f"; ap_eqset "$id" "$f" $((v + 1)) ;;
+	down) v := ap_eqvalue "$id" "$f"; ap_eqset "$id" "$f" $((v - 1)) ;;
+	pgup) v := ap_eqvalue "$id" "$f"; ap_eqset "$id" "$f" $((v + 3)) ;;
+	pgdn | pgdown) v := ap_eqvalue "$id" "$f"; ap_eqset "$id" "$f" $((v - 3)) ;;
+	0) ap_eqpreset "$id" Flat ;;
+	p)
+		n=${#APEQ_NAMES[@]}
+		for ((i = 0; i < n; i++)); do [ "${APEQ_NAMES[$i]}" != "${APEQ[$id]["preset"]}" ] || break; done
+		ap_eqpreset "$id" "${APEQ_NAMES[$(((i + 1) % n))]}"
+		;;
+	o) APEQ[$id]["on"]=$((1 - APEQ[$id]["on"])); ap_eqsave "$id" ;;
+	e | escape) dt_del "$id"; return 0 ;;
+	*) return 1 ;;
+	esac
+	APEQ[$id]["gen"]=$((APEQ[$id]["gen"] + 1))
+}
+
+# A click: On, the preset list, a band's column (the row says the value).
+fn audioeq_click(int id, int r, int c, button) {
+	local tag b x v
+
+	tag := dt_hit "$id" "$r" "$c" || tag=
+	case $tag in
+	on) APEQ[$id]["on"]=$((1 - APEQ[$id]["on"])); ap_eqsave "$id" ;;
+	preset)
+		x := dt_wcol "$id" "$r" preset
+		DT_POPCURNEXT=${APEQ[$id]["preset"]}
+		dt_droplist "$id" "$r" "$x" audioeq_pick "${APEQ_NAMES[@]}"
+		;;
+	band:*)
+		b := ap_eqtagband "$tag"
+		APEQ[$id]["focus"]=$b
+		v := dt_fadepos "$r" "$APEQ_TOP" "$APEQ_ROWS" -12 12
+		ap_eqset "$id" "$b" "$v"
+		;;
+	key:*) audioeq_key "$id" "${tag#key:}" ;;
+	esac
+	APEQ[$id]["gen"]=$((APEQ[$id]["gen"] + 1))
+}
+
+# The wheel over a column moves it a dB.
+fn audioeq_wheel(int id, dir, int r, int c) {
+	local tag b v
+
+	tag := dt_hit "$id" "$r" "$c" || tag=
+	b := ap_eqtagband "$tag"
+	[ "$b" != -9 ] || return 0
+	v := ap_eqvalue "$id" "$b"
+	if [ "$dir" = up ]; then ap_eqset "$id" "$b" $((v + 1)); else ap_eqset "$id" "$b" $((v - 1)); fi
+	APEQ[$id]["focus"]=$b
+	APEQ[$id]["gen"]=$((APEQ[$id]["gen"] + 1))
+}
+
+# e in the player: open the equalizer, or close it.
+fn ap_eqtoggle(int id) {
+	local w=${AP[$id]["eqwin"]} r
+
+	if [ -n "$w" ]; then
+		dt_del "$w"
+		AP[$id]["eqwin"]=
+		ap_bump "$id"
+		return 0
+	fi
+	r=$((${AP[$id]["row"]:-1} + ${AP[$id]["h"]:-22} + 2))
+	[ $((r + 18)) -le "${DT_ROWS:-24}" ] || r=$((${DT_ROWS:-24} - 18))
+	[ "$r" -ge 1 ] || r=1
+	w := dt_new "Equalizer" 19 74 "$r" "${AP[$id]["col"]:-2}" audioeq "$id"
+	AP[$id]["eqwin"]=$w
+	ap_bump "$id"
+}
