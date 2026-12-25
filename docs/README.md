@@ -96,4 +96,5 @@ redirection, and answers without forking once — which is most of the argument
 for the shell, in one example.
 
 Conventions for working on the code — naming, memory, what not to reintroduce —
-live in [CLAUDE.md](../CLAUDE.md).
+live in [CLAUDE.md](../CLAUDE.md), and the faults already met, by subject, in
+[traps](traps/README.md).

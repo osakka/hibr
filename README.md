@@ -259,7 +259,8 @@ typed, not as it reads on the screen.
 | [`docs/`](docs/) | Everything above, in detail |
 
 Conventions for working on the code — naming, memory discipline, and the traps
-already found — are in [CLAUDE.md](CLAUDE.md). History is in
+already found — are in [CLAUDE.md](CLAUDE.md) and, by
+subject, [docs/traps](docs/traps/README.md). History is in
 [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
