@@ -30,7 +30,7 @@ sandbox that makes what they do harmless. `q` is left out too, since an app
 that does not take it asks whether to quit, and a `y` after it would end
 the run early, which is not a finding.
 """
-import re, os
+import re, os, time
 import random
 import shutil
 import struct

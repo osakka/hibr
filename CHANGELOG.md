@@ -9,6 +9,10 @@ back as text. hibr alone.
 **`console key -e`** ends the wait also on input that means nothing, a key let
 go, for a program that says how much it has read.
 
+**A menu opens about 40 ms sooner** where the app under the pointer leaves the
+click to the desktop: it is drawn at once and not with the next picture that
+happens to come.
+
 **The tests stop waiting for nothing.** 105 desktops that asked one question
 are one, which also puts each setting back; a pane says when what it drew is
 out, as a window does, where a test waited a quarter of a second; and a long

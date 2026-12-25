@@ -78,6 +78,7 @@ downside is usually a decision nobody had to make.
 | [0066](0066-builtin-output-goes-out-as-the-command-ends.md) | A builtin's output goes out as the command ends, and `autoflush` says so | accepted |
 | [0067](0067-what-the-desktop-owes-whoever-uses-it.md) | What the desktop owes whoever uses it, and whoever writes for it | accepted |
 | [0068](0068-hibr-and-hui-become-two-things.md) | hibr and hui become two things, and three more | proposed |
+| [0069](0069-how-hibr-is-tested.md) | How hibr is tested | accepted, being built |
 
 ---
 
