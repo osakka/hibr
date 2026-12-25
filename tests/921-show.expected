@@ -1,0 +1,15 @@
+0
+== run calc 20 70
+== key 7 + 5 enter
+== wait 12
+== click 8
+== type 1
+== wait 81
+== click nowhere
+FAILED: not on the screen: nowhere
+== nonsense
+FAILED: no step called nonsense; the head of tests/show lists them
+== end
+== screen
+FAILED: nothing is running: begin with a run step
+exit 1

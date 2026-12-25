@@ -484,10 +484,16 @@ gcc -Iinclude -g -O1 -fsanitize=address,undefined -w -shared -fPIC \
 
 More in [the testing documentation](../docs/testing.md).
 
-## Without Python
+## Looking at a change: `show`
 
-`drive.hibr` drives a desktop app with hibr alone, for a machine that has no
-Python: the app runs in a terminal of the script's own, is sent keys and a
-click, and its screen is read back as text (`term open`, `key`, `mouse`,
-`row`). It waits for what it expects to be on the screen, never for a fixed
-time. The suites themselves use `screen.py`.
+`tests/show` takes steps on standard input, a line each, and prints what each
+one showed: build, one test, an app or a Control Panel pane opened in a
+desktop of its own, keys, a click on a text, the screen as text, a row's
+colours, the log. hibr alone, no Python. Its head lists the steps.
+
+```text
+printf '%s\n' 'run calc' 'key 7 + 5 enter' 'wait 12' screen | hibr tests/show
+```
+
+A window draws before its app has said everything, so wait for the text that
+matters, then look.
