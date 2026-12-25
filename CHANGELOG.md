@@ -9,6 +9,10 @@ back as text. hibr alone.
 **`console key -e`** ends the wait also on input that means nothing, a key let
 go, for a program that says how much it has read.
 
+**An answer is no longer lost when an app is slow to give it.** A call that took
+over a frame was said so in the log, and that line replaced the answer: on a
+busy machine Files could show an archive or a server's folder as empty (#715).
+
 **A menu opens about 40 ms sooner** where the app under the pointer leaves the
 click to the desktop: it is drawn at once and not with the next picture that
 happens to come.

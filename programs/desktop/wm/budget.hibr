@@ -112,8 +112,11 @@ declare -gA DT_TICKAPP
 # it belongs to, if it is an app's. Callers time the call themselves, two
 # reads of the clock, and call this only when timing is on, or the run
 # took a millisecond or more: a frame of quick callbacks pays nothing
-# else.
+# else. It stands between a call and its answer being read, so what the
+# answer left in RET is left there.
 fn dt_spent(name, int us, app = "") {
+	local RET
+
 	[ "$us" -gt "${DT_MAX["$name"]:-0}" ] && DT_MAX["$name"]=$us
 	[ -n "$DT_HUDON" ] && [ "$us" -gt "${DT_HMAX["$name"]:-0}" ] &&
 		DT_HMAX["$name"]=$us

@@ -111,8 +111,10 @@ fn dt_live(int id, on = "") {
 # local time, RFC 3339, then `desktop:`. Every line in desktop.log carries
 # when it was written, which is what tells the last start's lines from a
 # week-old one's (Gitea #329). printf's %z has no colon, so one goes in.
+# Said in passing, so what an answer left in RET is left there: printf
+# puts its own text in it.
 fn dt_log(text) {
-	local t
+	local t RET
 
 	printf -v t '%(%Y-%m-%dT%H:%M:%S%z)T' -1
 	printf '%s desktop: %s\n' "${t:0:22}:${t:22}" "$text" >&2

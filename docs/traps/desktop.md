@@ -1209,6 +1209,13 @@ Here: windows, menus, panes, widgets, settings, drawing only what changed. Searc
   old build reads a new one. Both directions were **run**, the second
   against the installed previous release rather than reasoned about, which
   is the only way that claim is worth anything.
+- **What is said in passing must leave `RET` alone.** `printf` puts its text in
+  the result slot, so a `dt_log` between a call and the reading of its answer
+  replaced the answer with the log line. `dt_spent` logs only a call that took
+  over a frame, so it happened only on a busy machine, looked like a flake for
+  weeks (#715) and showed a full folder as empty. `dt_log` and `dt_spent` have a
+  `RET` of their own now; a new function meant to be called in passing needs
+  one too.
 
 ---
 
