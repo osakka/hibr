@@ -44,6 +44,10 @@ fn dt_context_open(who, id, int r, int c) {
 	MB_CX=$c
 	MB_PAR=
 	MB_SEL=0
+	# It is built with the next frame, wanted now: asked for by an app's
+	# process it came with whatever frame was next, some 40 ms later.
+	DT_RVUNSHOWN=1
+	dt_want 0
 }
 
 # Build or drop the open context menu, once a frame, after dt_menus has

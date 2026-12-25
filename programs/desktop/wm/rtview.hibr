@@ -537,7 +537,10 @@ fn dt_rvcall(int id, cb, ...args) {
 		console cells input "w$id"
 		dt_rvsend "$id" "$seq" "$kind" "${args[@]}"
 		;;
-	*) dt_rvsend "$id" 0 "$kind" "${args[@]}" ;;
+	*)
+		dt_rvsend "$id" 0 "$kind" "${args[@]}"
+		dt_rvmark "${DT_RVC[$id]}"
+		;;
 	esac
 	return 0
 }
@@ -763,9 +766,7 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "", why = "") {
 		# drawing for 0.6 of one, passed a fixed second there); said in the
 		# log when it runs out, so a slow app is never hidden by the marker
 		# going on without it.
-		case $kind in
-		key | click | mouse | wheel | drop | paste) dt_rvoweshown "$c" "$seq" "$kind" "$id" ;;
-		esac
+		dt_rvoweshown "$c" "$seq" "$kind" "$id"
 		[ "$DT_RVHOLD" != "$seq" ] || dt_rvunhold "$seq" "$st"
 		[ "${DT_RVLATE[$id]-}" != "$seq" ] || dt_rvrelate "$id"
 		return 0
@@ -867,7 +868,6 @@ fn dt_rvtake(int fd) {
 
 	t0=${EPOCHREALTIME/./}
 	r := console cells take "$fd" || st=$?
-	[ -z "${DT_RVOWEC["$fd"]+x}" ] || [ "${r%% *}" = 0 ] || unset DT_RVOWEC["$fd"]
 	dt_spent "cells" "$((${EPOCHREALTIME/./} - t0))" "${DT_RTC["$c"]-}"
 	if [ "$st" != 0 ]; then
 		l=broke
@@ -936,9 +936,8 @@ dt_rvtakes() {
 # The marker says a frame is on screen with everything the input before it
 # caused, and an app's own process draws after the desktop has gone on: a
 # window made waits for its first frame, a view bound for its first, the
-# person's input to a window for the frame after its answer, to a pane, a
-# module or an item for DT_TESTGRACEMS after its answer (a pane sends a
-# frame only when something changed), and calls queued for a process being
+# person's input for its process to say that what it drew is out, drawn or
+# not (`shown SEQ`), and calls queued for a process being
 # started, and a launch that is not a resident's, for the process. Each
 # for as long as the desktop gives a launch, DT_RTLAUNCHSECS -- one number:
 # a frame owed by a process that has only just said hello is that launch's
@@ -947,7 +946,7 @@ dt_rvtakes() {
 # slow app is seen and never hangs a suite.
 # A real session never sets any of it.
 DT_TESTGRACEMS="${DT_TESTGRACEMS-250}"
-declare -gA DT_RVOWE DT_RVOWEC DT_RVLQT DT_RVOWES
+declare -gA DT_RVOWE DT_RVLQT DT_RVOWES
 DT_RVUNSHOWN=
 
 # A frame owed by an app's process for view n, in a test session only.
@@ -1002,10 +1001,18 @@ fn dt_rvshown(int c, ...seqs) {
 	return 0
 }
 
-# A row chosen from a menu or a list an app's process built (dt_mdo), in a
-# test session: what it changes is drawn by that process, so the marker
-# waits as for an answer to the person's input (DT_TESTGRACEMS), for the
-# cells that process sends next.
+# In a test session, the process of connection c asked to say when all it was
+# sent so far is done and drawn (`mark SEQ`): for a call with no number of its
+# own, whose end nothing else tells.
+fn dt_rvmark(int c) {
+	[ -n "$DT_TESTIDLE" ] && [ -n "${DT_RTCELLS["$c"]-}" ] || return 0
+	DT_RVSEQ=$((DT_RVSEQ + 1))
+	dt_rtsay "$c" "mark $DT_RVSEQ"
+	dt_rvoweshown "$c" "$DT_RVSEQ" call 0
+}
+
+# A row chosen from a menu or a list an app's process built (dt_mdo): what it
+# changes is drawn by that process, so a test's marker waits for it.
 fn dt_rvowerow(own = "") {
 	local c=
 
@@ -1018,7 +1025,7 @@ fn dt_rvowerow(own = "") {
 		done
 	fi
 	[ -n "$c" ] && [ -n "${DT_RTCELLS["$c"]-}" ] || return 0
-	DT_RVOWEC["${DT_RTCELLS["$c"]}"]=$((${EPOCHREALTIME/./} / 1000 + DT_TESTGRACEMS))
+	dt_rvmark "$c"
 }
 
 # Whether nothing an app's process owes the screen is outstanding: status 1
@@ -1090,14 +1097,6 @@ dt_rvsettled() {
 		if [ "$now" -ge "$end" ]; then
 			unset DT_RVOWES["$n"]
 			dt_rvonce "settle:shown:$n" "test idle: the $kind to window $id of ${DT[$id]["app"]-?} was not said shown in $ms ms; the marker given all the same"
-			continue
-		fi
-		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end
-	done
-	for n in "${!DT_RVOWEC[@]}"; do
-		end=${DT_RVOWEC["$n"]}
-		if [ "$now" -ge "$end" ] || [ -z "${DT_RTCELLC["$n"]+x}" ]; then
-			unset DT_RVOWEC["$n"]
 			continue
 		fi
 		[ -n "$soon" ] && [ "$soon" -le "$end" ] || soon=$end

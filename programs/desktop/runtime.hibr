@@ -613,6 +613,12 @@ fn dt_rtcalled(line) {
 		done
 		return 0
 		;;
+	mark)
+		# A test session asks when what it sent before this is done and
+		# drawn: said shown with the pass's inputs (dt_rtrun).
+		DT_RTSHOWSEQ+=("${w[1]-0}")
+		return 0
+		;;
 	call | view | again | forget | revoke) ;;
 	*)
 		dt_log "app runtime: the desktop said ${w[0]:-nothing}, which is not carried yet (ADR 0050)"
@@ -1190,8 +1196,8 @@ fn dt_rtedit(int seq, int id, op, clip = "", clipop = "") {
 			[ -z "${DT_RTIFACE["$k"]+x}" ] && dt_has "$k" && dt_appcall "$id" "$k" "$clip"
 		fi
 		[ "$seq" = 0 ] && return 0
-		# A paste is the person's input, said shown as any other is.
-		[ "$op" != paste ] || DT_RTSHOWSEQ+=("$seq")
+		# An edit is the person's input, said shown as any other is.
+		DT_RTSHOWSEQ+=("$seq")
 		k := dt_rteditline "$seq"
 		if [ "${#k}" -gt "$DT_RTEDITMAX" ]; then
 			n=${#DT_EDITR["clip"]}
