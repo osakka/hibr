@@ -57,7 +57,7 @@ column, is refused with the reason, and nothing of that row is written.
 | `db close h` | write it back and close it |
 
 The operators are `eq ne lt le gt ge` and, for a `str` column, `has`: the
-column holds that text anywhere. Predicates join with `and`, so two words
+column holds that text anywhere; and `near`: the same, but for one slip. Predicates join with `and`, so two words
 wanted in any order are two of them.
 
 `has` looks the way a person searches: letter case aside in Latin, Greek,
@@ -66,6 +66,14 @@ Cyrillic and Armenian, Arabic vowel marks and the tatweel passed over, and
 out, so it skips no group by itself; a predicate beside it on a date or an
 id does. An accent written as a character of its own, `e` and then a
 combining acute, is not the same as `é`.
+
+`near` forgives one slip as well: a letter wrong, missing, one too many, or two
+the wrong way round, never the first, in four letters or more. With a slip a
+match begins where a word does -- after the Arabic article too, and after
+what is written onto it -- so it finds `restuarant` in "the restaurant" and
+not in the middle of words; accents are passed over, so `ecole` finds École.
+Everything `has` finds, `near` finds. For several words, a `near` for each,
+joined with `and`, lets each have a slip of its own in any order.
 
 A `str` column holds 4096 bytes at most and a longer value is refused, so a
 text of any length is kept as pieces, a row each with its own number, every

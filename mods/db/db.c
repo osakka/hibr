@@ -24,7 +24,7 @@ void v_del(sh *s, const char *k);
 #endif
 
 enum { DM_INT = 1, DM_FLOAT = 2, DM_STR = 3 };
-enum { DM_EQ, DM_NE, DM_LT, DM_LE, DM_GT, DM_GE, DM_HAS };
+enum { DM_EQ, DM_NE, DM_LT, DM_LE, DM_GT, DM_GE, DM_HAS, DM_NEAR };
 
 struct dm_head {
 	char magic[8];
@@ -522,8 +522,14 @@ void dm_text(dm_col *c, const unsigned char *cell, str *out)
 	s_add(out, (const char *)cell, len);
 }
 
-/* Add a text to out as it is looked for: letters in one case, up and then down so that every form of one agrees, Arabic vowel marks and the tatweel passed over, and an alef that carries a hamza or a madda as the bare one. */
-void dm_fold(str *out, const char *t, size_t n)
+/* The plain letter of each accented Latin one from U+00C0 to U+017F, a dot where there is none. */
+static const char dm_plain[] =
+	"aaaaaa.ceeeeiiii.nooooo.ouuuuy..aaaaaa.ceeeeiiii.nooooo.ouuuuy.y"
+	"aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiii..jjkk.llllll."
+	".llnnnnnn...oooooo..rrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzz.";
+
+/* Add a text to out as it is looked for: letters in one case, up and then down so that every form of one agrees, Arabic vowel marks and the tatweel passed over, and an alef that carries a hamza or a madda as the bare one; with plain, an accented Latin letter as the plain one and a combining accent passed over. */
+void dm_fold(str *out, const char *t, size_t n, int plain)
 {
 	size_t i = 0;
 	unsigned c;
@@ -546,18 +552,146 @@ void dm_fold(str *out, const char *t, size_t n)
 			continue;
 		if (c == 0x622 || c == 0x623 || c == 0x625 || c == 0x671)
 			c = 0x627;
+		if (plain) {
+			if (c >= 0x300 && c <= 0x36F)
+				continue;
+			if (c >= 0xC0 && c < 0x180 && dm_plain[c - 0xC0] != '.')
+				c = (unsigned char)dm_plain[c - 0xC0];
+		}
 		u8put(out, u8case(u8case(c, 1), 0));
 	}
 }
 
-/* Whether a cell of text holds a predicate's folded one anywhere; buf is the scan's own room to fold in. */
+/* The bytes of the character at p, n left. */
+size_t dm_chl(const char *p, size_t n)
+{
+	unsigned c;
+
+	return n ? (size_t)u8dec(p, n, &c) : 0;
+}
+
+/* Whether a character is part of a word: a letter or a digit of any script, not a blank, a sign or the punctuation of Latin, Arabic or East Asian text. */
+int dm_wordch(unsigned c)
+{
+	if (c < 0x80)
+		return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+		       (c >= 'A' && c <= 'Z');
+	return !((c >= 0xA0 && c <= 0xBF) || c == 0xD7 || c == 0xF7 || c == 0x60C ||
+		 c == 0x61B || c == 0x61F || c == 0x6D4 || (c >= 0x2000 && c <= 0x206F) ||
+		 (c >= 0x3000 && c <= 0x303F) || (c >= 0xFF00 && c <= 0xFF0F));
+}
+
+/* The character that ends before byte i of folded text t, 0 at its start, and in *at where it begins. */
+unsigned dm_prev(const char *t, size_t i, size_t *at)
+{
+	size_t k = i;
+	unsigned c;
+
+	if (!i)
+		return 0;
+	do
+		k--;
+	while (k > 0 && ((unsigned char)t[k] & 0xC0) == 0x80);
+	u8dec(t + k, i - k, &c);
+	*at = k;
+	return c;
+}
+
+/* Whether a word begins at byte i of folded text t: nothing of a word before it, or the Arabic article, itself at a word's start or after one of the letters written onto it; and in a script written without blanks every character may. */
+int dm_wordat(const char *t, size_t n, size_t i)
+{
+	size_t at = i;
+	unsigned c = dm_prev(t, i, &at), d;
+
+	if (!c || !dm_wordch(c))
+		return 1;
+	u8dec(t + i, n - i, &d);
+	if (d >= 0x2E80 && c >= 0x2E80)
+		return 1;
+	if (c != 0x644)
+		return 0;
+	c = dm_prev(t, at, &at);
+	if (c == 0x644) {
+		c = dm_prev(t, at, &at);
+		return !c || !dm_wordch(c);
+	}
+	if (c != 0x627)
+		return 0;
+	c = dm_prev(t, at, &at);
+	if (c == 0x648 || c == 0x641 || c == 0x628 || c == 0x643 || c == 0x644)
+		c = dm_prev(t, at, &at);
+	return !c || !dm_wordch(c);
+}
+
+/* Whether what is looked for, q, begins text t but for one slip: a letter wrong, missing, one too many, or two the wrong way round, never the first. */
+int dm_slip(const char *q, size_t qn, const char *t, size_t tn)
+{
+	size_t i = 0, k, a, b, a2, b2;
+	unsigned c;
+
+	while (i < qn && i < tn && q[i] == t[i])
+		i++;
+	while (i > 0 && i < qn && ((unsigned char)q[i] & 0xC0) == 0x80)
+		i--;
+	if (i == qn)
+		return 1;
+	if (!i)
+		return 0;
+	q += i;
+	qn -= i;
+	t += i;
+	tn -= i;
+	a = dm_chl(q, qn);
+	b = dm_chl(t, tn);
+	k = qn - a;
+	if (k <= tn && !memcmp(q + a, t, k))
+		return 1;
+	if (!b)
+		return 0;
+	if (qn <= tn - b && !memcmp(q, t + b, qn))
+		return 1;
+	u8dec(t, tn, &c);
+	if (dm_wordch(c) && k <= tn - b && !memcmp(q + a, t + b, k))
+		return 1;
+	a2 = dm_chl(q + a, qn - a);
+	b2 = dm_chl(t + b, tn - b);
+	return a2 == b && b2 == a && !memcmp(q, t + b, a) && !memcmp(q + a, t, b) &&
+	       qn - a - a2 <= tn - b - b2 && !memcmp(q + a + a2, t + b + b2, qn - a - a2);
+}
+
+/* Whether folded text t holds, from where a word begins, what is looked for but for one slip; four letters at least, since a shorter word is one slip from too many others. */
+int dm_near(const char *t, size_t n, const char *q, size_t qn)
+{
+	size_t i = 0, f = dm_chl(q, qn), k = 0, left;
+	const char *p;
+
+	for (i = 0; i < qn && k < 4; k++)
+		i += dm_chl(q + i, qn - i);
+	if (k < 4)
+		return 0;
+	for (i = 0; i < n; i = (size_t)(p - t) + 1) {
+		left = n - i;
+		p = memmem(t + i, left, q, f);
+		if (!p)
+			return 0;
+		if (dm_wordat(t, n, (size_t)(p - t)) &&
+		    dm_slip(q, qn, p, n - (size_t)(p - t)))
+			return 1;
+	}
+	return 0;
+}
+
+/* Whether a cell of text holds a predicate's folded one anywhere, or for near one slip from it; buf is the scan's own room to fold in. */
 int dm_has(str *buf, dm_pred *p, const unsigned char *cell, size_t w)
 {
 	if (!p->sn)
 		return 1;
 	buf->n = 0;
-	dm_fold(buf, (const char *)cell, strnlen((const char *)cell, w));
-	return memmem(buf->p, buf->n, p->sv, p->sn) != 0;
+	dm_fold(buf, (const char *)cell, strnlen((const char *)cell, w),
+		p->op == DM_NEAR);
+	if (memmem(buf->p, buf->n, p->sv, p->sn))
+		return 1;
+	return p->op == DM_NEAR && dm_near(buf->p, buf->n, (const char *)p->sv, p->sn);
 }
 
 /* Read "where col op value [and col op value]... [limit n] [from n]" from
@@ -566,7 +700,7 @@ int dm_has(str *buf, dm_pred *p, const unsigned char *cell, size_t w)
 long dm_from;
 int dm_where(dm_db *d, int ac, char **av, int *at, vec *ps, long *limit)
 {
-	static const char *ops[] = { "eq", "ne", "lt", "le", "gt", "ge", "has", 0 };
+	static const char *ops[] = { "eq", "ne", "lt", "le", "gt", "ge", "has", "near", 0 };
 	dm_pred *p;
 	int i = *at, k;
 	size_t w;
@@ -603,19 +737,19 @@ int dm_where(dm_db *d, int ac, char **av, int *at, vec *ps, long *limit)
 		for (k = 0; ops[k] && strcmp(ops[k], av[i + 2]); k++)
 			;
 		if (!ops[k]) {
-			lg(HIBR_LERR, "db: no operator %s -- eq ne lt le gt ge has",
+			lg(HIBR_LERR, "db: no operator %s -- eq ne lt le gt ge has near",
 			   av[i + 2]);
 			return HIBR_FAIL;
 		}
 		p->op = k;
-		if (k == DM_HAS) {
+		if (k == DM_HAS || k == DM_NEAR) {
 			if (d->c[p->col].ty != DM_STR) {
-				lg(HIBR_LERR, "db: has looks inside text, and %s is not a str",
-				   av[i + 1]);
+				lg(HIBR_LERR, "db: %s looks inside text, and %s is not a str",
+				   ops[k], av[i + 1]);
 				return HIBR_FAIL;
 			}
 			memset(&b, 0, sizeof b);
-			dm_fold(&b, av[i + 3], strlen(av[i + 3]));
+			dm_fold(&b, av[i + 3], strlen(av[i + 3]), k == DM_NEAR);
 			s_ch(&b, 0);
 			p->sv = (unsigned char *)b.p;
 			p->sn = b.n - 1;
@@ -664,7 +798,7 @@ int dm_skip(dm_db *d, dm_pred *p, unsigned char *gp)
 	unsigned char *mn = gp + c->zoff, *mx = mn + c->w;
 	int lo, hi;
 
-	if (p->op == DM_HAS)
+	if (p->op == DM_HAS || p->op == DM_NEAR)
 		return 0;
 	lo = dm_cmp(c, p->sv, mn);
 	hi = dm_cmp(c, p->sv, mx);
@@ -713,7 +847,7 @@ long dm_scan(dm_db *d, vec *ps, long limit,
 			for (i = 0; ok && i < ps->n; i++) {
 				p = ps->p[i];
 				cell = gp + d->c[p->col].doff + k * d->c[p->col].w;
-				ok = p->op == DM_HAS ?
+				ok = p->op == DM_HAS || p->op == DM_NEAR ?
 					dm_has(&buf, p, cell, d->c[p->col].w) :
 					dm_holds(p->op, dm_cmp(&d->c[p->col], cell, p->sv));
 			}
@@ -1468,5 +1602,5 @@ const hibr_bi db_bi[] = {
 	HIBR_BI_END
 };
 
-HIBR_MODULE("db", "0.2.1", "a small column store with zone maps", db_bi, 0,
+HIBR_MODULE("db", "0.2.2", "a small column store with zone maps", db_bi, 0,
 	    dm_fini);

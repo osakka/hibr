@@ -32,7 +32,7 @@ hibr: db: ts is an int, not 'x'
 hibr: db: host holds at most 8 bytes, 'averyveryverylongname' is longer
 hibr: db: D/s.db has 3 columns, 2 values given
 hibr: db: no column nope
-hibr: db: no operator like -- eq ne lt le gt ge has
+hibr: db: no operator like -- eq ne lt le gt ge has near
 hibr: db sum: host is a str
 hibr: db: cannot create D/s.db: File exists
 hibr: db: unknown column type in 'a:blob'

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.99.627
+
+**`db` finds a misspelt word**: `db query $h where body near "mesage"`. One
+slip is forgiven, a letter wrong, missing, one too many or two the wrong way
+round, never the first, from where a word begins; accents are passed over, and
+the Arabic article too. As fast as `has`.
+
 ## 0.99.626
 
 **`desktop show` proves an app without a terminal.** Steps on standard input

@@ -27,7 +27,7 @@ joined: 3
 limit: 1 2 
 longer than the column: 0
 hibr: db: has looks inside text, and n is not a str
-hibr: db: no operator like -- eq ne lt le gt ge has
+hibr: db: no operator like -- eq ne lt le gt ge has near
 sum: 110
 after a delete: 0
 bound: 1 4
