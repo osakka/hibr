@@ -2071,6 +2071,7 @@ void cn_fini(sh *s)
 {
 	cn_close(s);
 	cw_fin();
+	ck_clear(0);
 	cn_pclear();
 	cn_gfree(&cn_back);
 	{

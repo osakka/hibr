@@ -39,8 +39,12 @@ void ck_clear(sh *s)
 	ck_i = 0;
 	free(ck_cur);
 	ck_cur = 0;
-	if (s)
+	if (s) {
 		hibr_set(s, "DT_WHO", "", 0);
+		return;
+	}
+	free(ck_ms);
+	ck_ms = 0;
 }
 
 /* Hand one line to the script: into the slot when bound, printed otherwise. */

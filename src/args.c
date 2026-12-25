@@ -20,6 +20,8 @@ struct ospec {
 char *pt_start;
 char *pt_end;
 int pt_taken;
+/* The environment's strings as pt_claim copied them: kept for as long as the process lives, since anything may hold one that has been replaced since. */
+vec pt_envs;
 
 /* Remember the argv/environ region and move environ out of it. */
 void pt_init(int ac, char **av)
@@ -49,8 +51,10 @@ void pt_claim(void)
 	if (pt_taken)
 		return;
 	pt_taken = 1;
-	for (e = environ; e && *e; e++)
+	for (e = environ; e && *e; e++) {
 		*e = xs(*e);
+		v_add(&pt_envs, *e);
+	}
 	lg(HIBR_LDBG, "environment strings copied off the argv region");
 }
 

@@ -31,6 +31,9 @@
 #   end                   close it, helpers and all; done anyway after the last
 #                         step
 #
+# The bar says "clock" in place of the time, so a screen is the same at any hour
+# and a click on a number never lands there.
+#
 # A window is there before its app has drawn everything, so wait for the text
 # that matters, then look. A step that fails says FAILED: and why, the rest goes
 # on, and the exit is 1. Empty lines and those that begin with # are passed over.
@@ -215,7 +218,7 @@ fn sh_run(what, a = "", b = "", c = "") {
 	for k in "${!SW_ENV[@]}"; do more+=("$k=${SW_ENV["$k"]}"); done
 	T := term open -r "$NR" -c "$cols" -- env -u HIBR_HOLD -u DT_SUPERVISED -u DT_RESTORE HOME="$H" TMPDIR="$H" \
 		XDG_RUNTIME_DIR="$H" XDG_CONFIG_HOME="$H/config" XDG_STATE_HOME="$H/state" XDG_DATA_HOME="$H/data" \
-		DBUS_SESSION_BUS_ADDRESS= HIBR_TESTIDLE=1 TERM=xterm-256color COLORTERM=truecolor "${more[@]}" "$SW_HIBR" "$s"
+		DBUS_SESSION_BUS_ADDRESS= DT_BARTIME=clock HIBR_TESTIDLE=1 TERM=xterm-256color COLORTERM=truecolor "${more[@]}" "$SW_HIBR" "$s"
 	sh_first
 	sh_settle
 }
