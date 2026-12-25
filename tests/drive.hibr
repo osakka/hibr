@@ -1,0 +1,35 @@
+#!/usr/bin/env hibr
+# drive.hibr DESKTOP SCRATCH -- drive a desktop app as a person does, with hibr
+# alone: the app runs in a terminal of this script's own, is sent keys and a
+# click, and its screen is read back as text. No Python and no display. DESKTOP
+# is the folder holding desktop.hibr (/usr/share/hibr/desktop as installed),
+# SCRATCH an empty folder of its own, which is also its home. The calculator
+# stands for the app; tests/screen.py is the full harness the suites use.
+#
+#     d=$(mktemp -d); hibr tests/drive.hibr /usr/share/hibr/desktop "$d"
+need term
+D=$1 H=$2
+export HOME=$H XDG_CONFIG_HOME=$H/c XDG_STATE_HOME=$H/s XDG_DATA_HOME=$H/d XDG_RUNTIME_DIR=$H TMPDIR=$H TERM=xterm-256color LC_ALL=C.UTF-8
+export DBUS_SESSION_BUS_ADDRESS= DT_TESTIDLE=1 HIBR_TESTIDLE=1
+unset HIBR_HOLD DT_SUPERVISED DT_RESTORE
+screen() { local i r; for ((i = 1; i <= 24; i++)); do r := term row $T $i; echo "$r"; done; }
+# Read until nothing has been drawn for half a second, 20 s at most.
+settle() { local g=- n i; for ((i = 0; i < 40; i++)); do term poll $T 500; n := term gen $T; [ "$n" = "$g" ] && return 0; g=$n; done; return 1; }
+until_text() { local i s; for ((i = 0; i < 100; i++)); do term poll $T 200; s=$(screen); [[ $s == *"$1"* ]] && return 0; done; echo "never saw: $1"; screen; exit 1; }
+cat > $H/s.hibr <<SES
+. "$D/desktop.hibr"
+. "$D/apps/Accessories/calc.hibr"
+dt_open
+dt_new "Calculator" 16 30 3 10 calc
+dt_run
+SES
+T := term open -r 24 -c 80 -- "$HIBR" $H/s.hibr
+until_text "Calculator"; settle
+# The row and column of a text on the screen, counted from 1.
+find() { local i r b; for ((i = 1; i <= 24; i++)); do r := term row $T $i; [[ $r == *"$1"* ]] || continue; b=${r%%"$1"*}; ROW=$i COL=$((${#b} + 1)); return 0; done; return 1; }
+click() { term mouse $T press left $1 $2; term mouse $T release left $1 $2; }
+for k in 7 + 5 enter; do term key $T $k; done
+settle; echo "--- after the keys"; screen | sed -n 4,14p
+find " 8 " && click $ROW $((COL + 1)) && echo "clicked $ROW $COL"
+settle; echo "--- after the click"; screen | sed -n 4,14p
+term close $T

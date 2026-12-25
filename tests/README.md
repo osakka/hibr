@@ -483,3 +483,11 @@ gcc -Iinclude -g -O1 -fsanitize=address,undefined -w -shared -fPIC \
 ```
 
 More in [the testing documentation](../docs/testing.md).
+
+## Without Python
+
+`drive.hibr` drives a desktop app with hibr alone, for a machine that has no
+Python: the app runs in a terminal of the script's own, is sent keys and a
+click, and its screen is read back as text (`term open`, `key`, `mouse`,
+`row`). It waits for what it expects to be on the screen, never for a fixed
+time. The suites themselves use `screen.py`.
