@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 ent *v_path(sh *s, const char *nm, char **ks, int nk, int make);
+unsigned u8case(unsigned c, int up);
 void v_setp(sh *s, const char *nm, char **ks, int nk, const char *val);
 void v_del(sh *s, const char *k);
 
@@ -23,7 +24,7 @@ void v_del(sh *s, const char *k);
 #endif
 
 enum { DM_INT = 1, DM_FLOAT = 2, DM_STR = 3 };
-enum { DM_EQ, DM_NE, DM_LT, DM_LE, DM_GT, DM_GE };
+enum { DM_EQ, DM_NE, DM_LT, DM_LE, DM_GT, DM_GE, DM_HAS };
 
 struct dm_head {
 	char magic[8];
@@ -57,6 +58,7 @@ struct dm_pred {
 	int64_t i;
 	double f;
 	unsigned char *sv;
+	size_t sn;
 };
 
 static const char dm_magic[8] = { 'H', 'I', 'B', 'R', 'D', 'B', '1', '\n' };
@@ -520,16 +522,55 @@ void dm_text(dm_col *c, const unsigned char *cell, str *out)
 	s_add(out, (const char *)cell, len);
 }
 
+/* Add a text to out as it is looked for: letters in one case, up and then down so that every form of one agrees, Arabic vowel marks and the tatweel passed over, and an alef that carries a hamza or a madda as the bare one. */
+void dm_fold(str *out, const char *t, size_t n)
+{
+	size_t i = 0;
+	unsigned c;
+	unsigned char b;
+
+	s_grow(out, n + 1);
+	while (i < n) {
+		b = (unsigned char)t[i];
+		if (b < 0x80) {
+			if (out->n + 2 > out->cap)
+				s_grow(out, 1);
+			out->p[out->n++] = (char)(b >= 'A' && b <= 'Z' ? b + 32 : b);
+			i++;
+			continue;
+		}
+		i += (size_t)u8dec(t + i, n - i, &c);
+		if (c == 0x640 || (c >= 0x64B && c <= 0x65F) || c == 0x670 ||
+		    (c >= 0x6D6 && c <= 0x6DC) || (c >= 0x6DF && c <= 0x6E4) ||
+		    c == 0x6E7 || c == 0x6E8 || (c >= 0x6EA && c <= 0x6ED))
+			continue;
+		if (c == 0x622 || c == 0x623 || c == 0x625 || c == 0x671)
+			c = 0x627;
+		u8put(out, u8case(u8case(c, 1), 0));
+	}
+}
+
+/* Whether a cell of text holds a predicate's folded one anywhere; buf is the scan's own room to fold in. */
+int dm_has(str *buf, dm_pred *p, const unsigned char *cell, size_t w)
+{
+	if (!p->sn)
+		return 1;
+	buf->n = 0;
+	dm_fold(buf, (const char *)cell, strnlen((const char *)cell, w));
+	return memmem(buf->p, buf->n, p->sv, p->sn) != 0;
+}
+
 /* Read "where col op value [and col op value]... [limit n] [from n]" from
    av into predicates, a limit and a first row; where it begins is *at, and
    *at is left past it. */
 long dm_from;
 int dm_where(dm_db *d, int ac, char **av, int *at, vec *ps, long *limit)
 {
-	static const char *ops[] = { "eq", "ne", "lt", "le", "gt", "ge", 0 };
+	static const char *ops[] = { "eq", "ne", "lt", "le", "gt", "ge", "has", 0 };
 	dm_pred *p;
 	int i = *at, k;
 	size_t w;
+	str b;
 
 	*limit = -1;
 	dm_from = 0;
@@ -562,11 +603,25 @@ int dm_where(dm_db *d, int ac, char **av, int *at, vec *ps, long *limit)
 		for (k = 0; ops[k] && strcmp(ops[k], av[i + 2]); k++)
 			;
 		if (!ops[k]) {
-			lg(HIBR_LERR, "db: no operator %s -- eq ne lt le gt ge",
+			lg(HIBR_LERR, "db: no operator %s -- eq ne lt le gt ge has",
 			   av[i + 2]);
 			return HIBR_FAIL;
 		}
 		p->op = k;
+		if (k == DM_HAS) {
+			if (d->c[p->col].ty != DM_STR) {
+				lg(HIBR_LERR, "db: has looks inside text, and %s is not a str",
+				   av[i + 1]);
+				return HIBR_FAIL;
+			}
+			memset(&b, 0, sizeof b);
+			dm_fold(&b, av[i + 3], strlen(av[i + 3]));
+			s_ch(&b, 0);
+			p->sv = (unsigned char *)b.p;
+			p->sn = b.n - 1;
+			i += 4;
+			continue;
+		}
 		w = d->c[p->col].w;
 		p->sv = xm(w);
 		if (dm_parse(&d->c[p->col], av[i + 3], p->sv) != HIBR_OK)
@@ -607,8 +662,12 @@ int dm_skip(dm_db *d, dm_pred *p, unsigned char *gp)
 {
 	dm_col *c = &d->c[p->col];
 	unsigned char *mn = gp + c->zoff, *mx = mn + c->w;
-	int lo = dm_cmp(c, p->sv, mn), hi = dm_cmp(c, p->sv, mx);
+	int lo, hi;
 
+	if (p->op == DM_HAS)
+		return 0;
+	lo = dm_cmp(c, p->sv, mn);
+	hi = dm_cmp(c, p->sv, mx);
 	switch (p->op) {
 	case DM_EQ: return lo < 0 || hi > 0;
 	case DM_NE: return lo == 0 && hi == 0;
@@ -626,10 +685,13 @@ long dm_scan(dm_db *d, vec *ps, long limit,
 {
 	size_t g, k, k0, n, ng = (size_t)((d->h->nrows + d->h->grp - 1) / d->h->grp);
 	size_t i, skipped = 0;
-	unsigned char *gp;
+	unsigned char *gp, *cell;
 	dm_pred *p;
 	long hits = 0;
 	int ok;
+	str buf;
+
+	memset(&buf, 0, sizeof buf);
 
 	for (g = (size_t)dm_from / d->h->grp; g < ng; g++) {
 		gp = d->map + d->h->doff + g * d->gbytes;
@@ -650,9 +712,10 @@ long dm_scan(dm_db *d, vec *ps, long limit,
 			ok = 1;
 			for (i = 0; ok && i < ps->n; i++) {
 				p = ps->p[i];
-				ok = dm_holds(p->op, dm_cmp(&d->c[p->col],
-					gp + d->c[p->col].doff + k * d->c[p->col].w,
-					p->sv));
+				cell = gp + d->c[p->col].doff + k * d->c[p->col].w;
+				ok = p->op == DM_HAS ?
+					dm_has(&buf, p, cell, d->c[p->col].w) :
+					dm_holds(p->op, dm_cmp(&d->c[p->col], cell, p->sv));
 			}
 			if (!ok)
 				continue;
@@ -664,6 +727,7 @@ long dm_scan(dm_db *d, vec *ps, long limit,
 		}
 	}
 done:
+	s_free(&buf);
 	lg(HIBR_LDBG, "db: %ld rows matched, %zu of %zu groups skipped by "
 		      "their zones", hits, skipped, ng);
 	return hits;
@@ -1404,5 +1468,5 @@ const hibr_bi db_bi[] = {
 	HIBR_BI_END
 };
 
-HIBR_MODULE("db", "0.2", "a small column store with zone maps", db_bi, 0,
+HIBR_MODULE("db", "0.2.1", "a small column store with zone maps", db_bi, 0,
 	    dm_fini);

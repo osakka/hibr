@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.99.624
+
+**`db` finds a text anywhere in a column** (#748): `db query $h where body has
+"at noon"`, as a person searches -- letter case aside, Arabic vowel marks and
+the tatweel passed over, أ إ آ taken as ا. 50,000 rows are searched in about
+50 ms.
+
+**`tests/drive.hibr` drives a desktop app with hibr alone**: keys, a click and
+the screen read back as text, where there is no Python.
+
 ## 0.99.623
 
 **Trimming up to a text inside a long one is one pass over it.** `${x#*"$y"}`

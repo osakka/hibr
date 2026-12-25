@@ -56,7 +56,23 @@ column, is refused with the reason, and nothing of that row is written.
 | `db flush h` | write it to disk now |
 | `db close h` | write it back and close it |
 
-The operators are `eq ne lt le gt ge`; predicates join with `and`. A count
+The operators are `eq ne lt le gt ge` and, for a `str` column, `has`: the
+column holds that text anywhere. Predicates join with `and`, so two words
+wanted in any order are two of them.
+
+`has` looks the way a person searches: letter case aside in Latin, Greek,
+Cyrillic and Armenian, Arabic vowel marks and the tatweel passed over, and
+أ إ آ taken as ا. An empty text is in every row. No zone can rule a text
+out, so it skips no group by itself; a predicate beside it on a date or an
+id does. An accent written as a character of its own, `e` and then a
+combining acute, is not the same as `é`.
+
+A `str` column holds 4096 bytes at most and a longer value is refused, so a
+text of any length is kept as pieces, a row each with its own number, every
+piece beginning a little before the last one ended: a phrase across the
+joint is then whole in one of them.
+
+A count
 or a sum over no rows is 0; a minimum, maximum or average of none is
 nothing, with status 1, as is a query that matches nothing.
 

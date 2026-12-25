@@ -1,0 +1,33 @@
+0
+[noon] 1 
+[NOON] 1 
+[at noon] 1 
+[garden] 1 
+[e] 1 2 3 5 7 
+[zebra] 
+[οδυσσευς] 3 
+[ΟΔΥΣΣΕΎΣ] 
+[οδυσσευσ] 3 
+[ПРИВЕТ] 3 
+[اهلا] 4 
+[احمد] 4 
+[أهلا وسهلا] 4 
+[أحـمد] 4 
+[école] 5 
+[ÉLAN] 5 
+[aab] 7 
+[100%] 7 
+[\] 7 
+[*] 7 
+[?] 
+[nothing to see] 2 
+[nothing to seen] 
+every row for nothing: 7
+joined: 3 
+limit: 1 2 
+longer than the column: 0
+hibr: db: has looks inside text, and n is not a str
+hibr: db: no operator like -- eq ne lt le gt ge has
+sum: 110
+after a delete: 0
+bound: 1 4
