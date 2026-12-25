@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.623
+
+**Trimming up to a text inside a long one is one pass over it.** `${x#*"$y"}`
+and `${x##*"$y"}` searched the whole text again for every place the answer
+might end: 3 seconds on 160 KB, now 2 ms. The replacements that begin with a
+star, `${x/*"$y"/}` and `${x/#*"$y"/}`, did the same and worse, two minutes,
+and are as quick now. The answers are the same ones.
+
 ## 0.99.622
 
 **hibr is published by the packager alone.** A version tag is the whole of a

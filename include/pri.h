@@ -331,6 +331,7 @@ int gdotn(const char *p, const char *t, int dep);
 int gmatch(const char *p, const char *t);
 int gbrk(const char *p, unsigned c, const char **end);
 int gch(const char *t, unsigned *cp);
+int xfind(char *w, size_t n, size_t i, const char *pat, long len, const char *any, size_t *ms, size_t *me);
 int gclass(const char *nm, size_t n, int c);
 int gclassu(const char *nm, size_t n, unsigned c);
 const char *xsep(sh *s, int q);

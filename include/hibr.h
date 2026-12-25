@@ -8,7 +8,7 @@
 #define HIBR_ABI 17u
 #endif
 #ifndef HIBR_VER
-#define HIBR_VER "0.99.622"
+#define HIBR_VER "0.99.623"
 #endif
 #ifndef HIBR_OK
 #define HIBR_OK 0
@@ -55,6 +55,9 @@
 #endif
 #ifndef HIBR_AXDEPTH
 #define HIBR_AXDEPTH 1000
+#endif
+#ifndef HIBR_TRIMN
+#define HIBR_TRIMN 64
 #endif
 #ifndef HIBR_FNHASH
 #define HIBR_FNHASH 16

@@ -540,6 +540,52 @@ int gcut(const char *pat, char *w, size_t a, size_t b)
 	return ok;
 }
 
+/* Whether every byte of w a character walk lands on begins a character: text with a stray continuation byte steps differently forwards and backwards. */
+int gsound(const char *w, size_t n)
+{
+	size_t i;
+	unsigned cp;
+
+	for (i = 0; i < n; i += (size_t)gch(w + i, &cp))
+		if (!gat(w, n, i))
+			return 0;
+	return 1;
+}
+
+/* The end of the shortest or longest prefix of w that a pattern matches when it is a star and then something of one length, in one pass over the text where trying each end searched it again for every one -- which a text under HIBR_TRIMN bytes does sooner: 1 with the end in e, 0 when none does, -1 when the pattern or the text is not of that kind. */
+int gtail(const char *pat, char *w, size_t n, int lng, size_t *e)
+{
+	size_t a, b;
+	long len;
+	int c0;
+
+	if (n < HIBR_TRIMN || *pat != '*' || pat[1] == '(')
+		return -1;
+	while (*pat == '*' && pat[1] != '(')
+		pat++;
+	if (*pat == '(' || (len = glen(pat)) < 0 || !gsound(w, n))
+		return -1;
+	if (!lng)
+		return xfind(w, n, 0, pat, len, 0, &a, e);
+	if ((a = gbk(w, n, len)) == (size_t)-1)
+		return 0;
+	a = n - a;
+	b = n;
+	c0 = gfirst(pat);
+	while ((c0 >= 0 && (unsigned char)w[a] != c0) || !gcut(pat, w, a, b)) {
+		if (!a)
+			return 0;
+		do
+			a--;
+		while (!gat(w, n, a));
+		do
+			b--;
+		while (!gat(w, n, b));
+	}
+	*e = b;
+	return 1;
+}
+
 /* Find the leftmost longest match of a pattern in w at or after byte i,
    into ms and me: len is glen's answer, any the starred pattern that says
    whether one is left at all (or 0), and w is writable so that each end
@@ -552,6 +598,11 @@ int xfind(char *w, size_t n, size_t i, const char *pat, long len,
 	char *q;
 	unsigned cp;
 
+	if (len < 0 && (got = gtail(pat, w + i, n - i, 1, &e)) >= 0) {
+		*ms = i;
+		*me = i + e;
+		return got;
+	}
 	if (any && !gmatch(any, w + i))
 		return 0;
 	for (p = i; p <= n; p = p < n ? p + (size_t)gch(w + p, &cp) : n + 1) {
@@ -596,6 +647,12 @@ char *xtrim(sh *s, const char *v, const char *pat, int op)
 
 	if (!n || (len >= 0 && (size_t)len > n))
 		return ar_dup(s->xa, v, n);
+	if (pre && len < 0 && n >= HIBR_TRIMN && *pat == '*') {
+		r = ar_dup(s->xa, v, n);
+		if ((got = gtail(pat, r, n, lng, &i)) >= 0)
+			return got ? r + i : r;
+		got = 0;
+	}
 	any = len < 0 ? gwrap(s, pat, !pre, pre) : 0;
 	if (any && !gmatch(any, v))
 		return ar_dup(s->xa, v, n);
@@ -716,13 +773,17 @@ char *xrepl_a(sh *s, const char *v, const char *pat, const char *rep,
 	}
 	if (len >= 0 && (size_t)len > n)
 		return ar_dup(s->xa, v, n);
-	any = len < 0 ? gwrap(s, pat, end, !end) : 0;
-	if (any && !gmatch(any, v))
-		return ar_dup(s->xa, v, n);
 	s_init(&w);
 	s_init(&out);
 	s_add(&w, v, n);
-	for (k = 0; k <= n; k++) {
+	got = !end && len < 0 ? gtail(pat, w.p, n, 1, &i) : -1;
+	any = got < 0 && len < 0 ? gwrap(s, pat, end, !end) : 0;
+	if (!got || (any && !gmatch(any, v))) {
+		s_free(&w);
+		return ar_dup(s->xa, v, n);
+	}
+	got = got > 0;
+	for (k = got ? n + 1 : 0; k <= n; k++) {
 		if (len >= 0)
 			i = end ? gbk(v, n, len) : gfw(v, n, 0, len);
 		else
