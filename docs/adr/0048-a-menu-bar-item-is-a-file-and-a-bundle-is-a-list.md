@@ -85,3 +85,13 @@ and the pane, the pane needing the item.
   recommended as the smaller step, and declined. Doing all eight at once
   meant one layout instead of two, and four readers of fixed positions
   became one reader of the items' own.
+
+## One rule for what ships (the owner, 2026-11-15)
+
+The package ships only the desktop's own four items, those that say
+`# platform:` -- the clock, the notifications, the workspaces and the
+application menu. Every other item comes from the catalogue, with its own
+Control Panel pane as a part. `tests/541-ships.t` holds it. It was decided
+after the keyboard item shipped twice, in the package and in the catalogue:
+"this is unstructured additions to hibr". An upgrade offers what left the
+package with a note, and installs nothing behind anybody's back.

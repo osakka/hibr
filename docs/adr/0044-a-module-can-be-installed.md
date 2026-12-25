@@ -140,6 +140,13 @@ catalogue, for the reason that a module ought to be installable by somebody
 who did not get hibr from apt. A deb is still the right answer for a
 first-party module, and `HIBR_MODDIR` is still where root looks.
 
+## `--verified` uses GnuPG (the owner, 2026-11-28)
+
+A system without GnuPG asked whether hibr could check the index by itself.
+Offered: a verifier of our own, a second signature, or GnuPG packaged there.
+The owner chose the last: one verifier, and no cryptography of our own to
+keep right. ADR 0062 has the parked thought of a native one.
+
 ---
 
 [← decision records](README.md) ·

@@ -62,6 +62,13 @@ Width is not guessed either. The same `u8w` tables the line editor uses decide
 how many columns a codepoint occupies, so combining marks take none and wide
 glyphs take two, on any terminal.
 
+## The pointer in pixels (the owner, October 2026)
+
+Mode 1016, SGR-Pixels, is carried through the whole chain: Blit, the console,
+the desktop's mouse events, the terminal emulator and `hold`. A callback still
+gets cells; the pixels are extra fields for an app that wants them. Whether a
+terminal has the mode is asked of the terminal, never read from its name.
+
 ---
 
 [← decisions](README.md)

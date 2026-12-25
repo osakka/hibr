@@ -513,6 +513,17 @@ Calendar, Contacts and anybody's script, and a shipped
 would mean an app removing native code out from under something it cannot
 see. It is a different relation and it gets a different word: `needs`.
 
+## Updating without asking (the owner, 2026-11-14 and 2026-11-20)
+
+- An entry that `replaces` older ones is installed by `catalogue update`, and
+  they are removed, without a question and with a line for each. Only what
+  that person's own ledger placed is removed, never the shipped copy or an
+  administrator's.
+- After an upgrade of hibr the catalogue updates what is installed by itself
+  and names each. An old entry may not understand a new desktop, and nothing
+  else would tell. When it fails, or there is no network, that is a note and
+  the desktop runs on.
+
 ---
 
 [← decision records](README.md) · [← documentation index](../README.md)
