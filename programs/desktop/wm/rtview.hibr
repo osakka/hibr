@@ -956,8 +956,9 @@ fn dt_rvowe(n) {
 }
 
 # How long a test session's marker waits for an input taken to be said
-# shown; and an app that asks the desktop something meanwhile is waiting
-# on the desktop, perhaps on the person (a dialog), so its owes end there.
+# shown; and an app whose question is handed on to another app waits on that
+# one, for as long as it takes, so its owes end there. A question answered at
+# once ends nothing: an app asks some while it draws.
 DT_RVSHOWNMS=1000
 fn dt_rvaskedby(int c) {
 	local n s

@@ -1401,7 +1401,6 @@ fn dt_rtmsg(int c, line) {
 		dt_spent "${a[1]}" "$((${EPOCHREALTIME/./} - t0))" "$who"
 		;;
 	ask)
-		[ "${#DT_RVOWES[@]}" = 0 ] || dt_rvaskedby "$c"
 		dt_rtanswer "$c" "$who" "${a[@]:1}"
 		;;
 	has)
@@ -1500,6 +1499,7 @@ fn dt_rtanswer(int c, who, seq, until, name = "", ...args) {
 	dt_spent "$name" "$((${EPOCHREALTIME/./} - t0))" "$who"
 	if [ -n "$DT_RTDEFER" ]; then
 		DT_RTDEFER=
+		[ "${#DT_RVOWES[@]}" = 0 ] || dt_rvaskedby "$c"
 		return 0
 	fi
 	# What the request changed goes first, held or not.
