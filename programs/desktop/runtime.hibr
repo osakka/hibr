@@ -868,6 +868,10 @@ fn dt_rtcall(seq, target, name, ...args) {
 			"$fn" "${args[@]}"
 			st=$?
 			dt_spent "$fn" "$((${EPOCHREALTIME/./} - t0))" "${DT_RTPFX[0]-}"
+			# A menu row chosen, most of all: the person's input, so what
+			# it changed is drawn now and not held as a program's output
+			# is.
+			[ -z "${DT[${DT_FOCUS:-0}]["app"]-}" ] || console cells mark "w$DT_FOCUS" input
 		elif [[ $fn == dt_rt@(stash|resume) ]]; then
 			"$fn" "$target" "${args[@]}"
 			st=$?
@@ -1196,8 +1200,6 @@ fn dt_rtedit(int seq, int id, op, clip = "", clipop = "") {
 			[ -z "${DT_RTIFACE["$k"]+x}" ] && dt_has "$k" && dt_appcall "$id" "$k" "$clip"
 		fi
 		[ "$seq" = 0 ] && return 0
-		# An edit is the person's input, said shown as any other is.
-		DT_RTSHOWSEQ+=("$seq")
 		k := dt_rteditline "$seq"
 		if [ "${#k}" -gt "$DT_RTEDITMAX" ]; then
 			n=${#DT_EDITR["clip"]}
@@ -1211,6 +1213,9 @@ fn dt_rtedit(int seq, int id, op, clip = "", clipop = "") {
 		DT_EDITR["n"]=$n
 		k := dt_rteditline "$seq"
 	fi
+	# An edit is the person's input, said shown as any other is, one
+	# refused as well.
+	[ "$seq" = 0 ] || DT_RTSHOWSEQ+=("$seq")
 	send "$DT_RTFD" "$k" 2> /dev/null || dt_log "app runtime: the desktop has gone"
 	return 0
 }

@@ -13,9 +13,10 @@ go, for a program that says how much it has read.
 over a frame was said so in the log, and that line replaced the answer: on a
 busy machine Files could show an archive or a server's folder as empty (#715).
 
-**A menu opens about 40 ms sooner** where the app under the pointer leaves the
-click to the desktop: it is drawn at once and not with the next picture that
-happens to come.
+**Menus answer sooner.** One opens about 40 ms earlier where the app under the
+pointer leaves the click to the desktop, or drops a list of its own; and what a
+chosen row changes is drawn at once, where a window could hold it back for up
+to 70 ms as if it were a program's output.
 
 **The tests stop waiting for nothing.** 105 desktops that asked one question
 are one, which also puts each setting back; a pane says when what it drew is
