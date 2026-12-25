@@ -487,13 +487,13 @@ More in [the testing documentation](../docs/testing.md).
 ## Looking at a change: `show`
 
 `tests/show` takes steps on standard input, a line each, and prints what each
-one showed: build, one test, an app or a Control Panel pane opened in a
-desktop of its own, keys, a click on a text, the screen as text, a row's
-colours, the log. hibr alone, no Python. Its head lists the steps.
+one showed: those of `desktop show` (an app or a Control Panel pane opened in a
+desktop of its own, keys, a click on a text, the screen, a row's colours, the
+log), on this tree's build, and `build` and `test NAME`. hibr alone, no Python.
 
 ```text
 printf '%s\n' 'run calc' 'key 7 + 5 enter' 'wait 12' screen | hibr tests/show
 ```
 
-A window draws before its app has said everything, so wait for the text that
-matters, then look.
+The driver is `programs/desktop/lib/show.hibr`, which the package ships, so
+other projects prove their apps with the same one.

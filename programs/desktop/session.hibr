@@ -38,6 +38,12 @@ if [ "$1" = ctl ]; then
 fi
 # desktop open PATH|ADDRESS -- the running desktop opens it, as a program's
 # xdg-open does through hibr-open.desktop (Gitea #512); quiet on success.
+# desktop show drives an app by steps on standard input (lib/show.hibr).
+if [ "$1" = show ]; then
+	shift
+	export SW_DESK=${0%/*}
+	exec "$HIBR" "$SW_DESK/lib/show.hibr" "$@"
+fi
 if [ "$1" = open ]; then
 	shift
 	exec "$HIBR" "${0%/*}/lib/ctl.hibr" open "$@" > /dev/null

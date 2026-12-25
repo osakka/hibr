@@ -1,0 +1,17 @@
+0
+== install DIR/packaging/catalogue
+installed 2 files
+== start chat hibr DIR/server
+chat: ADDRESS
+== env GREET_SERVER ADDRESS
+== run greet 12 60
+== wait it said: hello from the stand-in
+== key x
+== wait you pressed x
+== gone stand-in
+== run pane greetset 24 80
+== wait Loud Greeting
+== run nobody
+FAILED: no app called nobody here
+== end
+exit 1

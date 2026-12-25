@@ -8,7 +8,7 @@
 == click nowhere
 FAILED: not on the screen: nowhere
 == nonsense
-FAILED: no step called nonsense; the head of tests/show lists them
+FAILED: no step called nonsense; desktop show --help lists them
 == end
 == screen
 FAILED: nothing is running: begin with a run step

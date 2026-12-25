@@ -29,6 +29,10 @@ desktop \- hibr's text-mode desktop, held so it can always be detached from
 .IR path ]
 .BR \-j | \-\-json
 .I json
+.br
+.B desktop show
+.RB [ \-\-help ]
+.RI < " steps"
 .SH DESCRIPTION
 .B desktop
 starts hibr's desktop in the terminal it is run from: windows, a menu bar,
@@ -55,6 +59,12 @@ Restart Desktop, on the hibr menu, starts the desktop again on whatever
 hibr is installed now and keeps the programs running in its terminal
 windows. Since 0.99.166 it also upgrades the session's own server when that
 is older than the hibr on disk.
+.PP
+.B desktop show
+drives an app in a desktop of its own by steps on standard input and prints its
+screen as text, for proving an app where there is no terminal.
+.B desktop show \-\-help
+lists the steps.
 .SH OPTIONS
 .TP
 .BR \-r ", " \-\-resume

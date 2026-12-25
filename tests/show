@@ -1,190 +1,47 @@
 #!/usr/bin/env hibr
-# tests/show -- look at a change without a terminal of your own: steps on
-# standard input, a line each, and what each one showed on standard output.
-# hibr alone, no Python, no network; the desktop it starts has a home of its
-# own that goes when it ends, and is never anybody's.
+# tests/show -- look at a change of this tree by steps on standard input: those
+# of `desktop show` (programs/desktop/lib/show.hibr, whose head lists them), and
 #
 #   build                 make; its messages, and whether it built
 #   test NAME             one test: 915-db, net, self -- its last lines
-#   run APP [ROWS COLS]   a desktop with that app's window open (calc, files,
-#                         mail...), 30 rows by 100 columns unless said
-#   run pane NAME         the Control Panel at that pane (windows, sound...)
-#   run FILE.hibr         any full-screen script of this tree
-#   key NAME...           keys, one after another: a up enter ctrl-c alt-tab f10
-#   type TEXT             the text, as typed
-#   click TEXT            a click in the middle of the first place it is shown
-#   click ROW COL         or on a cell, counted from 1
-#   wait TEXT             until it is on the screen, ten seconds at most
-#   screen                the screen as text, each row numbered
-#   colours ROW           that row in runs of one look: column, text colour,
-#                         background, attributes, the text
-#   log                   what the desktop wrote to its log
-#   end                   close it; done anyway at the last step
 #
-# A step that fails says so and the rest goes on; the exit says whether any did.
-# Lines that are empty or begin with # are passed over.
+# on this tree's own build, desktop and apps.
 strict
-declare -g T="" H="" BAD=0 ROW=0 COL=0 NR=30
 ROOT=${BASH_SOURCE%/*}/..
 [[ $ROOT == /* ]] || ROOT=$PWD/$ROOT
 cd "$ROOT" || exit 2
 ROOT=$PWD
-HB=$ROOT/build/hibr
-[ -x "$HB" ] || HB=$HIBR
+declare -g SW_SOURCED=1 SW_DESK=$ROOT/programs/desktop SW_APPS=$ROOT/catalogue/apps SW_HIBR=$ROOT/build/hibr
+[ -x "$SW_HIBR" ] || SW_HIBR=$HIBR
 [ -d "$ROOT/build/mods" ] && export HIBR_MODPATH=$ROOT/build/mods
+. "$SW_DESK/lib/show.hibr"
 
-# Say that a step failed, and why.
-fn sh_bad(...why) { echo "FAILED: ${why[*]}"; BAD=1; }
-
-# Read what the program draws until nothing has come for a while, eight seconds at most.
-fn sh_settle() {
-	local g=- n q=0 i
-	for ((i = 0; i < 80; i++)); do
-		term poll "$T" 100
-		n := term gen "$T"
-		if [ "$n" = "$g" ]; then q=$((q + 1)); [ "$q" -ge 3 ] && return 0; else q=0; fi
-		g=$n
-	done
-}
-
-# Wait for the first thing drawn, forty seconds at most: a new home has nothing read before.
-fn sh_first() {
-	local i j r
-	for ((i = 0; i < 400; i++)); do
-		term poll "$T" 100
-		for ((j = 0; j < NR; j++)); do r := term row "$T" "$j"; [ -z "${r//[[:space:]]/}" ] || return 0; done
-		term alive "$T" || { sh_bad "it ended before it drew anything"; return 0; }
-	done
-	sh_bad "nothing drawn in forty seconds"
-}
-
-# Whether something is running, said when it is not.
-fn sh_on() { [ -n "$T" ] && return 0; sh_bad "nothing is running: begin with a run step"; return 1; }
-
-# Where a text is first shown, into ROW and COL, counted from 1.
-fn sh_find(want) {
-	local i r before
-	for ((i = 0; i < NR; i++)); do
-		r := term row "$T" "$i"
-		[[ $r == *"$want"* ]] || continue
-		before=${r%%"$want"*}
-		COL := str width "$before"
-		ROW=$((i + 1)) COL=$((COL + 1))
-		return 0
-	done
-	return 1
-}
-
-# End what is running and take its home away.
-fn sh_end() {
-	[ -z "$T" ] || { term close "$T" 2> /dev/null || :; }
-	T=
-	case $H in "${TMPDIR:-/tmp}"/hibr-show-*) rm -rf "$H" ;; esac
-	H=
-}
-
-# Start a desktop on an app, a pane or a script of the tree.
-fn sh_run(what, a = "", b = "", c = "") {
-	local d=$ROOT/programs/desktop s open load= panes= f cols=100
-	sh_end
-	need term || { sh_bad "the term module was not found: build first"; return 0; }
-	H=$(mktemp -d "${TMPDIR:-/tmp}/hibr-show-XXXXXX")
-	NR=30
-	case $what in
-	pane) panes="CP_PANEDIRS=(\"$d/control-panel\"); cp_panes" open="dt_launch panel \"$a\""; a=$b b=$c ;;
-	*.hibr) open= ;;
-	*) open="dt_launch \"$what\"" ;;
-	esac
-	[ -z "$a" ] || NR=$a
-	[ -z "$b" ] || cols=$b
-	s=$ROOT/$what
-	for f in "$d"/apps/**/"$what.hibr" catalogue/apps/**/"$what.hibr"; do
-		[ -f "$f" ] && load="dt_regload \"$f\""
-	done
-	if [ -n "$open" ]; then
-		s=$H/session.hibr
-		printf '%s\n' ". \"$d/desktop.hibr\"" "$load" "DT_SYSDIRS=(\"$d/system\"); dt_sysapps" "$panes" \
-			dt_open "$open" dt_run dt_close > "$s"
-	fi
-	[ -f "$s" ] || { sh_bad "no such file: $what"; return 0; }
-	T := term open -r "$NR" -c "$cols" -- env -u HIBR_HOLD -u DT_SUPERVISED -u DT_RESTORE HOME="$H" TMPDIR="$H" \
-		XDG_RUNTIME_DIR="$H" XDG_CONFIG_HOME="$H/config" XDG_STATE_HOME="$H/state" XDG_DATA_HOME="$H/data" \
-		DBUS_SESSION_BUS_ADDRESS= HIBR_TESTIDLE=1 TERM=xterm-256color COLORTERM=truecolor "$HB" "$s"
-	sh_first
-	sh_settle
-}
-
-# A row in runs of cells that look alike.
-fn sh_runs(int row) {
-	local l c fg bg at ch key= was= text= from=1 out
-	out=$(term cells "$T" "$((row - 1))")
-	while IFS=$'\t' read -r c fg bg at ch; do
-		key="$fg	$bg	$at"
-		if [ "$key" != "$was" ]; then
-			[ -z "$was" ] || printf '%d\t%s\t%s\n' "$from" "$was" "$text"
-			was=$key text= from=$((c + 1))
-		fi
-		text+=${ch:- }
-	done <<< "$out"
-	printf '%d\t%s\t%s\n' "$from" "$was" "$text"
-}
-
-# One step.
-fn sh_step(line) {
-	local w rest i r out st=0
-	local -a a
-	w=${line%% *} rest=${line#"${line%% *}"}
-	rest=${rest# }
-	read -ra a <<< "$rest"
-	echo "== $line"
-	case $w in
-	build)
-		out=$(make 2>&1) || st=$?
-		grep -iE 'warning|error|undefined' <<< "$out" | head -40
-		[ "$st" = 0 ] && echo "built: $("$ROOT/build/hibr" --version)" || { tail -5 <<< "$out"; sh_bad "it did not build"; }
-		;;
-	test)
-		case ${a[0]-} in
-		"") sh_bad "test wants a name"; return 0 ;;
-		self) out=$(./build/hibr tests/self.hibr 2>&1) || st=$? ;;
-		*)
-			if [ -f "tests/${a[0]}.py" ]; then out=$(python3 "tests/${a[0]}.py" 2>&1) || st=$?
-			else out=$(HIBR=$HB tests/run.sh "${a[0]}" 2>&1) || st=$?; fi
-			;;
-		esac
-		grep -vE '^(ok |  ok )' <<< "$out" | tail -40
-		[ "$st" = 0 ] || sh_bad "the test failed"
-		;;
-	run) [ -n "${a[0]-}" ] && sh_run "${a[@]}" || sh_bad "run wants an app, a pane or a file" ;;
-	key) sh_on && { for i in "${a[@]}"; do term key "$T" "$i" || sh_bad "no key called $i"; done; sh_settle; } ;;
-	type) sh_on && { term write "$T" "$rest"; sh_settle; } ;;
-	click)
-		sh_on || return 0
-		if [[ $rest =~ ^[0-9]+\ [0-9]+$ ]]; then ROW=${a[0]} COL=${a[1]}
-		elif sh_find "$rest"; then r := str width "$rest"; COL=$((COL + r / 2))
-		else sh_bad "not on the screen: $rest"; return 0; fi
-		term mouse "$T" press left "$((ROW - 1))" "$((COL - 1))"
-		term mouse "$T" release left "$((ROW - 1))" "$((COL - 1))"
-		sh_settle
-		;;
-	wait)
-		sh_on || return 0
-		for ((i = 0; i < 100; i++)); do sh_find "$rest" && return 0; term poll "$T" 100; done
-		sh_bad "ten seconds and not on the screen: $rest"
-		;;
-	screen) sh_on && for ((i = 1; i <= NR; i++)); do r := term row "$T" "$((i - 1))"; printf '%3d %s\n' "$i" "$r"; done ;;
-	colours) sh_on && sh_runs "${a[0]:-1}" ;;
-	log) [ -n "$H" ] && cat "$H/state/hibr/desktop.log" 2> /dev/null || echo "no log" ;;
-	end) sh_end ;;
-	*) sh_bad "no step called $w; the head of tests/show lists them" ;;
-	esac
+# Build the tree.
+sw_build() {
+	local out st=0
+	out=$(make 2>&1) || st=$?
+	grep -iE 'warning|error|undefined' <<< "$out" | head -40
+	[ "$st" = 0 ] && echo "built: $("$ROOT/build/hibr" --version)" || { tail -5 <<< "$out"; sh_bad "it did not build"; }
+	# The one just built runs what follows.
+	[ -x "$ROOT/build/hibr" ] && SW_HIBR=$ROOT/build/hibr
 	return 0
 }
 
-trap sh_end EXIT
-while IFS= read -r L || [ -n "$L" ]; do
-	case $L in "" | "#"*) continue ;; esac
-	sh_step "$L"
-done
-sh_end
-exit "$BAD"
+# Run one test.
+sw_test() {
+	local out st=0
+	local -a a=("$@")
+	case ${a[0]-} in
+	"") sh_bad "test wants a name"; return 0 ;;
+	self) out=$(./build/hibr tests/self.hibr 2>&1) || st=$? ;;
+	*)
+		if [ -f "tests/${a[0]}.py" ]; then out=$(python3 "tests/${a[0]}.py" 2>&1) || st=$?
+		else out=$(HIBR=$SW_HIBR tests/run.sh "${a[0]}" 2>&1) || st=$?; fi
+		;;
+	esac
+	grep -vE '^(ok |  ok )' <<< "$out" | tail -40
+	[ "$st" = 0 ] || sh_bad "the test failed"
+	return 0
+}
+
+sh_steps

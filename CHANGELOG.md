@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.99.626
+
+**`desktop show` proves an app without a terminal.** Steps on standard input
+install it from its project's own catalogue list, start a stand-in server and
+tell the app its address, open it, type, click, wait and print its screen as
+text, in a desktop and a home of their own. No display and no Python. It is
+the driver hibr's own `tests/show` runs on.
+
 ## 0.99.625
 
 **`tests/show`** looks at a change by steps on standard input: build, one

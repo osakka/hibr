@@ -973,6 +973,33 @@ and turns a move out of it into a copy. `dt_unlocation` takes it away,
 and a location whose `_ls` is not loaded is no location at all, so an
 extension removed leaves Files as it was.
 
+## Proving an app
+
+`desktop show` opens an app in a desktop of its own, gives it keys and clicks
+and prints its screen as text, by steps on standard input. It needs no
+terminal, no display and no Python, and leaves nothing behind. An app of a
+project of its own is put in place first, by the list the packager publishes
+it from, so what is proven is what will be installed:
+
+```text
+$ desktop show <<'STEPS'
+install packaging/catalogue
+start chat hibr tests/stand-in.hibr
+env CHAT_SERVER {chat}
+run messenger 30 100
+wait Sign in
+click Sign in
+wait Rooms
+screen
+STEPS
+```
+
+`start` runs a helper and waits for the first line it prints, and `{chat}`
+stands for that line afterwards. Wait for the text that matters before
+looking: a window is there before its app has drawn everything. The exit is 1
+when a step failed, each said with `FAILED:`. `desktop show --help` lists every
+step.
+
 ## Controlling a running desktop
 
 A program can ask a held desktop about its displays and windows, and move
