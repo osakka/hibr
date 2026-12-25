@@ -1221,6 +1221,11 @@ Here: what makes a check worthless, slow or wrong now and then. Search for the w
   another session was not this work's; `git add -A` and `commit -a` would
   have shipped it. Stage what this work changed, by name, and build the
   deb from a clean worktree at the tag, never from the working tree.
+- **Trying an install changes the build.** `make install DESTDIR=... PREFIX=/usr`
+  builds hibr again for that prefix, so `build/hibr` then finds the installed
+  modules: three recorded tests fail, and the next `make` in a run replaces the
+  binary under every suite that is going, whose desktops say a newer hibr is on
+  disk. Try an install in a clone, or `touch src/*.c && make` before any run.
 
 ---
 
