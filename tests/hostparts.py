@@ -632,6 +632,24 @@ do(t, "dt_hover 0 2; dt_want 0")
 check("and leaving it puts it back", lit and penwait(lambda: swpens(t) == before),
       (before, swpens(t)))
 
+# The Mouse pane, a real one that is no bundle's part: started by its file,
+# drawn and stepped in its own process below, its setting the desktop's. First
+# of all, before the search asks every pane for its rows and so starts it: shown
+# in the same pass that starts its process, so the panel draws it while
+# that process has said nothing yet: its face, and never its rows built
+# here, whose functions the desktop no longer has. The frame is drawn in
+# that same pass (dt_draw), so it comes before any hello can be read, however
+# loaded the machine: a frame left to the loop came after it under a gate.
+do(t, "dt_rthostk pane mouse; panel_goto $P mouse; dt_draw")
+started = waitfor(t, '[ -n "${DT_RVPC[mouse]-}" ]', 20)
+check("a rows pane shown while its process starts is its face until that "
+      "process has it, nothing of it built in the desktop",
+      started and "pane mouse was given draw before its process said what it has" in log(t)
+      and "mouse_rows" not in log(t), log(t)[-1500:])
+do(t, "panel_goto $P tbunp; dt_draw")
+waitfor(t, '[ "${PW[$P]["pane"]-}" != "" ]', 4)
+rowsare(t, ["Bundle", "Switch", "Letter", "Count 1", "Zoom Key"], 8)
+
 # The panel's search: the hosted pane is found by its rows, which its
 # process told the desktop, and shows only what holds the text.
 t.send(b"/", settle=0.2, collect=0.2)
@@ -657,19 +675,7 @@ check("a shortcut row asks the desktop to take the next key for it, from "
       (result(t, 'echo "${DT_KEYCAP-}"'), log(t)[-800:]))
 t.send(b"\x1b", settle=0.3, collect=0.3)
 
-# The Mouse pane, a real one that is no bundle's part: started by its file,
-# drawn and stepped in its own process, its setting the desktop's. Shown
-# in the same pass that starts its process, so the panel draws it while
-# that process has said nothing yet: its face, and never its rows built
-# here, whose functions the desktop no longer has. The frame is drawn in
-# that same pass (dt_draw), so it comes before any hello can be read, however
-# loaded the machine: a frame left to the loop came after it under a gate.
-do(t, "dt_rthostk pane mouse; panel_goto $P mouse; dt_draw")
-started = waitfor(t, '[ -n "${DT_RVPC[mouse]-}" ]', 20)
-check("a rows pane shown while its process starts is its face until that "
-      "process has it, nothing of it built in the desktop",
-      started and "pane mouse was given draw before its process said what it has" in log(t)
-      and "mouse_rows" not in log(t), log(t)[-1500:])
+do(t, "panel_goto $P mouse; dt_draw")
 ok, got = rowsare(t, ["Edge Resize", "Modifier Drag", "Drag Modifier", "Drag Windows",
                       "Wheel Scrolls", "Hover", "Tooltips"], 8)
 check("the Mouse pane drawn by its own process shows mouse_rows' rows in "

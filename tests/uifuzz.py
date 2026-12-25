@@ -262,6 +262,7 @@ OTICK = (
     '              [ "$TK_N" -lt "${g:-0}" ] || return 0\n'
     '              TK_N=$((TK_N + 1))\n'
     '              [ -z "$TK_ID" ] || dt_retitle "$TK_ID" "Tick $TK_N"\n'
+    '              echo "$TK_N" > "$ORC_MARK.c"\n'
     '              dt_want 40; return 0; }\n'
     'dt_ticker tick_tick\n')
 OBARE = (16, 22, 2, 28)
@@ -439,7 +440,7 @@ def oracle(seed, n, where, shadow="1", dim="0"):
     open(mark, "w").close()
     # The tick window's target, from a run before this one in the same
     # folder, would start it counting far ahead of every event here.
-    for x in (".t", ".on"):
+    for x in (".t", ".on", ".c"):
         if os.path.exists(mark + x):
             os.unlink(mark + x)
     rng = random.Random("oracle:%s" % seed)
@@ -474,6 +475,14 @@ def oracle(seed, n, where, shadow="1", dim="0"):
         # The tick window's own cells change twice, with nothing sent to
         # it, before the first snapshot.
         open(mark + ".t", "w").write("%d\n" % (2 * (i + 1)))
+        end = time.time() + 4
+        while time.time() < end:
+            try:
+                if open(mark + ".c").read() == "%d\n" % (2 * (i + 1)):
+                    break
+            except OSError:
+                pass
+            t.collect(0.02)
         t.send(OFRAME)
         sc = osettled(t)
         # Wherever its count shows, it shows the count it has reached: a

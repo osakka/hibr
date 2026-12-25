@@ -137,6 +137,8 @@ expect(r"held: input:hanger")
 # And while it does not answer, a test session's marker is given without
 # its answer, which the desktop logs as one: the same stall, named.
 expect(r"test idle: \w+ \d+ of hanger asked of an app's process has no answer")
+# As is an answer whose drawing waits behind the next hang.
+expect(r"test idle: the key to window \d+ of hanger was not said shown")
 # And the person's input to the hung window reaches the screen late, which
 # the desktop names (wm/latency.hibr): the hanger's, and nothing else late.
 expect(r"^late: hanger's window reached the screen \d+ ms after the person's input")

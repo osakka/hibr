@@ -718,6 +718,13 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "", why = "") {
 		x=${DT_RVTHENQ["$seq"]-}
 		unset DT_RVTHENQ["$seq"] DT_RVTHENC["$seq"]
 		[ -z "$x" ] || dt_rvthenrun "$x" "${st:-1}" "$t" "$v" "$why"
+		# What that did -- the menu a declined press opens -- is on the
+		# next frame, wanted now: left to chance it came 40 ms later.
+		dt_want 0
+		if [ -n "$DT_TESTIDLE" ]; then
+			DT_RVUNSHOWN=1
+			dt_rvoweshown "$c" "$seq" handed 0
+		fi
 		return 0
 	fi
 	# The person's input to a hosted pane, module, item or pop-up, answered;
@@ -726,11 +733,7 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "", why = "") {
 	# answer drew is out (`shown SEQ`), drawn or not, as for a window's.
 	case $kind in
 	kcall | pkey | pmouse | bpress)
-		if [ -n "$DT_TESTIDLE" ] && [ -n "${DT_RTCELLS["$c"]-}" ]; then
-			x=$((2 * DT_HOLDMS))
-			[ "$x" -gt "$DT_RVSHOWNMS" ] || x=$DT_RVSHOWNMS
-			DT_RVOWES["$seq"]="$c $((${EPOCHREALTIME/./} / 1000 + x)) $kind $id $x"
-		fi
+		dt_rvoweshown "$c" "$seq" "$kind" "$id"
 		;;
 	esac
 	if [ "$kind" = kcall ] || [ "$kind" = pkey ]; then
@@ -760,15 +763,9 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "", why = "") {
 		# drawing for 0.6 of one, passed a fixed second there); said in the
 		# log when it runs out, so a slow app is never hidden by the marker
 		# going on without it.
-		if [ -n "$DT_TESTIDLE" ] && [ -n "${DT_RTCELLS["$c"]-}" ]; then
-			case $kind in
-			key | click | mouse | wheel | drop | paste)
-				x=$((2 * DT_HOLDMS))
-				[ "$x" -gt "$DT_RVSHOWNMS" ] || x=$DT_RVSHOWNMS
-				DT_RVOWES["$seq"]="$c $((${EPOCHREALTIME/./} / 1000 + x)) $kind $id $x"
-				;;
-			esac
-		fi
+		case $kind in
+		key | click | mouse | wheel | drop | paste) dt_rvoweshown "$c" "$seq" "$kind" "$id" ;;
+		esac
 		[ "$DT_RVHOLD" != "$seq" ] || dt_rvunhold "$seq" "$st"
 		[ "${DT_RVLATE[$id]-}" != "$seq" ] || dt_rvrelate "$id"
 		return 0
@@ -968,9 +965,24 @@ fn dt_rvaskedby(int c) {
 
 	for n in "${!DT_RVOWES[@]}"; do
 		read -r s _ <<< "${DT_RVOWES["$n"]}"
-		[ "$s" = "$c" ] && unset DT_RVOWES["$n"]
+		[ "$s" = "$c" ] || continue
+		unset DT_RVOWES["$n"]
+		# What it asked for -- a menu opened, a window -- is drawn by the
+		# desktop, on the next frame.
+		DT_RVUNSHOWN=1
+		dt_want 0
 	done
 	return 0
+}
+
+# In a test session, an answered input s whose process has yet to say that
+# what it drew is out.
+fn dt_rvoweshown(int c, s, kind, id) {
+	local x=$((2 * DT_HOLDMS))
+
+	[ -n "$DT_TESTIDLE" ] && [ -n "${DT_RTCELLS["$c"]-}" ] || return 0
+	[ "$x" -gt "$DT_RVSHOWNMS" ] || x=$DT_RVSHOWNMS
+	DT_RVOWES["$s"]="$c $((${EPOCHREALTIME/./} / 1000 + x)) $kind $id $x"
 }
 
 # Input said shown by connection c's process (`shown SEQ...`): what it drew
@@ -982,6 +994,10 @@ fn dt_rvshown(int c, ...seqs) {
 		[ -n "${DT_RVOWES["$s"]+x}" ] || continue
 		unset DT_RVOWES["$s"]
 		[ -z "$fd" ] || { dt_rvtake "$fd"; fd=; }
+		# What the desktop does with an answer -- the menu a declined
+		# press opens, a window it closes -- is on the next frame.
+		DT_RVUNSHOWN=1
+		dt_want 0
 	done
 	return 0
 }

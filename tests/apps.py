@@ -4598,7 +4598,8 @@ check("escape cancels it -- nothing on disk changes",
 
 sc = run("files", FW,
          [b"\x1b[B", b"n"] + [b"\x7f"] * 7 + [b"new.txt", b"\r"],
-         pre=RPRE)
+         pre=RPRE,
+         until=lambda s: s.find("new.txt") is not None and s.find("┤ Rename ├") is None)
 check("enter renames it and closes the window",
       sc.find("new.txt") is not None and
       sc.find("┤ Rename ├") is None, sc)
