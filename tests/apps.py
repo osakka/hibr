@@ -9,7 +9,7 @@ proves a real program in a window (two of them, as two sessions), and the
 games prove animation on the clock.
 Run it directly:  python3 tests/apps.py [path-to-hibr]
 """
-import json, os, re, shutil, subprocess, sys, tempfile
+import json, os, re, shutil, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
@@ -79,7 +79,7 @@ def drive(t, feed):
 
 def run(app, win, feed=(), pre="", wait=1.0, also=(), end=b"qy", extra=(),
         env=None, until=None, tries=40, ready=None, rows=None, cell=(0, 0),
-        caps=None):
+        caps=None, walk=None):
     """Open one app in a window at a known place and drive it.
 
     `also` adds further windows after it, as (title, geometry, app) triples,
@@ -160,6 +160,9 @@ def run(app, win, feed=(), pre="", wait=1.0, also=(), end=b"qy", extra=(),
     if ready is not None:
         t.until(ready, tries)
     drive(t, feed)
+    # A walk is given the live session, to ask many things of one desktop.
+    if walk is not None:
+        walk(t)
     if until is not None:
         # `tries` because `until`'s own four seconds is a budget, not a
         # promise: a window that forks a child and polls for its answer
@@ -715,7 +718,7 @@ def brow(sc, label):
 
 
 def cprun(feed=(), also=(), extra=(), tz=None, env=None, pre="", end=b"qy",
-          post="", geom=None, cell=(0, 0), caps=None):
+          post="", geom=None, cell=(0, 0), caps=None, walk=None):
     """Run Control Panel from a config directory of its own.
 
     tests/screen.py gives the whole suite one shared $HOME, so without this
@@ -743,7 +746,7 @@ def cprun(feed=(), also=(), extra=(), tz=None, env=None, pre="", end=b"qy",
              pre="%sexport XDG_CONFIG_HOME=%s\n%s%s\n%s\n%s"
              % (pre, d, tzline, TICK, CPANES, post), also=also, extra=extra,
              env=env, end=end, rows=TALLROWS if geom == PWTALL else None,
-             cell=cell, caps=caps)
+             cell=cell, caps=caps, walk=walk)
     shutil.rmtree(d, True)
     return sc
 
@@ -969,7 +972,11 @@ def dropbad():
                 # A step lands on the entry after the current one, and shows
                 # what choosing that entry from the list shows -- the same
                 # entry by the same setter, whichever way it was reached.
-                if want not in offered or after != chose:
+                # And choosing changes the row: a setter that did nothing
+                # left both ways where they were, equal and wrong.
+                if len(offered) > 1 and (chose == before or after == before):
+                    bad.append((pane, k, "chose %r and the row still reads %r" % (want, before)))
+                elif want not in offered or after != chose:
                     bad.append((pane, k, "from %r the arrows went to %r, a click on %r to %r"
                                 % (before, after, want, chose)))
     return bad
@@ -1016,19 +1023,67 @@ for pane in ORDER:
         if pane == "prayerset" and key[:3] == "adj" and key != "adj0":
             continue
         DROPS.append((pane, extra, int(i), text, val))
+# Every one of them in one desktop, as a person would go through them: the
+# pane from the list, the row's list opened with a click, the next entry, or
+# the one after where that one cannot be chosen, and Enter; then back to the
+# value it had. In a real desktop, because a pane there runs in a process of
+# its own and asks for the change, which nothing that calls its functions
+# directly can see refused. Each had a desktop of its own until 0.99.625:
+# 105 of them, for one question.
+DROPSAW = {}
+
+
+def dropwalk(t):
+    """Drive every row of DROPS in the session, into DROPSAW: what the row
+    read after a choice, and after the way back."""
+    slow = 4 if os.environ.get("ASAN_OPTIONS") else 1
+
+    def shown(text, like=None, unlike=None, secs=3):
+        """The row's value, once it is like, or anything but unlike."""
+        end = time.time() + secs * slow
+        while True:
+            row = brow(t.screen(), text).split("\u2502")[0].rstrip(" \u2588\u25be")
+            now = row.strip()[len(text):].strip()
+            if (now and (like is None or now == like) and now != unlike) or time.time() > end:
+                return now
+            t.collect(0.03)
+
+    def choose(text, key, n):
+        r = browi(t.screen(), text)
+        if r is not None:
+            t.keys([press(r, VALCOL), release(r, VALCOL)] + [key] * n + [b"\r"])
+
+    def pane(name):
+        """The pane from the list, the wheel bringing it into view."""
+        for up in [False] * 12 + [True] * 24:
+            sc = t.screen()
+            for r in range(R0, sc.rows):
+                if re.search(r"\S " + re.escape(TITLE[name][:12]), sc.row(r)[3:21]):
+                    t.keys([press(r, 6), release(r, 6)])
+                    return
+            t.keys([wheel(R0 + 5, 6, up=up)])
+
+    at = None
+    for name, extra, i, text, val in DROPS:
+        if name != at:
+            pane(name)
+            at = name
+        was = shown(text)
+        for step in (1, 2):
+            choose(text, b"\x1b[B", step)
+            now = shown(text, unlike=was, secs=1.5)
+            if now != was:
+                break
+        sc = t.screen()
+        choose(text, b"\x1b[A", step)
+        DROPSAW[name, text] = (was, now, shown(text, like=was), sc)
+
+
+cprun(extra=tuple(dict.fromkeys(x for d in DROPS for x in d[1])), geom=PWTALL, walk=dropwalk)
 for pane, extra, i, text, val in DROPS:
-    for step in (1, 2):
-        # Tall enough for the longest pane: this drives every dropdown
-        # by the row it sits on, so a pane that outgrows the window puts
-        # its last rows out of reach and the click lands on nothing.
-        sc = cprun([b"\x1b[B"] * downs(pane) +
-                   [press(R0 + i, VALCOL)] + [b"\x1b[B"] * step + [b"\r"],
-                   extra=extra, geom=PWTALL)
-        now = brow(sc, text)
-        if now != "" and val not in now:
-            break
-    check("%s's %s dropdown chooses a new value" % (TITLE[pane], text),
-          now != "" and val not in now, sc)
+    was, now, back, sc = DROPSAW.get((pane, text), ("", "", "", None))
+    check("%s's %s dropdown chooses a new value, and the old one again" % (TITLE[pane], text),
+          was != "" and now not in ("", was) and back == was, (was, now, back, sc))
 # A list opens on the value in force, ticked as a menu ticks its choice:
 # enter the moment it opens keeps that value, and the tick is beside it
 # (Gitea #558). It used to open on its first row, unticked, whatever was set.

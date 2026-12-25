@@ -911,7 +911,7 @@ dt_run() {
 		fi
 		[ -n "$DT_STATON" ] && { wst=${EPOCHREALTIME/./}; wfor=$DT_WANT; wby=$DT_WANTBY; }
 		if [ "$rsz" = 1 ]; then
-			k := console key 80
+			k := console key ${DT_TESTIDLE:+-e} 80
 		elif [ -n "$DT_QWAIT" ] || [ -n "$DT_OLON" ]; then
 			# And the wait leaves the watched descriptors out while an
 			# outline is up, since the tickers that read them are not
@@ -919,9 +919,9 @@ dt_run() {
 			# every wait at once, a spin for as long as the button is
 			# held. The terminal's own descriptor stays in, so the next
 			# report, the release and a key all still end it.
-			k := console key -q "${DT_WANT:-$DT_IDLEMS}"
+			k := console key ${DT_TESTIDLE:+-e} -q "${DT_WANT:-$DT_IDLEMS}"
 		else
-			k := console key "${DT_WANT:-$DT_IDLEMS}"
+			k := console key ${DT_TESTIDLE:+-e} "${DT_WANT:-$DT_IDLEMS}"
 		fi
 		# How long this process has waited for a processor so far, so
 		# a callback that ran long because the machine was busy is not

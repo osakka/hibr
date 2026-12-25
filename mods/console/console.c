@@ -1646,13 +1646,17 @@ int m_console(sh *s, int ac, char **av)
 		return HIBR_OK;
 	}
 	if (!strcmp(sub, "key")) {
-		int r, q = 0;
-		/* -q: a quiet wait, which ends on input, a resize or the time
+		int r, q = 0, e = 0;
+		/* -e: input that means nothing, a key let go, ends the wait
+		   too, with no key. -q: a quiet wait, which ends on input, a resize or the time
 		   running out, and not on a watched descriptor having
 		   something to say -- for a caller that is deliberately not
 		   reading it yet. */
-		if (ac > 2 && !strcmp(av[2], "-q")) {
-			q = 1;
+		while (ac > 2 && (!strcmp(av[2], "-q") || !strcmp(av[2], "-e"))) {
+			if (av[2][1] == 'q')
+				q = 1;
+			else
+				e = 1;
 			av++;
 			ac--;
 		}
@@ -1673,8 +1677,9 @@ int m_console(sh *s, int ac, char **av)
 		}
 		s_init(&k);
 		cn_quiet = q;
+		cn_ends = e;
 		r = cn_key(ac > 2 ? atoi(av[2]) : -1, &k);
-		cn_quiet = 0;
+		cn_quiet = cn_ends = 0;
 		if (r == 1) {
 			hibr_ret(s, k.p);
 			if (!s->bind)

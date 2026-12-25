@@ -21,7 +21,7 @@ Run it directly to look at something rather than assert on it:
     python3 tests/screen.py programs/desktop/session.hibr
     python3 tests/screen.py -c 'mod load build/mods/mon.so; mon'
 """
-import fcntl, json, os, pty, re, select, signal, struct, sys, termios, time, traceback
+import copy, fcntl, json, os, pty, re, select, signal, struct, sys, termios, time, traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HIBR = os.environ.get("HIBR") or os.path.join(ROOT, "build/hibr")
@@ -405,6 +405,17 @@ class Screen:
         # screen needs to put a picture back where the terminal would
         # (tools/screenshot.py).
         self.kplace = []
+
+    def fork(self):
+        """A copy that goes on by itself: what is fed to it leaves this one
+        as it was."""
+        new = copy.copy(self)
+        for k, v in self.__dict__.items():
+            if isinstance(v, list):
+                setattr(new, k, [list(x) if isinstance(x, list) else x for x in v])
+            elif isinstance(v, dict):
+                setattr(new, k, dict(v))
+        return new
 
     def feed(self, t):
         i, n = 0, len(t)
@@ -1428,8 +1439,21 @@ class Term:
         return self.out.decode("utf8", "replace")
 
     def screen(self, rows=None, cols=None):
-        return Screen(rows or self.rows, cols or self.cols,
-                      bce=bool(self.caps and "bce" in self.caps)).feed(self.text)
+        """The screen as it stands. What was read up to the last frame's end
+        is kept and gone on from, so looking often at a long session costs
+        what is new and not all of it again."""
+        rows, cols = rows or self.rows, cols or self.cols
+        bce = bool(self.caps and "bce" in self.caps)
+        key, at, tail, sc = getattr(self, "_kept", (None, 0, b"", None))
+        if key != (rows, cols, bce) or self.out[max(0, at - 64):at] != tail:
+            at, sc = 0, Screen(rows, cols, bce=bce)
+        end = at
+        for m in IDLE.finditer(self.out, at):
+            end = m.end()
+        if end > at:
+            sc.feed(self.out[at:end].decode("utf8", "replace"))
+        self._kept = ((rows, cols, bce), end, self.out[max(0, end - 64):end], sc)
+        return sc.fork().feed(self.out[end:].decode("utf8", "replace"))
 
 
 def conftext(path):

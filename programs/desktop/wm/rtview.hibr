@@ -722,13 +722,15 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "", why = "") {
 	fi
 	# The person's input to a hosted pane, module, item or pop-up, answered;
 	# a pane's key the desktop's action waited on lets it go.
-	# A test session's idle marker waits a moment for what the answer
-	# drew, if anything (dt_rvsettled): a pane draws every pass, and sends
-	# a frame only when something changed.
+	# A test session's idle marker waits until its process says what the
+	# answer drew is out (`shown SEQ`), drawn or not, as for a window's.
 	case $kind in
 	kcall | pkey | pmouse | bpress)
-		[ -z "$DT_TESTIDLE" ] || [ -z "${DT_RTCELLS["$c"]-}" ] ||
-			DT_RVOWEC["${DT_RTCELLS["$c"]}"]=$((${EPOCHREALTIME/./} / 1000 + DT_TESTGRACEMS))
+		if [ -n "$DT_TESTIDLE" ] && [ -n "${DT_RTCELLS["$c"]-}" ]; then
+			x=$((2 * DT_HOLDMS))
+			[ "$x" -gt "$DT_RVSHOWNMS" ] || x=$DT_RVSHOWNMS
+			DT_RVOWES["$seq"]="$c $((${EPOCHREALTIME/./} / 1000 + x)) $kind $id $x"
+		fi
 		;;
 	esac
 	if [ "$kind" = kcall ] || [ "$kind" = pkey ]; then
@@ -747,13 +749,9 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "", why = "") {
 	fi
 	[ "${DT_RVC[$id]-}" = "$c" ] || return 0
 	if [ "$kind" != close ]; then
-		# The frame after an answer is waited for briefly, as a pane's: a
-		# key that changes no cell sends no frame (a headless flush sends
-		# what changed), and a hard owe held the marker its whole time.
-		[ -z "$DT_TESTIDLE" ] || [ -z "${DT_RTCELLS["$c"]-}" ] ||
-			DT_RVOWEC["${DT_RTCELLS["$c"]}"]=$((${EPOCHREALTIME/./} / 1000 + DT_TESTGRACEMS))
-		# Input it took, which its process says shown once that pass's
-		# drawing has gone out (`shown SEQ`, dt_rtrun): a test session's
+		# Input it answered, taken or not, which its process says shown
+		# once that pass's drawing has gone out (`shown SEQ`, dt_rtrun),
+		# whether it drew anything or not: a test session's
 		# marker waits for that, not for a grace a loaded machine runs
 		# past -- a check reading the screen then read the frame before.
 		# A second at most, or two holds where those are longer (what it
@@ -762,7 +760,7 @@ fn dt_rvtook(int c, seq, st = "", t = "", v = "", why = "") {
 		# drawing for 0.6 of one, passed a fixed second there); said in the
 		# log when it runs out, so a slow app is never hidden by the marker
 		# going on without it.
-		if [ -n "$DT_TESTIDLE" ] && [ "${st:-1}" = 0 ]; then
+		if [ -n "$DT_TESTIDLE" ] && [ -n "${DT_RTCELLS["$c"]-}" ]; then
 			case $kind in
 			key | click | mouse | wheel | drop | paste)
 				x=$((2 * DT_HOLDMS))

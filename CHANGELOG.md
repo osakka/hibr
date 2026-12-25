@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.99.625
+
+**`tests/show`** looks at a change by steps on standard input: build, one
+test, an app or a Control Panel pane opened, typed into, clicked and read
+back as text. hibr alone.
+
+**`console key -e`** ends the wait also on input that means nothing, a key let
+go, for a program that says how much it has read.
+
+**The tests stop waiting for nothing.** 105 desktops that asked one question
+are one, which also puts each setting back; a pane says when what it drew is
+out, as a window does, where a test waited a quarter of a second; and a long
+session is read on from its last frame. Two Control Panel rows had a check
+that could not fail.
+
+**The guide is short,** and what it held of faults already met is in
+`docs/traps`, by subject.
+
 ## 0.99.624
 
 **`db` finds a text anywhere in a column** (#748): `db query $h where body has

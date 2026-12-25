@@ -195,6 +195,8 @@ int cn_waiting(void)
    already decided to hold. Its bytes keep in the pty's own buffer, which is
    what a buffer is for, and one drain at the end of the wait takes the lot. */
 int cn_quiet;
+/* Whether input taken that means nothing ends the wait too (console key -e). */
+int cn_ends;
 /* Set for a wait that leaves the terminal out: in a process that did not
    open the console -- an app's own process, with no display (ADR 0050), or
    a child forked while it was open, which must never read the keys its
@@ -1540,7 +1542,7 @@ size_t cn_seqlen(const char *p, size_t n)
 int cn_key(int ms, str *out)
 {
 	size_t used = 0;
-	int r, waited = 0, armed = 0;
+	int r, waited = 0, armed = 0, quiet;
 	struct timespec deadline, now;
 	long remain;
 
@@ -1578,13 +1580,19 @@ int cn_key(int ms, str *out)
 				return 1;
 			}
 			if (r == 2) {
-				if (cn_isans(cn_pend.p + cn_pendo, used))
+				quiet = !cn_isans(cn_pend.p + cn_pendo, used);
+				if (!quiet)
 					cn_eaten -= used;
 				cn_eat(used);
 				out->n = 0;
 				if (out->p)
 					out->p[0] = 0;
 				armed = 0;
+				/* Typed and meaning nothing, a key let go: the wait
+				   ends for a caller that says what it consumed. */
+				if (quiet && cn_ends &&
+				    cn_pend.n <= (size_t)cn_pendo)
+					return 0;
 				continue;
 			}
 			if (r < 0) {

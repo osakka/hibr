@@ -581,6 +581,7 @@ int cn_dpopen(void);
 
 extern vec cn_panes;
 extern int cn_quiet;
+extern int cn_ends;
 extern int cn_nofd;
 extern pid_t cn_pid;
 int cn_mine(void);

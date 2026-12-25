@@ -912,6 +912,9 @@ fn dt_rtcall(seq, target, name, ...args) {
 	case $seq:$st:$asked:$target in
 	0:*) ;;
 	*:0:@(key|click|mouse|wheel|drop|paste):+([0-9])) DT_RTSHOWSEQ+=("$seq") ;;
+	# In a test session everything answered is: a pane's input has no
+	# window's number, and one declined may have drawn all the same.
+	*) [ -z "${HIBR_TESTIDLE-}" ] || DT_RTSHOWSEQ+=("$seq") ;;
 	esac
 	[ "$seq" = 0 ] && return 0
 	if [ "${k-}" = j ]; then
