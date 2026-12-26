@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.99.633
+
+**Steam and games** (with Blit 0.3.154). A game the program in front has started
+comes forward, however long it takes and whatever it is called, while the person is
+at that program; anything else still opens behind. Coming back to a game, it has the
+mouse at once, with no click first; taken back with Release Pointer, it stays taken
+until the next click in it. A program that is minimized is told so, and a click on its
+tray icon brings it back. Whether a window may come forward is decided before it is
+given the whole screen, where a game could take the screen and lose it again; its
+wish is kept until it is brought forward.
+
+**Control Panel > Appearance > Always Show Search** shows the search bar of every
+window that can be searched all the time, where `/` opens it otherwise. One setting
+for all apps; off unless chosen.
+
+**Who one is comes from the system** where `USER` does not say, in a container or a
+service: the prompt's `\u` said "user" there, and never asks `USER` now, as in bash.
+
 ## 0.99.632
 
 **An app from another repository is told all it reads.** The table of which app is
