@@ -1,0 +1,151 @@
+0
+== run pane appearance
+== row Windows
+Windows [x]
+== row Menus
+Menus [x]
+== row Button Shadow
+Button Shadow [x]
+== row Dialog Buttons
+Dialog Buttons filled ▾
+== click Menus
+== key enter
+== row Menus
+Menus [ ]
+== row Windows
+Windows [x]
+== click Button Shadow
+== key enter
+== row Button Shadow
+Button Shadow [ ]
+== click Dialog Buttons
+== key right
+== row Dialog Buttons
+Dialog Buttons brackets ▾
+== click Slider Style
+== key right
+== row Slider Style
+Slider Style Circle ▾
+== key right
+== row Slider Style
+Slider Style Groove ▾
+== click ▣ Desktop
+== row Redraw Skip
+Redraw Skip (none) ◆─────────
+== row Disk Icons
+Disk Icons [x]
+== click Icons
+== key enter
+== row Icons
+Hardware █ Icons [ ]
+== click ◎ Mouse
+== click Titlebar Click
+== row Titlebar Click
+Titlebar Click zoom ▾
+== key right
+== row Titlebar Click
+Titlebar Click min ▾
+== click ≣ Menu Bar
+== row Bar Shadow
+Bar Shadow [x]
+== click Bar Shadow
+== key enter
+== row Bar Shadow
+Bar Shadow [ ]
+== row Bold Menu Titles
+Bold Menu Titles [ ]
+== row Spacing
+Spacing (2) ╞══◆──────
+== click Spacing
+== key right
+== row Spacing
+Spacing (3) ╞═════◆───
+== row Notification Icon
+Notification Icon ⚑ flag ▾
+== click Notification Icon
+== key right
+== row Notification Icon
+Notification Icon 🔔 bell ▾
+== row 🔔
+✎ File Edit Window 1 2 3 🔔 clock Control Pan ▾
+== click ◌ Screen Saver
+== row Start After
+Start After (minutes) 10 ▾
+== row Preview
+Preview
+== click ◐ Appearance
+== row Checkboxes
+Checkboxes theme ▾
+== click Checkboxes
+== key right
+== row Checkboxes
+Checkboxes box ▾
+== click Colours
+== key enter
+== wait neon
+== click neon
+== gone paper
+== row Colours
+Colours neon ▾
+== click Checkboxes
+== key left
+== row Checkboxes
+Checkboxes theme ▾
+== row Windows
+Windows ( ●)
+== key right right right right
+== row Checkboxes
+Checkboxes tick ▾
+== row Windows
+Windows [✓]
+== key left
+== row Checkboxes
+Checkboxes block ▾
+== row Windows
+Windows [ █]
+== key left left
+== row Checkboxes
+Checkboxes box ▾
+== key /
+== type glyph
+== wait Appearance
+== gone ◎ Mouse
+== key escape
+== wait ◎ Mouse
+== gone /glyph
+== key /
+== type zzzx
+== wait Nothing found
+== key escape
+== wait ◎ Mouse
+== key /
+== type tree s
+== key enter
+== wait Tree Style
+== wait Show all of Appearance
+== gone Tree Rules
+== click Tree Style
+== key right
+== row Tree Style
+Tree Style arrows ▾
+== click Show all of Appearance
+== key enter
+== wait Tree Rules
+== gone Show all of
+== slow
+nothing held it up
+== run pane appearance
+== row Menus
+Menus [ ]
+== row Button Shadow
+Button Shadow [ ]
+== row Dialog Buttons
+Dialog Buttons brackets ▾
+== row Slider Style
+Slider Style Groove ▾
+== row Colours
+Colours neon ▾
+== saved DT_ICONS
+DT_ICONS=0
+== saved DT_DBLACTION
+DT_DBLACTION=min

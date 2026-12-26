@@ -28,9 +28,22 @@ sw_build() {
 	return 0
 }
 
-# What the desktop logged as holding it up, or as a fault.
+# What the desktop logged as holding it up by work of its own, or as a fault. A
+# wait that spent no processor is the machine's, busy with other tests; how
+# soon a key is answered, tests/inputlat.py measures.
 sw_slow() {
-	grep -oE 'desktop: (held|late):.*|.*(command not found|unbound|syntax error|crashed).*' "$H/state/hibr/desktop.log" || echo "nothing held it up"
+	local l n=0
+	while IFS= read -r l; do
+		case $l in
+		*"desktop: held: "*)
+			[[ $l =~ \ ([0-9]+)\ ms\ of\ it\ on\ the\ processor ]] && [ "${M[1]}" -lt 100 ] && continue ;;
+		*"command not found"* | *unbound* | *"syntax error"* | *crashed*) ;;
+		*) continue ;;
+		esac
+		echo "${l#* }"
+		n=$((n + 1))
+	done < "$H/state/hibr/desktop.log"
+	[ "$n" -gt 0 ] || echo "nothing held it up"
 }
 
 # Run one test.

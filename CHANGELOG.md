@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.99.629
+
+**Arrow keys on a list in the Control Panel count every press.** Pressed quickly,
+or held down, several presses moved the choice by one: each started from the
+value last drawn.
+
+**`[[:cntrl:]]`** in a pattern holds U+0080 to U+009F and the line and paragraph
+separators too, as in bash, so a text cleaned with it loses them. `=~` goes by
+the C library, which still sees ASCII alone.
+
 ## 0.99.628
 
 **Security: a text on the screen can no longer give the terminal orders.** A

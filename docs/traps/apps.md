@@ -73,6 +73,11 @@ Here: the browser, mail, calendars, the vault, film. Search for the word you are
   sends twice. `web take` stops at a reset and hands it over alone, so
   the restart happens first. It showed in about one run in four under
   load, as "Loading..." at 0:00, and never alone.
+- **A step starts from what was last set, not from what was last drawn**
+  (0.99.629). A Control Panel row held its value as the last drawing left
+  it, so five quick arrows moved one step. No check saw it: each pressed one
+  key and waited. Press keys faster than a frame (`key right right right` in
+  a walk) wherever a key changes a value.
 
 ---
 

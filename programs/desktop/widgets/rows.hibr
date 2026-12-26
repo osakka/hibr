@@ -590,6 +590,10 @@ fn cp_rowstep(int w, int i, int dir) {
 	done
 	[ "${#can[@]}" -gt 0 ] || return 0
 	v := cp_next "$cur" "$dir" "${can[@]}"
+	# The next press may come before the row is drawn again, and steps on
+	# from this one; the drawing then says what was really set.
+	CP[$w][$i]["val"]=$v
+	[ -n "${CP[$w][$i]["ons"]-}" ] && [[ ${CP[$w][$i]["ons"]} != *$'\x1f'* ]] && CP[$w][$i]["ons"]=$v
 	cp_rowset "$w" "$i" "$v"
 }
 

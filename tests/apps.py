@@ -1844,83 +1844,9 @@ sc = run(*PANEL, feed=WPOPEN,
 check("with no directory remembered yet, it starts at the wallpaper's own",
       sc.find("wall.png") is not None, sc)
 
-# The search finds panes by their titles and by their rows, so "glyph"
-# finds Appearance; escape clears it. Reached with `/` since 0.99.193 and
-# drawn on the window's own bottom row: it used to be a box at the top of
-# this list that typing went into, which was one of the six shapes the
-# desktop's searches had before they were made one.
-sc = cprun([b"/"] + [c.encode() for c in "glyph"] + [0.3])
-check("the Control Panel's search finds a pane by a row inside it",
-      "/glyph" in sc.text() and "Appearance" in sc.row(R0 + 1) and
-      sc.find("Date & Time") is None and sc.find("Mouse") is None, sc)
-sc = cprun([b"/"] + [c.encode() for c in "zzzx"] + [0.3])
-check("and says when nothing matches", sc.find("Nothing found") is not None,
-      sc)
-sc = cprun([b"/"] + [c.encode() for c in "wall"] + [b"\x1b", 0.6])
-check("escape clears it, and every pane is back",
-      sc.find("/wall") is None and sc.find("Date & Time") is not None,
-      sc)
+# tests/926-panel-look.t walks the rest: the search, and the switches of
+# Appearance, Desktop, Mouse, Menu Bar and Screen Saver.
 
-# A search shows only a pane's matching rows, each under its own heading,
-# with the rest one link away (Gitea #513): "restart" found Blit, Power and
-# Login Manager, and opening one showed the whole pane with the row buried.
-# The check that matters acts on the row it shows -- a part whose indices
-# had come apart from the pane's would change some other setting.
-def cprow(sc, label):
-    """The rest of the row holding label, or None."""
-    for row in sc.text().split("\n"):
-        at = row.find(label)
-        if at >= 0:
-            return row[at + len(label):].strip(" │")
-    return None
-
-
-TS = [b"/"] + [c.encode() for c in "tree s"] + [b"\r", 0.3]
-sc = cprun(TS + [b"\r", 0.4])
-before = cprow(sc, "Tree Style")
-check("a search shows only the rows of a pane that hold it, under their "
-      "heading, and a link to the rest",
-      before is not None and sc.find("Look") is not None and
-      sc.find("Theme") is None and sc.find("Tree Rules") is None and
-      sc.find("Show all of Appearance") is not None, sc)
-# Enter opens the row's own list, as a click does, on the value in force:
-# down and Enter again choose the next.
-sc = cprun(TS + [b"\r", 0.3, b"\r", 0.3, b"\x1b[B", b"\r", 0.5])
-after = cprow(sc, "Tree Style")
-check("and Enter on the row it shows opens its list, and choosing from it changes that row's own setting",
-      after is not None and after != before and
-      sc.find("Theme") is None, sc)
-sc = cprun(TS + [b"\r", 0.3, b"\x1b[B", 0.3, b"\r", 0.5])
-check("Show all of the pane shows the whole of it, the search still on",
-      sc.find("Theme") is not None and sc.find("Tree Rules") is not None and
-      sc.find("Show all of") is None and "/tree s" in sc.text(), sc)
-sc = cprun([b"/"] + [c.encode() for c in "tree s"] + [0.3, b"\x1b", 0.5])
-check("clearing the search shows the whole pane again",
-      sc.find("Theme") is not None and sc.find("Tree Rules") is not None and
-      sc.find("Show all of") is None, sc)
-sc = cprun([b"/"] + [c.encode() for c in "appear"] + [b"\r", 0.5])
-check("a pane found by its own title is shown whole",
-      sc.find("Theme") is not None and sc.find("Tree Style") is not None and
-      sc.find("Show all of") is None, sc)
-
-# Copy, cut and paste in a one-line field whose own window offers no
-# clipboard at all (Gitea #214). The three keys are taken by dt_event
-# before any app's _key is called and act through the focused window's own
-# _copy/_cut/_paste, so a field had a clipboard only if its app had
-# written one: eleven of the twenty files that draw a field could paste,
-# none could copy or cut, and the Control Panel -- which hosts more fields
-# than anything else -- offered none of the three. Its own picker search
-# box is one of them, which is why this is driven here: `dsv`, the Network
-# Servers dialog, already had all three and would prove nothing.
-#
-# The field's value belongs to its app, so the write is done by typing:
-# every one of those files routes keys through dt_textkey. Since Gitea
-# #295 a field has a selection and Copy and Cut take it, so each check
-# selects the word first with shift and home; a cut is backspace typed
-# over the selection.
-# Each check reads the box itself rather than the note beside it: a note
-# times out, so asserting on one makes the check a bet on how long the
-# teardown takes.
 def sbox(sc):
     """What the search bar holds. It is the window's own bottom row and
     opens with `/` (widgets/search.hibr), so the text is what follows --
@@ -1987,64 +1913,6 @@ check("once it has browsed a directory, that is where it starts next",
       sc.find("deep.png") is not None, sc)
 shutil.rmtree(AWHOME, True)
 shutil.rmtree(AWCONF2, True)
-
-# Desktop: Icons, Disk Icons, and the redraw-skip slider.
-sc = cprun([b"\x1b[B"] * downs("desktop"))
-check("Desktop holds Icons, Disk Icons and Redraw Skip",
-      brow(sc, "Icons") != "" and brow(sc, "Disk Icons") != "" and
-      sc.find("Redraw Skip") is not None, sc)
-
-sc = cprun(reach("desktop", "Icons") + [b"\r"])
-check("the icons can be switched off, and the panel shows an unchecked box",
-      "[ ]" in brow(sc, "Icons"), sc)
-
-# The shadows, each its own setting, under a heading in Appearance; the
-# button shadow is with the rest of the dialog buttons' settings.
-sc = cprun(DOWN_APP, geom=PWTALL)
-check("Appearance lists two shadows under Shadows and the buttons' under "
-      "Dialog Buttons, all on",
-      sc.find("Shadows") is not None and sc.find("Dialog Buttons") is not None
-      and all("[x]" in brow(sc, t) for t in ("Windows", "Menus",
-                                             "Button Shadow")), sc)
-check("dialog buttons start filled",
-      "filled" in brow(sc, "Dialog Buttons") and brow(sc, "Confirm Starts On") == "",
-      sc)
-sc = cprun(reach("appearance", "Menus") + [b"\r"])
-check("menu shadow is its own setting, separate from window shadow",
-      "[ ]" in brow(sc, "Menus") and "[x]" in brow(sc, "Windows"), sc)
-sc = cprun(reach("barset", "Bar Shadow") + [b"\r"])
-check("bar shadow is a third, separate setting again, in the Menu Bar pane",
-      "[ ]" in brow(sc, "Bar Shadow") and "[ ]" in brow(sc, "Bold Menu Titles"), sc)
-sc = cprun(reach("appearance", "Button Shadow") + [b"\r"])
-check("button shadow is its own setting, on until switched off here",
-      "[ ]" in brow(sc, "Button Shadow") and "[x]" in brow(sc, "Menus"), sc)
-sc = cprun(reach("appearance", "Dialog Buttons") + [b"\x1b[C"])
-check("the dialog button style steps to brackets",
-      "brackets" in brow(sc, "Dialog Buttons"), sc)
-sc = cprun(reach("appearance", "Slider Style"))
-check("Slider Style is a row of Controls, beside Dialog Buttons, starting Classic",
-      "Classic" in brow(sc, "Slider Style"), sc)
-sc = cprun(reach("appearance", "Slider Style") + [b"\x1b[C"])
-check("and it steps to Circle",
-      "Circle" in brow(sc, "Slider Style"), sc)
-# Chosen in Appearance, the style reaches a pane's own slider: back to the
-# picker, down to Desktop, and its Redraw Skip is drawn in groove.
-d = downs("desktop") - downs("appearance")
-sc = cprun(reach("appearance", "Slider Style") + [b"\x1b[C", b"\x1b[C", b"\t"] +
-           ([b"\x1b[B"] * d if d > 0 else [b"\x1b[A"] * -d) + [b"\x1b[C"])
-skiprow = sc.find("Redraw Skip")
-check("and a slider in another pane is then drawn in that style: groove's "
-      "diamond knob and closed channel",
-      skiprow is not None and "◆" in sc.row(skiprow[0]) and
-      "┤" in sc.row(skiprow[0]) and "●" not in sc.row(skiprow[0]), sc)
-
-# What a double click on a title bar does belongs with the Mouse.
-sc = cprun(reach("mouse", "Titlebar Click"))
-check("titlebar double-click defaults to zoom, in Mouse",
-      "zoom" in brow(sc, "Titlebar Click"), sc)
-sc = cprun(reach("mouse", "Titlebar Click") + [b"\x1b[C"])
-check("and it cycles through the other actions",
-      "min" in brow(sc, "Titlebar Click"), sc)
 
 # How keys reach a terminal window is Shortcuts' since hibr's Keyboard pane
 # was folded into it (Gitea #531): one Keyboard, Blit's, says what a key is,
@@ -2293,35 +2161,6 @@ sc = cprun([b"\x1b[B"] * downs("aboutme"),
 check("with no me.json, Name is the account's own real name",
       brow(sc, "Name").strip() != "" and "desktop" in
       brow(sc, "Session at Login"), sc)
-sc = cprun([b"\x1b[B"] * downs("screensaver"))
-check("Control Panel > Screen Saver: which saver, how long idle, a preview",
-      "random" in brow(sc, "Screen Saver") and
-      "10" in brow(sc, "Start After (minutes)") and brow(sc, "Preview") != "", sc)
-
-# An on/off row as a switch: Appearance > Checkboxes, or what the theme
-# suggests. A knob sits right when on and left when off, a block likewise
-# between brackets; toggling one moves it.
-sc = cprun(DOWN_TERM, extra=("term",), post="DT_CHECKS=knob")
-check("with Checkboxes set to knob, on and off are a knob right and left",
-      "(  \u25cf)" in brow(sc, "Scrollbar") and "(\u25cf  )" in brow(sc, "Cursor Blink"), sc)
-sc = cprun(reach("terminal", "Cursor Blink", ("term",)) + [b"\r"],
-           extra=("term",), post="DT_CHECKS=block")
-check("and set to block, a block between brackets that moves when toggled",
-      "[  \u2588]" in brow(sc, "Scrollbar") and "[  \u2588]" in brow(sc, "Cursor Blink"), sc)
-# Neon chosen from Appearance's Colours list, as a person chooses it: the
-# list opens on the colours in force, midnight, and the pane's own on/off
-# rows are drawn in the style neon suggests.
-_co = sorted(f[:-5] for f in os.listdir(tree("programs/desktop/colours"))
-             if f.endswith(".json"))
-sc = cprun(DOWN_APP + [b"\x1b[C", b"\x1b[B", b"\r", 0.3] +
-           [b"\x1b[B"] * (_co.index("neon") - _co.index("midnight")) +
-           [b"\r", 0.5])
-check("a theme can suggest the style: neon's is the knob",
-      "neon" in brow(sc, "Colours") and
-      "(  \u25cf)" in brow(sc, "Windows"), sc)
-sc = cprun(reach("appearance", "Checkboxes") + [b"\x1b[C"])
-check("Appearance's Checkboxes follow the theme until told otherwise",
-      "box" in brow(sc, "Checkboxes"), sc)
 
 sc = cprun(DOWN_TERM, extra=("term",))
 check("the terminal's Cursor and Cursor Blink live here too, block and off",
@@ -2334,22 +2173,6 @@ check("and the cursor cycles to underline",
 # The Menu Bar pane (Appearance's Menu Bar rows until 0.99.356): the gap
 # between the items on the bar's right.
 DOWN_BAR = [b"\x1b[B"] * downs("barset")
-sc = cprun(DOWN_BAR)
-check("the Menu Bar pane has a Spacing slider, at 2 by default",
-      sc.find("Spacing (2)") is not None and
-      "●" in sc.row(sc.find("Spacing (2)")[0]), sc)
-sc = cprun(reach("barset", "Spacing") + [b"\x1b[C"])
-check("and moving it widens the gap",
-      sc.find("Spacing (3)") is not None and
-      re.search(r"⚑\S*   \d\d:\d\d   ", sc.row(0)) is not None, sc)
-sc = cprun(DOWN_BAR)
-check("and a Notification Icon choice, the flag by default -- no emoji font "
-      "needed", sc.find("Notification Icon") is not None and
-      "⚑ flag" in sc.row(sc.find("Notification Icon")[0]), sc)
-sc = cprun(reach("barset", "Notification Icon") + [b"\x1b[C"])
-check("which can be the bell instead",
-      "bell" in sc.row(sc.find("Notification Icon")[0]) and
-      sc.find("🔔") is not None, sc)
 
 # Menu Bar Items (Gitea #396): every item on the bar but the application
 # menu, as they read across it, each with a grip and its checkbox; a drag
@@ -7164,6 +6987,6 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(842)
+report(812)
 # reads: programs/desktop/control-panel programs/desktop/control-strip programs/desktop/lang mods/pdf programs/desktop/examples tools/tccld tests/imestand.c tests/locfake
 # reads: mods/prompt
