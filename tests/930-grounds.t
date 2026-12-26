@@ -76,3 +76,4 @@ wait #dfddd8
 row grounds
 E
 rm -rf "$d"
+# reads: programs/desktop/control-panel programs/desktop/colours

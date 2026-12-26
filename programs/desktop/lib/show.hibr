@@ -179,7 +179,8 @@ sh_apps() {
 		p=${l##* }
 		[ -r "/proc/$p/cmdline" ] && l=$(tr '\0' ' ' < "/proc/$p/cmdline") || continue
 		read -ra a <<< "$l"
-		[ "${a[1]-}" = app ] && n+=" ${a[2]-}"
+		# Not the desktop's own: a pane or a bar item with work of its own.
+		[ "${a[1]-}" = app ] && [[ ${a[2]-} != "$SW_DESK"/* ]] && n+=" ${a[2]-}"
 	done < "$H/state/hibr/desktop.log"
 	echo "running:${n:- none}"
 }
