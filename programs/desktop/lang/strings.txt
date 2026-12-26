@@ -135,6 +135,7 @@ Account
 Account %s saved
 Accounts
 Actions
+Activities
 Actual Size
 Adapter
 Add 10 Rows
@@ -458,6 +459,7 @@ Edit as Markdown
 Edit as Plain Text
 Edit…
 Email
+Emoji…
 Empty
 Empty Trash…
 Empty the Trash? The %d items in it are deleted for good.
@@ -511,6 +513,7 @@ Focus Follows Mouse
 Folder, %s items
 Folder:
 Follow Program Title
+Food
 For Fajr
 Forget
 Forget %s, and its password?
@@ -634,6 +637,7 @@ Last Action
 Last Join
 Last Page
 Last Synced
+Last Used
 Leave Full Screen
 Left
 Left %s
@@ -733,6 +737,7 @@ Name Servers
 Name:
 Name:   %s
 Narrower Column
+Nature
 Needs a command
 Needs an extension
 Network
@@ -817,6 +822,7 @@ Nothing can be done with %s here
 Nothing can be pasted here
 Nothing can be renamed here
 Nothing copied yet
+Nothing found
 Nothing here opens %s
 Nothing here opens it, so the link is copied
 Nothing here yet -- the first sync brings them
@@ -837,6 +843,7 @@ Numbered List
 Numbers
 OFFERS, BUILTINS
 OK
+Objects
 Oct
 October
 Off
@@ -897,6 +904,7 @@ Pasted as %s
 Pasted the first %s characters of %s
 Pattern
 Pause
+People
 Picture
 Picture Detail
 Picture Size
@@ -1112,6 +1120,7 @@ Small
 Small Icons
 Smallest Height
 Smallest Width
+Smileys
 Snake
 Snap
 Something is still running here. Close it?
@@ -1149,6 +1158,7 @@ Sunday
 Sunrise
 Switch Console
 Switcher Pause
+Symbols
 Sync Every
 Sync Now
 Sync failed: %s
@@ -1276,6 +1286,7 @@ Tooltips
 Top
 Tour
 Trash
+Travel
 Tray
 Tray Icons
 Tray Icons are now in the Catalogue -- click to install them
@@ -1286,6 +1297,7 @@ Tue
 Tuesday
 Turns off automatic time (NTP) first
 Type this on it, then Enter:
+Type to search
 Type to search applications
 Type to search applications and settings
 Type to search applications and windows

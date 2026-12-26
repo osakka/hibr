@@ -50,8 +50,10 @@ fn dt_rvedit(int id, op, key = "") {
 	fi
 	seq := dt_rvinput "$id" "$op"
 	DT_RVEDIT["$seq"]="$DT_CLIPN $c $id $op"
-	[ "$op" != paste ] || w=("$DT_CLIP" "${DT_CLIPOP:-copy}")
-	[ -z "$key" ] || w=("$key")
+	if [ "$op" = paste ]; then
+		# The clipboard, or what is given in its place, an emoji chosen.
+		if [ -n "$key" ]; then w=("$key" copy); else w=("$DT_CLIP" "${DT_CLIPOP:-copy}"); fi
+	elif [ -n "$key" ]; then w=("$key"); fi
 	console cells input "w$id"
 	dt_rvsend "$id" "$seq" "$op" "${w[@]}"
 	return 0

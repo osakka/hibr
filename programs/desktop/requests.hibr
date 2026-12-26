@@ -255,6 +255,11 @@ dt_editmenu() {
 	dt_rtsend declare dt_editmenu "$@"
 }
 
+# Told to the desktop, wm/emoji.hibr.
+fn dt_emoji(int id, int r, int c, cb) {
+	dt_rtsend tell dt_emoji "$id" "$r" "$c" "$cb"
+}
+
 # Told to the desktop, wm/copying.hibr.
 fn dt_fileop(op, dst, ...rest) {
 	dt_rtsend tell dt_fileop "$op" "$dst" "${rest[@]}"

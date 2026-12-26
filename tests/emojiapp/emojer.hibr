@@ -1,0 +1,20 @@
+#!/usr/bin/env hibr
+# emojer -- asks for an emoji at a cell of its window and shows what it was
+# told: for tests/927-emoji.t.
+app emojer "Emojer" 0.1
+
+fn emojer_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 2 "asked: ${EMOJER["n"]-0}  told: ${EMOJER["got"]-nothing}"
+	console put -p "w$id" 3 2 "[top]"
+	console put -p "w$id" $((h - 2)) 2 "[low]"
+}
+
+fn emojer_click(int id, int r, int c, btn) {
+	EMOJER["n"]=$((${EMOJER["n"]-0} + 1))
+	dt_emoji "$id" "$r" "$c" emojer_took
+}
+
+fn emojer_took(int id, ch) { EMOJER["got"]+="$ch "; }
+
+declare -gA EMOJER
+command -v dt_app > /dev/null && dt_app emojer "Emojer" 22 50
