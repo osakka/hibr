@@ -293,6 +293,7 @@ fn sh_run(what, a = "", b = "", c = "") {
 		# With something installed, all of it is there as after an
 		# install: its panes, its bar items, its libraries.
 		if [ -d "$H/data/hibr" ]; then
+			[ "$what" = pane ] || load="CP_PANEDIRS+=(\"$d/control-panel\"); $load"
 			load="dt_apps; $load; dt_menubar; command -v cp_panes > /dev/null && cp_panes; cs_modules"
 			[ "$what" = pane ] || [[ $f != "$H"/* ]] || load=${load/"dt_regload \"$f\"; "/}
 		fi

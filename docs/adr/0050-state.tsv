@@ -1,11 +1,11 @@
 # name	read in	written in	declared in	class -- tools/appstate.py --write (the parser's inventory, inspect vars)
 GL	116	0	wm/glyphs.hibr	local
-DT_FACE	105	0	wm/settings.hibr	shared
-DT_INK	99	0	wm/settings.hibr	shared
+DT_FACE	106	0	wm/settings.hibr	shared
+DT_INK	100	0	wm/settings.hibr	shared
 CP	4	85	widgets/rows.hibr	local
-DT_DIM	79	0	wm/settings.hibr	shared
-DT_ACTIVE	73	0	wm/settings.hibr	shared
-DT_SELINK	61	0	wm/settings.hibr	shared
+DT_DIM	80	0	wm/settings.hibr	shared
+DT_ACTIVE	74	0	wm/settings.hibr	shared
+DT_SELINK	62	0	wm/settings.hibr	shared
 DT_FOCUS	58	0	wm/state.hibr	shared
 DT_SCROLLWHEEL	43	0	widgets/scrollbar.hibr	shared
 DT_DLGC	38	0	wm/winfacts.hibr	local
@@ -13,9 +13,9 @@ DT_DLGH	38	0	wm/winfacts.hibr	local
 DT_DLGR	38	0	wm/winfacts.hibr	local
 DT_DLGW	38	0	wm/winfacts.hibr	local
 DT_ROWS	36	0	wm/bar.hibr	shared
-DTJ	22	12	wm/jobs.hibr	local
+DTJ	23	12	wm/jobs.hibr	local
+DT_BAD	34	0	wm/settings.hibr	shared
 DT_WELL	34	0	wm/settings.hibr	shared
-DT_BAD	33	0	wm/settings.hibr	shared
 DT_T	16	16	wm/lang.hibr	local
 DT_WARN	32	0	wm/settings.hibr	shared
 DT	29	0	wm/settings.hibr	shared
@@ -168,6 +168,7 @@ DT_DAVSAVE	2	0	wm/remote.hibr	shared
 DT_DAVTIMEOUT	2	0	wm/servers.hibr	shared
 DT_DBLACTION	2	0	wm/settings.hibr	shared
 DT_DIGITS	2	0	wm/lang.hibr	shared
+DT_DIMFILM	2	0	wm/settings.hibr	shared
 DT_DIMWIN	2	0	wm/settings.hibr	shared
 DT_DISKS	2	0	wm/icons.hibr	shared
 DT_DISPNAMES	2	0	wm/state.hibr	shared
@@ -340,7 +341,6 @@ DTW_C	1	0	wm/winfacts.hibr	local
 DTW_H	1	0	wm/winfacts.hibr	local
 DTW_R	1	0	wm/winfacts.hibr	local
 DTW_W	1	0	wm/winfacts.hibr	local
-DT_DIMFILM	1	0	wm/settings.hibr	shared
 DT_FITLINES	1	0	widgets/textfit.hibr	local
 DT_IMEAT	1	0	wm/ime.hibr	local
 DT_KEYBASE	1	0	wm/loop.hibr	call

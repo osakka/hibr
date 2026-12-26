@@ -530,6 +530,24 @@ once, and nothing when it is put away; the app draws nothing and keeps
 nothing. A window with a `_paste` of its own, or a text field, needs no call:
 Edit > Emoji pastes the one chosen there.
 
+A window of more than one part is laid out on grounds, not in one colour
+(0.99.631). Each is a colour like `DT_FACE`, read when drawing, and follows the
+scheme the person chooses:
+
+| | for |
+|---|---|
+| `DT_PANE` | a list or a side column beside the main part |
+| `DT_CARD` | a block of somebody's text, a field to write in |
+| `DT_MINE` | a block of the person's own text |
+| `DT_SOFT` | the grey for a time or a second line, on the face, a pane or a card |
+
+`DT_INK` can be read on all of them, in every scheme that comes with hibr;
+`DT_SOFT` not on `DT_MINE`, where everything is ink, and `DT_DIM` not on a card.
+The steps between them are small on purpose: they part areas and carry no
+meaning, so what is chosen or has the keys shows it another way as well. Mix no
+colour in an app: a scheme may name its own (`pane`, `card`, `mine`, `soft` in its
+JSON), and what it leaves out `wm/grounds.hibr` works out by one rule for all.
+
 ## Menus for an app
 
 An app declares them by providing `<app>_menus`, which calls `dt_menu`,

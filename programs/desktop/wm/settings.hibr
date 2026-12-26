@@ -228,6 +228,13 @@ DT_KNOB="${DT_KNOB-}"
 DT_BUTTONFACE="${DT_BUTTONFACE-}"
 DT_BUTTONLIGHT="${DT_BUTTONLIGHT-}"
 DT_BUTTONDARK="${DT_BUTTONDARK-}"
+# A scheme's own pane, card, own text's block and grey; empty, the default, is
+# worked out from its face, ink and accent (wm/grounds.hibr), which is what a
+# window draws in: DT_PANE, DT_CARD, DT_MINE and DT_SOFT.
+DT_PANEOWN="${DT_PANEOWN-}"
+DT_CARDOWN="${DT_CARDOWN-}"
+DT_MINEOWN="${DT_MINEOWN-}"
+DT_SOFTOWN="${DT_SOFTOWN-}"
 DT_GLYPH="${DT_GLYPH-·}"
 # A colour is the screen; ink and face are also what the console darkens a
 # default-coloured cell toward (dt_darkdef).
@@ -668,6 +675,7 @@ declare -gA DT_CONFJ DT_CONFOUT
 DT_KEEP=(DT_WALL DT_DOT DT_BAR DT_ACTIVE DT_IDLE DT_FACE DT_INK DT_GLYPH
 	DT_DIM DT_SELINK DT_GOOD DT_WARN DT_BAD DT_INFO DT_WELL DT_HOT DT_TITLE DT_TITLEINK DT_HIGHLIGHT DT_SHADOWINK
 	DT_LCD DT_LCDINK DT_TRACK DT_TRACKFILL DT_KNOB DT_BUTTONFACE DT_BUTTONLIGHT DT_BUTTONDARK
+	DT_PANEOWN DT_CARDOWN DT_MINEOWN DT_SOFTOWN
 	DT_WALLIMG DT_WALLMODE
 	DT_ICONS DT_DISKS DT_ICONBG DT_CURSOR DT_CURSOR_BLINK DT_SHADOW
 	DT_MSHADOW DT_BARSHADOW DT_DBLACTION DT_SHADOW_PCT CS_SIDE CS_YREL
@@ -776,6 +784,7 @@ dt_load() {
 	dt_keydups
 	dt_derive
 	dt_iconsagain
+	dt_grounds
 	return 0
 }
 

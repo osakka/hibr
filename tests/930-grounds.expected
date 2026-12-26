@@ -1,0 +1,36 @@
+0
+amber: #1b1100 #291b00 #5c4710 #b77e00
+black: #141414 #1f1f1f #2e3b56 #8b8b8b
+chalk: #f2f2f2 #e3e3e3 #adadad #616161
+charcoal: #27272a #323235 #555559 #9b9ba0
+dracula: #2c2d36 #393a42 #53466e #a6a7a7
+ember: #251b16 #312721 #604324 #a09183
+forest: #172922 #23352e #2a593f #8ea097
+hazard: #f3ca01 #e4be01 #b29404 #5a4d09
+meadow: #e0ddcd #d2cfc0 #a4bdd9 #55544e
+midnight: #19212a #252d35 #2b4a62 #8f99a3
+navy: #21232d #2d303a #3e5366 #9599a2
+neon: #130f32 #151c3d #5e1060 #2497a5
+paper: #ebe9e2 #dfddd8 #b4c7d7 #59606c
+pewter-dark: #3b3b41 #44444a #505074 #b3b3b9
+pewter: #e2e2e2 #d4d4d4 #babae2 #5a5a5a
+phosphor: #031b04 #062907 #215c22 #20a420
+a scheme's own card: #ffffff, the rest worked out: #19212a #2b4a62
+a face with no colour of its own: #2d3748 #2d3748 #2d3748
+== install DIR/grounder.hibr
+installed apps/grounder.hibr
+== run grounder 50 130
+== row grounds
+grounds #19212a #252d35 #2b4a62 #8f99a3
+== click 1 4
+== wait Control Panel
+== click Control Panel
+== wait ◐ Appearance
+== click ◐ Appearance
+== wait Tree Style
+== click midnight
+== wait neon
+== click paper
+== wait #dfddd8
+== row grounds
+grounds #ebe9e2 #dfddd8 #b4c7d7 #59606c

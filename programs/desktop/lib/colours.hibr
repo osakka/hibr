@@ -13,7 +13,8 @@
 # more that are empty when left out, which means worked out from the rest
 # (CP_COOPT: the title bar, a bevel's highlight, a shadow's colour, the hot
 # fill, a slider's and a fader's track, filled part and knob, and an icon
-# button's face, light edge and dark edge, Gitea #604) -- and shadow,
+# button's face, light edge and dark edge, Gitea #604; a pane, a card, one's own
+# text's block and the grey read on them, wm/grounds.hibr) -- and shadow,
 # console darken's own pct, how much of a colour survives once it is
 # darkened. JSON and not a
 # script, because it is only data and is the thing people pass around: a
@@ -37,7 +38,7 @@ CP_CODEF["bad"]="#f56565"; CP_CODEF["info"]="#4fd1c5"
 CP_CODEF["well"]="#2d3748"
 CP_CODEF["lcd"]="#05080c"; CP_CODEF["lcdink"]="#7fd4ff"
 CP_COOPT=(titlebar titleink highlight shadowink hot track trackfill knob
-	buttonface buttonlight buttondark)
+	buttonface buttonlight buttondark pane card mine soft)
 # The setting each key of a scheme is, for a role the settings file has
 # never held (cp_rolefill); cp_colours, which applies a scheme, names each
 # itself, since a pane may set only what it names (ADR 0050).
@@ -49,7 +50,8 @@ declare -gA CP_COVAR=([wall]=DT_WALL [dot]=DT_DOT [bar]=DT_BAR
 	[highlight]=DT_HIGHLIGHT [shadowink]=DT_SHADOWINK [hot]=DT_HOT
 	[track]=DT_TRACK [trackfill]=DT_TRACKFILL [knob]=DT_KNOB
 	[buttonface]=DT_BUTTONFACE [buttonlight]=DT_BUTTONLIGHT
-	[buttondark]=DT_BUTTONDARK)
+	[buttondark]=DT_BUTTONDARK [pane]=DT_PANEOWN [card]=DT_CARDOWN
+	[mine]=DT_MINEOWN [soft]=DT_SOFTOWN)
 
 
 # The desktop's scan list for schemes. A scheme's shadow: 55 is soft on a
