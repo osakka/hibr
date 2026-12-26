@@ -324,3 +324,4 @@ for app in APPS:
     for d in desks.values():
         d.close()
 report(sum(6 + len(a["steps"]) for a in APPS) + 1)
+# reads: programs/desktop/themes

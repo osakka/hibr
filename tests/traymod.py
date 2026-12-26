@@ -837,3 +837,4 @@ check("a desktop that had the keyboard and the tray from the package is told onc
       first and not again, (first, again))
 check("and a new desktop is told nothing", not fresh, fresh)
 report(50)
+# reads: tools/tccld tests/imestand.c programs/desktop/control-panel

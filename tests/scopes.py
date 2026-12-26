@@ -402,3 +402,5 @@ print("%d installable files in %s, %d of them platform%s"
          "; broken alone: " + " ".join(broken) if broken else ""))
 shutil.rmtree(D, True)
 report(len(ENTRIES) + 11)
+# reads: programs mods
+# reads: packaging

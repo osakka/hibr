@@ -7287,3 +7287,5 @@ os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
 report(858)
+# reads: programs/desktop/control-panel programs/desktop/control-strip programs/desktop/lang mods/pdf programs/desktop/examples tools/tccld tests/imestand.c tests/locfake
+# reads: mods/prompt

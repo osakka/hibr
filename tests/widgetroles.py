@@ -270,3 +270,4 @@ check("the Slider Style chosen is kept: the next session draws groove",
 gone(conf)
 os.unlink(APP)
 report(21)
+# reads: programs/desktop/themes

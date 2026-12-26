@@ -243,3 +243,4 @@ for p in (ph, ph2):
     p.wait()
 shutil.rmtree(D, True)
 report(16)
+# reads: tests/frames.py tests/frameserve.py

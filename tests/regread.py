@@ -415,3 +415,5 @@ check("a kept setting's default is read from every form hostaudit takes as one, 
       "and nothing that would run", len(got) == len(DEFLINES) and not bad, (bad, got, p.stderr[-400:]))
 shutil.rmtree(os.path.dirname(FIXTURE), ignore_errors=True)
 report(11)
+# reads: programs
+# reads: tests/inspectlib.py

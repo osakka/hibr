@@ -72,3 +72,4 @@ for i, w in enumerate(want):
 check("BidiCharacterTest: every case's paragraph level, levels and order (%d cases)" % len(want),
       not bad, "%d differ, first: %s" % (len(bad), bad[:3]))
 report(2)
+# reads: tests/uni

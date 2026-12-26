@@ -314,3 +314,4 @@ finally:
     srv.wait()
 
 report(26)
+# reads: programs/desktop/lang/xy.json

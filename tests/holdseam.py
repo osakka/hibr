@@ -541,3 +541,4 @@ subprocess.run([screen.HIBR, "-c", load("hold") + "hold kill %s" % gnm],
                env=dict(os.environ, **genv), capture_output=True)
 shutil.rmtree(D, True)
 report(21)
+# reads: tests/frames.py tests/frameserve.py

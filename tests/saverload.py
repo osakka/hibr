@@ -144,3 +144,4 @@ shutil.rmtree(CONF, True)
 shutil.rmtree(PAMDIR, True)
 os.unlink(path)
 report(7)
+# reads: programs/desktop/savers

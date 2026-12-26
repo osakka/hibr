@@ -370,3 +370,4 @@ check("no shell error in any session", not _sc.ERRS,
       "\n".join(dict.fromkeys(_sc.ERRS)))
 
 report(None)
+# reads: programs/desktop/apps/Internet/mail.hibr programs/desktop/apps/Accessories/stickies.hibr programs/desktop/control-panel programs/desktop/apps

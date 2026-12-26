@@ -1080,3 +1080,4 @@ for f in (FK, t.mark, SAID + ".pend"):
     if os.path.exists(f):
         os.unlink(f)
 report(57)
+# reads: programs/desktop/lang/ar.json

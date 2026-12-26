@@ -227,3 +227,4 @@ with tempfile.TemporaryDirectory() as d:
     check('DT_CLIP write assign in fx_draw [syntax]' in plain.stdout and 'vars (ok)' in plain.stdout,
           'plain rendering names the access and form')
 print(f'{checks} checks; inspect vars passed')
+# reads: tests/inspect_vars.hibr

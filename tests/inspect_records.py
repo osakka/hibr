@@ -104,3 +104,4 @@ with tempfile.TemporaryDirectory() as d:
     assert 'resolution: "unresolved"' in plain.stdout
     assert 'binding: "top"' in plain.stdout and 'partial: false' in plain.stdout
 print('external reference candidates and lossless plain rendering passed')
+# reads: programs/desktop/conventions.json tools/tccld tests/inspect_state.c

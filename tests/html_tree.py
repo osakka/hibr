@@ -98,3 +98,4 @@ def main():
 
 
 sys.exit(main())
+# reads: tests/html

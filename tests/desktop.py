@@ -11328,3 +11328,5 @@ check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
 report(1179)
+# reads: programs/desktop/apps/Internet/mail.hibr programs/desktop/apps/Accessories/stickies.hibr programs/desktop/themes programs/desktop/lang programs/desktop/colours programs/desktop/control-panel programs/desktop/control-strip programs/desktop/savers programs/desktop/apps/Accessories/camera.hibr tests/locfake
+# reads: programs/desktop/examples tools/tccld tests/imestand.c tests/frameserve.py

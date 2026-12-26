@@ -140,7 +140,10 @@ fn ch_read(f, test = "") {
 	x=$(< "$f") 2> /dev/null || return 0
 	# A harness is no test: what it names, it names for whichever test asks,
 	# which then names it too. Only what it imports is its own.
-	[[ $f != *.py || $x == *$'\n'"report("* || $x == *"appslice.run("* ]] || test=
+	case $f in
+	tests/apps.py | tests/desktop.py) ;;
+	*.py) l=${f##*/}; [ -n "${SUITE["${l%.py}"]-}" ] || test= ;;
+	esac
 	# Comments name files to people, not to the program -- but for the lines
 	# of a header that say what the file brings, needs and reads.
 	case $f in
@@ -214,6 +217,7 @@ fn ch_read(f, test = "") {
 		*.py)
 			# A stand-in server is named by its file alone; a suite a
 			# word of help names is not run by this one.
+			[[ $f != *.py ]] || w=${w##*/}
 			if [ -n "${FILE["$w"]-}" ] && [[ $f != *.py ]]; then ch_dep "$f" "$w"
 			elif [ -n "$test" ] && [ -n "${FILE["${f%/*}/$w"]-}" ] && [ -z "${SUITE["${w%.py}"]-}" ]; then ch_dep "$f" "${f%/*}/$w"
 			fi
@@ -233,6 +237,12 @@ fn ch_read(f, test = "") {
 				w=${w#*/}
 			done
 			;;
+		*.*)
+			# Data a test names by its file alone.
+			[ -n "$test" ] && [ -n "${TAIL["$w"]-}" ] || continue
+			IFS=$'\t' read -ra T <<< "${TAIL["$w"]#$'\t'}"
+			for t in "${T[@]}"; do [[ $t == tests/* ]] && ch_dep "$f" "$t"; done
+			;;
 		*)
 			[ -n "$test" ] && [ -n "${STEM["$w"]-}" ] || continue
 			IFS=$'\t' read -ra T <<< "${STEM["$w"]#$'\t'}"
@@ -250,7 +260,9 @@ fn ch_folders(f) {
 		[[ $l == "# reads:"* ]] || continue
 		read -ra W <<< "${l#"# reads:"}"
 		for w in "${W[@]}"; do
+			[ -z "${FILE["$w"]-}" ] || { ch_dep "$f" "$w"; continue; }
 			for t in "${ALL[@]}"; do [[ $t == "${w%/}"/* ]] && ch_dep "$f" "$t"; done
+			[[ $w == mods/* ]] && [ -n "${MODOF["${w#mods/}"]-}" ] && ch_dep "$f" "${MODOF["${w#mods/}"]}"
 			[ "$w" != mods ] || for t in "${!MODOF[@]}"; do ch_dep "$f" "build/mods/$t.so"; done
 		done
 	done < "$f"
