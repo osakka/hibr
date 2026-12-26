@@ -1,0 +1,60 @@
+#!/usr/bin/env hibr
+#
+# styled -- a line of text with a style letter for every character, as `html
+# lines` (mods/html) lays a message out, drawn on whatever ground it stands on.
+#
+#   dt_putstyled ID ROW COL TEXT STYLES [GROUND]
+#
+# GROUND is the colour of the block the line is part of, DT_FACE unless said:
+# DT_PANE, DT_CARD or DT_MINE (wm/grounds.hibr). The pens are chosen for it, so
+# that each can be read there: on DT_MINE every letter is ink, told apart by weight
+# and line alone, since neither the grey nor the accent can be read on it in
+# every scheme. The letters are html lines' own:
+#
+#   p plain  b 1-6 bold, a heading  i italic  B both  u underlined  s struck, small
+#   l a link  c code  q quoted  m a bullet or a bar  h a rule  g left out
+#
+# Where a run lands is measured in columns, not in characters: a glyph two
+# columns wide takes one character. It ends in the pen of the last run.
+# interface: shared
+
+strict
+
+fn dt_putstyled(int id, int row, int col, text, styles, ground = "") {
+	local i=0 n=${#text} j st run at=0 cols wide= bg=${ground:-$DT_FACE}
+	local grey=${DT_SOFT:-$DT_DIM} link=$DT_ACTIVE code=$DT_INFO
+
+	if [ -n "$DT_MINE" ] && [ "$bg" = "$DT_MINE" ]; then
+		grey=$DT_INK link=$DT_INK code=$DT_INK
+	fi
+	cols := str width "$text"
+	[ "$cols" = "$n" ] || wide=1
+	while [ "$i" -lt "$n" ]; do
+		st=${styles:$i:1}
+		run=${styles:$i}
+		run=${run%%[!"$st"]*}
+		j=$((i + ${#run}))
+		# Letters gone short, or none at all: the rest is plain.
+		[ -n "$st" ] || j=$n
+		run=${text:$i:$((j - i))}
+		case $st in
+		b | [1-6]) console pen "$DT_INK" "$bg" bold ;;
+		B) console pen "$DT_INK" "$bg" bold italic ;;
+		i) console pen "$DT_INK" "$bg" italic ;;
+		u) console pen "$DT_INK" "$bg" underline ;;
+		l) console pen "$link" "$bg" underline ;;
+		c) console pen "$code" "$bg" ;;
+		s | q | m | h | g) console pen "$grey" "$bg" ;;
+		*) console pen "$DT_INK" "$bg" ;;
+		esac
+		console put -p "w$id" "$row" $((col + at)) "$run"
+		if [ -n "$wide" ]; then
+			cols := str width "$run"
+			at=$((at + cols))
+		else
+			at=$j
+		fi
+		i=$j
+	done
+	return 0
+}

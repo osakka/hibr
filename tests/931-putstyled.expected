@@ -1,0 +1,60 @@
+0
+== install DIR/styler.hibr
+installed apps/styler.hibr
+== run styler 20 70
+== row Hi
+Hi 🎂 bold it x=1 link old
+== colours 4
+1	#63b3ed	#101820	-	│
+2	#cbd5e0	#101820	-	 Hi 🎂 
+9	#cbd5e0	#101820	b	bold
+13	#cbd5e0	#101820	-	 
+14	#cbd5e0	#101820	i	it
+16	#cbd5e0	#101820	-	 
+17	#4fd1c5	#101820	-	x=1
+20	#cbd5e0	#101820	-	 
+21	#63b3ed	#101820	u	link
+25	#cbd5e0	#101820	-	 
+26	#8f99a3	#101820	-	old
+29	#cbd5e0	#101820	-	                               
+60	#63b3ed	#101820	-	│
+61	#0c1c29	#070f17	d	·
+62	#cbd5e0	#0d1b2a	-	Home
+66	#16324a	#0d1b2a	-	·····
+== colours 5
+1	#63b3ed	#101820	-	│
+2	#cbd5e0	#101820	-	 
+3	#cbd5e0	#252d35	-	Hi 🎂 
+9	#cbd5e0	#252d35	b	bold
+13	#cbd5e0	#252d35	-	 
+14	#cbd5e0	#252d35	i	it
+16	#cbd5e0	#252d35	-	 
+17	#4fd1c5	#252d35	-	x=1
+20	#cbd5e0	#252d35	-	 
+21	#63b3ed	#252d35	u	link
+25	#cbd5e0	#252d35	-	 
+26	#8f99a3	#252d35	-	old
+29	#cbd5e0	#101820	-	                               
+60	#63b3ed	#101820	-	│
+61	#0c1c29	#070f17	d	·
+62	#16324a	#0d1b2a	-	·········
+== colours 6
+1	#63b3ed	#101820	-	│
+2	#cbd5e0	#101820	-	 
+3	#cbd5e0	#2b4a62	-	Hi 🎂 
+9	#cbd5e0	#2b4a62	b	bold
+13	#cbd5e0	#2b4a62	-	 
+14	#cbd5e0	#2b4a62	i	it
+16	#cbd5e0	#2b4a62	-	 x=1 
+21	#cbd5e0	#2b4a62	u	link
+25	#cbd5e0	#2b4a62	-	 old
+29	#cbd5e0	#101820	-	                               
+60	#63b3ed	#101820	-	│
+61	#0c1c29	#070f17	d	·
+62	#16324a	#0d1b2a	-	·
+63	#63b3ed	#0d1b2a	b	▥
+64	#16324a	#0d1b2a	-	 ······
+== row no letters
+no letters at all
+== row short of
+short of letters

@@ -247,6 +247,7 @@ local	dt_kblabel	wm/keymatch.hibr	2	2	asked	-	dt_kblabel(int n)	-	-
 local	dt_pwglyph	wm/powerlist.hibr	2	2	asked	-	dt_pwglyph(int? pct = "")	-	-
 local	dt_subtext	wm/menubuild.hibr	2	2	told	-	dt_subtext(text)	-	-
 local	dt_notehist_what	wm/namefacts.hibr	2	2	asked	-	dt_notehist_what(int hid)	-	-
+local	dt_putstyled	widgets/styled.hibr	2	1	told	-	dt_putstyled(int id, int row, int col, text, styles, ground = "")	0.99.631	-
 local	dt_pastefold	widgets/text.hibr	1	1	told	-	dt_pastefold(t, mode = "")	-	-
 local	dt_lcd	wm/glyphs.hibr	1	1	asked	-	dt_lcd(text)	-	-
 local	dt_fader	widgets/slider.hibr	1	1	told	-	dt_fader(int id, int r, int c, int h, int value, int min, int max, tag)	0.99.556	-

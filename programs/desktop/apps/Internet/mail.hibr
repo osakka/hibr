@@ -21,7 +21,7 @@
 
 strict
 
-app mail "Email, offline, labels and conversations as Gmail has them" 2.5.9
+app mail "Email, offline, labels and conversations as Gmail has them" 2.5.10
 # part: control-panel/mailset.hibr
 # modules: db email html img
 
@@ -1148,7 +1148,7 @@ fn ml_drawread(int id, int h, int w, int x0) {
 			;;
 		rsvp) ml_drawrsvp "$id" "$r" $((x0 + 4)) "$i" ;;
 		body)
-			ml_drawline "$id" "$r" $((x0 + 2)) "$t" "${MLR[$id][$i]["s"]}"
+			dt_putstyled "$id" "$r" $((x0 + 2)) "$t" "${MLR[$id][$i]["s"]}"
 			if [ -n "${MLR[$id][$i]["a"]}" ]; then
 				IFS=$'\n' read -d '' -ra a <<< "${MLR[$id][$i]["a"]}"
 				for l in "${a[@]}"; do
@@ -1215,7 +1215,7 @@ fn ml_drawreadm(int id, int h, int w, int x0, int top, int n) {
 			;;
 		rsvp) ml_drawrsvp "$id" "$r" $((x0 + 4)) "$i" ;;
 		body)
-			ml_drawline "$id" "$r" $((x0 + 2)) "$t" "${MLR[$id][$i]["s"]}"
+			dt_putstyled "$id" "$r" $((x0 + 2)) "$t" "${MLR[$id][$i]["s"]}"
 			if [ -n "${MLR[$id][$i]["a"]}" ]; then
 				IFS=$'\n' read -d '' -ra links <<< "${MLR[$id][$i]["a"]}"
 				for l in "${links[@]}"; do
@@ -1261,32 +1261,6 @@ fn ml_rsvp(int id, int i, act) {
 	dt_offers cv_act || return 0
 	dt_instcall cv_act "$acct" "${MLR[$id][$i]["ics"]}" "$act" "${MLME["$acct"]}" || return 0
 	ml_read "$id"
-}
-
-# One body line in its styles: runs of one style letter each put with
-# their pen.
-fn ml_drawline(int id, int r, int c, t, s) {
-	local i=0 n=${#t} j st run
-
-	while [ "$i" -lt "$n" ]; do
-		st=${s:$i:1}
-		j=$i
-		while [ "$j" -lt "$n" ] && [ "${s:$j:1}" = "$st" ]; do j=$((j + 1)); done
-		run=${t:$i:$((j - i))}
-		case $st in
-		b | 1 | 2 | 3 | 4 | 5 | 6) console pen "$DT_INK" "$DT_FACE" bold ;;
-		B) console pen "$DT_INK" "$DT_FACE" bold italic ;;
-		i) console pen "$DT_INK" "$DT_FACE" italic ;;
-		u) console pen "$DT_INK" "$DT_FACE" underline ;;
-		s) console pen "$DT_DIM" "$DT_FACE" ;;
-		l) console pen "$DT_ACTIVE" "$DT_FACE" underline ;;
-		c) console pen "$DT_INFO" "$DT_FACE" ;;
-		q | m | h | g) console pen "$DT_DIM" "$DT_FACE" ;;
-		*) console pen "$DT_INK" "$DT_FACE" ;;
-		esac
-		console put -p "w$id" "$r" $((c + i)) "$run"
-		i=$j
-	done
 }
 
 # Open the selected conversation, or the one at a list position.
