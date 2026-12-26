@@ -450,7 +450,7 @@ int m_term(sh *s, int ac, char **av)
 
 	if (ac < 2) {
 		lg(HIBR_LERR, "usage: term open|new|poll|draw|key|write|feed|size|"
-			      "alive|status|fd|pid|save|adopt|title|clip|bell|note|cursor|row|cells|"
+			      "alive|status|fd|pid|save|adopt|idle|title|clip|bell|note|cursor|row|cells|"
 			      "scroll|mouse|"
 			      "focus|colors|screen|select|copy|close ...");
 		return 2;
@@ -686,7 +686,7 @@ int m_term(sh *s, int ac, char **av)
 		if (r && m->bpaste && !strncmp(av[3], "paste ", 6))
 			s_cat(&o, "\033[201~");
 		if (r && tm_pty) {
-			tm_pty->write(m->pty, o.p, o.n);
+			tm_send(m, o.p, o.n);
 			m->view = 0;
 		}
 		s_free(&o);
@@ -698,7 +698,7 @@ int m_term(sh *s, int ac, char **av)
 			return 2;
 		}
 		for (i = 3; i < ac; i++)
-			tm_pty->write(m->pty, av[i], strlen(av[i]));
+			tm_send(m, av[i], strlen(av[i]));
 		m->view = 0;
 		return HIBR_OK;
 	}
@@ -762,6 +762,8 @@ int m_term(sh *s, int ac, char **av)
 		s_free(&o);
 		return HIBR_OK;
 	}
+	if (!strcmp(sub, "idle"))
+		return !m->said ? 2 : m->took >= m->sent ? HIBR_OK : HIBR_FAIL;
 	if (!strcmp(sub, "title")) {
 		tm_ret(s, m->title.p ? m->title.p : "");
 		return HIBR_OK;
@@ -909,7 +911,7 @@ int m_term(sh *s, int ac, char **av)
 			     ac > at + 3 ? atoi(av[at + 2]) : -1,
 			     ac > at + 3 ? atoi(av[at + 3]) : -1, &o);
 		if (r && o.n && tm_pty) {
-			tm_pty->write(m->pty, o.p, o.n);
+			tm_send(m, o.p, o.n);
 			m->view = 0;
 		}
 		s_free(&o);
@@ -983,7 +985,7 @@ int m_term(sh *s, int ac, char **av)
 			return 2;
 		}
 		if (m->focus && tm_pty && m->pty)
-			tm_pty->write(m->pty, atoi(av[3]) ? "\033[I" : "\033[O", 3);
+			tm_send(m, atoi(av[3]) ? "\033[I" : "\033[O", 3);
 		return HIBR_OK;
 	}
 	if (!strcmp(sub, "colors")) {

@@ -44,14 +44,14 @@ Apply ▄ Close ▄
 4 of 4
 == click sub/
 == wait Select an image
-== wait wall.png
-== click sub/
+== click wall.png
+== gone Select an image
+== double sub/
 == wait deep.png
 == gone wall.png
 == click many/
 == key enter down down
-== row of 1001
-3 of 1001
+== wait 3 of 1001
 == wheel down d1/
 == gone ../
 == wheel up d10/

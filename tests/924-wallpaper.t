@@ -44,14 +44,15 @@ row 4 of
 # in; back goes up
 click sub/
 wait Select an image
-wait wall.png
-click sub/
+click wall.png
+gone Select an image
+double sub/
 wait deep.png
 gone wall.png
 # 7,000 entries, and keys pressed while they are read are kept
 click many/
 key enter down down
-row of 1001
+wait 3 of 1001
 wheel down d1/
 gone ../
 wheel up d10/

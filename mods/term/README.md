@@ -45,6 +45,8 @@ same underlying grid, not the interface itself.
                                  # cw ch, a cell in pixels, tell it that too
     term alive t                 # status 0 while the program runs
     term status t                # its exit status once it has ended
+    term idle  t                 # for a desktop under test (HIBR_TESTIDLE): status 0 once all
+                                 # input sent is read and drawn, 1 until then, 2 for any other
     term title t                 # what it last called itself with OSC 0 or 2
     term clip t                  # text it last put on the clipboard (OSC 52), once
     term bell t                  # status 0 if it rang the bell since last asked

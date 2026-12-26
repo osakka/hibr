@@ -137,6 +137,8 @@ struct tm_t {
 	int pn, pcap, pcur, pdig;
 	int pfx;
 	str in, os, title, clip;
+	unsigned long sent, took;
+	int said;
 	/* The pointer shapes the program asked for (OSC 22, Gitea #373), one to
 	   a line, the last the one in force: a set replaces it, a push adds,
 	   a pop takes one off, an empty set clears them. */
@@ -303,6 +305,7 @@ void tm_apcraw(tm_t *t, str *o);
 void tm_apcend(tm_t *t);
 void tm_imgparams(tm_t *t, str *o);
 void tm_sixelend(tm_t *t);
+void tm_send(tm_t *t, const char *p, size_t n);
 void tm_note(tm_t *t, const char *title, size_t tn, const char *body);
 unsigned tm_linkid(tm_t *t, const char *uri);
 int tm_api_clip(int id, str *out);

@@ -26,6 +26,7 @@
 #   type TEXT             the text, as typed
 #   click TEXT            a click in the middle of the first place it is shown
 #   click ROW COL         or on a cell, counted from 1
+#   double TEXT           two clicks there, as fast as one after the other goes
 #   wheel up|down TEXT    one notch of the wheel over that text
 #   wait TEXT             until it is on the screen, ten seconds at most
 #   gone TEXT             until it is not, ten seconds at most
@@ -62,9 +63,22 @@ declare -g SW_LINES=$'\u2502\u2524\u251c'
 # Say that a step failed, and why.
 fn sh_bad(...why) { echo "FAILED: ${why[*]}"; BAD=1; }
 
-# Read what the program draws until nothing has come for a while, eight seconds at most.
+# Read what the program draws until it is done: a desktop says when all that
+# was typed is read and drawn (term idle); of anything else, until nothing has
+# come for a while. Eight seconds at most.
 fn sh_settle() {
-	local g=- n q=0 i
+	local g=- n q=0 i st=0
+	term idle "$T" || st=$?
+	if [ "$st" != 2 ]; then
+		for ((i = 0; i < 400; i++)); do
+			[ "$st" != 0 ] || return 0
+			term poll "$T" 20
+			term alive "$T" || return 0
+			st=0
+			term idle "$T" || st=$?
+		done
+		return 0
+	fi
 	for ((i = 0; i < 80; i++)); do
 		term poll "$T" 100
 		n := term gen "$T"
@@ -309,13 +323,17 @@ fn sh_step(line) {
 	run) [ -n "${a[0]-}" ] && sh_run "${a[@]}" || sh_bad "run wants an app, a pane or a file" ;;
 	key) sh_on && { for i in "${a[@]}"; do term key "$T" "$i" || sh_bad "no key called $i"; done; sh_settle; } ;;
 	type) sh_on && { term write "$T" "$rest"; sh_settle; } ;;
-	click)
+	click | double)
 		sh_on || return 0
 		if [[ $rest =~ ^[0-9]+\ [0-9]+$ ]]; then ROW=${a[0]} COL=${a[1]}
 		elif sh_find "$rest"; then r := str width "$rest"; COL=$((COL + r / 2))
 		else sh_bad "not on the screen: $rest"; return 0; fi
 		term mouse "$T" press left "$((ROW - 1))" "$((COL - 1))"
 		term mouse "$T" release left "$((ROW - 1))" "$((COL - 1))"
+		if [ "$w" = double ]; then
+			term mouse "$T" press left "$((ROW - 1))" "$((COL - 1))"
+			term mouse "$T" release left "$((ROW - 1))" "$((COL - 1))"
+		fi
 		sh_settle
 		;;
 	wheel)

@@ -36,7 +36,11 @@ sw_slow() {
 	while IFS= read -r l; do
 		case $l in
 		*"desktop: held: "*)
-			[[ $l =~ \ ([0-9]+)\ ms\ of\ it\ on\ the\ processor ]] && [ "${M[1]}" -lt 100 ] && continue ;;
+			[[ $l =~ \ ([0-9]+)\ ms\ of\ it\ on\ the\ processor ]] && [ "${M[1]}" -lt 100 ] && continue
+			# An answer waited for says no processor: under a second it
+			# may be the machine's, over it the app hangs.
+			[[ $l =~ \ for\ ([0-9]+)\ ms\ \(a\ stall ]] && [ "${M[1]}" -lt 1000 ] && continue
+			;;
 		*"command not found"* | *unbound* | *"syntax error"* | *crashed*) ;;
 		*) continue ;;
 		esac

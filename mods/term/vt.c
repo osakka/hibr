@@ -787,6 +787,26 @@ void tm_dcsend(tm_t *t)
 	}
 }
 
+/* Send the program what a person types, counted, so it can be known when all of
+   it was read; the answers to its own questions (tm_reply) are none of that. */
+void tm_send(tm_t *t, const char *p, size_t n)
+{
+	tm_pty->write(t->pty, p, n);
+	t->sent += n;
+}
+
+/* What a desktop under test says of itself (wm/session.hibr's DT_TESTIDLE):
+   that it is one, and each time it waits for input with all of it drawn how
+   many bytes of it it has read. */
+void tm_oscidle(tm_t *t, const char *p)
+{
+	if (!strncmp(p, "idle;", 5)) {
+		t->said = 1;
+		t->took = strtoul(p + 5, 0, 10);
+	} else if (!strcmp(p, "client"))
+		t->said = 0;
+}
+
 /* An operating system command is complete: the title, a link (8), a
    notification (9, or 777's notify -- 9 followed by a number and a
    semicolon is ConEmu's progress and the like, passed on but not shown),
@@ -813,6 +833,10 @@ void tm_oscend(tm_t *t)
 			t->title.p[0] = 0;
 		s_cat(&t->title, p);
 		lg(HIBR_LDBG, "terminal %d is called '%s'", t->id, p);
+		return;
+	}
+	if (which == 7777) {
+		tm_oscidle(t, p);
 		return;
 	}
 	if (which == 22) {
