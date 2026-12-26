@@ -76,6 +76,22 @@ def one(name):
     return name, p.returncode == 0, summary, bad, time.time() - t
 
 
+# How a suite says that it, or a check of it, had not what it needs and proved
+# nothing: green, and easily taken for a pass on a machine that lost a package.
+SKIPPED = re.compile(r"every check skipped|^skip(?:ped)?\b[: ]|\(skipped: ", re.M)
+# The suites that may, whatever HIBR_NOSKIP says: their programs are other
+# projects', or the kernel's to give.
+MAYSKIP = {"web", "vault", "contain"}
+
+
+def skipped(name):
+    """How many lines of a suite's log say something was skipped."""
+    try:
+        return len(SKIPPED.findall(open(os.path.join(LOGS, name + ".log")).read()))
+    except OSError:
+        return 0
+
+
 def leftovers():
     """This user's hibr-* entries in /tmp, less the per-user socket folders
     and the suites' own scratch homes, which go when their suite exits."""
@@ -129,6 +145,13 @@ def main():
         ok = False
         print("leftover   FAIL %d new in /tmp: %s" % (len(left), " ".join(left[:8])
                                                    + (" ..." if len(left) > 8 else "")))
+    short = [(n, k) for n, k in ((n, skipped(n)) for n in want) if k]
+    if short:
+        print("skipped    " + ", ".join("%s (%d)" % s for s in short))
+    # HIBR_NOSKIP=1, for a machine that is to have everything: a skip fails.
+    if os.environ.get("HIBR_NOSKIP") and {n for n, _ in short} - MAYSKIP:
+        ok = False
+        print("skipped    FAIL: something this machine should have is missing")
     print("all: %s in %.0fs; logs in %s" % ("ok" if ok else "FAILED",
                                             time.time() - t, LOGS))
     sys.exit(0 if ok else 1)
