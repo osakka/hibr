@@ -296,3 +296,4 @@ for f in (WLOG, WLOG + ".sv"):
         os.unlink(f)
 
 report(46)
+# reads: programs/desktop

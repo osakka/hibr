@@ -4,3 +4,4 @@ python3 tools/catalogue.py --check
 bad=0
 for f in catalogue/**/*.hibr; do "$HIBR" -n "$f" 2> /dev/null || { echo "$f does not parse"; bad=1; }; done
 echo "parse $bad"
+# reads: programs/desktop

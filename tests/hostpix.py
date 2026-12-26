@@ -1091,3 +1091,4 @@ check("outside a held session an app's picture is drawn as cells, and no "
       any(l.startswith(b"r ") for l in recs) and not any(l.startswith(b"p ") for l in recs),
       recs[:8])
 report(53)
+# reads: tests/frames.py

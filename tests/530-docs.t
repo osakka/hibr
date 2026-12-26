@@ -25,3 +25,4 @@ for a in docs/adr/0*.md; do
   grep -qF "($(basename "$a"))" docs/adr/README.md || echo "ADR $n not in the index"
 done
 echo "every decision is indexed"
+# reads: docs examples mods programs catalogue tests CHANGELOG.md CLAUDE.md README.md

@@ -75,3 +75,4 @@ b=$(cd "$d/def" && find . -type f | sort | xargs md5sum)
 	echo "the default plus the extras DIFFERS from SHIP=all"
 
 rm -rf "$d"
+# reads: packaging programs mods tools catalogue docs

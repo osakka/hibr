@@ -1,0 +1,110 @@
+#!/usr/bin/env hibr
+# tests/opened -- what a test really opened, against what tests/choose foresaw.
+#
+#   tests/opened [TEST...]        every tests/*.t, or the tests named
+#
+# Each test runs under strace, in a home of its own. A file of this tree it
+# opened that tests/choose does not count among what the test depends on is
+# printed: a change to that file would not have run the test. The answer is a
+# line `# reads: PATH...` in the file that opens it, or a rule in tests/choose.
+#
+# A process that opened every file of a folder was looking through it, as the
+# desktop reads the first lines of every app and a word nobody knows is looked
+# up in every module; that is no dependence, so its opens there are not
+# counted. One by any other process is. The modules are looked through from the
+# first until one offers the word, so a process that opened the first is one of
+# those.
+strict
+cd "${BASH_SOURCE%/*}/.." || exit 2
+command -v strace > /dev/null || { echo "tests/opened: strace is not installed" >&2; exit 2; }
+ROOT=$PWD
+T=${TMPDIR:-/tmp}/hibr-opened-$$
+mkdir -p "$T" || exit 2
+trap 'rm -rf "$T"' EXIT INT TERM
+declare -gA LOADS INDIR SIZE
+unset HIBR_MODPATH HIBR_MODULES HIBR_HOLD HIBR_SYSDIR
+
+# Run one test and leave a line "PID<tab>FILE" for each open in $T/NAME.op.
+fn op_trace(t) {
+	local n=${t##*/} l pid
+	local -A seen=()
+	local -a cmd=(build/hibr "$t")
+	[[ $t != *.py ]] || cmd=(python3 "$t")
+	mkdir -p "$T/$n.h" "$T/$n.d"
+	HOME="$T/$n.h" XDG_DATA_HOME="$T/$n.d" timeout 900 strace -f -y -qq -e trace=open,openat,execve \
+		-e status=successful -e signal=none -o "$T/$n.tr" "${cmd[@]}" > "$T/$n.out" 2>&1 < /dev/null
+	while IFS= read -r l; do
+		[[ $l == *"<$ROOT/"*">" || $l == *execve* ]] || continue
+		pid=${l%% *}
+		case $l in
+		*execve\(*) l=${l#*execve\(\"} l=${l%%\"*} l=${l#"$ROOT/"} l=${l#./} ;;
+		*) l=${l##*"<$ROOT/"} l=${l%>} ;;
+		esac
+		[[ $l != /* && -z "${seen["$pid $l"]-}" ]] || continue
+		seen["$pid $l"]=1
+		echo "$pid"$'\t'"$l"
+	done < "$T/$n.tr" > "$T/$n.op"
+	rm -rf "$T/$n.tr" "$T/$n.h" "$T/$n.d"
+}
+
+# Every file test t depends on, into NEEDS.
+declare -gA NEEDS
+fn op_needs(t) {
+	local f
+	local -a todo=("$t") W
+	NEEDS=()
+	while [ "${#todo[@]}" -gt 0 ]; do
+		f=${todo[-1]}
+		unset 'todo[-1]'
+		[ -z "${NEEDS["$f"]-}" ] || continue
+		NEEDS["$f"]=1
+		[ -n "${LOADS["$f"]-}" ] || continue
+		IFS=$'\t' read -ra W <<< "${LOADS["$f"]#$'\t'}"
+		todo+=("${W[@]}")
+	done
+}
+
+# Say what test t opened and nobody foresaw; false when there is any.
+fn op_judge(t) {
+	local pid f d
+	local -A count=() miss=() look=()
+	op_needs "$t"
+	while IFS=$'\t' read -r pid f; do
+		[ "$f" != "$FIRST" ] || look["$pid"]=1
+		d=$pid/${f%/*}
+		count["$d"]=$((${count["$d"]-0} + 1))
+	done < "$T/${t##*/}.op"
+	while IFS=$'\t' read -r pid f; do
+		[ -n "${INDIR["$f"]-}" ] || continue
+		case $f in src/* | include/* | Makefile) continue ;; esac
+		[ -z "${NEEDS["$f"]-}" ] || continue
+		d=${f%/*}
+		[ "$d" = build/mods ] && [ -n "${look["$pid"]-}" ] && continue
+		[ "${SIZE["$d"]}" -gt 2 ] && [ "${count["$pid/$d"]}" -ge "${SIZE["$d"]}" ] && continue
+		miss["$f"]=1
+	done < "$T/${t##*/}.op"
+	[ "${#miss[@]}" -gt 0 ] || return 0
+	f=${!miss[*]}
+	echo "$t opened ${#miss[@]} not foreseen: ${f:0:300}"
+	return 1
+}
+
+while IFS=$'\t' read -r a b; do LOADS["$a"]+=$'\t'$b; done < <(build/hibr tests/choose --edges)
+while IFS= read -r f; do
+	[[ $f == */* ]] || continue
+	INDIR["$f"]=1
+	SIZE["${f%/*}"]=$((${SIZE["${f%/*}"]-0} + 1))
+done < <(git ls-files; printf '%s\n' build/mods/*.so)
+FIRST=$(printf '%s\n' build/mods/*.so | head -1)
+[ "$#" -gt 0 ] || set -- tests/*.t
+i=0
+for t in "$@"; do
+	op_trace "$t" &
+	i=$((i + 1))
+	[ "$i" -lt 4 ] || wait -n
+done
+wait
+bad=0
+for t in "$@"; do op_judge "$t" || bad=$((bad + 1)); done
+echo "$# tests, $bad opened something not foreseen"
+[ "$bad" -eq 0 ]

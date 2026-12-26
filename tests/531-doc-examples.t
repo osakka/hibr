@@ -109,3 +109,4 @@ for page in docs/*.md docs/adr/*.md README.md examples/README.md \
   check "$page" 0
 done
 [ "$fails" = 0 ] && echo "every example in the documentation does what it says"
+# reads: mods programs/contacts.hibr programs/desktop/lib

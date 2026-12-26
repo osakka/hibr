@@ -15,6 +15,7 @@ for dt_part in seam rtwire loop names glyphs state winfacts orders namefacts ope
 	jobs keymatch menubuild chrome servers picmode wallfacts prayertimes prayerfacts powerlist vaultfacts ime; do
 	. "$DT_HERE/wm/$dt_part.hibr"
 done
+# reads: programs/desktop/widgets programs/desktop/wm
 for dt_part in "$DT_HERE"/widgets/*.hibr; do
 	. "$dt_part"
 done

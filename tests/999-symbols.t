@@ -22,3 +22,4 @@ for m in ./build/mods/*.so; do
 done
 rm -f /tmp/hibr-syms-$$
 echo "no module defines a symbol the shell already exports"
+# reads: mods

@@ -53,3 +53,4 @@ unset HIBR_SYSDIR
 chmod 775 "$d/sys/mods"
 "$d/b/hibr" -c 'mod load csv > /dev/null 2>&1' || echo "and one others may write is not: refused"
 rm -rf "$d"
+# reads: mods/uni mods/uni.h tools

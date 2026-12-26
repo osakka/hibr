@@ -209,3 +209,4 @@ check("and a terminal program from the menu that ends well takes its window "
 
 shutil.rmtree(D, True)
 report(14)
+# reads: programs/desktop/apps/Internet/mail.hibr programs/desktop/apps/Accessories/stickies.hibr

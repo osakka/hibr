@@ -148,6 +148,7 @@ fn sh_install(what) {
 	echo "installed $n files"
 }
 
+# reads: programs/desktop/desktop.hibr
 # The environment of everything started here, the desktop and the helpers
 # alike, into SW_E: the test's own home and folders, so nothing is written into
 # whoever runs this's, and what env said.

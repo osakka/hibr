@@ -14,3 +14,4 @@ for m in ./build/mods/*.so; do
 	[ "$f" = RW ] || echo "$m: GNU_STACK ${f:-missing}"
 done
 echo "every module's stack is not executable"
+# reads: mods

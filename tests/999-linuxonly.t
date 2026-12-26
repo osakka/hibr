@@ -6,3 +6,4 @@ if command -v python3 > /dev/null; then
 else
 	echo "nothing Linux-only is called on every platform"
 fi
+# reads: mods

@@ -152,3 +152,4 @@ done
 
 cd /
 rm -rf "$d"
+# reads: examples programs tools

@@ -23,3 +23,4 @@ echo "with this tree loaded, ${#DT_TICKERS[@]}:"
 printf "  %s\n" "${DT_TICKERS[@]}"
 '
 rm -rf "$T"
+# reads: programs/desktop

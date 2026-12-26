@@ -206,6 +206,12 @@ nothing.
 
 More tools sit around it:
 
+- **`tests/choose`** -- which tests a change needs, read each time from what
+  every test and script loads; `--why` says by which way. No release uses it
+  yet (ADR 0069), and **`tests/opened`** is what it has to pass first: it runs
+  tests under strace and names each file one opened that `choose` had not
+  foreseen. The cure is a rule in `choose`, or a line `# reads: PATH...` in the
+  file that opens it.
 - **`tests/affected.py`** -- the suites a change reaches, from `git diff`,
   from `--since REF` or from paths given; `--run` runs just those with
   `all.py`, `--why` says which path chose each. Module dependencies are read

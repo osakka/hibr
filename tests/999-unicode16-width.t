@@ -9,3 +9,4 @@ cd "$(dirname "$0")/.." || exit 1
 LC_ALL=C.UTF-8 grep -rnP '[\x{2630}-\x{2637}\x{268A}-\x{268F}\x{4DC0}-\x{4DFF}]' \
 	--include='*.hibr' --include='*.json' programs/desktop | grep -v '/lang/'
 echo "drawn by the desktop and widened by Unicode 16: $(LC_ALL=C.UTF-8 grep -rlP '[\x{2630}-\x{2637}\x{268A}-\x{268F}\x{4DC0}-\x{4DFF}]' --include='*.hibr' --include='*.json' programs/desktop | grep -vc '/lang/')"
+# reads: programs/desktop

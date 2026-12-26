@@ -35,3 +35,4 @@ for k in "${kinds[@]}"; do
 done
 [ "$n" -gt 6 ] || echo "only $n kinds checked, which is too few to be reading the list"
 [ "$bad" = 0 ] && echo "every kind the catalogue offers is a folder the desktop reads"
+# reads: programs/desktop

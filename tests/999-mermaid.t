@@ -58,3 +58,4 @@ x := mermaid parse -t "flowchart TD
   A --> B" 2>&1; echo "rc=$?"
 
 mod drop mermaid > /dev/null && echo "dropped"
+# reads: tests/mermaid

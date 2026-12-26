@@ -5,6 +5,7 @@
 #   tests/choose FILE...          those these files reach
 #   tests/choose --why ...        and by which way, a line for each
 #   tests/choose --opens TEST     every file a test is taken to depend on
+#   tests/choose --edges          every file and what it loads, a pair a line
 #
 # A test runs when something it loads has changed, followed through what that
 # loads in turn. Nothing is kept and there is no list to renew:
@@ -24,16 +25,16 @@
 # with what each test really opened first. tests/affected.py chooses until then.
 strict
 cd "${BASH_SOURCE%/*}/.." || exit 2
-need lines
-declare -gA FILE TAIL STEM MODOF PROV DEP RDEP
-declare -ga ALL TESTS
-WHY= SINCE= OPENS=
+declare -gA SUITE FILE TAIL STEM MODOF PROV DEP RDEP
+declare -ga ALL TESTS ALLPY
+WHY= SINCE= OPENS= EDGES=
 declare -ga GIVEN=()
 while [ "$#" -gt 0 ]; do
 	case $1 in
 	--why) WHY=1 ;;
 	--since) SINCE=$2; shift ;;
 	--opens) OPENS=$2; shift ;;
+	--edges) EDGES=1 ;;
 	*) GIVEN+=("$1") ;;
 	esac
 	shift
@@ -62,10 +63,17 @@ ch_files() {
 		b=${f##*/}
 		case $f in
 		programs/desktop/apps/* | programs/desktop/system/* | programs/desktop/control-panel/* | programs/desktop/control-strip/* | \
-		programs/desktop/menubar/* | programs/desktop/savers/* | catalogue/*) STEM["${b%.*}"]+=$'\t'$f ;;
-		tests/*.t | tests/*.py | tests/self.hibr) TESTS+=("$f") ;;
+		programs/desktop/menubar/* | programs/desktop/savers/* | programs/desktop/themes/* | programs/desktop/colours/* | catalogue/*) STEM["${b%.*}"]+=$'\t'$f ;;
+		tests/*.t | tests/self.hibr) TESTS+=("$f") ;;
 		esac
 	done
+	# Of the Python files, those tests/all.py runs; the rest is what they share.
+	x=$(< tests/all.py)
+	x=${x#*$'\nSUITES = ['}
+	x=${x%%']'*}
+	x=${x//[!A-Za-z0-9_]/ }
+	read -d '' -ra ALLPY <<< "$x"
+	for x in "${ALLPY[@]}"; do SUITE["$x"]=1; [ -n "${FILE["tests/$x.py"]-}" ] && TESTS+=("tests/$x.py"); done
 }
 
 # What each module is built from, as the Makefile has it, and who provides
@@ -77,6 +85,10 @@ ch_modules() {
 		[[ $l == build/mods/*.so:* ]] || continue
 		m=${l#build/mods/} d=${m#*:} m=${m%%.so:*}
 		MODOF["$m"]="build/mods/$m.so"
+		# The data it finds by itself lies in its own folder.
+		for x in "${ALL[@]}"; do
+			[[ $x == "mods/$m/"* && $x != *.[ch] && $x != *.md ]] && ch_dep "build/mods/$m.so" "$x"
+		done
 		read -ra w <<< "$d"
 		for x in "${w[@]}"; do
 			[ "$x" = "|" ] && break
@@ -144,7 +156,22 @@ fn ch_read(f, test = "") {
 					for w in "${W[@]}"; do ch_mod "$f" "$w"; done
 					;;
 				"#"*) ;;
-				*) t+=$l$'\n' ;;
+				"import "* | "from "*)
+					[[ $f == *.py ]] || { t+=$l$'\n'; continue; }
+					l=${l//,/ }
+					read -ra W <<< "$l"
+					for w in "${W[@]}"; do [ -n "${FILE["${f%/*}/$w.py"]-}" ] && ch_dep "$f" "${f%/*}/$w.py"; done
+					;;
+				*)
+					t+=$l$'\n'
+					# load("console", "most") in tests/screen.py's words.
+					[[ $f == *.py && $l == *"load("* ]] || continue
+					l=${l#*"load("}
+					l=${l%%")"*}
+					l=${l//[!a-z0-9_]/ }
+					read -ra W <<< "$l"
+					for w in "${W[@]}"; do ch_mod "$f" "$w"; done
+					;;
 				esac
 			done <<< "$x"
 			x=$t
@@ -158,7 +185,7 @@ fn ch_read(f, test = "") {
 		while IFS= read -r l; do
 			l=${l#"${l%%[!$' \t']*}"}
 			case $l in
-			". "* | "source "* | "part:"* | "needs:"* | "reads:"* | *'&& . '* | *'|| . '* | *'; . '* | *'"$HIBR"'* | *'hibr "'* | *need\ * | *mod\ load*) t+=$l$'\n' ;;
+			". "* | "source "* | "part:"* | "needs:"* | "reads:"* | *'&& . '* | *'|| . '* | *'; . '* | *'"$HIBR"'* | *'hibr "'* | *need\ * | *mod\ load* | *.json* | *.tsv*) t+=$l$'\n' ;;
 			esac
 		done <<< "$x"
 		x=$t
@@ -168,7 +195,6 @@ fn ch_read(f, test = "") {
 	for w in "${W[@]}"; do
 		case $p in
 		need | load) ch_mod "$f" "$w" ;;
-		import | from) [[ $f != *.py ]] || [ -z "${FILE["${f%/*}/$w.py"]-}" ] || ch_dep "$f" "${f%/*}/$w.py" ;;
 		esac
 		p=$w
 		[ -z "${seen["$w"]-}" ] || continue
@@ -186,9 +212,11 @@ fn ch_read(f, test = "") {
 			for t in "${ALL[@]}"; do [[ $t == "$w"* ]] && ch_dep "$f" "$t"; done
 			;;
 		*.py)
-			# Python takes another in with import; it names one only to
-			# run it, which it does by its path.
-			[ -z "${FILE["$w"]-}" ] || [[ $f == *.py ]] || ch_dep "$f" "$w"
+			# A stand-in server is named by its file alone; a suite a
+			# word of help names is not run by this one.
+			if [ -n "${FILE["$w"]-}" ] && [[ $f != *.py ]]; then ch_dep "$f" "$w"
+			elif [ -n "$test" ] && [ -n "${FILE["${f%/*}/$w"]-}" ] && [ -z "${SUITE["${w%.py}"]-}" ]; then ch_dep "$f" "${f%/*}/$w"
+			fi
 			;;
 		*/* | *.hibr | *.t | *.json | *.md)
 			[ -n "$test" ] || [[ $f != tests/*.py ]] || continue
@@ -223,6 +251,7 @@ fn ch_folders(f) {
 		read -ra W <<< "${l#"# reads:"}"
 		for w in "${W[@]}"; do
 			for t in "${ALL[@]}"; do [[ $t == "${w%/}"/* ]] && ch_dep "$f" "$t"; done
+			[ "$w" != mods ] || for t in "${!MODOF[@]}"; do ch_dep "$f" "build/mods/$t.so"; done
 		done
 	done < "$f"
 	return 0
@@ -236,8 +265,13 @@ ch_edges() {
 		tests/*.t | tests/*.py | tests/self.hibr | tests/show | tests/choose)
 			ch_read "$f" test
 			ch_folders "$f"
+			# A part of a big suite is cut from it by tests/appslice.py.
+			case $f in
+			tests/apps_*.py) ch_dep "$f" tests/apps.py ;;
+			tests/desktop_*.py) ch_dep "$f" tests/desktop.py ;;
+			esac
 			;;
-		programs/*.hibr | catalogue/*.hibr | tools/*.hibr | tools/*.py | packaging/build | packaging/check)
+		programs/*.hibr | examples/*.hibr | catalogue/*.hibr | tools/*.hibr | tools/*.py | packaging/build | packaging/check)
 			ch_read "$f"
 			ch_folders "$f"
 			;;
@@ -265,7 +299,7 @@ ch_reach() {
 		unset 'todo[-1]'
 		[ -z "${was["$f"]-}" ] || continue
 		was["$f"]=1
-		case $f in tests/*.t | tests/*.py | tests/self.hibr) HIT["$f"]=1 ;; esac
+		HIT["$f"]=1
 		[ -n "${RDEP["$f"]-}" ] || continue
 		IFS=$'\t' read -ra T <<< "${RDEP["$f"]#$'\t'}"
 		for a in "${T[@]}"; do
@@ -279,6 +313,10 @@ ch_reach() {
 ch_files
 ch_modules
 ch_edges
+if [ -n "$EDGES" ]; then
+	for k in "${!DEP[@]}"; do echo "${k%%>*}"$'\t'"${k#*>}"; done
+	exit 0
+fi
 if [ -n "$OPENS" ]; then
 	declare -A was=()
 	todo=("$OPENS")

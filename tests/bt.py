@@ -328,3 +328,4 @@ finally:
     shutil.rmtree(D, True)
 
 report(23)
+# reads: programs/desktop/control-panel/networks.hibr programs/desktop/control-panel/bluetooth.hibr programs/desktop/control-panel/power.hibr programs/desktop/control-panel/sound.hibr

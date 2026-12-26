@@ -544,3 +544,4 @@ finally:
     shutil.rmtree(D, True)
 
 report(41)
+# reads: tests/davserve.py

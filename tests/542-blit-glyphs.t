@@ -18,3 +18,5 @@ done < "$g"
 [ "$bad" = 0 ] && echo "every id is in the table"
 grep -rl 'U0010[0-9A-Fa-f]' "$root/programs/desktop" --include='*.hibr' || echo "no Blit codepoint is written by hand"
 python3 "$root/tools/blitglyphs.py" --check > /dev/null && echo "the table agrees with the newest Blit"
+# reads: programs/desktop
+# reads: tools
