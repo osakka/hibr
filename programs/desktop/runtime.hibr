@@ -51,6 +51,7 @@ need console || dt_log "app runtime: no console module, so no wait for this app"
 declare -gA DT_RTKP
 DT_RTBARD=
 DT_RTBARS=
+declare -gA DT_RTBARN
 DT_RTHOOKS=()
 # The size of the pop-up drawn here, from its view (dt_rtview): what an
 # item's _popmouse reads, the desktop's own names for it (wm/bar.hibr).
@@ -322,12 +323,12 @@ fn dt_rtsend(verb, name, ...args) {
 	# An item it has put on the bar keeps this process for the session, as
 	# declared background work does (ADR 0050): its windows going is not
 	# its end.
-	[ "$name" = dt_baritem ] && [ -n "${args[1]-}" ] && DT_RTBARS=1
+	[ "$name" = dt_baritem ] && [ -n "${args[1]-}" ] && DT_RTBARS=1 DT_RTBARN["${args[0]}"]=1
 	# A bar hook runs here, each pass, where the item's own state is
 	# (dt_rtrun); the desktop runs it no more (wm/rtkinds.hibr).
 	if [ "$verb" = declare ] && [ "$name" = dt_barhook ]; then
 		[[ " ${DT_RTHOOKS[*]-} " == *" ${args[0]-} "* ]] || DT_RTHOOKS+=("${args[0]-}")
-		DT_RTBARS=1
+		DT_RTBARS=1 DT_RTBARN["hook ${args[0]-}"]=1
 		return 0
 	fi
 	# A pop-up's own functions, said before the desktop opens it, so it

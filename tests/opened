@@ -8,7 +8,7 @@
 # printed: a change to that file would not have run the test. The answer is a
 # line `# reads: PATH...` in the file that opens it, or a rule in tests/choose.
 #
-# A process that opened every file of a folder was looking through it, as the
+# A process that opened every file of a kind in a folder was looking through it, as the
 # desktop reads the first lines of every app and a word nobody knows is looked
 # up in every module; that is no dependence, so its opens there are not
 # counted. One by any other process is. The modules are looked through from the
@@ -71,15 +71,15 @@ fn op_judge(t) {
 	op_needs "$t"
 	while IFS=$'\t' read -r pid f; do
 		[ "$f" != "$FIRST" ] || look["$pid"]=1
-		d=$pid/${f%/*}
+		d=$pid/${f%/*}/.${f##*.}
 		count["$d"]=$((${count["$d"]-0} + 1))
 	done < "$T/${t##*/}.op"
 	while IFS=$'\t' read -r pid f; do
 		[ -n "${INDIR["$f"]-}" ] || continue
 		case $f in src/* | include/* | Makefile) continue ;; esac
 		[ -z "${NEEDS["$f"]-}" ] || continue
-		d=${f%/*}
-		[ "$d" = build/mods ] && [ -n "${look["$pid"]-}" ] && continue
+		d=${f%/*}/.${f##*.}
+		[ "${f%/*}" = build/mods ] && [ -n "${look["$pid"]-}" ] && continue
 		[ "${SIZE["$d"]}" -gt 2 ] && [ "${count["$pid/$d"]}" -ge "${SIZE["$d"]}" ] && continue
 		miss["$f"]=1
 	done < "$T/${t##*/}.op"
@@ -93,7 +93,8 @@ while IFS=$'\t' read -r a b; do LOADS["$a"]+=$'\t'$b; done < <(build/hibr tests/
 while IFS= read -r f; do
 	[[ $f == */* ]] || continue
 	INDIR["$f"]=1
-	SIZE["${f%/*}"]=$((${SIZE["${f%/*}"]-0} + 1))
+	d=${f%/*}/.${f##*.}
+	SIZE["$d"]=$((${SIZE["$d"]-0} + 1))
 done < <(git ls-files; printf '%s\n' build/mods/*.so)
 FIRST=$(printf '%s\n' build/mods/*.so | head -1)
 [ "$#" -gt 0 ] || set -- tests/*.t

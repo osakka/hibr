@@ -126,6 +126,36 @@ fn dt_ticker(name) {
 	DT_TICKERS+=("$name")
 	[ -n "${DT_LOADING-}" ] && DT_TICKSRC["$name"]=$DT_LOADING
 	DT_TICKOWN["$name"]=${DT_LOADING:-${DT_CALLER-}}
+	# One added as things go on runs soon: in a process with no window
+	# nothing else would give it a first pass.
+	[ -n "${DT_LOADING-}" ] || dt_want 0
+	return 0
+}
+
+# Take a ticker off again: work that is over, or was switched off. An app's
+# process with no window, no job and no ticker left ends by itself, so this
+# is how an app with work in the background exits (its window closed as well).
+fn dt_untick(name) {
+	local f
+	local -a keep=()
+
+	for f in "${DT_TICKERS[@]}"; do [ "$f" = "$name" ] || keep+=("$f"); done
+	DT_TICKERS=("${keep[@]}")
+	unset DT_TICKSRC["$name"] DT_TICKOWN["$name"]
+	dt_want 0
+	return 0
+}
+
+# What on the bar keeps an app's own process (runtime.hibr).
+declare -gA DT_RTBARN
+# Take an item off the bar for good, by the app that put it there: its text goes,
+# and it keeps that app's process no longer (dt_untick says what else does). An
+# item only empty for now is dt_baritem with no text, and its process stays.
+fn dt_baridrop(name) {
+	dt_baritem "$name" ""
+	unset DT_RTBARN["$name"]
+	[ "${#DT_RTBARN[@]}" -gt 0 ] || DT_RTBARS=
+	dt_want 0
 	return 0
 }
 

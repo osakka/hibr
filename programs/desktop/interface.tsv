@@ -254,6 +254,8 @@ local	dt_fadepos	widgets/slider.hibr	1	1	asked	-	dt_fadepos(int r, int r0, int h
 local	dt_windisp	wm/winfacts.hibr	1	1	told	-	dt_windisp(int id)	-	-
 local	dt_fieldsel	widgets/text.hibr	1	1	asked	-	dt_fieldsel()	-	-
 local	dt_fieldcut	widgets/text.hibr	1	1	asked	-	dt_fieldcut(id)	-	-
+local	dt_untick	wm/loop.hibr	0	0	told	-	dt_untick(name)	0.99.630	-
+local	dt_baridrop	wm/loop.hibr	0	0	told	dt_baridrop > dt_baritem	dt_baridrop(name)	0.99.630	-
 request	dt_notep	wm/notify.hibr	587	85	told	-	dt_notep(prio, text, ...rest)	-	-
 request	dt_set	wm/settings.hibr	493	113	waited	-	dt_set(...pairs)	0.99.554	-
 request	dt_del	wm/windows.hibr	220	46	told	-	dt_del(int id)	-	-

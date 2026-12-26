@@ -28,6 +28,9 @@ fn dt_atstart(f) {
 
 dt_runatstart() {
 	local f
+	# Kept for a process still starting whatever it is called: a saver's
+	# _start comes with its view, an app's own function of such a name not.
+	local DT_RVNAMED=1
 
 	dt_has dt_rvresidents && dt_rvresidents
 	for f in "${DT_ATSTART[@]}"; do

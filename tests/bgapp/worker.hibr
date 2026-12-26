@@ -1,0 +1,37 @@
+#!/usr/bin/env hibr
+# worker -- goes on working with its window closed, until it is told to stop:
+# for tests/929-background.t.
+app worker "Worker" 0.1
+command -v dt_keep > /dev/null && { WORKER_ON=0; dt_keep WORKER_ON; }
+
+worker_tick() {
+	WORKER["n"]=$((${WORKER["n"]-0} + 1))
+	echo "${WORKER["n"]}" > "$HOME/ticks"
+	dt_baritem worker "busy" dt_launch worker
+	dt_want 100
+}
+
+# Named as an author would; it is not a saver's.
+worker_start() { [ "$WORKER_ON" != 1 ] || dt_ticker worker_tick; }
+
+fn worker_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 2 "background: $WORKER_ON  "
+}
+
+worker_menus() {
+	dt_menu "File"
+	dt_item "Work On" o worker_on
+	dt_item "Exit" x worker_exit
+}
+
+worker_on() { dt_set WORKER_ON 1; dt_ticker worker_tick; }
+
+worker_exit() {
+	dt_untick worker_tick
+	dt_baridrop worker
+	dt_del "$DT_FOCUS"
+}
+
+declare -gA WORKER
+command -v dt_atstart > /dev/null && dt_atstart worker_start
+command -v dt_app > /dev/null && dt_app worker "Worker" 8 40 once

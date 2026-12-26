@@ -1,0 +1,34 @@
+0
+== install tests/bgapp/worker.hibr
+installed apps/worker.hibr
+== run worker 24 80
+== row background
+background: 0
+== apps
+running: worker
+== click File
+== click Work On
+== row background: 1
+background: 1
+== key alt-w
+== gone background
+== ticks
+at work
+== apps
+running: worker
+== run calc 24 80
+== wait Calculator
+== wait busy
+== ticks
+at work
+== run worker 24 80
+== row background: 1
+background: 1
+== ticks
+at work
+== click File
+== click Exit
+== gone background
+== ended worker
+running: none
+== gone busy

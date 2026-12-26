@@ -36,6 +36,7 @@
 #   saved NAME            what the desktop has saved under that setting's name
 #   colours ROW           that row in runs of one look: column, text colour,
 #                         background, attributes, the text
+#   apps                  the apps that have a process now, a window or not
 #   log                   what the desktop wrote to its log
 #   end                   close it, helpers and all; done anyway after the last
 #                         step
@@ -166,6 +167,21 @@ fn sh_saved(name) {
 	[ -n "${c["settings"]["$name"]+x}" ] || { echo "$name is not saved"; return 0; }
 	v=${c["settings"]["$name"]}
 	echo "$name=${v//"$H/home"/"~"}"
+}
+
+# The apps of this desktop that run in processes of their own, by name.
+sh_apps() {
+	local l p n=
+	local -a a
+
+	while IFS= read -r l; do
+		[[ $l == *"started a process as "* ]] || continue
+		p=${l##* }
+		[ -r "/proc/$p/cmdline" ] && l=$(tr '\0' ' ' < "/proc/$p/cmdline") || continue
+		read -ra a <<< "$l"
+		[ "${a[1]-}" = app ] && n+=" ${a[2]-}"
+	done < "$H/state/hibr/desktop.log"
+	echo "running:${n:- none}"
 }
 
 # A project's catalogue list, or one app.
@@ -369,6 +385,7 @@ fn sh_step(line) {
 		echo "${a[*]}"
 		;;
 	saved) [ -n "$rest" ] && sh_saved "$rest" || sh_bad "saved wants a setting's name" ;;
+	apps) sh_on && sh_apps ;;
 	log) [ -n "$H" ] && cat "$H/state/hibr/desktop.log" 2> /dev/null || echo "no log" ;;
 	end) sh_end ;;
 	*)

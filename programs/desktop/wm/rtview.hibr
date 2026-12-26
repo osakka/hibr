@@ -1395,7 +1395,7 @@ fn dt_rvlazy(own, f = "", ...args) {
 		[ "${DT_RTC["$c"]}" = "$own" ] || continue
 		[ -n "$f" ] || return 1
 		# What comes with a view is never a call of its own (below).
-		[[ $f != *_@(draw|dirty|rows|shown|frame|start|idle) ]] || return 1
+		[ -n "${DT_RVNAMED-}" ] || [[ $f != *_@(draw|dirty|rows|shown|frame|start|idle) ]] || return 1
 		# What the desktop changed goes first, as before every call: the
 		# keyboard's item, called as the keyboard moves, read the old one.
 		dt_rtpass force
@@ -1406,7 +1406,7 @@ fn dt_rvlazy(own, f = "", ...args) {
 	done
 	# What is drawn or asked again every frame -- a view's cells, its
 	# rows, whether it is shown -- comes with the view, never kept.
-	if [ -n "$f" ] && [[ $f != *_@(draw|dirty|rows|shown|frame|start|idle) ]]; then
+	if [ -n "$f" ] && { [ -n "${DT_RVNAMED-}" ] || [[ $f != *_@(draw|dirty|rows|shown|frame|start|idle) ]]; }; then
 		x := dt_rvthenseq "$f" "" "$((DT_RTLAUNCHSECS * 1000))"
 		x := dt_rtline call "$x" - "$f" "${args[@]}"
 		DT_RVLQ["$own"]+=$x$'\n'

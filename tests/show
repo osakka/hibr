@@ -50,6 +50,27 @@ sw_slow() {
 	[ "$n" -gt 0 ] || echo "nothing held it up"
 }
 
+# Whether tests/bgapp's worker is at work: the count it writes goes on.
+sw_ticks() {
+	local i a=
+	for ((i = 0; i < 100; i++)); do
+		[ -s "$H/home/ticks" ] && { [ -n "$a" ] || a=$(< "$H/home/ticks"); [ "$(< "$H/home/ticks")" = "$a" ] || { echo "at work"; return 0; }; }
+		term poll "$T" 100
+	done
+	sh_bad "ten seconds and no work done"
+}
+
+# Until an app has no process any more.
+sw_ended() {
+	local i l
+	for ((i = 0; i < 100; i++)); do
+		l=$(sh_apps)
+		[[ " ${l#running:} " == *" $1 "* ]] || { echo "$l"; return 0; }
+		term poll "$T" 100
+	done
+	sh_bad "ten seconds and $1 still runs"
+}
+
 # Run one test.
 sw_test() {
 	local out st=0

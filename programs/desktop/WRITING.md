@@ -943,6 +943,32 @@ otherwise -- there is no reason to prefer one over the other beyond what
 actually fits, and the strip's own default position, most of the way down
 the screen, means most of its dropdowns open upward in practice.
 
+## Working on with the window closed
+
+Every app has a process of its own, and it ends by itself when it has nothing
+left: no window, no job running (`dt_job`), no ticker of its own and no item on
+the bar. So work in the background is a ticker, and to exit is to take it off:
+
+<!-- not run: an app's own functions, for a desktop to call -->
+```sh
+chat_tick() { chat_sync; dt_want 60000; }        # and again in a minute
+chat_start() { [ "$CHAT_STAY" != 1 ] || dt_ticker chat_tick; }
+chat_exit() { dt_untick chat_tick; dt_baridrop chat; dt_del "$DT_FOCUS"; }
+dt_atstart chat_start
+```
+
+`dt_ticker name` in a function registers it when that function runs;
+`dt_untick name` (0.99.630) takes it off, and `dt_baridrop name` an item on the
+bar, which else keeps the process too, even while it shows nothing. Registered at the top of the file, a
+ticker starts the app with every desktop, unasked: right for a bar item, wrong
+for something a person switches on, which is what `dt_atstart` is for: it calls
+the function once as the desktop starts, and the kept setting decides there.
+Close the window without `dt_untick` and the work goes on; never `exit`, which
+leaves the runtime no chance to tidy up.
+
+`desktop show` proves it: its step `apps` names every app that has a process,
+and a second `run` is another desktop with what the first one saved.
+
 ## Locations: somewhere Files goes that is not a folder here
 
 A server's folder, the inside of an archive: anything Files should list

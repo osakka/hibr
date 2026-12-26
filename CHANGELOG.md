@@ -9,6 +9,13 @@ clipboard stays as it was. An app asks for one at a cell of its own window with
 `dt_emoji id row col callback`. Flags and pictures joined of several people are
 not in it: few terminals draw them as one.
 
+**Work in the background can be ended.** `dt_untick name` takes a ticker off,
+`dt_baridrop name` an item off the bar, and an app's process with no window, job
+or ticker left ends by itself. A ticker added as things go on runs at once,
+where one with no window waited for something else to happen; and a function
+given to `dt_atstart` runs whatever its name ends in, where one ending in
+`_start` was lost. `desktop show` has a step `apps`: which run.
+
 **Arrow keys on a list in the Control Panel count every press.** Pressed quickly,
 or held down, several presses moved the choice by one: each started from the
 value last drawn.

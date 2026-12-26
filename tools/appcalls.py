@@ -145,7 +145,7 @@ ROWSTOLD = ("dt_rvrowsfound",)
 # What programs/desktop/WRITING.md offers a window of an app's own and no
 # installable calls yet: a row all the same, so an app that takes it up
 # finds it carried in its own process rather than missing there.
-PROMISED = ("dt_hoverwant", "dt_emoji")
+PROMISED = ("dt_hoverwant", "dt_emoji", "dt_untick", "dt_baridrop")
 # The panel's rows the app runtime runs for a pane of rows (runtime.hibr's
 # dt_rtrows), never its file: what they call is that pane's to ask.
 ROWSRUN = ("cp_rowsdraw", "cp_rowskey", "cp_rowsclick", "cp_rowsmouse", "cp_rowswheel")
