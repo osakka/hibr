@@ -49,6 +49,11 @@ Here: what is installed, where it lands, how it is updated. Search for the word 
   `catalogue install` does (`local=` for a working tree) and
   `screen.Panel` drives a pane; `TW_CMD` is gone -- a terminal's command is
   its window's open argument.
+- **A table made from the tree must not take in what lies beside it** (0.99.632).
+  `tools/appstate.py` read `~/hibr-apps` as well, and a run with an old Messenger
+  there wrote it into `mirrors.hibr`: "known", and told only what the old copy
+  read. Nothing here failed; its own tests did, a day later. What another
+  repository releases is never written down in this one: `tests/934`.
 
 ---
 

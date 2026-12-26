@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.99.632
+
+**An app from another repository is told all it reads.** The table of which app is
+sent which part of the desktop's state named 37 files that are not hibr's, as an
+older copy of them read it; what they had come to read since never reached them.
+In 0.99.631 Messenger found no program to open any file with, and none of the new
+colours. The table names hibr's own files alone now, and everything else is sent
+every name.
+
 ## 0.99.631
 
 **Grounds for a window's parts.** `DT_PANE` for a list, `DT_CARD` for a block of

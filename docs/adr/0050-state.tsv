@@ -6,7 +6,7 @@ CP	4	85	widgets/rows.hibr	local
 DT_DIM	80	0	wm/settings.hibr	shared
 DT_ACTIVE	74	0	wm/settings.hibr	shared
 DT_SELINK	62	0	wm/settings.hibr	shared
-DT_FOCUS	58	0	wm/state.hibr	shared
+DT_FOCUS	59	0	wm/state.hibr	shared
 DT_SCROLLWHEEL	43	0	widgets/scrollbar.hibr	shared
 DT_DLGC	38	0	wm/winfacts.hibr	local
 DT_DLGH	38	0	wm/winfacts.hibr	local
@@ -14,8 +14,8 @@ DT_DLGR	38	0	wm/winfacts.hibr	local
 DT_DLGW	38	0	wm/winfacts.hibr	local
 DT_ROWS	36	0	wm/bar.hibr	shared
 DTJ	23	12	wm/jobs.hibr	local
+DT_WELL	35	0	wm/settings.hibr	shared
 DT_BAD	34	0	wm/settings.hibr	shared
-DT_WELL	34	0	wm/settings.hibr	shared
 DT_T	16	16	wm/lang.hibr	local
 DT_WARN	32	0	wm/settings.hibr	shared
 DT	29	0	wm/settings.hibr	shared
@@ -36,6 +36,7 @@ DT_KEYS	8	0	wm/settings.hibr	shared
 DT_PW	6	2	wm/powerlist.hibr	local
 DT_WHY	4	4	wm/frame.hibr	local
 DT_WRAPLINES	6	2	widgets/textfit.hibr	local
+DT_IMGARG	7	0	wm/picmode.hibr	local
 DT_LANG	7	0	wm/lang.hibr	shared
 DT_POPNAMENEXT	0	7	widgets/dropdown.hibr	local
 DT_BARI	6	0	wm/bar.hibr	shared
@@ -43,7 +44,6 @@ DT_COLS	6	0	wm/bar.hibr	shared
 DT_CURSOR	6	0	wm/settings.hibr	shared
 DT_GLYPH	6	0	wm/settings.hibr	shared
 DT_IMEPRE	5	1	wm/ime.hibr	local
-DT_IMGARG	6	0	wm/picmode.hibr	local
 DT_PLAT	6	0	wm/prayertimes.hibr	shared
 DT_PLON	6	0	wm/prayertimes.hibr	shared
 DT_PMETHOD	6	0	wm/prayertimes.hibr	shared
@@ -53,6 +53,7 @@ DT_WLINES	6	0	wm/state.hibr	local
 DT_WPTY	6	0	wm/state.hibr	local
 DT_WSN	6	0	wm/workspaces.hibr	shared
 CS_MODS	5	0	wm/strip.hibr	shared
+DT_OWLIST	5	0	wm/openfacts.hibr	answer
 DT_TERMKEEP	5	0	wm/settings.hibr	shared
 DT_WALLMODE	5	0	wm/settings.hibr	shared
 WP_MODES	5	0	wm/settings.hibr	shared
@@ -83,7 +84,6 @@ DT_NETBAR	4	0	wm/settings.hibr	shared
 DT_NETKIND	4	0	wm/settings.hibr	shared
 DT_NOTEHIST	4	0	wm/notify.hibr	shared
 DT_NOTEHIST_ORDER	4	0	wm/notify.hibr	shared
-DT_OWLIST	4	0	wm/openfacts.hibr	answer
 DT_PADJ	4	0	wm/prayertimes.hibr	shared
 DT_PASR	4	0	wm/prayertimes.hibr	shared
 DT_PBAR	4	0	wm/prayer.hibr	shared
@@ -119,6 +119,7 @@ DT_HOVER	3	0	wm/settings.hibr	shared
 DT_IME	3	0	wm/ime.hibr	shared
 DT_IMEC	3	0	wm/ime.hibr	local
 DT_IMEP	3	0	wm/ime.hibr	local
+DT_OPENERS	3	0	wm/handlers.hibr	shared
 DT_PX	3	0	wm/loop.hibr	call
 DT_PY	3	0	wm/loop.hibr	call
 MB_CY	3	0	wm/menus.hibr	shared
@@ -256,7 +257,6 @@ DT_NRMARKMS	2	0	wm/settings.hibr	shared
 DT_NRPTRMS	2	0	wm/settings.hibr	shared
 DT_NRSHOW	2	0	wm/settings.hibr	shared
 DT_OPENERORDER	2	0	wm/handlers.hibr	shared
-DT_OPENERS	2	0	wm/handlers.hibr	shared
 DT_OPENVERBS	2	0	wm/handlers.hibr	shared
 DT_OPENWITH	2	0	wm/handlers.hibr	shared
 DT_OVLIST	2	0	wm/openfacts.hibr	answer

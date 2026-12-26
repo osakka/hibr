@@ -306,6 +306,32 @@ def readbacks():
     return backs(files, reads)
 
 
+def ours():
+    """The files of this repository's own, as their kind folders see them: the
+    only ones the table may name. An app of another repository changes without
+    a release of this one, and the table, true of the copy it was made from,
+    would keep from it what it has read since: Messenger's openers in 0.99.631."""
+    fs = set()
+    for top in (DESK, os.path.join(ROOT, "catalogue")):
+        for d in KINDS:
+            fs |= set(glob.glob(os.path.join(top, d, "**", "*.hibr"), recursive=True))
+    return set(kindrel(f) for f in fs)
+
+
+OURS = None
+
+
+def oursonly(who):
+    """A list of the table's, its paths with spaces and all, less those not ours."""
+    global OURS
+    if OURS is None:
+        OURS = ours()
+    if who == "*":
+        return who
+    paths = re.findall(r"\S.*?\.hibr(?=\s|$)", who)
+    return " ".join(p for p in paths if p in OURS)
+
+
 def mirrors(reads, kept=None):
     """programs/desktop/mirrors.hibr: who reads each shared name, which is
     all the desktop needs besides the names themselves (dt_share): every
@@ -322,9 +348,9 @@ def mirrors(reads, kept=None):
            "# tools/appstate.py --write; never edited by hand.",
            "# interface: shared",
            "",
-           "declare -gA DT_RTAUD=(" + " ".join('[%s]="%s"' % (n, kept[n] if n in kept else aud(n, reads))
+           "declare -gA DT_RTAUD=(" + " ".join('[%s]="%s"' % (n, oursonly(kept[n] if n in kept else aud(n, reads)))
                                                for n in sorted(SHARED | set(kept))) + ")",
-           "declare -gA DT_RTKNOWN=(" + " ".join("[%s]=1" % k for k in sorted(set(kindrel(f) for f in installables()))) + ")",
+           "declare -gA DT_RTKNOWN=(" + " ".join("[%s]=1" % k for k in sorted(set(kindrel(f) for f in installables()) & ours())) + ")",
            ""]
     return "\n".join(out)
 
