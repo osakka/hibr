@@ -4,6 +4,8 @@ installed 2 files
 == start chat hibr DIR/server
 chat: ADDRESS
 == env GREET_SERVER ADDRESS
+== env XDG_DATA_HOME /nowhere
+FAILED: XDG_DATA_HOME is the test's own and stays so
 == run greet 12 60
 == wait it said: hello from the stand-in
 == key x

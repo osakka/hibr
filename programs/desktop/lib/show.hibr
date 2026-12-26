@@ -10,9 +10,11 @@
 #   install FILE.hibr     one app's file alone
 #   start NAME CMD...     start a helper, a stand-in server say, and wait for the
 #                         first line it prints; {NAME} in a later step is that
-#                         line. It is ended with the rest
-#   env NAME VALUE        something the desktop and its apps find in their
-#                         environment, said before run
+#                         line. It is ended with the rest, and has the test's
+#                         own home and folders, never yours
+#   env NAME VALUE        something the desktop, its apps and the helpers find
+#                         in their environment, said before start or run; the
+#                         home and the XDG folders are the test's own and stay so
 #   run APP [ROWS COLS]   a desktop with that app's window open, one installed
 #                         above or one that comes with hibr; 30 rows by 100
 #                         columns unless said
@@ -146,6 +148,27 @@ fn sh_install(what) {
 	echo "installed $n files"
 }
 
+# The environment of everything started here, the desktop and the helpers
+# alike, into SW_E: the test's own home and folders, so nothing is written into
+# whoever runs this's, and what env said.
+declare -ga SW_E=()
+sh_env() {
+	local k
+	SW_E=(-u HIBR_HOLD -u DT_SUPERVISED -u DT_RESTORE HOME="$H" TMPDIR="$H" XDG_RUNTIME_DIR="$H"
+		XDG_CONFIG_HOME="$H/config" XDG_STATE_HOME="$H/state" XDG_DATA_HOME="$H/data" XDG_CACHE_HOME="$H/cache"
+		DBUS_SESSION_BUS_ADDRESS=)
+	for k in "${!SW_ENV[@]}"; do SW_E+=("$k=${SW_ENV["$k"]}"); done
+}
+
+# Something the desktop, its apps and the helpers find in their environment.
+# Not where the test's home is: what install placed would be out of sight.
+fn sh_setenv(name, value) {
+	case $name in
+	HOME | TMPDIR | XDG_*) sh_bad "$name is the test's own and stays so"; return 0 ;;
+	esac
+	SW_ENV["$name"]=$value
+}
+
 # A helper of the test's own, and the first line it prints.
 fn sh_start(name, ...cmd) {
 	local out l= i
@@ -153,7 +176,8 @@ fn sh_start(name, ...cmd) {
 	sh_home
 	out=$H/helper-$name
 	: > "$out"
-	"${cmd[@]}" > "$out" 2> "$out.err" < /dev/null &
+	sh_env
+	env "${SW_E[@]}" "${cmd[@]}" > "$out" 2> "$out.err" < /dev/null &
 	SW_PIDS+=("$!")
 	for ((i = 0; i < 100; i++)); do
 		IFS= read -r l < "$out" && break
@@ -181,8 +205,7 @@ fn sh_appfile(name) {
 
 # Start a desktop on an app or a pane, or a full-screen script.
 fn sh_run(what, a = "", b = "", c = "") {
-	local d=$SW_DESK s open load= f cols=100 k
-	local -a more=()
+	local d=$SW_DESK s open load= f cols=100
 	sh_close
 	need term || { sh_bad "the term module was not found"; return 0; }
 	sh_home
@@ -215,10 +238,9 @@ fn sh_run(what, a = "", b = "", c = "") {
 			dt_open "$open" dt_run dt_close > "$s"
 	fi
 	[ -f "$s" ] || { sh_bad "no such file: $what"; return 0; }
-	for k in "${!SW_ENV[@]}"; do more+=("$k=${SW_ENV["$k"]}"); done
-	T := term open -r "$NR" -c "$cols" -- env -u HIBR_HOLD -u DT_SUPERVISED -u DT_RESTORE HOME="$H" TMPDIR="$H" \
-		XDG_RUNTIME_DIR="$H" XDG_CONFIG_HOME="$H/config" XDG_STATE_HOME="$H/state" XDG_DATA_HOME="$H/data" \
-		DBUS_SESSION_BUS_ADDRESS= DT_BARTIME=clock HIBR_TESTIDLE=1 TERM=xterm-256color COLORTERM=truecolor "${more[@]}" "$SW_HIBR" "$s"
+	sh_env
+	T := term open -r "$NR" -c "$cols" -- env "${SW_E[@]}" DT_BARTIME=clock HIBR_TESTIDLE=1 TERM=xterm-256color \
+		COLORTERM=truecolor "$SW_HIBR" "$s"
 	sh_first
 	sh_settle
 }
@@ -250,7 +272,7 @@ fn sh_step(line) {
 	case $w in
 	install) [ -n "$rest" ] && sh_install "$rest" || sh_bad "install wants a file" ;;
 	start) sh_start "${a[@]}" ;;
-	env) [ -n "${a[1]-}" ] && SW_ENV["${a[0]}"]=${rest#* } || sh_bad "env wants a name and a value" ;;
+	env) [ -n "${a[1]-}" ] && sh_setenv "${a[0]}" "${rest#* }" || sh_bad "env wants a name and a value" ;;
 	run) [ -n "${a[0]-}" ] && sh_run "${a[@]}" || sh_bad "run wants an app, a pane or a file" ;;
 	key) sh_on && { for i in "${a[@]}"; do term key "$T" "$i" || sh_bad "no key called $i"; done; sh_settle; } ;;
 	type) sh_on && { term write "$T" "$rest"; sh_settle; } ;;

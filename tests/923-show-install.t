@@ -30,12 +30,13 @@ A
 cat > "$d/server" <<'A'
 answer() { echo "hello from the stand-in"; }
 p=$((20000 + $$ % 20000))
+case $HOME:$XDG_DATA_HOME in */hibr-show-*:"$HOME"/data) ;; *) echo "the server has somebody's home: $HOME"; exit 1 ;; esac
 ( sleep 0.3; echo "127.0.0.1:$p" ) &
 listen -n 3 "127.0.0.1:$p" answer
 A
 printf '%s\n' '# file, a tab, its place' $'src/greet.hibr\tapps/Internet/greet.hibr' \
 	$'src/greetset.hibr\tcontrol-panel/greetset.hibr' > "$d/packaging/catalogue"
-printf '%s\n' "install $d/packaging/catalogue" "start chat $HIBR $d/server" 'env GREET_SERVER {chat}' \
+printf '%s\n' "install $d/packaging/catalogue" "start chat $HIBR $d/server" 'env GREET_SERVER {chat}' 'env XDG_DATA_HOME /nowhere' \
 	'run greet 12 60' 'wait it said: hello from the stand-in' 'key x' 'wait you pressed x' 'gone stand-in' \
 	'run pane greetset 24 80' 'wait Loud Greeting' 'run nobody' end |
 	"$HIBR" programs/desktop/session.hibr show | sed "s#$d#DIR#g; s#$HIBR#hibr#g; s/127.0.0.1:[0-9]*/ADDRESS/"

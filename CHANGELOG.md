@@ -7,6 +7,11 @@ slip is forgiven, a letter wrong, missing, one too many or two the wrong way
 round, never the first, from where a word begins; accents are passed over, and
 the Arabic article too. As fast as `has`.
 
+**`desktop show` keeps to its own home.** A helper it starts gets the test's
+home and folders, where it had those of whoever ran it, and `env` refuses to
+move them. The bar says "clock" in place of the time, so a screen is the same at
+any hour.
+
 ## 0.99.626
 
 **`desktop show` proves an app without a terminal.** Steps on standard input
