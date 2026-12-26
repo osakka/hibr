@@ -22,3 +22,13 @@ d=$(mktemp -d)
 touch "$d/a1" "$d/b2" "$d/cc"
 for f in "$d"/[[:alpha:]][[:digit:]]; do echo "glob: ${f##*/}"; done
 rm -rf "$d"
+# Control characters beyond ASCII: a terminal may take U+009B for ESC [, so a
+# text cleaned with the class has to lose it.
+i=0
+for c in $'\x1f' $'\x7f' $'\u0080' $'\u0085' $'\u009b' $'\u009f' $'\u00a0' $'\u00e9' $'\u200b' $'\u2028' $'\u2029' $'\ufeff'; do
+	x="a${c}b" y= p=
+	y=${x//[[:cntrl:]]/}
+	[[ $c == [[:print:]] ]] && p=print
+	i=$((i + 1))
+	echo "control $i: ${#y} $p"
+done

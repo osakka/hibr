@@ -1929,12 +1929,14 @@ int gext(const char *p, const char *t)
 
 /* Whether a character beyond ASCII is in a class: a letter of a script
    whose case pairs u8case knows (Latin, Greek, Cyrillic, Armenian) is
-   alpha and upper or lower, anything from U+00A0 on prints, and the rest
-   are ASCII's alone -- bash answers from the locale, which hibr does not
+   alpha and upper or lower, U+0080 to U+009F and the line and paragraph
+   separators are control characters, anything else prints, and the rest are
+   ASCII's alone -- bash answers from the locale, which hibr does not
    read (ADR 0021). */
 int gclassu(const char *nm, size_t n, unsigned c)
 {
 	int up = u8case(c, 0) != c, lo = u8case(c, 1) != c;
+	int ctl = c < 0xA0 || c == 0x2028 || c == 0x2029;
 
 	if (n != 5)
 		return 0;
@@ -1945,7 +1947,9 @@ int gclassu(const char *nm, size_t n, unsigned c)
 	if (!memcmp(nm, "lower", 5))
 		return lo;
 	if (!memcmp(nm, "print", 5) || !memcmp(nm, "graph", 5))
-		return c >= 0xA0;
+		return !ctl;
+	if (!memcmp(nm, "cntrl", 5))
+		return ctl;
 	return 0;
 }
 
