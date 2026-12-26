@@ -381,11 +381,30 @@ t.collect(0.6)
 check("and asking for them is refused the same way, X's focus left where it is",
       "activated" not in lastsize(12) and "activated" in lastsize(7),
       (lastsize(12), lastsize(7)))
+# Going full screen gives the keys, so whether it may is asked first (hibr
+# #750): a game that opened behind took the screen, and had it taken away again.
+nf0 = len(told("WINDOW size 12 "))
+open(complog + ".full", "w").write("12\n")
+t.keys([b"x"])
+no = wait(lambda: told("WINDOW size 12 ")[nf0:])
+check("nor does it get the whole screen, which would give it the keys: it is told "
+      "once more that it is not full screen, and the first keeps everything",
+      no and "fullscreen" not in lastsize(12) and "activated" not in lastsize(12)
+      and "activated" in lastsize(7) and scr().find("File") is not None,
+      (told("WINDOW size 12 ")[nf0:], lastsize(7), scr()))
 open(MARK + ".nf", "w").write("launch\n")
 t.keys([b"x"])
 wait(lambda: not os.path.exists(MARK + ".nf"), 4)
 open(complog + ".activate", "w").write("12 x-active\n")
 t.keys([b"x"])
+full = wait(lambda: "fullscreen" in lastsize(12) and "activated" in lastsize(12))
+check("and once it is brought forward it has the screen it asked for", full,
+      (lastsize(12), scr()))
+t.keys([b"\x1b[23;5~"])
+back = wait(lambda: "fullscreen" not in lastsize(12))
+t.collect(0.8)
+check("which ended by the person stays ended, the wish spent",
+      back and "fullscreen" not in lastsize(12) and "activated" in lastsize(12), lastsize(12))
 got = wait(lambda: "activated" in lastsize(12))
 check("just after the person started something it is given them",
       got and "activated" not in lastsize(7), (lastsize(12), lastsize(7)))
@@ -1594,4 +1613,4 @@ shutil.rmtree(D, True)
 for f in (p, p2, p3, p4):
     if os.path.exists(f):
         os.unlink(f)
-report(125)
+report(128)

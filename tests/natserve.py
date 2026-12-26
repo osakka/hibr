@@ -405,6 +405,12 @@ while True:
     if not full and os.path.exists(LOG + ".full"):
         full = fs7 = True
         say("WINDOW fullscreen 7 on")
+    # Another window's asking, its number the file's words: said once a file.
+    if full and os.path.exists(LOG + ".full"):
+        w = open(LOG + ".full").read().split()
+        if w:
+            os.remove(LOG + ".full")
+            say("WINDOW fullscreen %s on" % w[0])
     if not child and os.path.exists(LOG + ".child"):
         child = True
         for l in ("WINDOW new 8 7", "WINDOW title 8 Child", "WINDOW decor 8 server"):

@@ -568,8 +568,10 @@ fn dt_natevent(verb, n, rest = "") {
 	decor) dt_natdecor "$id" "$rest" ;;
 	fullscreen)
 		if [ "$rest" = on ]; then
-			dt_isfull "$id" || dt_natfull "$id"
+			NW[$id]["fullwant"]=1
+			dt_natfullask "$id"
 		else
+			NW[$id]["fullwant"]=
 			dt_isfull "$id" && dt_fullscreen "$id" off
 		fi
 		;;
@@ -682,6 +684,25 @@ fn dt_natask(int id, pf = "", why = "") {
 	return 0
 }
 
+# A window that wants the whole screen (NW fullwant) gets it only when it has the
+# focus or may take it: going full screen gives the focus, so whether it may is
+# decided first, here and once (hibr #750) -- a game that opened behind something
+# else took the screen, and had it taken away again. Refused, its wish is kept,
+# it is told it is not full screen, and it gets it when the person brings it
+# forward (native_focus). A new window waits for its own turn, dt_natnewfocus.
+fn dt_natfullask(int id) {
+	[ -n "${NW[$id]["fullwant"]-}" ] && [ -z "${NW[$id]["askfocus"]-}" ] || return 0
+	dt_isfull "$id" && return 0
+	if [ "$DT_FOCUS" = "$id" ] || dt_natmay "$id" "$DT_FOCUS"; then
+		dt_natfull "$id"
+		return 0
+	fi
+	dt_log "programs' windows: window $id wants the whole screen; it gets it once it is brought forward"
+	NW[$id]["sent"]=
+	dt_want 30
+	return 0
+}
+
 # New windows of this batch that may not keep the focus dt_new gave them:
 # the window that had it gets it back, and the new one a note.
 dt_natnewfocus() {
@@ -692,7 +713,10 @@ dt_natnewfocus() {
 		read -r a pf <<< "${NW[$id]["askfocus"]}"
 		NW[$id]["askfocus"]=
 		dt_iswin "$id" || continue
-		dt_natmay "$id" "$pf" && continue
+		if dt_natmay "$id" "$pf"; then
+			dt_natfullask "$id"
+			continue
+		fi
 		dt_log "programs' windows: window $id opened without the focus, which stays with $pf"
 		dt_iswin "$pf" && dt_raise "$pf"
 		dt_natask "$id" "$pf" opened
@@ -1944,6 +1968,7 @@ fn native_focus(int id, on) {
 	[ -n "$n" ] || return 0
 	frames input "$n" "$on" 2> /dev/null
 	[ "$on" = off ] && dt_natpopclose "$id"
+	[ "$on" = on ] && dt_natfullask "$id"
 	dt_want 30
 	return 0
 }
@@ -1951,6 +1976,9 @@ fn native_focus(int id, on) {
 # The size line says fullscreen and activated itself, so a change of either
 # is a different line and is sent; one that changes nothing is not.
 fn native_fullscreen(int id, how) {
+	# Ended, by the person or by another window's: the wish is spent, or the next
+	# focus would bring it back.
+	[ "$how" = on ] || NW[$id]["fullwant"]=
 	dt_want 30
 	return 0
 }
