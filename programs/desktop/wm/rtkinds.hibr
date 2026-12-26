@@ -818,8 +818,11 @@ fn dt_rvxbind(name, p, c, pane, int r, int col, int h, int w, ...args) {
 	if [ -n "$new" ]; then
 		x := dt_rtline again "$name"
 		dt_rtsay "$c" "$x"
-		dt_rvowe "$name"
 	fi
+	# Bound again at another size it is sent whole too (cw_aview), and a test
+	# session's marker waits for that: given before it, a check read the pane
+	# as it was.
+	dt_rvowe "$name"
 	return 0
 }
 

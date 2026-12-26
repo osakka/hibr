@@ -1,6 +1,6 @@
 {
  "dir": "rtl",
- "version": "3.99.32",
+ "version": "3.99.33",
  "language": "ar",
  "name": "العربية",
  "plural": "ar",
@@ -296,6 +296,7 @@
   "Symbols": "رموز",
   "Travel": "سفر",
   "Type to search": "اكتب للبحث",
+  "Always Show Search": "إظهار البحث دائمًا",
   "Clear All": "مسح الكل",
   "Clear Cache": "مسح الذاكرة المؤقتة",
   "Clear History": "مسح السجل",

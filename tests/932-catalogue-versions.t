@@ -23,7 +23,8 @@ for t in "${tags[@]}"; do
 		now := version < "$f"
 		was := version < <(git show "$t:$f" 2> /dev/null)
 		n=$((n + 1))
-		[ -n "$now" ] || echo "$f has no version"
+		# A part has none: it goes with the app that names it.
+		[ -n "$now" ] || continue
 		[ "$now" != "$was" ] || echo "$f changed since $t and is still $now"
 	done < <(git diff --name-only "$t" -- programs catalogue)
 done

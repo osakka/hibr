@@ -161,6 +161,7 @@ Almost done
 Already joining %s
 Already on %s
 Already pairing %s
+Always Show Search
 An administrator's password, for %s
 An event stays in its calendar; make a new one in the other
 An item named %s already exists in %s.

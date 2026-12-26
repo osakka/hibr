@@ -21,7 +21,7 @@
 
 strict
 
-app files "A file browser" 3.13.6
+app files "A file browser" 3.13.7
 # part: control-panel/filesview.hibr
 
 # What the hibr menu shows, how big a new window is, and whether a second
@@ -2905,6 +2905,11 @@ fn files_mouse(int id, act, btn, int r, int c, mods) {
 		return 0
 	fi
 	[ "$btn" = left ] || return 0
+	# The search bar, on the window's last row while it is there.
+	if [ "$act" = press ]; then
+		g := dt_hit "$id" "$r" "$c"
+		[ "$g" != dtsearch ] || { dt_searchopen "$id"; return 0; }
+	fi
 	if [ "$act" = press ] && [ "$r" = 1 ] &&
 	   [ "${FB[$id]["view"]}" = details ]; then
 		read -r -a hx <<< "${FB[$id]["hx"]}"

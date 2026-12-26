@@ -12,7 +12,7 @@
 strict
 
 
-app appearance "The Control Panel pane for how the desktop looks" 2.17.7
+app appearance "The Control Panel pane for how the desktop looks" 2.17.8
 command -v cp_pane > /dev/null && cp_pane appearance "Appearance" "◐"
 
 CP_THEME="${CP_THEME-classic}"
@@ -552,6 +552,10 @@ fn appearance_rows(int w) {
 	CP[$w][$n]["wtype"]=bool
 	CP[$w][$n]["val"]=off; [ "$DT_BTNSHADOW" = 1 ] && CP[$w][$n]["val"]=on
 	CP[$w][$n]["key"]=DT_BTNSHADOW; n=$((n + 1))
+	# A window's search bar, in every app that has one (widgets/search.hibr).
+	CP[$w][$n]["kind"]=set; CP[$w][$n]["text"]="Always Show Search"; CP[$w][$n]["wtype"]=bool
+	CP[$w][$n]["val"]=off; [ "${DT_FINDBAR:-0}" = 1 ] && CP[$w][$n]["val"]=on
+	CP[$w][$n]["key"]=DT_FINDBAR; n=$((n + 1))
 	# Whether programs are told the desktop is light or dark (wm/appmode).
 	CP[$w][$n]["kind"]=head; CP[$w][$n]["text"]="Programs"; n=$((n + 1))
 	v=follow
@@ -603,7 +607,7 @@ fn appearance_do(int w, k, int dir) {
 	themesave) cp_themesave; return 0 ;;
 	themerename) cp_themerename; return 0 ;;
 	themedel) cp_themedelask; return 0 ;;
-	DT_SHADOW | DT_MSHADOW | DT_BTNSHADOW) cp_toggle "$k" ;;
+	DT_SHADOW | DT_MSHADOW | DT_BTNSHADOW | DT_FINDBAR) cp_toggle "$k" ;;
 	esac
 }
 

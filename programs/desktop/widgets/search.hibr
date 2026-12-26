@@ -11,7 +11,9 @@
 # shown in three different ways -- so knowing how to search one window
 # taught you nothing about the next.
 #
-# **Nothing is drawn until `/` is pressed.** Then a bar on the window's own
+# **Nothing is drawn until `/` is pressed,** unless Control Panel > Appearance >
+# Always Show Search says so (DT_FINDBAR), for every window at once: the same bar
+# then stands on the same row, empty and saying which key it takes. Then a bar on the window's own
 # bottom row, vi- and less-style, gone again on escape. No window loses a
 # row of its content while nobody is searching, which is what decided it
 # over a permanent first row: a list is what the window is for.
@@ -83,11 +85,12 @@ fn dt_searchon(int id) {
 }
 
 # How many rows of its own height the bar is taking: one while it is
-# drawn, none while it is not. An app subtracts this from the rows it has
+# drawn -- searching, or always where that is chosen -- none while it is
+# not. An app subtracts this from the rows it has
 # to work with, which is what makes "no row lost while not searching"
 # true rather than merely said.
 fn dt_searchrows(int id) {
-	{ [ "${SQ[$id]["on"]}" = 1 ] || [ -n "${SQ[$id]["q"]}" ]; } &&
+	{ [ "${DT_FINDBAR:-0}" = 1 ] || [ "${SQ[$id]["on"]}" = 1 ] || [ -n "${SQ[$id]["q"]}" ]; } &&
 		{ ret 1; return 0; }
 	ret 0
 }
@@ -141,6 +144,12 @@ fn dt_searchdraw(int id, int r, int w) {
 	# `dtsearch`, and the app answers it with dt_searchopen. One
 	# mechanism, rather than a click helper of this widget's own.
 	dt_wreg "$id" "$r" 1 "$w" dtsearch
+	if [ "$on" = 0 ] && [ -z "$q" ]; then
+		q := dt_tr "Search"
+		q := dt_cut "$q" $((w - 4))
+		console put -p "w$id" "$r" 3 "$q"
+		return 0
+	fi
 	console pen "$DT_INK" "$DT_FACE"
 	dt_textdraw "$id" "$r" 2 $((w - 3)) "$q" "${SQ[$id]["cur"]:-0}" "$on"
 	return 0
