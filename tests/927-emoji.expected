@@ -1,0 +1,96 @@
+0
+== install tests/emojiapp/emojer.hibr
+installed apps/emojer.hibr
+== run emojer 32 100
+== row asked
+asked: 0 told: nothing
+== click [top]
+== row Type to search
+Type to search
+== row Smileys
+Smileys
+== row grinning
+grinning face
+== type birth cak
+== row birthday cake
+birthday cake
+== key backspace backspace backspace backspace
+== key x
+== row Nothing found
+Nothing found
+== key enter
+== row Nothing found
+Nothing found
+== key backspace
+== type  ca
+== row birthday cake
+birthday cake
+== key enter
+== gone birthday cake
+== row asked
+asked: 1 told: 🎂
+== click [top]
+== row Last Used
+Last Used
+== row birthday cake
+birthday cake
+== key down
+== row grinning face
+grinning face
+== key right right
+== row smiling eyes
+grinning face with smiling eyes
+== key left
+== row big eyes
+grinning face with big eyes
+== key up
+== row birthday cake
+birthday cake
+== key tab tab tab
+== row Nature
+Nature
+== row monkey face
+monkey face
+== key shift-tab shift-tab
+== row Smileys
+Smileys
+== key escape
+== gone Type to search
+== row asked
+asked: 2 told: 🎂
+== click [low]
+== wait Type to search
+== wheel down Smileys
+== gone Last Used
+== click 🍇
+== row Food
+Food
+== click 🍊
+== gone Type to search
+== row asked
+asked: 3 told: 🎂 🍊
+== click [top]
+== wait Last Used
+== click asked
+== gone Last Used
+== row asked
+asked: 4 told: 🎂 🍊
+== saved DT_EMOJIUSED
+DT_EMOJIUSED=🍊 🎂
+== run stickies 30 100
+== type Tea 
+== click Edit
+== click Emoji
+== wait Last Used
+== type حب
+== wait smiling face with hearts
+== key escape
+== click Edit
+== click Emoji
+== type red hea
+== wait red heart
+== key enter
+== wait Tea ❤️
+== gone red heart
+== slow
+nothing held it up

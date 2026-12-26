@@ -522,6 +522,14 @@ next list alone. Draw the field with `dt_wdrop`, never a caret of your own:
 a field that cycles on a click under a caret promises a list it never opens.
 `dt_wwhere id tag` says where a field is, to open its list from the keyboard.
 
+An emoji is asked for with `dt_emoji id row col callback` (0.99.630): the
+desktop's one panel opens under that cell of the window, or above it near the
+foot of the screen, with the ones used last, groups, and a field that finds
+them by their words, by mouse and by keyboard. It calls `callback id emoji`
+once, and nothing when it is put away; the app draws nothing and keeps
+nothing. A window with a `_paste` of its own, or a text field, needs no call:
+Edit > Emoji pastes the one chosen there.
+
 ## Menus for an app
 
 An app declares them by providing `<app>_menus`, which calls `dt_menu`,

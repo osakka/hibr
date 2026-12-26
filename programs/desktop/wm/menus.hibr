@@ -621,6 +621,11 @@ dt_editmenu() {
 		dt_dim "Paste"
 	fi
 	dt_rowaccel "${DT_KEYS["paste"]}"
+	if [ -n "$who" ] && [ -n "${DT[$who]["paste"]}${fld}" ]; then
+		dt_item "Emoji${GL[ellipsis]}" e dt_editemoji
+	else
+		dt_dim "Emoji${GL[ellipsis]}"
+	fi
 	dt_sep
 	if [ -n "$who" ] && [ -n "${DT[$who]["selall"]}${fld}" ]; then
 		dt_item "Select All" a dt_editdo selall

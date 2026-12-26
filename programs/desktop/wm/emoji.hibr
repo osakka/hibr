@@ -1,0 +1,349 @@
+# wm/emoji -- the emoji panel: a small list to choose one from, at a cell of
+# the window that asks, for every app one writes in.
+#
+# Part of the window manager; desktop.hibr sources it. It only defines
+# functions and sets state, so it can be read on its own and is never run.
+# The list is lib/emoji.tsv (tools/emojigen.py), read when it is first opened.
+
+strict
+
+# Each emoji, its name and the words it is found by, in the list's order; the
+# rows the whole list makes, worked out once; and those shown now: "h", a tab
+# and a heading, or "e" and the numbers of up to EMO_COLS emoji.
+declare -ga EMO_CH=() EMO_NM=() EMO_KW=() EMO_ALL=() EMO_ROWS=()
+declare -gA EMO_NO EMO_GROUPAT
+EMO_COLS=10
+EMO_VIS=8
+EMO_W=34
+EMO_Q=
+EMO_TOP=0
+EMO_L=0
+EMO_C=0
+EMO_ID=
+EMO_CB=
+EMO_CALLER=
+EMO_GROUPS=(smileys people nature food travel activities objects symbols)
+# The first of each group, which stands for it at the foot.
+EMO_TABS=()
+# The ones chosen last, newest first, for every app alike.
+DT_EMOJIUSED=
+dt_keep DT_EMOJIUSED
+
+# Add the emoji numbered in what follows to EMO_ROWS, EMO_COLS to a row.
+fn emo_rows(...ns) {
+	local i
+	for ((i = 0; i < ${#ns[@]}; i += EMO_COLS)); do EMO_ROWS+=("e"$'\t'"${ns[*]:i:EMO_COLS}"); done
+}
+
+# Read the list, once.
+emo_load() {
+	local ch g nm kw i=0 was=
+	local -a in=()
+
+	[ "${#EMO_CH[@]}" -eq 0 ] || return 0
+	EMO_ROWS=()
+	while IFS=$'\t' read -r ch g nm kw; do
+		[ -n "$nm" ] || continue
+		if [ "$g" != "$was" ]; then
+			[ "${#in[@]}" -eq 0 ] || emo_rows "${in[@]}"
+			in=()
+			EMO_GROUPAT["$g"]=${#EMO_ROWS[@]}
+			EMO_ROWS+=("h"$'\t'"$g")
+			EMO_TABS+=("$ch")
+			was=$g
+		fi
+		EMO_CH+=("$ch")
+		EMO_NM+=("$nm")
+		EMO_KW+=(" ${nm,,} $kw")
+		EMO_NO["$ch"]=$i
+		in+=("$i")
+		i=$((i + 1))
+	done < "$DT_HERE/lib/emoji.tsv"
+	[ "${#in[@]}" -eq 0 ] || emo_rows "${in[@]}"
+	EMO_ALL=("${EMO_ROWS[@]}")
+}
+
+# The rows for what is typed: every emoji with a word that begins with each
+# word typed, those so named first, or without any typed the last used and then all.
+emo_find() {
+	local i w ok
+	local -a hit=() rest=() q=() used=()
+
+	EMO_ROWS=()
+	EMO_TOP=0 EMO_L=0 EMO_C=0
+	read -ra q <<< "${EMO_Q,,}"
+	if [ "${#q[@]}" -eq 0 ]; then
+		read -ra used <<< "$DT_EMOJIUSED"
+		for w in "${used[@]}"; do [ -z "${EMO_NO["$w"]-}" ] || hit+=("${EMO_NO["$w"]}"); done
+		if [ "${#hit[@]}" -gt 0 ]; then
+			EMO_ROWS+=("h"$'\t'used)
+			emo_rows "${hit[@]}"
+		fi
+		EMO_ROWS+=("${EMO_ALL[@]}")
+	else
+		for i in "${!EMO_KW[@]}"; do
+			ok=1
+			for w in "${q[@]}"; do [[ ${EMO_KW[$i]} == *" $w"* ]] || { ok=; break; }; done
+			[ -n "$ok" ] || continue
+			# What is called that comes before what is only found by it.
+			for w in "${q[@]}"; do [[ " ${EMO_NM[$i],,}" == *" $w"* ]] || { ok=; break; }; done
+			[ -n "$ok" ] && hit+=("$i") || rest+=("$i")
+		done
+		hit+=("${rest[@]}")
+		[ "${#hit[@]}" -eq 0 ] || emo_rows "${hit[@]}"
+	fi
+	[[ ${EMO_ROWS[0]-} != h* ]] || EMO_L=1
+}
+
+# Open the panel at row r, column c of window id, under that cell where there
+# is room and above it otherwise. The one chosen is handed over as "cb id
+# emoji", once; put away without a choice, nothing is.
+fn dt_emoji(int id, int r, int c, cb) {
+	local y x
+
+	dt_winok "$id" dt_emoji || return 1
+	[ -n "${DT[$id]["row"]+x}" ] || return 1
+	y=$((DT[$id]["row"] + r + 1)) x=$((DT[$id]["col"] + c))
+	dt_windisp "$id"
+	[ $((y + EMO_VIS + 6)) -le $((DTW_R + DTW_H)) ] || y=$((y - EMO_VIS - 7))
+	emo_open "$id" "$cb" "$DT_CALLER" "$y" "$x"
+}
+
+# Edit > Emoji: the one chosen is pasted where the person writes, in any
+# window that takes a paste; what is on the clipboard stays there.
+dt_editemoji() {
+	local id=${DT_FOCUS:-}
+
+	[ -n "$id" ] || return 0
+	dt_dlgfor "$id" $((EMO_VIS + 6)) "$EMO_W" 0
+	emo_open "$id" emo_paste "" "$DT_DLGR" "$DT_DLGC"
+}
+
+fn emo_paste(int id, ch) {
+	[ "$DT_FOCUS" = "$id" ] || return 0
+	if [ -n "${DT_RVC[$id]+x}" ]; then dt_rvedit "$id" paste "$ch"
+	else dt_editwin "$id" paste "$ch" copy; fi
+	dt_want 0
+}
+
+# Open it at row y, column x of the screen, kept on the window's display.
+fn emo_open(int id, cb, who, int y, int x) {
+	local h=$((EMO_VIS + 6))
+
+	emo_load
+	EMO_ID=$id
+	EMO_CB=$cb
+	EMO_CALLER=$who
+	EMO_Q=
+	emo_find
+	[ "$DT_POP" != emopop ] || dt_popclose
+	dt_popat emoji emopop 0 "$h" "$EMO_W"
+	dt_windisp "$id"
+	[ $((x + EMO_W)) -le $((DTW_C + DTW_W)) ] || x=$((DTW_C + DTW_W - EMO_W))
+	[ "$y" -ge "$DTW_R" ] || y=$DTW_R
+	[ "$x" -ge "$DTW_C" ] || x=$DTW_C
+	DT_POPR=$y DT_POPC=$x DT_POPH=$h DT_POPT=0
+	# What draws it is the desktop's, whoever asked.
+	DT_POPOWN=
+}
+
+# The emoji under the choice, its number; nothing on a row without one.
+emo_at() {
+	local -a a
+
+	[[ ${EMO_ROWS[$EMO_L]-} == e* ]] || return 1
+	read -ra a <<< "${EMO_ROWS[$EMO_L]#*$'\t'}"
+	[ -n "${a[$EMO_C]-}" ] || return 1
+	ret "${a[$EMO_C]}"
+}
+
+# Take the one chosen: remembered, the panel gone, the asker told.
+emo_take() {
+	local n ch w used
+	local -a a
+
+	n := emo_at || return 0
+	ch=${EMO_CH[$n]}
+	read -ra a <<< "$DT_EMOJIUSED"
+	used=$ch n=1
+	for w in "${a[@]}"; do
+		[ "$w" != "$ch" ] && [ "$n" -lt $((EMO_COLS * 2)) ] || continue
+		used+=" $w"
+		n=$((n + 1))
+	done
+	dt_set DT_EMOJIUSED "$used"
+	dt_popclose
+	dt_appfn "$EMO_CALLER" "$EMO_CB" "$EMO_ID" "$ch"
+}
+
+# Move the choice by rows, over the headings, and keep it in sight.
+fn emo_move(int d) {
+	local l=$((EMO_L + d)) n=${#EMO_ROWS[@]} step=1
+	local -a a
+
+	[ "$n" -gt 0 ] || return 0
+	[ "$d" -ge 0 ] || step=-1
+	[ "$l" -ge 0 ] || l=0
+	[ "$l" -lt "$n" ] || l=$((n - 1))
+	while [[ ${EMO_ROWS[$l]-} == h* ]]; do l=$((l + step)); done
+	[ "$l" -ge 0 ] && [ "$l" -lt "$n" ] || l=$EMO_L
+	EMO_L=$l
+	read -ra a <<< "${EMO_ROWS[$l]#*$'\t'}"
+	[ "$EMO_C" -lt "${#a[@]}" ] || EMO_C=$((${#a[@]} - 1))
+	[ "$EMO_L" -ge "$EMO_TOP" ] || EMO_TOP=$EMO_L
+	[ "$EMO_L" -lt $((EMO_TOP + EMO_VIS)) ] || EMO_TOP=$((EMO_L - EMO_VIS + 1))
+	# The heading over the first row comes with it.
+	[ "$EMO_TOP" -ne 1 ] || EMO_TOP=0
+}
+
+# Go to a group, its heading at the top; a search is given up for it.
+fn emo_goto(int g) {
+	local at
+
+	if [ -n "$EMO_Q" ]; then EMO_Q=; emo_find; fi
+	at=$((${EMO_GROUPAT["${EMO_GROUPS[$g]}"]} + ${#EMO_ROWS[@]} - ${#EMO_ALL[@]}))
+	EMO_L=$((at + 1)) EMO_C=0 EMO_TOP=$at
+	[ "$EMO_TOP" -le $((${#EMO_ROWS[@]} - EMO_VIS)) ] || EMO_TOP=$((${#EMO_ROWS[@]} - EMO_VIS))
+}
+
+# The group the choice is in, from 0; none while searching or in the last used.
+emo_group() {
+	local i at off=$((${#EMO_ROWS[@]} - ${#EMO_ALL[@]})) g=-1
+
+	if [ -z "$EMO_Q" ]; then
+		for i in "${!EMO_GROUPS[@]}"; do
+			at=$((${EMO_GROUPAT["${EMO_GROUPS[$i]}"]} + off))
+			[ "$EMO_L" -lt "$at" ] || g=$i
+		done
+	fi
+	ret "$g"
+}
+
+# A heading's words, in the desktop's language.
+fn emo_head(g) {
+	local t
+
+	case $g in
+	used) t := dt_tr "Last Used" ;;
+	smileys) t := dt_tr "Smileys" ;;
+	people) t := dt_tr "People" ;;
+	nature) t := dt_tr "Nature" ;;
+	food) t := dt_tr "Food" ;;
+	travel) t := dt_tr "Travel" ;;
+	activities) t := dt_tr "Activities" ;;
+	objects) t := dt_tr "Objects" ;;
+	*) t := dt_tr "Symbols" ;;
+	esac
+	ret "$t"
+}
+
+fn emopop_popdraw(int r, int c, int h, int w) {
+	local i j t g n
+	local -a a
+
+	if [ -n "$EMO_Q" ]; then
+		console pen "$DT_INK" "$DT_FACE"
+		t := dt_cut "$EMO_Q" $((w - 6))
+		console put "$r" $((c + 1)) "/$t"
+		t := str width "$t"
+		console pen "$DT_FACE" "$DT_INK"
+		console put "$r" $((c + 2 + t)) " "
+	else
+		console pen "$DT_DIM" "$DT_FACE"
+		t := dt_tr "Type to search"
+		console put "$r" $((c + 1)) "$t"
+	fi
+	console pen "$DT_IDLE" "$DT_FACE"
+	t := dt_rep "$w" "${GL[hline]}"
+	console put $((r + 1)) "$c" "$t"
+	console put $((r + 2 + EMO_VIS)) "$c" "$t"
+	for ((i = 0; i < EMO_VIS; i++)); do
+		t=${EMO_ROWS[$((EMO_TOP + i))]-}
+		case $t in
+		h*)
+			console pen "$DT_DIM" "$DT_FACE"
+			t := emo_head "${t#*$'\t'}"
+			console put $((r + 2 + i)) $((c + 1)) "$t"
+			;;
+		e*)
+			read -ra a <<< "${t#*$'\t'}"
+			for j in "${!a[@]}"; do
+				if [ $((EMO_TOP + i)) = "$EMO_L" ] && [ "$j" = "$EMO_C" ]; then
+					console pen "$DT_SELINK" "$DT_ACTIVE"
+					console put $((r + 2 + i)) $((c + 1 + j * 3)) "    "
+				else
+					console pen "$DT_INK" "$DT_FACE"
+				fi
+				console put $((r + 2 + i)) $((c + 2 + j * 3)) "${EMO_CH[${a[$j]}]}"
+			done
+			;;
+		esac
+	done
+	n := emo_at && t=${EMO_NM[$n]} || t := dt_tr "Nothing found"
+	console pen "$DT_INK" "$DT_FACE"
+	t := dt_cut "$t" $((w - 2))
+	console put $((r + 3 + EMO_VIS)) $((c + 1)) "$t"
+	g := emo_group
+	for i in "${!EMO_TABS[@]}"; do
+		if [ "$i" = "$g" ]; then
+			console pen "$DT_SELINK" "$DT_WELL"
+			console put $((r + 4 + EMO_VIS)) $((c + 1 + i * 4)) "    "
+		else console pen "$DT_INK" "$DT_FACE"; fi
+		console put $((r + 4 + EMO_VIS)) $((c + 2 + i * 4)) "${EMO_TABS[$i]}"
+	done
+}
+
+fn emopop_popmouse(act, int r, int c) {
+	case $act in
+	up | down)
+		[ "$act" = up ] && EMO_TOP=$((EMO_TOP - 3)) || EMO_TOP=$((EMO_TOP + 3))
+		[ "$EMO_TOP" -le $((${#EMO_ROWS[@]} - EMO_VIS)) ] || EMO_TOP=$((${#EMO_ROWS[@]} - EMO_VIS))
+		[ "$EMO_TOP" -ge 0 ] || EMO_TOP=0
+		return 0
+		;;
+	press) ;;
+	*) return 0 ;;
+	esac
+	if [ "$r" -ge 2 ] && [ "$r" -lt $((2 + EMO_VIS)) ]; then
+		local l=$((EMO_TOP + r - 2)) k=$(((c - 1) / 3))
+		local -a a
+		[[ ${EMO_ROWS[$l]-} == e* ]] && [ "$c" -ge 1 ] || return 0
+		read -ra a <<< "${EMO_ROWS[$l]#*$'\t'}"
+		[ -n "${a[$k]-}" ] || return 0
+		EMO_L=$l EMO_C=$k
+		emo_take
+	elif [ "$r" = $((4 + EMO_VIS)) ] && [ "$c" -ge 1 ] && [ $(((c - 1) / 4)) -lt "${#EMO_GROUPS[@]}" ]; then
+		emo_goto $(((c - 1) / 4))
+	fi
+}
+
+fn emopop_popkey(key) {
+	local g n=0
+	local -a a
+
+	[[ ${EMO_ROWS[$EMO_L]-} != e* ]] || { read -ra a <<< "${EMO_ROWS[$EMO_L]#*$'\t'}"; n=${#a[@]}; }
+	case $key in
+	escape) dt_popclose ;;
+	enter) emo_take ;;
+	up) emo_move -1 ;;
+	down) emo_move 1 ;;
+	pageup) emo_move $((-EMO_VIS)) ;;
+	pagedown) emo_move "$EMO_VIS" ;;
+	left) if [ "$EMO_C" -gt 0 ]; then EMO_C=$((EMO_C - 1)); else EMO_C=$((EMO_COLS - 1)); emo_move -1; fi ;;
+	right) if [ "$EMO_C" -lt $((n - 1)) ]; then EMO_C=$((EMO_C + 1)); else EMO_C=0; emo_move 1; fi ;;
+	tab | shift-tab)
+		g := emo_group
+		[ "$key" = tab ] && g=$((g + 1)) || g=$((g - 1))
+		[ "$g" -ge 0 ] || g=$((${#EMO_GROUPS[@]} - 1))
+		[ "$g" -lt "${#EMO_GROUPS[@]}" ] || g=0
+		emo_goto "$g"
+		;;
+	backspace) [ -z "$EMO_Q" ] || { EMO_Q=${EMO_Q%?}; emo_find; } ;;
+	*)
+		[ "${#key}" = 1 ] || return 1
+		EMO_Q+=$key
+		emo_find
+		;;
+	esac
+	return 0
+}
