@@ -519,6 +519,7 @@ fn dt_natevent(verb, n, rest = "") {
 	case $verb in
 	display)
 		export WAYLAND_DISPLAY=$n
+		DT_NATSTATES=
 		dt_natx "$rest"
 		dt_natwho
 		# A compositor connecting says again which windows keep the
@@ -535,6 +536,9 @@ fn dt_natevent(verb, n, rest = "") {
 		[ -n "${DT_CLIP-}" ] && dt_natclipoffer "$DT_CLIP" "${DT_CLIPKIND:-text}"
 		return 0
 		;;
+	# The words of WINDOW size this compositor knows beside the first ones
+	# (Blit 0.3.154): an older one refuses the whole line for one it does not.
+	states) DT_NATSTATES=" $n $rest "; return 0 ;;
 	clip) dt_natclip "$n $rest"; return 0 ;;
 	new) dt_natnew "$n" "$verb" "$rest"; return 0 ;;
 	popup) dt_natpopup "$n" "$rest"; return 0 ;;
@@ -580,7 +584,9 @@ fn dt_natevent(verb, n, rest = "") {
 		elif [ "$rest" = off ] && [ -n "${DT[$id]["oh"]-}" ]; then dt_zoom "$id"; fi
 		;;
 	minimize) dt_min "$id" ;;
-	cursor) [ "$rest" = default ] && rest=
+	cursor)
+		NW[$id]["cursor"]=$rest
+		[ "$rest" = default ] && rest=
 		dt_pointer "$id" "$rest" ;;
 	limits) NW[$id]["limits"]=$rest ;;
 	lock) dt_natlockask "$id" "$rest" ;;
@@ -592,6 +598,7 @@ fn dt_natevent(verb, n, rest = "") {
 		;;
 	move | resize) dt_nathandoff "$id" "$verb" "$rest" ;;
 	menu) dt_natmenu "$id" "$rest" ;;
+	pid) NW[$id]["fam"] := dt_natfamily "$rest" ;;
 	appid)
 		NW[$id]["appid"]=$rest
 		[ "$DT_FOCUS" = "$id" ] && DT_MENUIN=
@@ -637,6 +644,57 @@ dt_launched() {
 	DT_LAUNCHAT=${EPOCHSECONDS:-0}
 }
 
+# The words a compositor said it knows in WINDOW size (its WINDOW states).
+DT_NATSTATES=
+# The families the person has pressed or typed in, since the focus last came to
+# them (dt_natfamily's ids).
+declare -gA DT_NATUSED
+
+# The family a window's process is of: the last ancestor before what started the
+# session's programs -- init, the user's service manager, the desktop, its zygote
+# or an app of hibr's own. Steam's games are Steam's, a program started in a
+# terminal is that shell's. As "pid:start", since a number is used again; nothing
+# for a process that is not known here, which is no family rather than the same
+# one (hibr #750).
+fn dt_natfamily(int pid) {
+	local s up name start= i cmd
+	local -a w
+
+	for ((i = 0; i < 64; i++)); do
+		[ "$pid" -gt 1 ] && read -r s 2> /dev/null < "/proc/$pid/stat" || break
+		# The name may hold anything, a bracket too: the fields follow the last.
+		s=${s##*) }
+		read -ra w <<< "$s"
+		up=${w[1]:-0}
+		start="$pid:${w[19]:-0}"
+		[ "$up" -gt 1 ] && [ "$up" != "$$" ] || break
+		read -r name 2> /dev/null < "/proc/$up/comm" || break
+		[ "$name" != systemd ] || break
+		cmd=
+		IFS= read -r -d '' cmd 2> /dev/null < "/proc/$up/cmdline" || :
+		case $cmd in "hibr app"* | "hibr zygote"* | "hibr hold"* | desktop | "desktop "*) break ;; esac
+		pid=$up
+	done
+	ret "$start"
+}
+
+# The person has gone to family f, or to none: what they did in the one before
+# counts no longer.
+DT_NATAT=
+fn dt_natat(f) {
+	[ "$f" != "$DT_NATAT" ] || return 0
+	[ -z "$DT_NATAT" ] || unset DT_NATUSED["$DT_NATAT"]
+	DT_NATAT=$f
+}
+
+# The person pressed or typed in window id: its family is the one in use.
+fn dt_natuse(int id) {
+	local f=${NW[$id]["fam"]-}
+
+	[ -z "$f" ] || { dt_natat "$f"; DT_NATUSED["$f"]=1; }
+	return 0
+}
+
 # Whether window id may take the focus from window pf by itself, as
 # Programs Take Focus says.
 fn dt_natmay(int id, pf = "") {
@@ -661,6 +719,12 @@ fn dt_natmay(int id, pf = "") {
 		ap=${NW[$pid]["appid"]-}
 		[ -n "$ap" ] && [ "${NW[$pf]["appid"]-}" = "$ap" ] && return 0
 	fi
+	# What the program in front started, however long it took: a game from
+	# Steam's own Play. Only while the person is at it, pressing or typing
+	# since the focus came to it, and on the workspace in view.
+	ap=${NW[$id]["fam"]-}
+	[ -n "$ap" ] && [ "${NW[$pf]["fam"]-}" = "$ap" ] && [ -n "${DT_NATUSED["$ap"]-}" ] &&
+		! dt_away "$id" && return 0
 	return 1
 }
 
@@ -710,6 +774,10 @@ dt_natnewfocus() {
 
 	for id in "${!NW[@]}"; do
 		[ -n "${NW[$id]["askfocus"]-}" ] || continue
+		# A compositor that says whose process a window is says it right after
+		# the window: decided without it, a game would be a stranger.
+		[ -n "$DT_NATSTATES" ] && [ -z "${NW[$id]["fam"]+x}" ] &&
+			[ $((${EPOCHREALTIME%.*} - ${NW[$id]["since"]:-0})) -lt 2 ] && continue
 		read -r a pf <<< "${NW[$id]["askfocus"]}"
 		NW[$id]["askfocus"]=
 		dt_iswin "$id" || continue
@@ -1247,6 +1315,22 @@ fn dt_natsize(int id, int h, int w) {
 	return 0
 }
 
+# Tell a window's program that it is hidden, where the compositor knows the word:
+# one that is not told takes itself to be on the screen, and its tray icon then
+# does nothing. Nothing of it is drawn from here on, so it is said as it is hidden
+# (dt_min); the first drawing after says its size without it.
+fn dt_natmin(int id) {
+	local st=${NW[$id]["sent"]-}
+
+	[[ $DT_NATSTATES == *" minimized "* ]] && [ -n "$st" ] && [ -n "${NW[$id]["n"]-}" ] || return 0
+	st=${st/ activated/}
+	st="${st% minimized} minimized"
+	[ "$st" != "${NW[$id]["sent"]}" ] || return 0
+	NW[$id]["sent"]=$st
+	frames window "${NW[$id]["n"]}" size $st 2> /dev/null
+	return 0
+}
+
 # What of a window's frames can change what it shows: whether one has come,
 # a picture it has to draw itself, and its view (Blit #159), which may
 # change with no frame.
@@ -1479,7 +1563,12 @@ fn dt_natlockask(int id, how) {
 		fi
 		return 0
 	fi
-	case $how in relative | confine) ;; *) return 0 ;; esac
+	case $how in
+	relative | confine) ;;
+	# With the place the program wants the pointer at: only that it is over.
+	"off "*) dt_natlockask "$id" off; return 0 ;;
+	*) return 0 ;;
+	esac
 	NW[$id]["lockwant"]=$how
 	dt_natlock "$id" || frames window "$n" lock off 2> /dev/null
 	return 0
@@ -1492,6 +1581,14 @@ fn dt_natlock(int id) {
 
 	[ -n "$how" ] && [ "${DT_PTRLOCK-}" != "$id" ] || return 1
 	frames input "$n" hold "$how" 2> /dev/null
+	# Coming back to a game is no press in it, and it asks only once: a
+	# window in front that hides its pointer, of a program the person has
+	# used, is given it without one (hibr #750), unless they took it back.
+	local DT_PTRGEST=$DT_PTRGEST f=${NW[$id]["fam"]-}
+	[ "${NW[$id]["cursor"]-}" != none ] || [ -z "$f" ] || [ -z "${DT_NATUSED["$f"]-}" ] ||
+		[ -n "${NW[$id]["released"]-}" ] || [ "$MB_OPEN" != -1 ] ||
+		[ -n "$DT_POP$DT_CONFIRM$DT_SAVING$DT_LOCKED" ] ||
+		DT_PTRGEST := dt_ms
 	dt_has dt_pointerlock && dt_pointerlock "$id" on || return 1
 	frames window "$n" lock on 2> /dev/null
 	return 0
@@ -1508,6 +1605,9 @@ fn native_mouse(int id, act, btn, int r, int c, mods = "") {
 	unlock) frames window "$n" lock off 2> /dev/null ;;
 	press)
 		NW[$id]["down"]="$((${DT[$id]["row"]} + r)) $((${DT[$id]["col"]} + c))"
+		dt_natuse "$id"
+		# A press gives it the pointer again; a key typed does not.
+		NW[$id]["released"]=
 		[ -n "${NW[$id]["lockwant"]-}" ] && dt_natlock "$id"
 		;;
 	release) NW[$id]["down"]= ;;
@@ -1956,6 +2056,7 @@ fn native_appname(id = "") {
 # the chords and function keys it holds, the rule a Terminal window keeps
 # (dt_keyassigned).
 fn native_key(int id, key) {
+	dt_natuse "$id"
 	dt_has dt_keyassigned && dt_keyassigned "$key" && return 1
 	return 0
 }
@@ -1967,8 +2068,18 @@ fn native_focus(int id, on) {
 
 	[ -n "$n" ] || return 0
 	frames input "$n" "$on" 2> /dev/null
-	[ "$on" = off ] && dt_natpopclose "$id"
-	[ "$on" = on ] && dt_natfullask "$id"
+	if [ "$on" = off ]; then
+		dt_natpopclose "$id"
+		# Gone to something that is no program's window: no longer what the
+		# person is at. Another program's says so itself, below.
+		[ "${DT["${DT_FOCUS:-0}"]["app"]-}" = native ] || dt_natat ""
+	else
+		# One just opened has it for a moment, until it is decided whether it
+		# may (dt_natnewfocus).
+		[ -n "${NW[$id]["askfocus"]-}" ] || dt_natat "${NW[$id]["fam"]-}"
+		dt_natfullask "$id"
+		[ -z "${NW[$id]["lockwant"]-}" ] || [ -n "${NW[$id]["released"]-}" ] || dt_natlock "$id"
+	fi
 	dt_want 30
 	return 0
 }

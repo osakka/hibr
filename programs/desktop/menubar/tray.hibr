@@ -19,7 +19,7 @@
 
 strict
 
-app tray "Programs' tray icons on the menu bar" 1.0.8
+app tray "Programs' tray icons on the menu bar" 1.0.9
 
 # The settings, Control Panel > Tray Icons (control-panel/trayset.hibr):
 # whether the desktop is the tray at all; a picture two cells wide where
@@ -381,6 +381,8 @@ fn dt_trayleft(int n, int r = 0, int c = 0) {
 	if [ "$DT_TRAYCLICK" = menu ] || [ "${TRAY_ISMENU["$n"]-}" = 1 ]; then
 		dt_traymenu "$n"
 	else
+		# What it opens or brings back is what the person asked for just now.
+		dt_has dt_launched && dt_launched
 		dt_bus activate "$n" "$c" "$r"
 	fi
 	return 0

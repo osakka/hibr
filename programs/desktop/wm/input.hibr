@@ -1246,6 +1246,8 @@ fn dt_event(k) {
 	*) DT_PTRGEST := dt_ms ;;
 	esac
 	if [ -n "$DT_PTRLOCK" ] && dt_keyis ptrrelease "$k"; then
+		# Taken back by the person: not given again before they press in it.
+		[ "${DT[$DT_PTRLOCK]["app"]-}" != native ] || NW[$DT_PTRLOCK]["released"]=1
 		dt_ptrunlock
 		return 0
 	fi

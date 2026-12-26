@@ -66,8 +66,8 @@ open(p, "w").write(
     "tst_quit() { [ -f %s ] && dt_quit; return 0; }\n"
     "tst_rs() { [ -f %s ] || return 0; rm -f %s; dt_restart; }\n"
     "tst_x11() { [ -f %s.x11 ] || return 0; local v; read -r v < %s.x11; rm -f %s.x11; DT_NATX11=$v; dt_save; }\n"
-    "tst_mn() { local a n; for a in min raise; do [ -f %s.$a ] || continue; rm -f %s.$a; "
-    "for n in \"${!NWN[@]}\"; do if [ $a = min ]; then dt_min \"${NWN[$n]}\"; "
+    "tst_mn() { local a n w; for a in min raise; do [ -f %s.$a ] || continue; w=; read -r w < %s.$a; rm -f %s.$a; "
+    "for n in \"${!NWN[@]}\"; do [ -z \"$w\" ] || [ \"${NW[${NWN[$n]}][\"bid\"]}\" = \"$w\" ] || continue; if [ $a = min ]; then dt_min \"${NWN[$n]}\"; "
     "else dt_raise \"${NWN[$n]}\"; fi; done; dt_want 30; done; return 0; }\n"
     "tst_copy() { [ -f %s ] || return 0; local t k; { read -r t; read -r k; } < %s; rm -f %s; "
     "if [ \"$k\" = clear ]; then dt_natclipclear; else dt_clipset \"$t\" copy \"${k:-text}\"; fi; }\n"
@@ -95,7 +95,7 @@ open(p, "w").write(
     "dt_open\n"
     "sh -c 'printf %%s \"${WAYLAND_DISPLAY-unset} ${DISPLAY-unset}\"' > %s\ndt_run\ndt_close\n"
     % (load("console"), tree("programs/desktop/desktop.hibr"), wrap, MARK, MARK,
-       MARK + ".quit", MARK + ".rs", MARK + ".rs", MARK, MARK, MARK, MARK, MARK, MARK + ".copy", MARK + ".copy",
+       MARK + ".quit", MARK + ".rs", MARK + ".rs", MARK, MARK, MARK, MARK, MARK, MARK, MARK + ".copy", MARK + ".copy",
        MARK + ".copy", MARK + ".nf", MARK + ".nf", MARK + ".nf", MARK + ".cf", MARK + ".cf",
        MARK + ".env"))
 # The stand-in's app id has a desktop entry of its own, for the bar's name.
@@ -411,6 +411,80 @@ check("just after the person started something it is given them",
 open(complog + ".othergone", "w").close()
 t.keys([b"x"])
 wait(lambda: scr().find("Other") is None)
+# Steam and its games (hibr #750), by processes that are really there: one program
+# with a child, as Steam has a game, and one that is neither's.
+def sayit(*ls):
+    open(complog + ".say.new", "w").write("\n".join(ls) + "\n")
+    os.rename(complog + ".say.new", complog + ".say")
+    wait(lambda: not os.path.exists(complog + ".say"), 4)
+
+
+FAM = MARK + ".fam"
+subprocess.run(["setsid", "-f", "sh", "-c", "sleep 600 & echo $$ $! > %s; wait" % FAM])
+subprocess.run(["setsid", "-f", "sh", "-c", "echo $$ > %s.o; exec sleep 600" % FAM])
+wait(lambda: os.path.exists(FAM + ".o") and open(FAM + ".o").read().strip() and
+     len((open(FAM).read() if os.path.exists(FAM) else "").split()) == 2)
+STEAM, GAME = open(FAM).read().split()
+ALIEN = open(FAM + ".o").read().strip()
+open(MARK + ".raise", "w").close()
+t.keys([b"x"])
+wait(lambda: not os.path.exists(MARK + ".raise") and "activated" in lastsize(7))
+# What was started a moment ago may come forward for five seconds: past that.
+time.sleep(5.5)
+sayit("WINDOW states minimized", "WINDOW pid 7 " + STEAM)
+t.collect(0.8)
+t.keys([b"x"])
+t.collect(0.3)
+sayit("WINDOW new 21 0", "WINDOW title 21 Alien", "WINDOW appid 21 alien", "WINDOW pid 21 " + ALIEN)
+t.keys([b"x"])
+al = wait(lambda: lastsize(21))
+t.collect(0.6)
+check("a program of no kin with the one in front opens behind it, as before",
+      al and "activated" not in lastsize(21) and "activated" in lastsize(7),
+      (lastsize(21), lastsize(7)))
+sayit("WINDOW new 22 0", "WINDOW title 22 Game", "WINDOW appid 22 game", "WINDOW pid 22 " + GAME)
+t.keys([b"x"])
+gm = wait(lambda: "activated" in lastsize(22))
+# It has them for a moment in any case: that it keeps them is what counts.
+t.collect(1.0)
+gm = "activated" in lastsize(22)
+check("a game the program in front started comes forward, though it is long after "
+      "and by another name", gm and "activated" not in lastsize(7), (lastsize(22), lastsize(7)))
+# Its pointer: held with no press in it, since the person came to it from the
+# program that started it, and its cursor is hidden. The key before is long gone.
+time.sleep(2.4)
+sayit("WINDOW cursor 22 none", "WINDOW lock 22 relative")
+lk = wait(lambda: told("WINDOW lock 22 on"))
+check("which is given the pointer it asks for with no press in it", lk,
+      (told("WINDOW lock 22"), scr()))
+t.keys([b"\x1b[21;5~"])
+lo = wait(lambda: told("WINDOW lock 22 off"))
+time.sleep(2.4)
+n0 = len(told("WINDOW lock 22 on"))
+sayit("WINDOW lock 22 relative")
+t.collect(0.6)
+check("and not again once the person has taken it back, until they press in it",
+      lo and len(told("WINDOW lock 22 on")) == n0, told("WINDOW lock 22"))
+sayit("WINDOW lock 22 off 40 50")
+open(MARK + ".min", "w").write("22\n")
+t.keys([b"x"])
+mi = wait(lambda: lastsize(22)[-1:] == ["minimized"])
+check("minimized, its program is told so, and no longer that it has the keys",
+      mi and "activated" not in lastsize(22), lastsize(22))
+open(MARK + ".nf", "w").write("launch\n")
+t.keys([b"x"])
+wait(lambda: not os.path.exists(MARK + ".nf"), 4)
+sayit("WINDOW activate 22 x-active")
+t.keys([b"x"])
+rs = wait(lambda: "activated" in lastsize(22) and "minimized" not in lastsize(22))
+check("and asking just after the person used it, as its tray icon does, it is back",
+      rs, lastsize(22))
+sayit("WINDOW gone 22", "WINDOW gone 21")
+t.keys([b"x"])
+wait(lambda: scr().find("Game") is None and scr().find("Alien") is None)
+wait(lambda: "activated" in lastsize(7))
+t.collect(0.6)
+subprocess.run(["kill", STEAM, GAME, ALIEN])
 # A confirm box over a program window answers its keys itself: the window's
 # route goes off while it is up and comes back after (Blit's layer 2).
 # The stand-in's window is given the keys first: which window has them once
@@ -1613,4 +1687,4 @@ shutil.rmtree(D, True)
 for f in (p, p2, p3, p4):
     if os.path.exists(f):
         os.unlink(f)
-report(128)
+report(134)

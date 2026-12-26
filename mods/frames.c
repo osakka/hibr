@@ -247,7 +247,8 @@ int fl_wsplit(const char *line, size_t n, str *word, str *verb,
 	if (q >= e)
 		return 0;
 	p = q + 1;
-	if (!strcmp(word->p, "WINDOW") && !strcmp(verb->p, "display")) {
+	if (!strcmp(word->p, "WINDOW") &&
+	    (!strcmp(verb->p, "display") || !strcmp(verb->p, "states"))) {
 		s_add(rest, p, (size_t)(e - p));
 		return rest->n > 0;
 	}
@@ -554,6 +555,11 @@ int fl_hello(fl_srv *f, const unsigned char *m, size_t k)
 	   the desktop's saver asks about at the moment it would start. */
 	if (f->win)
 		s_cat(&o, " inhibit=1");
+	/* And what games need (Blit 0.3.154, hibr #750): which process a
+	   window is, that the word `minimized` is understood, and where a
+	   program wants the pointer when it ends its own lock. */
+	if (f->win)
+		s_cat(&o, " games=1");
 	s_ch(&o, '\n');
 	fl_say(f, o.p);
 	lg(HIBR_LDBG, "frames %u: hello at version %lu, %s", f->n, ver, o.p);
@@ -779,6 +785,8 @@ int fl_window(fl_srv *f, const char *m, size_t k)
 		lg(HIBR_LWRN, "frames %u: a WINDOW line not understood", f->n);
 	} else if (!strcmp(v.p, "display")) {
 		fl_ev(f, "display", 0, r.p);
+	} else if (!strcmp(v.p, "states")) {
+		fl_ev(f, "states", 0, r.p);
 	} else if (!strcmp(v.p, "new") || !strcmp(v.p, "popup")) {
 		t = fl_win(f, id);
 		if (!t)
@@ -825,7 +833,7 @@ int fl_window(fl_srv *f, const char *m, size_t k)
 	} else if (!strcmp(v.p, "parent")) {
 		fl_wnum(f, r.p, &o);
 		fl_ev(f, "parent", t->n, o.p);
-	} else if (!strcmp(v.p, "title") || !strcmp(v.p, "appid") ||
+	} else if (!strcmp(v.p, "title") || !strcmp(v.p, "appid") || !strcmp(v.p, "pid") ||
 		   !strcmp(v.p, "limits") || !strcmp(v.p, "decor") ||
 		   !strcmp(v.p, "fullscreen") || !strcmp(v.p, "maximize") ||
 		   !strcmp(v.p, "minimize") || !strcmp(v.p, "hide") ||

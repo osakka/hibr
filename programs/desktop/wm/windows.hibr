@@ -269,6 +269,8 @@ fn dt_min(int id) {
 			l=${l##* }
 			DT_FOCUS=${l#w}
 		fi
+		# Nothing of it is drawn now, so its program is told here.
+		[ "${DT[$id]["app"]-}" != native ] || dt_natmin "$id"
 	fi
 	dt_tile "${DT[$id]["ws"]:-1}"
 }

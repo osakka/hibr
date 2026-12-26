@@ -405,6 +405,12 @@ while True:
     if not full and os.path.exists(LOG + ".full"):
         full = fs7 = True
         say("WINDOW fullscreen 7 on")
+    # Lines said just as they stand in LOG.say, once a file.
+    if os.path.exists(LOG + ".say"):
+        ls = open(LOG + ".say").read().splitlines()
+        os.remove(LOG + ".say")
+        for l in ls:
+            say(l)
     # Another window's asking, its number the file's words: said once a file.
     if full and os.path.exists(LOG + ".full"):
         w = open(LOG + ".full").read().split()
