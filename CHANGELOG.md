@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.99.631
+
+**Grounds for a window's parts.** `DT_PANE` for a list, `DT_CARD` for a block of
+text, `DT_MINE` for one's own and `DT_SOFT`, a grey that can be read on them: an app
+lays itself out on these in place of one colour, and they follow the scheme. Worked
+out for every scheme by one rule, text readable on each; a scheme may name its own
+(`pane`, `card`, `mine`, `soft`).
+
+**`dt_putstyled`** draws a line of `html lines` on the ground it stands on. Mail
+draws with it, and what follows an emoji on a line is in its place now, where bold
+text and links stood a cell too far left.
+
+**`desktop show`** has the Control Panel's panes in a desktop with an app of yours.
+
 ## 0.99.630
 
 **An emoji panel, wherever one writes.** Edit > Emoji opens a small panel by
