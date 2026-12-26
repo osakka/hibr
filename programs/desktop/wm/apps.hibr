@@ -1244,6 +1244,10 @@ fn dt_launch(n, arg = "") {
 	# An app that does something rather than showing a window -- the
 	# Screenshot desk accessory -- gives <app>_launch, and that is all.
 	if dt_has "${n}_launch"; then
+		# In a test session it is awaited like a key: what it opens, it opens
+		# from its own process, after the marker said that all was drawn.
+		local DT_RVTHEN=
+		[ -z "$DT_TESTIDLE" ] || command -v "${n}_launch" > /dev/null || DT_RVTHEN=:
 		dt_appfn "$n" "${n}_launch" "$arg"
 		return 0
 	fi

@@ -4,11 +4,11 @@
 == gone / Search
 == key /
 == type READ
-== row 1 of
-1 of 1 list
+== wait 1 of 1 
 == key escape
 == gone /READ
 == run pane appearance 30 90
+== wait Always Show Search
 == click Always Show Search
 == key enter
 == row Always Show Search
@@ -22,14 +22,14 @@ Always Show Search [x]
 == type READ
 == row /READ
 /READ
-== row 1 of
-1 of 1 list
+== wait 1 of 1 
 == key escape
 == row / Search
 / Search
 == run pane appearance 30 90
 == row / Search
 / Search
+== wait Always Show Search
 == click Always Show Search
 == key enter
 == row Always Show Search

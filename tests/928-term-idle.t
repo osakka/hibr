@@ -6,7 +6,9 @@ t := term open -r 5 -c 40 -- sh -c 'printf "\033]7777;desktop\007"; stty -echo; 
 s() { local st=0; term idle "$t" || st=$?; echo "$1: $st"; }
 p() { local i; for ((i = 0; i < 100; i++)); do term poll "$t" 50; "$@" && return 0; done; echo "never"; }
 s "nothing said yet"
-sleep 0.3
+is1() { local st=0; term idle "$t" || st=$?; [ "$st" = 1 ]; }
+p is1
+s "a desktop, its first frame to come"
 term write "$t" $'one\r'
 p term idle "$t"
 s "all four read"

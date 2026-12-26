@@ -800,8 +800,12 @@ void tm_send(tm_t *t, const char *p, size_t n)
    many bytes of it it has read. */
 void tm_oscidle(tm_t *t, const char *p)
 {
-	if (!strncmp(p, "idle;", 5)) {
+	/* That it is a desktop comes first, before its first frame: from there
+	   on it is not idle until it says so. */
+	if (!strcmp(p, "desktop")) {
 		t->said = 1;
+	} else if (!strncmp(p, "idle;", 5)) {
+		t->said = 2;
 		t->took = strtoul(p + 5, 0, 10);
 	} else if (!strcmp(p, "client"))
 		t->said = 0;

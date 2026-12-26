@@ -46,8 +46,8 @@ wm/apps.hibr	1029	dt_rescan	dt_instfn	cp_themes	inst	none	-	tell
 wm/apps.hibr	1030	dt_rescan	dt_instfn	cp_colourlist	inst	none	-	tell
 wm/apps.hibr	1189	dt_openlink	dt_instfn	mlc_new	inst	none	-	tell
 wm/apps.hibr	1233	dt_launch	dt_appfn	"${DT_APPS[$n]["via"]}_launch"	_launch	none	-	tell
-wm/apps.hibr	1247	dt_launch	dt_appfn	"${n}_launch"	_launch	none	-	tell
-wm/apps.hibr	1262	dt_launch	dt_appfn	"${n}_size"	_size	value	:=	push
+wm/apps.hibr	1251	dt_launch	dt_appfn	"${n}_launch"	_launch	none	-	tell
+wm/apps.hibr	1266	dt_launch	dt_appfn	"${n}_size"	_size	value	:=	push
 wm/ask.hibr	102	dt_askok	dt_appfn	"${DTA[$id]["then"]}"	handed	status	tested	ask
 wm/ask.hibr	159	dtask_close	dt_appfn	"$c"	handed	none	-	ask
 wm/bar.hibr	104	dt_barrescan	dt_appfn	"$h"	bar:stop	none	-	tell

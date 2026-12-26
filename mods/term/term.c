@@ -763,7 +763,7 @@ int m_term(sh *s, int ac, char **av)
 		return HIBR_OK;
 	}
 	if (!strcmp(sub, "idle"))
-		return !m->said ? 2 : m->took >= m->sent ? HIBR_OK : HIBR_FAIL;
+		return !m->said ? 2 : m->said == 2 && m->took >= m->sent ? HIBR_OK : HIBR_FAIL;
 	if (!strcmp(sub, "title")) {
 		tm_ret(s, m->title.p ? m->title.p : "");
 		return HIBR_OK;

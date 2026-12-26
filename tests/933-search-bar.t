@@ -6,10 +6,11 @@ run files 16 84
 gone / Search
 key /
 type READ
-row 1 of
+wait 1 of 1 
 key escape
 gone /READ
 run pane appearance 30 90
+wait Always Show Search
 click Always Show Search
 key enter
 row Always Show Search
@@ -20,12 +21,13 @@ row / Search
 click / Search
 type READ
 row /READ
-row 1 of
+wait 1 of 1 
 key escape
 row / Search
 # And off again
 run pane appearance 30 90
 row / Search
+wait Always Show Search
 click Always Show Search
 key enter
 row Always Show Search
