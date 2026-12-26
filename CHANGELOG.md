@@ -16,6 +16,9 @@ text and links stood a cell too far left.
 
 ## 0.99.630
 
+Tagged and never published: its Arabic words had changed under the version they
+had before, and the packager refused the release. All of it is in 0.99.631.
+
 **An emoji panel, wherever one writes.** Edit > Emoji opens a small panel by
 mouse or keyboard: the ones used last, groups, and a field that finds them by
 their words, English or Arabic; the one chosen lands in the text, and the
