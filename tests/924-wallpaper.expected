@@ -1,0 +1,81 @@
+0
+== put tests/img-2x2.png wall.png
+== put tests/img-quad.jpg zz.jpg
+== put tests/img-2x2.png sub/deep.png
+== put DIR/many sub/many
+== put README.md notes.txt
+== run pane wallset
+== row Mode
+Mode stretch ▾
+== row Picture
+Picture follow ▾
+== row Drawn Now
+Drawn Now half
+== key down down down right
+== row Mode
+Mode scale ▾
+== key down right
+== row Picture
+Picture half ▾
+== gone Drawn Now
+== key up up enter
+== row 1 of
+1 of 4
+== row sub/
+sub/
+== row wall.png
+wall.png
+== row zz.jpg
+zz.jpg
+== gone notes.txt
+== row Select an image
+Select an image
+== row Apply
+Apply ▄ Close ▄
+== key down
+== wait Select an image
+== key down
+== gone Select an image
+== row 3 of
+3 of 4
+== key down
+== gone Select an image
+== row 4 of
+4 of 4
+== click sub/
+== wait Select an image
+== wait wall.png
+== click sub/
+== wait deep.png
+== gone wall.png
+== click many/
+== key enter down down
+== row of 1001
+3 of 1001
+== wheel down d1/
+== gone ../
+== wheel up d10/
+== wait ../
+== key backspace
+== wait deep.png
+== key backspace
+== wait wall.png
+== saved DT_WALLIMG
+DT_WALLIMG=
+== click wall.png
+== key enter
+== saved DT_WALLIMG
+DT_WALLIMG=~/wall.png
+== click Close
+== gone ┤ Wallpaper ├
+== row ┤ Control Panel ├
+┌─┤ Control Panel ├───────────────────────────────────────────
+== run pane wallset
+== row Mode
+Mode scale ▾
+== row Picture
+Picture half ▾
+== saved DT_WALLIMG
+DT_WALLIMG=~/wall.png
+== slow
+nothing held it up

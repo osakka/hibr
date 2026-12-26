@@ -1743,55 +1743,8 @@ DOWN_WP = reach("wallset", "Image")
 WPLISTED = Wait(lambda s: re.search(r"\b1 of \d+", s.text()) is not None)
 WPOPEN = DOWN_WP + [b"\r", WPLISTED]
 
-sc = cprun(DOWN_WP)
-check("Control Panel > Wallpaper offers the image picker as a row of its own",
-      brow(sc, "Image…") != "", sc)
-check("and the way an image fills the screen, stretch by default",
-      "stretch" in brow(sc, "Mode"), sc)
-sc = cprun(reach("wallset", "Mode") + [b"\x1b[C"])
-check("which cycles to scale",
-      "scale" in brow(sc, "Mode"), sc)
-# The wallpaper's own Picture row, as YouTube's player has one (Gitea #275):
-# follow, the Pictures setting, until somebody chooses, with a Drawn Now
-# row saying what that comes to; and it cycles through the same five.
-sc = cprun(reach("wallset", "Picture"))
-check("the wallpaper is drawn by a Picture setting of its own, "
-      "following Pictures until chosen, and says what that comes to",
-      "follow" in brow(sc, "Picture") and brow(sc, "Drawn Now") != "", sc)
-sc = cprun(reach("wallset", "Picture") + [b"\x1b[C"])
-check("which steps to half blocks",
-      "half" in brow(sc, "Picture") and brow(sc, "Drawn Now") == "", sc)
-
-sc = cprun(WPOPEN, env={"HOME": AWHOME})
-check("with no Files app installed, it lists the home directory's folders "
-      "and images, and leaves out what is not an image",
-      sc.find("wall.png") is not None and sc.find("sub/") is not None
-      and sc.find("notes.txt") is None, sc)
-check("nothing is selected yet, so there is no preview",
-      sc.find("Select an image") is not None, sc)
-check("it is a window of its own, with Apply and Close buttons",
-      sc.find("┤ Wallpaper ├") is not None and
-      re.search(r" Apply .* Close ", sc.text()) is not None, sc)
-
-# fp_go lists the folder above, then folders, then the images -- here
-# 0 "..", 1 "sub/", 2 "wall.png".
-sc = cprun(WPOPEN + [b"\x1b[B"], env={"HOME": AWHOME})
-check("selecting a folder leaves the preview cleared",
-      sc.find("Select an image") is not None, sc)
-
-sc = cprun(WPOPEN + [b"\x1b[B", b"\x1b[B"],
-           env={"HOME": AWHOME})
-check("selecting the .png shows a preview instead",
-      sc.find("Select an image") is None, sc)
-
-# A JPEG is offered and previewed the same way: the picker lists it, and
-# choosing it draws it. Named to sort last, so the rows above keep their
-# places.
-shutil.copy(os.path.abspath("tests/img-quad.jpg"), os.path.join(AWHOME, "zz.jpg"))
-sc = cprun(WPOPEN + [b"\x1b[B", b"\x1b[B", b"\x1b[B"],
-           env={"HOME": AWHOME}, pre=load("img"))
-check("a JPEG is offered too, and choosing it shows a preview",
-      sc.find("zz.jpg") is not None and sc.find("Select an image") is None, sc)
+# The rows, the window, what is chosen and saved: tests/924-wallpaper.t walks
+# them in one desktop. What follows is what it does not reach.
 
 # The preview is ASCII text, drawn through this pane's own buffer like
 # every other window's content (console put -p), not a raw draw straight
@@ -1872,30 +1825,6 @@ check("a notch of the wheel moves Mail's list by DT_SCROLLWHEEL rows",
 check("and dbase's table by the same",
       "dbase=5" in out, out)
 
-# A click selects a row; a second click on the same, already-selected
-# one is what actually navigates or applies. Neither did anything at all
-# before this: the column check guarding the whole list gated on the
-# list's own *width* rather than on where its body actually starts, so
-# every click in it -- not just a repeated one -- was silently rejected,
-# which is what "not navigatable by mouse" turned out to mean in full.
-#
-# Where the picker is comes from the screen: it opens over the Control
-# Panel it was asked from (Gitea #293), not in the middle of the screen,
-# so its first entry -- the row under `../` -- is read rather than
-# assumed.
-sc = cprun(WPOPEN, env={"HOME": AWHOME})
-wpt = sc.find("┤ Wallpaper ├") or (2, 10)
-WPROW, WPCOL = wpt[0] + 3, wpt[1]
-sc = cprun(WPOPEN + [press(WPROW, WPCOL)],
-           env={"HOME": AWHOME})
-check("a single click on a directory only selects it, not enters it",
-      sc.find("wall.png") is not None, sc)
-sc = cprun(WPOPEN + [press(WPROW, WPCOL), press(WPROW, WPCOL),
-                    Wait("deep.png")],
-           env={"HOME": AWHOME})
-check("a second click on the same row enters the directory",
-      sc.find("deep.png") is not None and sc.find("wall.png") is None, sc)
-
 # Backspace goes up a folder, and from one just under the root -- /tmp,
 # /home -- it reaches the root. fp_go was handed the empty name that
 # `${dir%/*}` makes of such a folder, said it could not open it, and
@@ -1904,49 +1833,6 @@ sc = cprun(WPOPEN + [b"\x7f"] * AWHOME.count("/") + [Wait("etc/", 100)],
            env={"HOME": AWHOME})
 check("going up a folder at a time reaches the root",
       sc.find("etc/") is not None and sc.find("Cannot open") is None, sc)
-
-# A folder of thousands is read in a job and taken in a slice a pass, so
-# opening it holds nothing up: listed in the callback that opened it,
-# /tmp's 6,900 entries held the desktop 310-370 ms in every gate (Gitea
-# #606). A folder of its own, so the check measures the picker and not the
-# machine's /tmp: 7,000 entries, of which 500 folders and 500 pictures are
-# listed. The two keys go in while it is read and are kept for when it
-# has landed.
-WPBIG = tempfile.mkdtemp(prefix="hibr-wp-big-")
-for _i in range(500):
-    os.mkdir(os.path.join(WPBIG, "d%03d" % _i))
-    open(os.path.join(WPBIG, "p%04d.png" % _i), "w").close()
-for _i in range(6000):
-    open(os.path.join(WPBIG, "t%04d.txt" % _i), "w").close()
-sc = cprun(DOWN_WP + [b"\r", b"\x1b[B", b"\x1b[B", Wait("3 of 1001", 100)],
-           env={"HOME": WPBIG})
-check("a folder of 7,000 entries opens without holding the desktop, "
-      "and keys pressed while it is read are kept",
-      sc.find("3 of 1001") is not None and sc.find("d001/") is not None and
-      re.search(r"desktop: (held|late):", sc.log) is None,
-      (re.findall(r"desktop: (?:held|late):[^\n]*", sc.log), sc))
-shutil.rmtree(WPBIG, True)
-
-# Applying is keyboard-reachable, not only a mouse click on the button --
-# enter on an already-previewed file, the same as everywhere else in
-# this desktop enter means "confirm this".
-# Not asserting on dt_note's own "Wallpaper set" appearing on screen
-# here: applying repaints the whole desktop in the same frame Control
-# Panel itself redraws in, and the screen model's own simplified escape
-# reconstruction ("it understands absolute cursor moves, relative moves
-# to the right, and the erase that starts a full-screen program;
-# everything else is skipped") cannot keep up with that much of the
-# screen changing in one frame. The saved config is the real, reliable
-# proof this worked.
-AWCONF = tempfile.mkdtemp(prefix="hibr-wp-conf-")
-run(*PANEL, feed=WPOPEN + [b"\x1b[B", b"\x1b[B", b"\r"],
-    env={"HOME": AWHOME, "XDG_CONFIG_HOME": AWCONF}, pre=CPANES)
-saved = os.path.join(AWCONF, "hibr", "desktop.json")
-text = sx.conftext(saved)
-check("enter on a previewed file applies it, saved as the wallpaper",
-      ("DT_WALLIMG=%s/wall.png" % AWHOME) in text and
-      "DT_WALLASCII" not in text, text)
-shutil.rmtree(AWCONF, True)
 
 # The picker remembers where it was left, across a restart. With nothing
 # recorded yet, it starts at the currently-applied wallpaper's own
@@ -1957,14 +1843,6 @@ sc = run(*PANEL, feed=WPOPEN,
          pre=CPANES + "\nDT_WALLIMG=%s/wall.png" % AWHOME)
 check("with no directory remembered yet, it starts at the wallpaper's own",
       sc.find("wall.png") is not None, sc)
-cl = sc.find(" Close ")
-sc = run(*PANEL, feed=WPOPEN +
-         ([press(cl[0], cl[1] + 1)] if cl else []),
-         env={"HOME": "/nonexistent-for-this-check"},
-         pre=CPANES + "\nDT_WALLIMG=%s/wall.png" % AWHOME)
-check("and Close closes the picker, leaving the Control Panel",
-      cl is not None and sc.find("┤ Wallpaper ├") is None and
-      sc.find("┤ Panel ├") is not None, sc)
 
 # The search finds panes by their titles and by their rows, so "glyph"
 # finds Appearance; escape clears it. Reached with `/` since 0.99.193 and
@@ -7286,6 +7164,6 @@ os.rmdir(D)
 os.unlink(os.path.join(S, "session.hibr"))
 os.rmdir(S)
 
-report(858)
+report(842)
 # reads: programs/desktop/control-panel programs/desktop/control-strip programs/desktop/lang mods/pdf programs/desktop/examples tools/tccld tests/imestand.c tests/locfake
 # reads: mods/prompt

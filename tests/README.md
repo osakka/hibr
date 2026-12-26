@@ -212,6 +212,12 @@ More tools sit around it:
   tests under strace and names each file one opened that `choose` had not
   foreseen. The cure is a rule in `choose`, or a line `# reads: PATH...` in the
   file that opens it.
+- **A walk** (`tests/924-wallpaper.t` is the first) is how a part of the desktop
+  is proven from now on: the steps of `tests/show`, through one desktop, with
+  what each showed recorded. It replaced 16 checks that started a desktop each,
+  at a twelfth of their processor time (2.5 s for 29). Before the old checks of
+  a part go, its walk has to notice real faults planted one at a time in a copy
+  of the tree (ADR 0069).
 - **`tests/affected.py`** -- the suites a change reaches, from `git diff`,
   from `--since REF` or from paths given; `--run` runs just those with
   `all.py`, `--why` says which path chose each. Module dependencies are read

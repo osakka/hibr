@@ -15,6 +15,8 @@
 #   env NAME VALUE        something the desktop, its apps and the helpers find
 #                         in their environment, said before start or run; the
 #                         home and the XDG folders are the test's own and stay so
+#   put FILE [PLACE]      copy a file or a folder into the test's home, a picture
+#                         to open say, under its own name or at PLACE
 #   run APP [ROWS COLS]   a desktop with that app's window open, one installed
 #                         above or one that comes with hibr; 30 rows by 100
 #                         columns unless said
@@ -24,9 +26,13 @@
 #   type TEXT             the text, as typed
 #   click TEXT            a click in the middle of the first place it is shown
 #   click ROW COL         or on a cell, counted from 1
+#   wheel up|down TEXT    one notch of the wheel over that text
 #   wait TEXT             until it is on the screen, ten seconds at most
 #   gone TEXT             until it is not, ten seconds at most
 #   screen                the screen as text, each row numbered
+#   row TEXT              only the row that holds the text, up to the lines on either
+#                         side and its spaces drawn together; waits like wait
+#   saved NAME            what the desktop has saved under that setting's name
 #   colours ROW           that row in runs of one look: column, text colour,
 #                         background, attributes, the text
 #   log                   what the desktop wrote to its log
@@ -96,6 +102,7 @@ fn sh_find(want) {
 # The home everything here lives in, made when the first step needs it.
 fn sh_home() {
 	[ -n "$H" ] || H=$(mktemp -d "${TMPDIR:-/tmp}/hibr-show-XXXXXX")
+	mkdir -p "$H/home"
 }
 
 # Close the desktop, its home kept for another.
@@ -120,6 +127,29 @@ fn sh_put(file, place) {
 	[ -f "$file" ] || { sh_bad "no such file: $file"; return 0; }
 	mkdir -p "${to%/*}"
 	cp "$file" "$to" || sh_bad "could not place $file"
+}
+
+# Copy a file into the home the desktop and its apps see.
+fn sh_give(file, place = "") {
+	sh_home
+	[ -e "$file" ] || { sh_bad "no such file: $file"; return 0; }
+	[ -n "$place" ] || place=${file##*/}
+	case /$place/ in */../*) sh_bad "$place is outside the test's home"; return 0 ;; esac
+	place=$H/home/${place#/}
+	mkdir -p "${place%/*}"
+	cp -r "$file" "$place" || sh_bad "could not place $file"
+}
+
+# What is saved under a setting's name; the test's own home is said as ~, since
+# its name is another one each time.
+fn sh_saved(name) {
+	local f=$H/config/hibr/desktop.json v
+	local -A c
+	[ -n "$H" ] && [ -f "$f" ] || { echo "nothing is saved"; return 0; }
+	json parse c < "$f" || { sh_bad "$f is no JSON"; return 0; }
+	[ -n "${c["settings"]["$name"]+x}" ] || { echo "$name is not saved"; return 0; }
+	v=${c["settings"]["$name"]}
+	echo "$name=${v//"$H/home"/"~"}"
 }
 
 # A project's catalogue list, or one app.
@@ -155,7 +185,7 @@ fn sh_install(what) {
 declare -ga SW_E=()
 sh_env() {
 	local k
-	SW_E=(-u HIBR_HOLD -u DT_SUPERVISED -u DT_RESTORE HOME="$H" TMPDIR="$H" XDG_RUNTIME_DIR="$H"
+	SW_E=(-u HIBR_HOLD -u DT_SUPERVISED -u DT_RESTORE HOME="$H/home" TMPDIR="$H" XDG_RUNTIME_DIR="$H"
 		XDG_CONFIG_HOME="$H/config" XDG_STATE_HOME="$H/state" XDG_DATA_HOME="$H/data" XDG_CACHE_HOME="$H/cache"
 		DBUS_SESSION_BUS_ADDRESS=)
 	for k in "${!SW_ENV[@]}"; do SW_E+=("$k=${SW_ENV["$k"]}"); done
@@ -286,6 +316,13 @@ fn sh_step(line) {
 		term mouse "$T" release left "$((ROW - 1))" "$((COL - 1))"
 		sh_settle
 		;;
+	wheel)
+		sh_on || return 0
+		r=${rest#"${a[0]-}"}
+		sh_find "${r# }" || { sh_bad "not on the screen: ${r# }"; return 0; }
+		term mouse "$T" "wheel${a[0]}" "$((ROW - 1))" "$((COL - 1))" || sh_bad "wheel wants up or down, and a text"
+		sh_settle
+		;;
 	wait)
 		sh_on || return 0
 		for ((i = 0; i < 100; i++)); do sh_find "$rest" && return 0; term poll "$T" 100; done
@@ -298,6 +335,20 @@ fn sh_step(line) {
 		;;
 	screen) sh_on && for ((i = 1; i <= NR; i++)); do r := term row "$T" "$((i - 1))"; printf '%3d %s\n' "$i" "$r"; done ;;
 	colours) sh_on && sh_runs "${a[0]:-1}" ;;
+	put) [ -n "${a[0]-}" ] && sh_give "${a[0]}" "${a[1]-}" || sh_bad "put wants a file" ;;
+	row)
+		sh_on || return 0
+		for ((i = 0; i < 100; i++)); do sh_find "$rest" && break; term poll "$T" 100; done
+		[ "$i" -lt 100 ] || { sh_bad "ten seconds and not on the screen: $rest"; return 0; }
+		r := term row "$T" "$((ROW - 1))"
+		# Its own column of its own window, between the lines drawn there.
+		w=${r%%"$rest"*}
+		w=${w##*[│┤├]}
+		r=${r#*"$w$rest"}
+		read -ra a <<< "$w$rest${r%%[│┤├]*}"
+		echo "${a[*]}"
+		;;
+	saved) [ -n "$rest" ] && sh_saved "$rest" || sh_bad "saved wants a setting's name" ;;
 	log) [ -n "$H" ] && cat "$H/state/hibr/desktop.log" 2> /dev/null || echo "no log" ;;
 	end) sh_end ;;
 	*)

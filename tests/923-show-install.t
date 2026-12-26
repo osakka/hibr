@@ -30,7 +30,7 @@ A
 cat > "$d/server" <<'A'
 answer() { echo "hello from the stand-in"; }
 p=$((20000 + $$ % 20000))
-case $HOME:$XDG_DATA_HOME in */hibr-show-*:"$HOME"/data) ;; *) echo "the server has somebody's home: $HOME"; exit 1 ;; esac
+case $HOME:$XDG_DATA_HOME in */hibr-show-*:"${HOME%/home}"/data) ;; *) echo "the server has somebody's home: $HOME"; exit 1 ;; esac
 ( sleep 0.3; echo "127.0.0.1:$p" ) &
 listen -n 3 "127.0.0.1:$p" answer
 A

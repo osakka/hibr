@@ -3,6 +3,7 @@
 # of `desktop show` (programs/desktop/lib/show.hibr, whose head lists them), and
 #
 #   build                 make; its messages, and whether it built
+#   slow                  what the desktop logged as holding it up, or as a fault
 #   test NAME             one test: 915-db, net, self -- its last lines
 #
 # on this tree's own build, desktop and apps.
@@ -25,6 +26,11 @@ sw_build() {
 	# The one just built runs what follows.
 	[ -x "$ROOT/build/hibr" ] && SW_HIBR=$ROOT/build/hibr
 	return 0
+}
+
+# What the desktop logged as holding it up, or as a fault.
+sw_slow() {
+	grep -oE 'desktop: (held|late):.*|.*(command not found|unbound|syntax error|crashed).*' "$H/state/hibr/desktop.log" || echo "nothing held it up"
 }
 
 # Run one test.
