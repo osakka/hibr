@@ -209,7 +209,7 @@ def masters(pid):
         return out
     for f in fds:
         try:
-            if os.readlink("/proc/%s/fd/%s" % (pid, f)) != "/dev/ptmx":
+            if os.readlink("/proc/%s/fd/%s" % (pid, f)) not in ("/dev/ptmx", "/dev/pts/ptmx"):
                 continue
             for l in open("/proc/%s/fdinfo/%s" % (pid, f)):
                 if l.startswith("tty-index:"):

@@ -26,6 +26,9 @@ need display || { echo "desktop: no display available" >&2; exit 1; }
 # actually needs cross-checking between the two -- whether a module is
 # built against what this shell offers -- and that already exists.
 DT_VER=0.66
+# Whose desktop this is, where nothing has said so -- a container, a service: the
+# rules it writes for the person, and the programs it starts, go by it.
+[ -n "${USER-}" ] || export USER=$(id -un)
 
 # Where the rest of the window manager is: beside this file, wherever it was
 # installed or copied to. BASH_SOURCE is this file's own path while it is

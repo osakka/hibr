@@ -15,7 +15,7 @@ and the last checks read this machine's own address through it.
 Every other suite starts its desktops with the network layer off
 (tests/screen.py): this one turns it on, for its stand-in only.
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time
+import json, os, re, shutil, subprocess, sys, tempfile, time, pwd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
@@ -401,7 +401,7 @@ try:
         rule = open(RF).read() if os.path.exists(RF) else ""
         check("turning it on asks for the administrator's password and writes a rule for this "
               "person and the desktop's five actions alone",
-              'subject.user != "%s"' % os.environ.get("USER", "") in rule and
+              'subject.user != "%s"' % pwd.getpwuid(os.getuid()).pw_name in rule and
               rule.count("org.freedesktop.NetworkManager.") == 5 and
               "s3cret" not in open(os.path.join(n.d, "pkexec.log")).read(), rule[:200])
         sc = srun(n, [], panel=True, env={"DT_NETRULEDIR": RD, "DT_NETRULE": "1"}, until=RL)

@@ -1,4 +1,5 @@
 #include "pr.h"
+#include <pwd.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <stdio.h>
@@ -354,6 +355,11 @@ char *sg_userv(pctx *c, const seg *g, const char *f)
 	v = pr_env(c, "USER");
 	if (!v)
 		v = pr_env(c, "LOGNAME");
+	if (!v) {
+		struct passwd *pw = getpwuid(geteuid());
+
+		v = pw ? pw->pw_name : 0;
+	}
 	return v ? xs(v) : 0;
 }
 

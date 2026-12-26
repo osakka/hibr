@@ -1,4 +1,5 @@
 #include "pri.h"
+#include <pwd.h>
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -511,6 +512,7 @@ int b_popd(sh *s, int ac, char **av)
    0.99.294 (Gitea #350). */
 int pr_esc(sh *s, str *o, const char *p)
 {
+	struct passwd *pw;
 	char *c;
 	time_t now;
 	struct tm *tm;
@@ -518,10 +520,9 @@ int pr_esc(sh *s, str *o, const char *p)
 
 	switch (*p) {
 	case 'u':
-		c = getenv("USER");
-		if (!c)
-			c = getenv("LOGNAME");
-		s_cat(o, c ? c : "user");
+		pw = getpwuid(geteuid());
+		c = pw ? pw->pw_name : getenv("USER");
+		s_cat(o, c ? c : "?");
 		return 1;
 	case 'h':
 	case 'H':
