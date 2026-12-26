@@ -2074,6 +2074,7 @@ void cn_fini(sh *s)
 	ck_clear(0);
 	cn_pclear();
 	cn_gfree(&cn_back);
+	cn_linkfree();
 	{
 		extern cn_grid cn_front;
 		cn_gfree(&cn_front);

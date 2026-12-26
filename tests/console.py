@@ -1197,6 +1197,7 @@ for x in FKS:
         os.unlink(x)
 
 
+# The child waits in a loop, since any signal ends a wait early.
 def fkread(sfx):
     return open(FK + sfx).read().split() if os.path.exists(FK + sfx) else []
 
@@ -1220,7 +1221,7 @@ def fkkey(t):
 
 
 run(r"""console open
-( echo "$EPOCHREALTIME" > %s.r; console key 3000; echo "child $? $EPOCHREALTIME" > %s.c ) &
+( echo "$EPOCHREALTIME" > %s.r; e=$((${EPOCHREALTIME/./} + 3000000)) s=1; while [ $s = 1 ] && [ ${EPOCHREALTIME/./} -lt $e ]; do console key 500; s=$?; done; echo "child $s $EPOCHREALTIME" > %s.c ) &
 n=0
 while [ ! -s %s.r ] && [ $n -lt 500 ]; do sleep 0.01; n=$((n + 1)); done
 : > %s.go

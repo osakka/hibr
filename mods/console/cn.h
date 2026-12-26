@@ -481,6 +481,7 @@ extern unsigned cn_hlts;
 int cn_putg(int row, int col, unsigned cp, const char *ext, size_t en, int w,
 	    int g);
 int cn_ctl(unsigned cp);
+void cn_linkfree(void);
 char *cn_plain(const char *t);
 void cn_cellext(cn_cell *c, const char *t, size_t n);
 int cn_gband(int row);

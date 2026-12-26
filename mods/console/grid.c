@@ -364,6 +364,17 @@ char **cn_lk;
 int cn_lkn, cn_lkcap;
 unsigned cn_plink, cn_llink;
 
+/* Forget every link, when the module goes. */
+void cn_linkfree(void)
+{
+	while (cn_lkn > 0)
+		free(cn_lk[--cn_lkn]);
+	free(cn_lk);
+	cn_lk = 0;
+	cn_lkcap = 0;
+	cn_plink = cn_llink = 0;
+}
+
 /* Make later writes part of a link to uri, or of none for null or "". */
 void cn_link(const char *uri)
 {
