@@ -75,7 +75,7 @@ dt_share DT_HERE DT_VER
 # desktop, registered as wm/ loads (dt_regowned); nothing else is.
 DT_REGOWN=desktop
 # reads: programs/desktop/wm programs/desktop/widgets
-# reads: programs/desktop/menubar programs/desktop/control-panel/pnotes.hibr
+# reads: programs/desktop/menubar programs/desktop/control-panel/pnotes.hibr programs/desktop/colours/midnight.json
 for dt_part in localeset settings session latency windows workspaces tile place frame \
 	wallpaper input keys menus launcher bar context apps \
 	files copying fullscreen keyphase locations remote handlers filepick bus saver lock icons hold standby notify confirm ask restart recover shot clip strip ctl hud prayer vault kbd polkit machine native appmode programs rtserve rtview rtfail rtkinds rtcarry; do

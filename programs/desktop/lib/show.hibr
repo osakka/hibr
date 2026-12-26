@@ -56,6 +56,8 @@ declare -g SW_DESK="${SW_DESK-}" SW_HIBR="${SW_HIBR:-$HIBR}" SW_APPS="${SW_APPS-
 # What helpers said first, by name; their processes; the environment said.
 declare -gA SW_SAID SW_ENV
 declare -ga SW_PIDS=()
+# The lines a window draws at its sides.
+declare -g SW_LINES=$'\u2502\u2524\u251c'
 
 # Say that a step failed, and why.
 fn sh_bad(...why) { echo "FAILED: ${why[*]}"; BAD=1; }
@@ -343,9 +345,9 @@ fn sh_step(line) {
 		r := term row "$T" "$((ROW - 1))"
 		# Its own column of its own window, between the lines drawn there.
 		w=${r%%"$rest"*}
-		w=${w##*[│┤├]}
+		w=${w##*[$SW_LINES]}
 		r=${r#*"$w$rest"}
-		read -ra a <<< "$w$rest${r%%[│┤├]*}"
+		read -ra a <<< "$w$rest${r%%[$SW_LINES]*}"
 		echo "${a[*]}"
 		;;
 	saved) [ -n "$rest" ] && sh_saved "$rest" || sh_bad "saved wants a setting's name" ;;

@@ -153,7 +153,17 @@ fn ch_read(f, test = "") {
 			while IFS= read -r l; do
 				l=${l#"${l%%[!$' \t']*}"}
 				case $l in
-				"# part:"* | "# needs:"* | "# reads:"*) t+=${l#"#"}$'\n' ;;
+				"# part:"* | "# reads:"*) t+=${l#"#"}$'\n' ;;
+				"# needs:"*)
+					# KIND/NAME, as the catalogue says it.
+					l=${l#"# needs:"}
+					read -ra W <<< "${l//,/ }"
+					for w in "${W[@]}"; do
+						[ -n "${STEM["${w##*/}"]-}" ] || continue
+						IFS=$'\t' read -ra T <<< "${STEM["${w##*/}"]#$'\t'}"
+						for l in "${T[@]}"; do [[ $l == */"${w%/*}"/* ]] && ch_dep "$f" "$l"; done
+					done
+					;;
 				"# modules:"*)
 					read -ra W <<< "${l#"# modules:"}"
 					for w in "${W[@]}"; do ch_mod "$f" "$w"; done
