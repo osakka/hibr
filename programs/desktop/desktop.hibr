@@ -74,6 +74,7 @@ dt_share DT_HERE DT_VER
 # The window manager's own windows -- the dialogs, Copy, Program -- are the
 # desktop, registered as wm/ loads (dt_regowned); nothing else is.
 DT_REGOWN=desktop
+# reads: programs/desktop/wm programs/desktop/widgets
 for dt_part in localeset settings session latency windows workspaces tile place frame \
 	wallpaper input keys menus launcher bar context apps \
 	files copying fullscreen keyphase locations remote handlers filepick bus saver lock icons hold standby notify confirm ask restart recover shot clip strip ctl hud prayer vault kbd polkit machine native appmode programs rtserve rtview rtfail rtkinds rtcarry; do

@@ -1,0 +1,304 @@
+#!/usr/bin/env hibr
+# tests/choose -- which tests a change needs, read from the code each time.
+#
+#   tests/choose --since REF      the tests what changed since REF reaches
+#   tests/choose FILE...          those these files reach
+#   tests/choose --why ...        and by which way, a line for each
+#   tests/choose --opens TEST     every file a test is taken to depend on
+#
+# A test runs when something it loads has changed, followed through what that
+# loads in turn. Nothing is kept and there is no list to renew:
+#
+# - a test, or a script, depends on each file of this tree it names by its path
+#   or the end of it, and on the module it needs or loads;
+# - a test that names an app, a pane or a bar item depends on its file;
+# - a module depends on what the Makefile builds it from, and on the module
+#   that provides an interface it asks for;
+# - src/, include/ and the Makefile reach every test.
+#
+# What a test opens in a way that cannot be read from its text -- a folder
+# walked, a name put together -- it says in a line of its own beside the code:
+# `# reads: PATH...`, a folder standing for all in it.
+#
+# Not used by a release yet (docs/adr/0069): the daily run has to compare it
+# with what each test really opened first. tests/affected.py chooses until then.
+strict
+cd "${BASH_SOURCE%/*}/.." || exit 2
+need lines
+declare -gA FILE TAIL STEM MODOF PROV DEP RDEP
+declare -ga ALL TESTS
+WHY= SINCE= OPENS=
+declare -ga GIVEN=()
+while [ "$#" -gt 0 ]; do
+	case $1 in
+	--why) WHY=1 ;;
+	--since) SINCE=$2; shift ;;
+	--opens) OPENS=$2; shift ;;
+	*) GIVEN+=("$1") ;;
+	esac
+	shift
+done
+
+# One file depends on another.
+fn ch_dep(a, b) {
+	# What is shipped never rests on a test, though its words may name one.
+	[[ $b != tests/* || $a == tests/* ]] || return 0
+	[ "$a" != "$b" ] && [ -z "${DEP["$a>$b"]-}" ] || return 0
+	DEP["$a>$b"]=1
+	RDEP["$b"]+=$'\t'$a
+}
+
+# Every file of the tree, by the ends of its path and by its bare name.
+ch_files() {
+	local f b x
+	mapfile -t ALL < <(git ls-files; git ls-files -o --exclude-standard)
+	for f in "${ALL[@]}"; do
+		FILE["$f"]=1
+		x=$f
+		while [[ $x == */* ]]; do
+			x=${x#*/}
+			[[ $x == */* || $x == *.* ]] && TAIL["$x"]+=$'\t'$f
+		done
+		b=${f##*/}
+		case $f in
+		programs/desktop/apps/* | programs/desktop/system/* | programs/desktop/control-panel/* | programs/desktop/control-strip/* | \
+		programs/desktop/menubar/* | programs/desktop/savers/* | catalogue/*) STEM["${b%.*}"]+=$'\t'$f ;;
+		tests/*.t | tests/*.py | tests/self.hibr) TESTS+=("$f") ;;
+		esac
+	done
+}
+
+# What each module is built from, as the Makefile has it, and who provides
+# what.
+ch_modules() {
+	local l m d x i
+	local -a w
+	while IFS= read -r l; do
+		[[ $l == build/mods/*.so:* ]] || continue
+		m=${l#build/mods/} d=${m#*:} m=${m%%.so:*}
+		MODOF["$m"]="build/mods/$m.so"
+		read -ra w <<< "$d"
+		for x in "${w[@]}"; do
+			[ "$x" = "|" ] && break
+			[ -n "${FILE["$x"]-}" ] || continue
+			[ "$x" = include/hibr.h ] || ch_dep "build/mods/$m.so" "$x"
+		done
+	done < <(make -pn 2> /dev/null)
+	for m in "${!MODOF[@]}"; do
+		while IFS= read -r x; do [ -z "$x" ] || PROV["$x"]=$m; done < <(ch_grep "$m" hibr_provide)
+	done
+	for m in "${!MODOF[@]}"; do
+		while IFS= read -r x; do
+			i=${PROV["${x:--}"]-}
+			[ -z "$i" ] || ch_dep "build/mods/$m.so" "build/mods/$i.so"
+		done < <(ch_grep "$m" hibr_require)
+	done
+}
+
+# The interface names module m gives to call fn in its sources.
+fn ch_grep(m, call) {
+	local k f x q='"'
+	for k in "${!DEP[@]}"; do
+		[[ $k == "build/mods/$m.so>"* ]] || continue
+		f=${k#*>}
+		[[ $f == *.c ]] || continue
+		x=$(< "$f")
+		while [[ $x == *"$call("* ]]; do
+			x=${x#*"$call("}
+			f=${x#*"$q"}
+			[ "$f" != "$x" ] || break
+			[[ ${x%%"$q"*} == *';'* ]] || echo "${f%%"$q"*}"
+		done
+	done
+}
+
+# The module a word names, by its own name or by the interface it provides.
+fn ch_mod(a, w) {
+	local m=$w
+	[ -n "${MODOF["$m"]-}" ] || m=${PROV["$w"]-}
+	[ -z "$m" ] || ch_dep "$a" "build/mods/$m.so"
+}
+
+# What file f names, taken from its text; test says it is a test, which also
+# names apps and panes by their bare names.
+fn ch_read(f, test = "") {
+	local x w l p= t
+	local -a W T
+	local -A seen=()
+	x=$(< "$f") 2> /dev/null || return 0
+	# A harness is no test: what it names, it names for whichever test asks,
+	# which then names it too. Only what it imports is its own.
+	[[ $f != *.py || $x == *$'\n'"report("* || $x == *"appslice.run("* ]] || test=
+	# Comments name files to people, not to the program -- but for the lines
+	# of a header that say what the file brings, needs and reads.
+	case $f in
+	*.hibr | *.t | *.py | tests/show | tests/choose)
+		if [[ $x == *"#"* ]]; then
+			t=
+			while IFS= read -r l; do
+				l=${l#"${l%%[!$' \t']*}"}
+				case $l in
+				"# part:"* | "# needs:"* | "# reads:"*) t+=${l#"#"}$'\n' ;;
+				"# modules:"*)
+					read -ra W <<< "${l#"# modules:"}"
+					for w in "${W[@]}"; do ch_mod "$f" "$w"; done
+					;;
+				"#"*) ;;
+				*) t+=$l$'\n' ;;
+				esac
+			done <<< "$x"
+			x=$t
+		fi
+		;;
+	esac
+	# A script loads what it sources or hands to hibr to run, and needs; what
+	# else it names -- a table of names, a message -- it does not load.
+	if [ -z "$test" ] && [[ $f != *.py ]]; then
+		t=
+		while IFS= read -r l; do
+			l=${l#"${l%%[!$' \t']*}"}
+			case $l in
+			". "* | "source "* | "part:"* | "needs:"* | "reads:"* | *'&& . '* | *'|| . '* | *'; . '* | *'"$HIBR"'* | *'hibr "'* | *need\ * | *mod\ load*) t+=$l$'\n' ;;
+			esac
+		done <<< "$x"
+		x=$t
+	fi
+	x=${x//[!A-Za-z0-9_.*\/-]/ }
+	read -d '' -ra W <<< "$x"
+	for w in "${W[@]}"; do
+		case $p in
+		need | load) ch_mod "$f" "$w" ;;
+		import | from) [[ $f != *.py ]] || [ -z "${FILE["${f%/*}/$w.py"]-}" ] || ch_dep "$f" "${f%/*}/$w.py" ;;
+		esac
+		p=$w
+		[ -z "${seen["$w"]-}" ] || continue
+		seen["$w"]=1
+		while [[ $w == ./* || $w == ../* ]]; do w=${w#*/}; done
+		w=${w#/}
+		w=${w%.}
+		case $w in
+		*/mods/*.so | *.so) w=${w##*/}; ch_mod "$f" "${w%.so}" ;;
+		*'*'*)
+			# A folder's files by a pattern.
+			[ -n "$test" ] && [[ $w == */* ]] || continue
+			w=${w%%'*'*}
+			[[ $w == */* ]] || continue
+			for t in "${ALL[@]}"; do [[ $t == "$w"* ]] && ch_dep "$f" "$t"; done
+			;;
+		*.py)
+			# Python takes another in with import; it names one only to
+			# run it, which it does by its path.
+			[ -z "${FILE["$w"]-}" ] || [[ $f == *.py ]] || ch_dep "$f" "$w"
+			;;
+		*/* | *.hibr | *.t | *.json | *.md)
+			[ -n "$test" ] || [[ $f != tests/*.py ]] || continue
+			# As it stands, or what follows a variable or a folder that
+			# is not of this tree.
+			while :; do
+				if [ -n "${FILE["$w"]-}" ]; then ch_dep "$f" "$w"; break; fi
+				if [ -n "${TAIL["$w"]-}" ]; then
+					IFS=$'\t' read -ra T <<< "${TAIL["$w"]#$'\t'}"
+					for t in "${T[@]}"; do ch_dep "$f" "$t"; done
+					break
+				fi
+				[[ $w == */* ]] || break
+				w=${w#*/}
+			done
+			;;
+		*)
+			[ -n "$test" ] && [ -n "${STEM["$w"]-}" ] || continue
+			IFS=$'\t' read -ra T <<< "${STEM["$w"]#$'\t'}"
+			for t in "${T[@]}"; do ch_dep "$f" "$t"; done
+			;;
+		esac
+	done
+}
+
+# A folder a test says it reads stands for everything in it.
+fn ch_folders(f) {
+	local l w t
+	local -a W
+	while IFS= read -r l; do
+		[[ $l == "# reads:"* ]] || continue
+		read -ra W <<< "${l#"# reads:"}"
+		for w in "${W[@]}"; do
+			for t in "${ALL[@]}"; do [[ $t == "${w%/}"/* ]] && ch_dep "$f" "$t"; done
+		done
+	done < "$f"
+	return 0
+}
+
+# Everything that names anything.
+ch_edges() {
+	local f
+	for f in "${ALL[@]}"; do
+		case $f in
+		tests/*.t | tests/*.py | tests/self.hibr | tests/show | tests/choose)
+			ch_read "$f" test
+			ch_folders "$f"
+			;;
+		programs/*.hibr | catalogue/*.hibr | tools/*.hibr | tools/*.py | packaging/build | packaging/check)
+			ch_read "$f"
+			ch_folders "$f"
+			;;
+		esac
+	done
+}
+
+# Every test the files in GIVEN reach, into HIT, and by which way into WAY.
+declare -gA HIT WAY
+ch_reach() {
+	local f a
+	local -a todo=("${GIVEN[@]}") T
+	local -A was=()
+	for f in "${GIVEN[@]}"; do
+		case $f in
+		src/* | include/* | Makefile)
+			for a in "${TESTS[@]}"; do HIT["$a"]=1; WAY["$a"]=$f; done
+			return 0
+			;;
+		esac
+		WAY["$f"]=
+	done
+	while [ "${#todo[@]}" -gt 0 ]; do
+		f=${todo[-1]}
+		unset 'todo[-1]'
+		[ -z "${was["$f"]-}" ] || continue
+		was["$f"]=1
+		case $f in tests/*.t | tests/*.py | tests/self.hibr) HIT["$f"]=1 ;; esac
+		[ -n "${RDEP["$f"]-}" ] || continue
+		IFS=$'\t' read -ra T <<< "${RDEP["$f"]#$'\t'}"
+		for a in "${T[@]}"; do
+			[ -z "${was["$a"]-}" ] || continue
+			[ -n "${WAY["$a"]-}" ] || WAY["$a"]=$f
+			todo+=("$a")
+		done
+	done
+}
+
+ch_files
+ch_modules
+ch_edges
+if [ -n "$OPENS" ]; then
+	declare -A was=()
+	todo=("$OPENS")
+	while [ "${#todo[@]}" -gt 0 ]; do
+		f=${todo[-1]}
+		unset 'todo[-1]'
+		[ -z "${was["$f"]-}" ] || continue
+		was["$f"]=1
+		echo "$f"
+		for k in "${!DEP[@]}"; do [[ $k == "$f>"* ]] && todo+=("${k#*>}"); done
+	done
+	exit 0
+fi
+if [ -n "$SINCE" ]; then mapfile -t GIVEN < <(git diff --name-only "$SINCE"; git ls-files -o --exclude-standard); fi
+ch_reach
+for f in "${TESTS[@]}"; do
+	[ -n "${HIT["$f"]-}" ] || continue
+	if [ -n "$WHY" ]; then
+		w=$f x=${WAY["$f"]-}
+		while [ -n "$x" ]; do w+=" <- $x"; x=${WAY["$x"]-}; done
+		echo "$w"
+	else echo "$f"; fi
+done
