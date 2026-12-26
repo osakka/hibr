@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.99.628
+
+**Security: a text on the screen can no longer give the terminal orders.** A
+control character inside a mail, a message or a file's name was sent on as it
+stood, so a mail could write the clipboard or clear the screen. The console
+leaves them out now, from texts, from a link's address and from a notification,
+for every program that draws through it. Every earlier release is affected.
+
+**`desktop show`** puts a file or a folder into the test's home (`put`), prints
+one row (`row`), turns the wheel (`wheel`) and says what was saved (`saved`).
+
 ## 0.99.627
 
 **`db` finds a misspelt word**: `db query $h where body near "mesage"`. One

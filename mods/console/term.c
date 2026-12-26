@@ -1179,13 +1179,16 @@ void cn_bell(void)
    that does not know it shows nothing. */
 void cn_notify(const char *t)
 {
+	char *p;
 	str o;
 
 	if (!cn_on)
 		return;
+	p = cn_plain(t);
 	s_init(&o);
 	s_cat(&o, "\033]9;");
-	s_cat(&o, t);
+	s_cat(&o, p);
+	free(p);
 	s_ch(&o, 7);
 	cn_wr(cn_fd, o.p, o.n);
 	s_free(&o);

@@ -367,22 +367,24 @@ unsigned cn_plink, cn_llink;
 /* Make later writes part of a link to uri, or of none for null or "". */
 void cn_link(const char *uri)
 {
+	char *u;
 	int i;
 
 	cn_plink = 0;
 	if (!uri || !*uri)
 		return;
+	u = cn_plain(uri);
 	for (i = 0; i < cn_lkn; i++)
-		if (!strcmp(cn_lk[i], uri)) {
+		if (!strcmp(cn_lk[i], u)) {
 			cn_plink = (unsigned)i + 1;
+			free(u);
 			return;
 		}
 	if (cn_lkn == cn_lkcap) {
 		cn_lkcap = cn_lkcap ? cn_lkcap * 2 : 8;
 		cn_lk = xr(cn_lk, (size_t)cn_lkcap * sizeof *cn_lk);
 	}
-	cn_lk[cn_lkn] = xm(strlen(uri) + 1);
-	strcpy(cn_lk[cn_lkn], uri);
+	cn_lk[cn_lkn] = u;
 	cn_plink = (unsigned)++cn_lkn;
 }
 
@@ -1042,12 +1044,43 @@ void cn_split(int row, int col)
 	}
 }
 
-/* Add combining characters, n bytes of them, to what a cell already holds. */
+/* Whether a codepoint is a control character: the terminal would act on it. */
+int cn_ctl(unsigned cp)
+{
+	return cp < 0x20 || (cp >= 0x7f && cp < 0xa0);
+}
+
+/* A text with every control character left out, for inside a sequence of ours; the caller frees it. */
+char *cn_plain(const char *t)
+{
+	size_t n = strlen(t), i = 0;
+	unsigned cp;
+	str o;
+	int l;
+
+	s_init(&o);
+	while (i < n) {
+		l = u8dec(t + i, n - i, &cp);
+		if (!cn_ctl(cp))
+			s_add(&o, t + i, (size_t)l);
+		i += (size_t)l;
+	}
+	s_ch(&o, 0);
+	return o.p;
+}
+
+/* Add a combining character, n bytes, to what a cell already holds. A control
+   character has no width either and is left out: whose text this is, nobody
+   knows, and sent on it would be the terminal's to act on. */
 void cn_cellext(cn_cell *c, const char *t, size_t n)
 {
 	size_t o;
+	unsigned cp;
 	char *e;
 
+	u8dec(t, n, &cp);
+	if (cn_ctl(cp))
+		return;
 	if (!c->ext) {
 		cn_cellset(c, c->cp, t, n);
 		return;
