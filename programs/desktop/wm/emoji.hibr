@@ -173,6 +173,10 @@ emo_take() {
 	done
 	dt_set DT_EMOJIUSED "$used"
 	dt_popclose
+	# The person's answer to the app, numbered and awaited as a confirm
+	# box's is, so an app slow to take it is seen.
+	local DT_RVTHEN=
+	[ -z "$EMO_CALLER" ] || DT_RVTHEN=:
 	dt_appfn "$EMO_CALLER" "$EMO_CB" "$EMO_ID" "$ch"
 }
 

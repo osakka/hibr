@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.99.629
+## 0.99.630
+
+**An emoji panel, wherever one writes.** Edit > Emoji opens a small panel by
+mouse or keyboard: the ones used last, groups, and a field that finds them by
+their words, English or Arabic; the one chosen lands in the text, and the
+clipboard stays as it was. An app asks for one at a cell of its own window with
+`dt_emoji id row col callback`. Flags and pictures joined of several people are
+not in it: few terminals draw them as one.
 
 **Arrow keys on a list in the Control Panel count every press.** Pressed quickly,
 or held down, several presses moved the choice by one: each started from the
@@ -9,6 +16,10 @@ value last drawn.
 **`[[:cntrl:]]`** in a pattern holds U+0080 to U+009F and the line and paragraph
 separators too, as in bash, so a text cleaned with it loses them. `=~` goes by
 the C library, which still sees ASCII alone.
+
+**`desktop show`** goes on the moment the desktop has drawn all that was typed,
+where it waited for a quiet spell: three times as fast, and sure on a busy
+machine. `double` is a double click. **`term idle`** says so to any script.
 
 ## 0.99.628
 
