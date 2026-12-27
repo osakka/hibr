@@ -2,16 +2,17 @@
 
 ## 0.99.635
 
-**A message with a quote in it no longer stops Mail and Messenger for good. Update if you
-use either.** Laying out a quote that holds a paragraph, a heading or another quote
+**A message with a quote in it no longer stops Mail and Messenger for good. Update if
+you use either.** Laying out a quote that holds a paragraph, a heading or another quote
 (`html lines`) never ended. Any quote made by markdown is one, and anybody could send
-it. In Messenger the window stayed empty with a processor busy, and again at every
-start. Mail lays a message out so when it shows it; and one that holds HTML alone, with
-no plain text beside it, as it is fetched, so that it could hold up all that came after. Nothing is lost by
-it: the messages are there once this version is. It has been so since the module came,
-in 0.99.24. Every block element in every other is tried now, against a time limit; and
-a text that would come to more than eight million characters laid out ends there, with
-a line that says so, so that no message can take a window's time without end.
+it. In Messenger the window stayed empty, again at every start, and the app took memory
+without end, two gigabytes in six seconds, until the machine had none. Mail lays a
+message out so when it shows it; and one that holds HTML alone, with no plain text
+beside it, as it is fetched, so that it could hold up all that came after. Nothing is
+lost by it: the messages are there once this version is. It has been so since the module
+came, in 0.99.24. Every block element in every other is tried now, against a time limit;
+and a text that would come to more than eight million characters laid out ends there,
+with a line that says so, so that no message can take a window's time without end.
 
 **Quotes and lists read better**: the empty line after a quote is outside its bar, and a
 list item that holds a paragraph has its text beside its mark.
