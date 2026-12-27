@@ -9,6 +9,11 @@ and the desktop's own page say so.
 **At the prompt, `"${!a[@]}"`, `${!name}` and `[!a-z]` are what they are in a script.** Each
 was taken for a history word, "event not found", and the line refused.
 
+**An app that answers a long queue of input at once no longer holds the desktop.** After each
+answer every input still waiting was read again to find the oldest, so typing on at a window
+that was busy cost the more the longer it had been: 8 ms an answer with 400 waiting, now 0.04.
+Found on a slow machine, where one pass of it took 335 ms.
+
 ## 0.99.636
 
 **An app that takes memory without end is what goes when there is none left**, and not

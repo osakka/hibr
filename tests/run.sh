@@ -52,6 +52,11 @@ rm -rf "$HIBR_TESTDATA"
 mkdir -p "$HIBR_TESTDATA" || exit 1
 XDG_DATA_HOME=$HIBR_TESTDATA
 export XDG_DATA_HOME
+# A desktop a test looks at is judged as tests/screen.py has it: by the
+# processor it used and twice the mark. By the clock, a container whose
+# share of the processor is used up stands still for what is no fault.
+DT_HOLDBY=cpu DT_HOLDMS=300
+export DT_HOLDBY DT_HOLDMS
 
 # And none of the shell's own variables from whoever started this: a test
 # that wants a module path, an autoload mode, a held session or a system

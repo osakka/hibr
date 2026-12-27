@@ -627,8 +627,13 @@ check("and it cannot drop another app's note", said and kept == "theirs, not you
 # A hundred asks in a row: an app's request socket is input to the desktop,
 # so an ask never waits out a frame the desktop holds back (it cost 70 ms an
 # ask before, ADR 0050). Measured before the floods below, whose 300 notes
-# stay on screen for the rest of the suite and make every frame slow.
+# stay on screen until they are dropped and make every frame slow.
 f0 = t.frames()
+# A flood on purpose, more than any app sends: its passes, 216 ms here where
+# others stay under 150, have twice the mark, and its notes go after it, or
+# every pass of the rest pays for them. On half a core, a processor's second
+# thread, they were 351 and 482 ms (Worca's machine, 2026-12-27).
+do('HWAS=$DT_HOLDMS; DT_HOLDMS=$((2 * HWAS))')
 do('dt_rttell "$LT" demo_askflood')
 af = waitfile(".askflood", 30)
 f1 = t.frames()
@@ -651,6 +656,10 @@ while time.time() < deadline:
     t.collect(0.1)
 check("a flood of 300 tells is run whole and in order",
       pings[1:] == ["n%d" % i for i in range(1, 301)], (len(pings), pings[-3:]))
+left = result('for k in "${!DT_NOTEQ[@]}"; do dt_note_drop "$k"; done; '
+              'echo "left ${#DT_NOTEQ[@]}" > %s.pend' % SAID)
+check("and its notes are gone from the screen", left == "left 0", left)
+do('DT_HOLDMS=$HWAS')
 with open(FIFO, "w") as ff:
     ff.write("knock\n")
 ok, got = noted("the fifo said knock")
@@ -1184,4 +1193,4 @@ for f in (GOOD, BAD, ZMOD, p, MARK, SAID, SAID + ".bad", SAID + ".path", SAID + 
 check("every launch token issued is 32 or more hex digits and nothing else",
       TOKENS and all(re.fullmatch(rb"[0-9a-f]{32,}", x) for x in TOKENS),
       [x for x in TOKENS if not re.fullmatch(rb"[0-9a-f]{32,}", x)][:5])
-report(80)
+report(81)
