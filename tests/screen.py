@@ -179,6 +179,31 @@ def _sweep(pid):
 atexit.register(_sweep, os.getpid())
 
 
+def _endall(home, pid):
+    """At exit, whatever still runs in this suite's own home: a held session a
+    check left behind when it failed, with a desktop and a dozen processes in
+    it, else lives until the machine is started again. Told by the folder it
+    runs in, which is this suite's and nobody else's."""
+    if os.getpid() != pid:
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        some = False
+        for p in os.listdir("/proc"):
+            try:
+                if p.isdigit() and int(p) != pid and \
+                        os.readlink("/proc/%s/cwd" % p).startswith(home + "/"):
+                    os.kill(int(p), sig)
+                    some = True
+            except OSError:
+                pass
+        if not some:
+            return
+        time.sleep(0.3)
+
+
+atexit.register(_endall, HOME, os.getpid())
+
+
 def _ended(sig, frame):
     """A suite ended from outside -- a gate's timeout -- exits as one that
     finished does, so its scratch homes and files go with it: Python runs
