@@ -14,6 +14,14 @@ answer every input still waiting was read again to find the oldest, so typing on
 that was busy cost the more the longer it had been: 8 ms an answer with 400 waiting, now 0.04.
 Found on a slow machine, where one pass of it took 335 ms.
 
+**Changing the size of the terminal loses no text on its way to it.** While a script held the
+display, a change of size cut short whatever write it met, "printf: write error: Interrupted
+system call", and what that held was gone.
+
+[Ten things out of hibr's drawer](docs/ten.md), for somebody who knows bash, and
+[a record](docs/adr/0070-smaller-differences-from-bash.md) of four smaller differences from
+bash that had none.
+
 ## 0.99.636
 
 **An app that takes memory without end is what goes when there is none left**, and not

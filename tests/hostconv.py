@@ -193,7 +193,7 @@ if mid.isdigit():
     tell("convapp_seen", mid)
 read(".seen")
 check("a window it asked for that another app draws has its record sent to it",
-      read(".seen") == "Asked For", (read(".seen"), log()[-300:]))
+      read(".seen") == "Asked For", ("the window it was given: %r" % mid, read(".seen"), log()[-300:]))
 check("and its requests on that window are its own",
       waitfor('[ "${DT[%s]["title"]-}" = "Renamed By Its Asker" ]' % (mid or "0"), 5),
       (result('echo "${DT[%s]["title"]-}"' % (mid or "0")), log()[-300:]))

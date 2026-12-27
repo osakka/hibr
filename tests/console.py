@@ -1242,4 +1242,32 @@ for x in FKS:
     if os.path.exists(x):
         os.unlink(x)
 
-report(len(WANT) + len(MWANT) + 149)
+# A terminal that changes its size while text is on its way to it and it is slow
+# to read: each change cut the write under way short, "Interrupted system
+# call", and what it held was gone.
+path = "/tmp/hibr-console-%d.hibr" % os.getpid()
+open(path, "w").write("""mod load %s
+console open
+i=0
+while [ $i -lt 4000 ]; do i=$((i + 1)); printf '<%%06d %%080d>' "$i" 0; done
+console close
+printf 'all %%s written\n' "$i"
+""" % MOD)
+t = Term(path, rows=24, cols=80, settle=0)
+deadline = time.time() + 20
+while b"<000001 " not in t.raw and time.time() < deadline:
+    t.collect(0.01)
+for _ in range(40):
+    os.kill(t.pid, signal.SIGWINCH)
+    time.sleep(0.01)
+deadline = time.time() + 30
+while b"all 4000 written" not in t.raw and time.time() < deadline:
+    t.collect(0.05)
+got = re.findall(rb"<(\d{6}) 0{80}>", t.raw)
+check("a change of size while the terminal is slow to read loses no text",
+      [int(x) for x in got] == list(range(1, 4001)) and b"write error" not in t.raw,
+      (len(got), t.raw.count(b"write error")))
+t.close()
+os.unlink(path)
+
+report(len(WANT) + len(MWANT) + 150)

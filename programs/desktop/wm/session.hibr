@@ -701,6 +701,9 @@ dt_run() {
 	local wst=0 wfor= wby= wk
 
 	dt_runatstart
+	# What it took to start is no callback's: the first drawing, before any
+	# wait has set the mark, was charged all of it, 790 ms for one of 55.
+	dt_passmark
 	while [ "$DT_QUIT" = 0 ]; do
 		[ -n "$DT_PTRLOCK" ] && dt_ptrlockcheck
 		[ "${#DT_FULLS[@]}" = 0 ] || dt_fullcheck

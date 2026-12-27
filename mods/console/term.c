@@ -954,7 +954,7 @@ int cn_gfx(sh *s)
 	return cn_gfxk;
 }
 
-/* Install the handlers that keep the terminal recoverable. */
+/* Install the handlers that keep the terminal recoverable. A change of size resumes the write it came in the middle of, or the text on its way is lost; the wait for a key is a select, which it ends all the same. */
 void cn_hook(void)
 {
 	struct sigaction a;
@@ -962,7 +962,9 @@ void cn_hook(void)
 
 	memset(&a, 0, sizeof a);
 	a.sa_handler = cn_onwinch;
+	a.sa_flags = SA_RESTART;
 	sigaction(SIGWINCH, &a, &cn_owin);
+	a.sa_flags = 0;
 	a.sa_handler = cn_onfatal;
 	sigaction(SIGINT, &a, &cn_oint);
 	sigaction(SIGTERM, &a, &cn_oterm);

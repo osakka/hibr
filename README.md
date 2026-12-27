@@ -27,9 +27,9 @@ every automated thing this runs is still just ink on a page in the oldest
 sense: it is what you write computing with.
 
 It is not a drop-in replacement for bash. Some behaviour differs on purpose,
-where bash is error-prone; every one of those divergences is written down in
-[the decision records](docs/adr/README.md). What it adds — nested maps, JSON,
-regex capture, native networking and TLS, typed functions, results without
+where bash is error-prone, and where it does,
+[the decision records](docs/adr/README.md) say why, and what it costs.
+What it adds — nested maps, JSON, regex capture, native networking and TLS, typed functions, results without
 forking, declared command-line arguments, protocol-level modules, and a prompt
 that reads git's object store without forking anything — is the reason to use
 it.

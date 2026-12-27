@@ -53,6 +53,12 @@ used to lose its tested state for its first command only, which is how the
 group came to differ (`tests/999-errexit-group.t` against bash,
 `tests/999-errexit-eval.t` for the two that do not).
 
+**Why the right side of `||` does not run.** `set -e; f() { false; echo on; };
+f || echo "f failed"` stops at `false` and prints neither: `||` asks what `f`
+answers, and `f` never got to answer, since a command in it failed that nobody
+tested. An answer it gives itself arrives: with `false || return 3` in its body
+the right side runs, and the script goes on.
+
 ## Consequences
 
 `set -e` means what it appears to mean, and a function called from inside `if`

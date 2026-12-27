@@ -9,6 +9,8 @@
 h=$HIBR
 case $h in /*) ;; *) h=$PWD/$h ;; esac
 export HIBR_MODPATH=$PWD/build/mods
+# This tree's calendars and prayer methods, not an installed hibr's.
+export HIBR_CALENDARS=$PWD/mods/hcal/calendars HIBR_SALAT=$PWD/mods/salat/methods
 fails=0
 check() {
   local page=$1 least=$2 n=0 bad=0 state=none src= want= setup= pend= got d
@@ -93,10 +95,11 @@ check docs/llm.md 10
 check docs/cookbook.md 12
 check docs/data.md 10
 check docs/tutorial.md 9
+check docs/ten.md 9
 # Globbed, not named. This list spelled out every page by hand until
 # 0.99.138, which is where coverage goes to hide: docs/sheet.md arrived in
 # 0.99.120 and was never added, so it was never checked once, although the
-# first line of this file says every page is. The four above keep their own
+# first line of this file says every page is. The five above keep their own
 # minimum and are skipped here rather than checked twice.
 for page in docs/*.md docs/adr/*.md README.md examples/README.md \
             programs/desktop/README.md programs/desktop/ARCHITECTURE.md \
@@ -104,7 +107,7 @@ for page in docs/*.md docs/adr/*.md README.md examples/README.md \
             mods/README.md mods/*/README.md tests/README.md tools/README.md \
             include/README.md src/README.md; do
   case $page in
-  docs/llm.md | docs/cookbook.md | docs/data.md | docs/tutorial.md) continue ;;
+  docs/llm.md | docs/cookbook.md | docs/data.md | docs/tutorial.md | docs/ten.md) continue ;;
   esac
   check "$page" 0
 done
