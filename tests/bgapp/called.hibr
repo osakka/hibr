@@ -1,0 +1,3 @@
+# Waits until worker.hibr was called at a desktop's start: tests/929-background.t.
+until [ -e "$HOME/called" ]; do sleep 0.05; done
+echo "it was called"

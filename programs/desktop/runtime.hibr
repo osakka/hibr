@@ -133,6 +133,13 @@ DT_RTPFX=()
 # a view, so the last one forgotten ends the process.
 declare -gA DT_RTVDUE DT_RTONCE
 DT_RTHADV=
+# What this app has the desktop call as it starts (dt_atstart), and when the
+# last of those returned while nothing else was ever asked of this process: one
+# started for that alone ends once it is clear that no work came of it, no
+# window either, DT_RTLONEMS later. Another call, and it is - for good.
+declare -gA DT_RTSTARTS
+DT_RTLONE=
+DT_RTLONEMS=3000
 # The calls the desktop has revoked (`revoke SEQ`: a key it took as
 # declined when no answer came in time, ADR 0050), noted as their lines
 # arrive -- before any call is run -- so one still waiting is dropped, never
@@ -323,6 +330,7 @@ fn dt_rtsend(verb, name, ...args) {
 	# An item it has put on the bar keeps this process for the session, as
 	# declared background work does (ADR 0050): its windows going is not
 	# its end.
+	[ "$name" != dt_atstart ] || DT_RTSTARTS["${args[0]-}"]=1
 	[ "$name" = dt_baritem ] && [ -n "${args[1]-}" ] && DT_RTBARS=1 DT_RTBARN["${args[0]}"]=1
 	# A bar hook runs here, each pass, where the item's own state is
 	# (dt_rtrun); the desktop runs it no more (wm/rtkinds.hibr).
@@ -869,6 +877,11 @@ fn dt_rtcall(seq, target, name, ...args) {
 			"$fn" "${args[@]}"
 			st=$?
 			dt_spent "$fn" "$((${EPOCHREALTIME/./} - t0))" "${DT_RTPFX[0]-}"
+			if [ -n "${DT_RTSTARTS["$fn"]-}" ] && [ "$DT_RTLONE" != - ]; then
+				DT_RTLONE=$((${EPOCHREALTIME/./} / 1000))
+			else
+				DT_RTLONE=-
+			fi
 			# A menu row chosen, most of all: the person's input, so what
 			# it changed is drawn now and not held as a program's output
 			# is.
@@ -2060,6 +2073,16 @@ dt_rtrun() {
 				DT_RTHADV=2
 				dt_log "app runtime: its last window has gone; it stays for its own work (a ticker, a job or an item on the bar)"
 			fi
+		fi
+		if [ -n "$DT_RTLONE" ] && [ "$DT_RTLONE" != - ] && [ -z "$DT_RTHADV$DT_RTBARS" ] &&
+			[ "${#DT_RTHANDED[@]}" = 0 ] && ! console cells any && ! dt_rtworking; then
+			l=$((DT_RTLONE + DT_RTLONEMS - ${EPOCHREALTIME/./} / 1000))
+			if [ "$l" -le 0 ]; then
+				console unwatch "$DT_RTFD"
+				dt_log "app runtime: called at the desktop's start alone, it was left with no work; this app ends"
+				return 0
+			fi
+			dt_want "$l"
 		fi
 		# A hook follows the clock's minute (the clock's, prayer's): with
 		# one here, nothing waits past the next minute -- one wake a minute,

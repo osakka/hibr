@@ -11,6 +11,10 @@ pointed at. On several displays only the pointer of the one that held it moves.
 to two seconds later, where it opened nothing after 150 ms. Whatever else is done
 meanwhile lets the menu go, and is done.
 
+**An app called as the desktop starts, with nothing to do, ends**: with its setting
+off, Messenger's process stayed for the session, some 20 MB for nothing. `desktop
+show` has a step `ended APP` that waits for it.
+
 **`md html -s`**, for text a person typed that is to be sent or shown to others: HTML
 in it is written as the text it is, and a link or picture goes to `http:`, `https:` or
 `mailto:` alone, any other leaving its words.

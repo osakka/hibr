@@ -37,6 +37,7 @@
 #   colours ROW           that row in runs of one look: column, text colour,
 #                         background, attributes, the text
 #   apps                  the apps that have a process now, a window or not
+#   ended APP             until that app has none, ten seconds at most; the rest
 #   log                   what the desktop wrote to its log
 #   end                   close it, helpers and all; done anyway after the last
 #                         step
@@ -182,6 +183,17 @@ fn sh_saved(name) {
 	echo "$name=${v//"$H/home"/"~"}"
 }
 
+# Wait until an app has no process any more, and say which have.
+fn sh_ended(app) {
+	local i l
+	for ((i = 0; i < 100; i++)); do
+		l=$(sh_apps)
+		[[ " ${l#running:} " == *" $app "* ]] || { echo "$l"; return 0; }
+		term poll "$T" 100
+	done
+	sh_bad "ten seconds and $app still runs"
+}
+
 # The apps of this desktop that run in processes of their own, by name.
 sh_apps() {
 	local l p n=
@@ -190,7 +202,7 @@ sh_apps() {
 	while IFS= read -r l; do
 		[[ $l == *"started a process as "* ]] || continue
 		p=${l##* }
-		[ -r "/proc/$p/cmdline" ] && l=$(tr '\0' ' ' < "/proc/$p/cmdline") || continue
+		[ -r "/proc/$p/cmdline" ] && l=$({ tr '\0' ' ' < "/proc/$p/cmdline"; } 2> /dev/null) || continue
 		read -ra a <<< "$l"
 		# Not the desktop's own: a pane or a bar item with work of its own.
 		[ "${a[1]-}" = app ] && [[ ${a[2]-} != "$SW_DESK"/* ]] && n+=" ${a[2]-}"
@@ -402,6 +414,7 @@ fn sh_step(line) {
 		;;
 	saved) [ -n "$rest" ] && sh_saved "$rest" || sh_bad "saved wants a setting's name" ;;
 	apps) sh_on && sh_apps ;;
+	ended) sh_on && { [ -n "$rest" ] && sh_ended "$rest" || sh_bad "ended wants an app's name"; } ;;
 	log) [ -n "$H" ] && cat "$H/state/hibr/desktop.log" 2> /dev/null || echo "no log" ;;
 	end) sh_end ;;
 	*)

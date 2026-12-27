@@ -1,7 +1,7 @@
 # file	line	function	seam	callback	kind	use	how	met -- tools/seamcalls.py --write (ADR 0050)
-runtime.hibr	1017	dt_rtbuild	dt_appfn	"${ap}_menus"	_menus	none	-	push
-runtime.hibr	1019	dt_rtbuild	dt_appfn	"${ap}_context"	_context	none	-	push
-runtime.hibr	1267	dt_rtidle	dt_appfn	"${ap}_idle"	_idle	none	-	tell
+runtime.hibr	1030	dt_rtbuild	dt_appfn	"${ap}_menus"	_menus	none	-	push
+runtime.hibr	1032	dt_rtbuild	dt_appfn	"${ap}_context"	_context	none	-	push
+runtime.hibr	1280	dt_rtidle	dt_appfn	"${ap}_idle"	_idle	none	-	tell
 savers/saver.hibr	151	sv_begin	sv_call	_start	saver_start	none	-	push
 savers/saver.hibr	177	sv_frame	sv_call	_frame	saver_frame	none	-	push
 system/panel.hibr	448	panel_draw	dt_prefixfn	_draw	pane_draw	status	tail	push

@@ -980,11 +980,14 @@ dt_atstart chat_start
 bar, which else keeps the process too, even while it shows nothing. Registered at the top of the file, a
 ticker starts the app with every desktop, unasked: right for a bar item, wrong
 for something a person switches on, which is what `dt_atstart` is for: it calls
-the function once as the desktop starts, and the kept setting decides there.
+the function once as the desktop starts, and the kept setting decides there. A
+process started for that call alone, which leaves it no work, ends some three
+seconds later (0.99.634).
 Close the window without `dt_untick` and the work goes on; never `exit`, which
 leaves the runtime no chance to tidy up.
 
 `desktop show` proves it: its step `apps` names every app that has a process,
+`ended APP` waits until that one has none (0.99.634),
 and a second `run` is another desktop with what the first one saved.
 
 ## Locations: somewhere Files goes that is not a folder here

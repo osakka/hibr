@@ -60,17 +60,6 @@ sw_ticks() {
 	sh_bad "ten seconds and no work done"
 }
 
-# Until an app has no process any more.
-sw_ended() {
-	local i l
-	for ((i = 0; i < 100; i++)); do
-		l=$(sh_apps)
-		[[ " ${l#running:} " == *" $1 "* ]] || { echo "$l"; return 0; }
-		term poll "$T" 100
-	done
-	sh_bad "ten seconds and $1 still runs"
-}
-
 # Run one test.
 sw_test() {
 	local out st=0

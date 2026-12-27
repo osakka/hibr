@@ -4,6 +4,12 @@
 # desktop it starts only when its setting says so.
 "$HIBR" tests/show <<'E'
 install tests/bgapp/worker.hibr
+# Called as the desktop starts, its setting off: it runs, and with no work it ends
+run calc 24 80
+wait Calculator
+start worker ./build/hibr tests/bgapp/called.hibr
+ended worker
+
 run worker 24 80
 row background
 apps

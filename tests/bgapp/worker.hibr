@@ -12,7 +12,7 @@ worker_tick() {
 }
 
 # Named as an author would; it is not a saver's.
-worker_start() { [ "$WORKER_ON" != 1 ] || dt_ticker worker_tick; }
+worker_start() { : > "$HOME/called"; [ "$WORKER_ON" != 1 ] || dt_ticker worker_tick; }
 
 fn worker_draw(int id, int h, int w, int row, int col) {
 	console put -p "w$id" 1 2 "background: $WORKER_ON  "

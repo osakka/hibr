@@ -1,6 +1,12 @@
 0
 == install tests/bgapp/worker.hibr
 installed apps/worker.hibr
+== run calc 24 80
+== wait Calculator
+== start worker ./build/hibr tests/bgapp/called.hibr
+worker: it was called
+== ended worker
+running: calc
 == run worker 24 80
 == row background
 background: 0
