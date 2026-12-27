@@ -84,9 +84,23 @@ fn dt_saverstart(how = "") {
 # Draw the saver's next frame, and the lock's box over it while it asks;
 # the time until the one after is the result.
 dt_saverdraw() {
-	local ms=1000
+	local ms=1000 now
 
 	dt_lockdue && dt_lock
+	# With no display attached nobody sees it, as in dt_run's own frames: it
+	# is not drawn, one its process draws has its view taken away, and hold is
+	# asked now and then whether a display has come. A desktop left detached
+	# went quiet for ten minutes, and then drew its saver for nobody at a
+	# tenth of a core until somebody came back.
+	if [ -n "$DT_NODISP" ]; then
+		[ -z "${DT_RVX[v]+x}" ] || dt_rvxforget v
+		now := dt_ms
+		if [ $((now - DT_NODISPAT)) -ge "$DT_NODISPMS" ]; then
+			DT_NODISPAT=$now
+			dt_size
+		fi
+		[ -z "$DT_NODISP" ] || { ret 1000; return 0; }
+	fi
 	if [ -n "$DT_LOCKASK" ] && [ $((EPOCHSECONDS - DT_LOCKSEEN)) -ge 30 ]; then
 		dt_lockhide
 	fi

@@ -1216,6 +1216,10 @@ Here: windows, menus, panes, widgets, settings, drawing only what changed. Searc
   weeks (#715) and showed a full folder as empty. `dt_log` and `dt_spent` have a
   `RET` of their own now; a new function meant to be called in passing needs
   one too.
+- **The saver's branch of dt_run is a loop of its own.** What the ordinary pass
+  learnt to leave out -- drawing with no display attached (#418) -- the saver went
+  on doing, from ten minutes after a detach until somebody came back. A saving in
+  the pass is asked of that branch too (`dt_saverdraw`, `tests/saverload.py`).
 
 ---
 

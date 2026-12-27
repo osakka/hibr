@@ -11,6 +11,10 @@ pointed at. On several displays only the pointer of the one that held it moves.
 to two seconds later, where it opened nothing after 150 ms. Whatever else is done
 meanwhile lets the menu go, and is done.
 
+**A desktop left detached stays quiet.** With no display attached it draws nothing, but
+ten minutes on its screen saver began and drew for nobody, at up to a tenth of a core,
+until somebody came back. It waits for a display now; the lock comes at its time as before.
+
 **An app called as the desktop starts, with nothing to do, ends**: with its setting
 off, Messenger's process stayed for the session, some 20 MB for nothing. `desktop
 show` has a step `ended APP` that waits for it.

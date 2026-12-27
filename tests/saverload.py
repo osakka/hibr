@@ -13,7 +13,7 @@ with nothing in the log.
 
     python3 tests/saverload.py [path/to/hibr]
 """
-import os, shutil, subprocess, sys, tempfile
+import os, shutil, signal, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
@@ -132,6 +132,57 @@ check("unlocked, rescanned and locked again, it starts once more",
 
 t.quit(b"qy", 1.2)
 t.close()
+
+# Held, with no display attached: the saver's time comes and it draws nothing,
+# since nobody would see it; attached it draws, and its display killed it stops.
+# A desktop left detached was quiet for ten minutes and then drew its saver, at a
+# tenth of a core, until somebody came back.
+TICKS = os.path.join(CONF, "ticks")
+open(TICKS, "w").close()
+open(os.path.join(SAVERS, "mine.hibr"), "w").write(
+    'command -v sv_saver > /dev/null && sv_saver mine "Mine" 100\n'
+    'fn mine_start(int rows, int cols) { :; }\n'
+    'fn mine_frame(int rows, int cols) { console pen white black; '
+    'console put 3 3 "MY OWN SAVER"; printf x >> %s; }\n' % TICKS)
+HD = scratch("saverheld.hibr")
+open(HD, "w").write("%s. %s\ndt_open\ndt_ticker sv_said\nsv_said() { [ -z \"$DT_SAVING\" ] || : > %s.on; }\n"
+                    "dt_run\ndt_close\n" % (load(MOD), WM, TICKS))
+HC = load("build/mods/pty.so", "build/mods/term.so", "build/mods/hold.so")
+HDIR = tempfile.mkdtemp(prefix="hibr-saverload-hold-")
+henv = {"TMPDIR": HDIR, "XDG_RUNTIME_DIR": HDIR, "XDG_CONFIG_HOME": CONF, "DT_SAVER": "mine",
+        "DT_SAVERSECS": "1", "DT_NODISPMS": "500", "DT_NATIVE": "0"}
+
+
+def hold(cmd):
+    return subprocess.run([screen.HIBR, "-c", HC + cmd], env=dict(os.environ, **henv),
+                          capture_output=True, text=True, timeout=30)
+
+
+def ticks(secs):
+    """How many frames the saver has drawn in secs seconds."""
+    n = os.path.getsize(TICKS)
+    time.sleep(secs)
+    return os.path.getsize(TICKS) - n
+
+
+hold('hold new -d sv "$HIBR" %s' % HD)
+for _ in range(100):
+    if os.path.exists(TICKS + ".on"):
+        break
+    time.sleep(0.2)
+time.sleep(1.0)
+alone = ticks(2.0)
+check("held with no display, the saver's time comes and it draws nothing",
+      os.path.exists(TICKS + ".on") and alone == 0, alone)
+t = Term("-c", HC + "hold attach sv", env=henv, settle=1.0, rows=ROWS, cols=COLS)
+shown = seen(t, lambda sc: sc.find("MY OWN SAVER") is not None)
+on = ticks(2.0)
+check("a display attached, it is there and draws", shown and on >= 5, (on, t.screen()))
+os.kill(t.pid, signal.SIGKILL)
+time.sleep(2.0)
+alone = ticks(2.0)
+check("and that display killed, it draws nothing again", alone == 0, alone)
+hold("hold kill sv")
 try:
     log = open(t.log, "rb").read().decode("utf8", "replace")
 except OSError:
@@ -143,5 +194,5 @@ check("and the log says nothing was defined twice",
 shutil.rmtree(CONF, True)
 shutil.rmtree(PAMDIR, True)
 os.unlink(path)
-report(7)
+report(10)
 # reads: programs/desktop/savers
