@@ -1,0 +1,23 @@
+# zombies: how many children of this shell have ended and were never waited for,
+# answered with ret. For tests/999-relay.t and 999-waitsig.t. Its children are in one
+# file where the kernel was built to keep it; elsewhere, or with HIBR_TESTNOKIDS=1,
+# every process says who its parent is.
+zombies() {
+	local line st p n=0
+	local -a ks f
+
+	if [ -z "${HIBR_TESTNOKIDS-}" ] && [ -r "/proc/$$/task/$$/children" ]; then
+		read -r line < "/proc/$$/task/$$/children" 2> /dev/null
+		read -ra ks <<< "$line"
+	else
+		for p in /proc/[0-9]*; do ks+=("${p#/proc/}"); done
+	fi
+	for p in "${ks[@]}"; do
+		[ -n "$p" ] || continue
+		read -r st 2> /dev/null < "/proc/$p/stat" || continue
+		st=${st##*) }
+		read -ra f <<< "$st"
+		[ "${f[0]}" = Z ] && [ "${f[1]}" = "$$" ] && n=$((n + 1))
+	done
+	ret "$n"
+}

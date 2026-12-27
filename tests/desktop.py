@@ -9019,7 +9019,7 @@ open(path, "w").write(fixture("%s. %s\n%s\n[ -n \"$DT_RESTORE\" ] && export DT_S
 t = Term(path, rows=ROWS, cols=COLS, settle=1.5)
 t.collect(2.0)
 t.keys([b"\x1b[21~", 0.3, b"r", 4.0])
-kids = open("/proc/%d/task/%d/children" % (t.pid, t.pid)).read().split()
+kids = [str(k) for k in screen.children(t.pid)]
 log = open(t.log).read() if os.path.exists(t.log) else ""
 # The terminal's program runs on a pty the desktop owns (ADR 0050, mods/pty),
 # so it is the desktop's child beside the app processes' zygote; no child is
@@ -9357,12 +9357,7 @@ check("a menu title holding a wide glyph is laid out in columns, so the "
 # this suite has been bitten by before.
 def ptree(pid, depth=0, out=None):
     out = out if out is not None else []
-    try:
-        ch = open("/proc/%d/task/%d/children" % (pid, pid)).read().split()
-    except Exception:
-        return out
-    for c in ch:
-        c = int(c)
+    for c in screen.children(pid):
         try:
             comm = open("/proc/%d/comm" % c).read().strip()
             argv = open("/proc/%d/cmdline" % c).read().replace("\0", " ").strip()

@@ -1230,6 +1230,11 @@ Here: what makes a check worthless, slow or wrong now and then. Search for the w
   what was typed, and what an app draws by itself later was read by nobody, so
   `screen` showed the frame before it: it looked like a lost frame in one run
   of eight, though the desktop had shown it (`sh_catch`).
+- **/proc/PID/task/PID/children is not on every kernel**, only on one built with
+  CONFIG_PROC_CHILDREN: five checks found no child at all in Worca's box. Ask
+  `screen.children`, or `tests/zombies.hibr` in a `.t`, which look at every
+  process's parent where that file is missing; `HIBR_TESTNOKIDS=1` tries that
+  way on a kernel that has it.
 
 ---
 

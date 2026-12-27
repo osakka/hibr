@@ -581,11 +581,8 @@ check("a program leaving takes its icon off the bar, and only its own",
 def under(p):
     """Every process below p: this session's own, never another suite's
     beside it -- a scan of all /proc ended a second copy's tray too."""
-    try:
-        kids = open("/proc/%d/task/%d/children" % (p, p)).read().split()
-    except OSError:
-        return []
-    return [int(k) for k in kids] + [d for k in kids for d in under(int(k))]
+    kids = sx.children(p)
+    return kids + [d for k in kids for d in under(k)]
 
 
 def cmdline(p):

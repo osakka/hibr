@@ -29,20 +29,7 @@ for _ in range(3):
 server=$!
 sys sleepms 300 2> /dev/null || /bin/sleep 1
 
-zombies() {
-	local line st p n=0
-	local -a ks
-
-	read -r line < "/proc/$$/task/$$/children" 2> /dev/null
-	read -ra ks <<< "$line"
-	for p in "${ks[@]}"; do
-		[ -n "$p" ] || continue
-		read -r st 2> /dev/null < "/proc/$p/stat" || continue
-		st=${st##*) }
-		case ${st%% *} in Z) n=$((n + 1)) ;; esac
-	done
-	ret "$n"
-}
+. tests/zombies.hibr
 
 export HIBR_TLS_INSECURE=1
 # The relay writes its own failure to the stderr it inherited, from its own

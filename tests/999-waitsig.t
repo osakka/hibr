@@ -19,20 +19,7 @@
 # the shell's own answer are counted here.
 trap ':' WINCH
 
-zombies() {
-	local line st p n=0
-	local -a ks
-
-	read -r line < "/proc/$$/task/$$/children" 2> /dev/null
-	read -ra ks <<< "$line"
-	for p in "${ks[@]}"; do
-		[ -n "$p" ] || continue
-		read -r st 2> /dev/null < "/proc/$p/stat" || continue
-		st=${st##*) }
-		case ${st%% *} in Z) n=$((n + 1)) ;; esac
-	done
-	ret "$n"
-}
+. tests/zombies.hibr
 
 ( i=0; while [ $i -lt 60 ]; do kill -WINCH $$ 2> /dev/null;
   /bin/sleep 0.03; i=$((i + 1)); done ) &

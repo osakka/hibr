@@ -293,11 +293,7 @@ try:
 
     def tree_of(p):
         out = []
-        try:
-            kids = open("/proc/%d/task/%d/children" % (p, p)).read().split()
-        except OSError:
-            return out
-        for k in kids:
+        for k in sx.children(p):
             try:
                 out.append(open("/proc/%s/comm" % k).read().strip())
             except OSError:

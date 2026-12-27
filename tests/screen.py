@@ -219,6 +219,27 @@ signal.signal(signal.SIGTERM, _ended)
 MODS = os.environ.get("HIBR_TESTMODS")
 
 
+def children(pid):
+    """The processes started by pid and still its own, as numbers. The kernel
+    keeps them in one file where it was built to (CONFIG_PROC_CHILDREN); where
+    not, every process says who its parent is. HIBR_TESTNOKIDS=1 asks the second
+    way on any kernel."""
+    if not os.environ.get("HIBR_TESTNOKIDS"):
+        try:
+            return [int(k) for k in open("/proc/%d/task/%d/children" % (pid, pid)).read().split()]
+        except OSError:
+            if os.path.exists("/proc/%d/task/%d/children" % (os.getpid(), os.getpid())):
+                return []
+    out = []
+    for p in os.listdir("/proc"):
+        try:
+            if p.isdigit() and int(open("/proc/%s/stat" % p).read().rsplit(")", 1)[1].split()[1]) == pid:
+                out.append(int(p))
+        except (OSError, IndexError):
+            pass
+    return sorted(out)
+
+
 def tree(p):
     """A path in the source tree, whatever directory the suite was run from.
 

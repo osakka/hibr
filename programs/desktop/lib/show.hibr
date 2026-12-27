@@ -144,11 +144,20 @@ fn sh_close() {
 
 # End what is running, the helpers with it, and take the home away.
 fn sh_end() {
-	local p
+	local p i
 	sh_close
 	for p in "${SW_PIDS[@]}"; do kill "$p" 2> /dev/null || :; done
 	SW_PIDS=() SW_SAID=() SW_ENV=()
-	case $H in "${TMPDIR:-/tmp}"/hibr-show-*) rm -rf "$H" ;; esac
+	# What has just been ended may still write its last there: tried again.
+	case $H in
+	"${TMPDIR:-/tmp}"/hibr-show-*)
+		for ((i = 0; i < 30; i++)); do
+			rm -rf "$H" 2> /dev/null
+			[ -e "$H" ] || break
+			sleep 0.1
+		done
+		;;
+	esac
 	H=
 }
 
