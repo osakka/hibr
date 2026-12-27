@@ -1436,6 +1436,7 @@ dt_mclose() {
 	MB_CY=
 	MB_CTXWHO=
 	MB_CTXID=
+	DT_RVCTXT=
 	MB_SON=
 	MB_SLAUNCH=
 	MB_SQ=

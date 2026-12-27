@@ -1,0 +1,19 @@
+0
+== run DIR/session.hibr 14 60
+== wait it is ready
+== type b^[21;2~
+== wait Late Row
+== key escape
+== gone Late Row
+== row it is
+it is done
+== end
+== env GOES_ON 1
+== run DIR/session.hibr 14 60
+== wait it is ready
+== type b^[21;2~
+== wait it is given c
+== gone Late Row
+== row it is
+it is given c
+== end

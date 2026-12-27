@@ -1202,6 +1202,7 @@ fn dt_event(k) {
 	local an ev px pa ki
 
 	[ -n "$DT_SUPHELD" ] || dt_supcheck
+	[ -z "$DT_RVCTXT" ] || dt_ctxlet "$k"
 	# The pointer lock (Gitea #379) first: a held pointer's reports are
 	# its window's alone, the display giving the pointer back is the end
 	# of it, and Release Pointer gives it back before any app is asked.

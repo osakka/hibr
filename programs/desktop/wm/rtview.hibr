@@ -47,6 +47,9 @@ DT_RTENDSECS="${DT_RTENDSECS-5}"
 # still the app's answer and the dialog waits for it, never the desktop.
 declare -gA DT_RVMENU DT_RVMTEXT DT_RVLSEL DT_RVTHENQ DT_RVTHENC
 DT_RVCTXT=
+# How long that is: a menu asked of a busy app opens late rather than not at
+# all, until the person does something else (dt_ctxlet).
+DT_CTXMS="${DT_CTXMS-2000}"
 # The window whose menus, and whose context menu, a push has just brought:
 # the rebuild that push causes builds what came and does not ask again, or
 # a menu that differs on every build -- a clock in a label -- would be asked
@@ -1647,7 +1650,7 @@ fn dt_rvmenus(int id) {
 
 # A hosted window's context menu, for dt_ctxbuild: the same, from its
 # app's _context. Status 2 while it is asked for and not yet built --
-# nothing is drawn and the menu stays open for it -- and 1 once DT_HOLDMS
+# nothing is drawn and the menu stays open for it -- and 1 once DT_CTXMS
 # has passed with nothing, said in the log, so dt_ctxbuild closes it.
 fn dt_rvcontext(ap, int id) {
 	local now q=$DT_RVQUIETC
@@ -1655,20 +1658,33 @@ fn dt_rvcontext(ap, int id) {
 	DT_RVQUIETC=
 	# Its app has gone: there is nobody to build it.
 	[ "${DT_RVC[$id]}" != - ] || return 1
-	case ${DT_RVC[$id]} in "") ;; *) [ "$q" = "$id" ] || dt_rvsend "$id" 0 context ;; esac
+	case ${DT_RVC[$id]} in "") ;; *) [ "$q" = "$id" ] || [ -n "$DT_RVCTXT" ] || dt_rvsend "$id" 0 context ;; esac
 	if dt_rvreplay "context:$ap" "$ap" "$id"; then
 		DT_RVCTXT=
 		return 0
 	fi
 	now=$((${EPOCHREALTIME/./} / 1000))
-	[ -n "$DT_RVCTXT" ] || DT_RVCTXT=$((now + DT_HOLDMS))
+	[ -n "$DT_RVCTXT" ] || DT_RVCTXT=$((now + DT_CTXMS))
 	if [ "$now" -ge "$DT_RVCTXT" ]; then
-		dt_log "app runtime: $ap did not build the context menu of window $id in $DT_HOLDMS ms; it does not open"
+		dt_log "app runtime: $ap did not build the context menu of window $id in $DT_CTXMS ms; it does not open"
 		DT_RVCTXT=
 		return 1
 	fi
 	dt_want $((DT_RVCTXT - now))
 	return 2
+}
+
+# The person went on while a context menu was still awaited: shown nothing by
+# then, they are not answering it, so it is let go and what they did is done as
+# if it had not been asked for. Within DT_HOLDMS it is, a menu key and an arrow
+# in one movement.
+fn dt_ctxlet(k) {
+	case $k in
+	"mouse "*press* | "mouse wheel"* | "paste "* | " ") ;;
+	*" "* | resize | modup) return 0 ;;
+	esac
+	[ $((${EPOCHREALTIME/./} / 1000)) -ge $((DT_RVCTXT - DT_CTXMS + DT_HOLDMS)) ] || return 0
+	dt_mclose
 }
 
 # A bar item's or a strip module's context menu (dt_barmenu,
@@ -1681,15 +1697,15 @@ fn dt_rvbarctx(who, f, id = "") {
 	local now q=$DT_RVQUIETC
 
 	DT_RVQUIETC=
-	[ "$q" = "bar:$who" ] || dt_appfn "$f" "${who}_context" "$id"
+	[ "$q" = "bar:$who" ] || [ -n "$DT_RVCTXT" ] || dt_appfn "$f" "${who}_context" "$id"
 	if dt_rvreplay "barctx:$who" "$f" "$id"; then
 		DT_RVCTXT=
 		return 0
 	fi
 	now=$((${EPOCHREALTIME/./} / 1000))
-	[ -n "$DT_RVCTXT" ] || DT_RVCTXT=$((now + DT_HOLDMS))
+	[ -n "$DT_RVCTXT" ] || DT_RVCTXT=$((now + DT_CTXMS))
 	if [ "$now" -ge "$DT_RVCTXT" ]; then
-		dt_log "app runtime: $who did not build its context menu in $DT_HOLDMS ms; it does not open"
+		dt_log "app runtime: $who did not build its context menu in $DT_CTXMS ms; it does not open"
 		DT_RVCTXT=
 		return 1
 	fi
