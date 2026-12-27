@@ -655,11 +655,21 @@ declare -gA DT_NATUSED
 # or an app of hibr's own. Steam's games are Steam's, a program started in a
 # terminal is that shell's. As "pid:start", since a number is used again; nothing
 # for a process that is not known here, which is no family rather than the same
-# one (hibr #750).
+# one (hibr #750). And nothing the desktop itself descends from is anybody's: an
+# orphan goes to the nearest process that takes them in -- a session's or a
+# container's, whatever it is called -- and two strangers met there as kin.
 fn dt_natfamily(int pid) {
-	local s up name start= i cmd
+	local s up name start= i cmd at=$$
 	local -a w
+	local -A above
 
+	for ((i = 0; i < 64; i++)); do
+		[ "$at" -gt 1 ] && read -r s 2> /dev/null < "/proc/$at/stat" || break
+		s=${s##*) }
+		read -ra w <<< "$s"
+		at=${w[1]:-0}
+		above["$at"]=1
+	done
 	for ((i = 0; i < 64; i++)); do
 		[ "$pid" -gt 1 ] && read -r s 2> /dev/null < "/proc/$pid/stat" || break
 		# The name may hold anything, a bracket too: the fields follow the last.
@@ -667,7 +677,7 @@ fn dt_natfamily(int pid) {
 		read -ra w <<< "$s"
 		up=${w[1]:-0}
 		start="$pid:${w[19]:-0}"
-		[ "$up" -gt 1 ] && [ "$up" != "$$" ] || break
+		[ "$up" -gt 1 ] && [ "$up" != "$$" ] && [ -z "${above["$up"]-}" ] || break
 		read -r name 2> /dev/null < "/proc/$up/comm" || break
 		[ "$name" != systemd ] || break
 		cmd=
