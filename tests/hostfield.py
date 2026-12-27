@@ -176,8 +176,9 @@ fn spcapp_copy(int id) {
 	ret "${SPC["$id"]}"
 }
 """ % {"s": SAID})
-# A ticker that does nothing until a file says spin, then spins for four
-# looks without returning; or says stall, then spins for STALL and
+# A ticker that does nothing until a file says spin, then spins without
+# returning until another says enough, since how soon it is noticed is for the
+# processor time it gets, little on a busy machine; or says stall, then spins for STALL and
 # returns.
 open(APPS["spinapp"], "w").write(r"""command -v dt_app > /dev/null && dt_app spinapp "Spin" 6 30
 spinapp_tick() {
@@ -199,8 +200,8 @@ spinapp_tick() {
 	fi
 	if [ -f %(s)s.spin ]; then
 		command rm -f %(s)s.spin
-		e=$((SECONDS + %(spin)d))
-		while [ "$SECONDS" -lt "$e" ]; do :; done
+		e=$((SECONDS + 180))
+		while [ "$SECONDS" -lt "$e" ] && [ ! -f %(s)s.enough ]; do :; done
 		echo done > %(s)s.spun
 	fi
 	dt_want 200
@@ -209,7 +210,7 @@ command -v dt_ticker > /dev/null && dt_ticker spinapp_tick
 fn spinapp_draw(int id, int h, int w, int row, int col) {
 	console put -p "w$id" 1 1 "spin"
 }
-""" % {"s": SAID, "stall": STALL, "guard": GUARD * 1000000, "spin": 4 * RES})
+""" % {"s": SAID, "stall": STALL, "guard": GUARD * 1000000})
 # A ticker that, once a file says block, opens a pipe nothing writes to and
 # waits there, using no processor, until the test writes to it.
 open(APPS["blkapp"], "w").write(r"""command -v dt_app > /dev/null && dt_app blkapp "Block" 6 30
@@ -458,10 +459,15 @@ host(t, "fdapp")
 do(t, "F := dt_new Field 6 40 3 2 fdapp")
 until(t, ".field", lambda s: s == "hello")
 do(t, 'dt_clipset "pasted" copy text 0')
+waitfor(t, '[ -n "${DT_RVMENU["menus:fdapp"]["n"]-}" ]', 10)
 m = edit(t)
 check("with no field live, Copy and Select All are dimmed for a window with none of its own (as before)",
       m.get("Copy") == "1" and m.get("Select All") == "1", m)
+# How long a key waits for the answer to the one before it is not what this asks.
+do(t, "HWAS=$DT_HOLDMS; DT_HOLDMS=8000")
 t.send(b"\t\x1ba", settle=0.4, collect=0.4)        # tab into the field, then Select All, in one read
+waitfor(t, '[ "${DT_RVMENU["menus:fdapp"]["field"]-}" = 1 ]', 10)
+do(t, "DT_HOLDMS=$HWAS")
 t.send(b"\x1bc", settle=0.4, collect=0.4)          # Copy
 check("the Select All key in the same read as the key that focused the field selects its text",
       waitfor(t, '[ "$DT_CLIP" = hello ]', 4), result(t, 'echo "[$DT_CLIP]"') + "\n" + log(t)[-600:])
@@ -474,7 +480,7 @@ check("and Undo is dimmed while there is no typing to take back",
 t.send(b"\x1b[F", settle=0.3, collect=0.3)         # end
 t.send(b"!", settle=0.4, collect=0.4)
 until(t, ".field", lambda s: s == "hello!")
-waitfor(t, '[ "${DT_RVMENU["menus:fdapp"]["fundo"]-}" = 1 ]', 4)
+waitfor(t, '[ "${DT_RVMENU["menus:fdapp"]["fundo"]-}" = 1 ]', 15)
 m = edit(t)
 check("after typing in it, Undo is offered", m.get("Undo") == "0", (m, read(".field")))
 
@@ -573,7 +579,7 @@ do(t, "S := dt_new Spin 6 30 12 60 spinapp")
 until(t, ".spid", lambda s: s != "")
 spid = read(".spid")
 # A ticker that stalls and returns is timed in its own process, as in the
-# desktop, and named there -- and so is the eight-second spin below, once
+# desktop, and named there -- and so is the long spin below, once
 # it ends. Before it: a smaller stall of the same name within ten seconds
 # of a bigger one is not said again (dt_slow).
 expect(r"held: spinapp_tick held")
@@ -588,10 +594,12 @@ time.sleep(2.5)
 open(SAID + ".spin", "w").close()
 expect(r"held: resident:spinapp")
 check("a process kept with no window and stuck in its ticker is a held: line in the log, judged from outside",
-      until(t, "", lambda s: "held: resident:spinapp" in log(t), 3 * RES + 3), log(t)[-800:])
+      until(t, "", lambda s: "held: resident:spinapp" in log(t), 60), log(t)[-800:])
 check("and it is left running", alive(spid), spid)
+time.sleep(2 * RES + 1)
 check("said once, though it went on spinning",
       log(t).count("held: resident:spinapp") == 1, log(t).count("held: resident:spinapp"))
+open(SAID + ".enough", "w").close()
 
 
 host(t, "calmapp")

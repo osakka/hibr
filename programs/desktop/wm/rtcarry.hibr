@@ -185,7 +185,9 @@ fn dt_rvresjudge(int p, int now) {
 		[[ ${pw%% *} =~ ^[0-9]+$ ]] && [[ $sw =~ ^[0-9]+$ ]] && [ $((sw - ${pw%% *})) -le 1 ]; then
 		why="has waited in $wc, outside its own wait, for $el ms at least without returning (a stall is $DT_HOLDMS ms)"
 	else
-		unset DT_RVRESHELD["$p"]
+		# One still wanting the processor all the time and given less than a
+		# stall of it has not calmed down: a busy machine said it twice.
+		[ $((want * 10)) -ge $((el * 9)) ] || unset DT_RVRESHELD["$p"]
 		return 0
 	fi
 	[ -z "${DT_RVRESHELD["$p"]-}" ] || return 0
