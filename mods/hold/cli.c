@@ -418,7 +418,8 @@ int hd_attach(const char *name, const char *path, int multi, int row,
 				/* An input route's line for this display's own
 				   Blit; with no frame socket, the answer is ours. */
 				s_ch(&in, 0);
-				if (bfd < 0 || !bf_say(bfd, in.p)) {
+				if ((bfd < 0 || !bf_say(bfd, in.p)) &&
+				    strncmp(in.p, "INPUT warp ", 11)) {
 					str e;
 
 					s_init(&e);

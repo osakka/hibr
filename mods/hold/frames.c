@@ -772,6 +772,18 @@ int hd_inputput(vec *cls, int prod, const char *line, size_t n)
 	}
 	if (!id || n < 9 || memcmp(line, "INPUT ", 6))
 		return 0;
+	/* Where a program left the pointer it held: for the one display that
+	   held it, since nobody else's pointer is that program's to move. Not
+	   kept, and never answered (hibr #750). */
+	if (n > 11 && !memcmp(line, "INPUT warp ", 11)) {
+		for (i = 0; i < cls->n; i++) {
+			struct hd_cli *cn = cls->p[i];
+
+			if (cn->fd == hd_lockhad && cn->fdok)
+				hd_send(cn->fd, HD_INPUT, line, n);
+		}
+		return 0;
+	}
 	/* A producer's own line comes after any replay, so whatever a
 	   display's Blit has not answered of a replay by now it never will:
 	   counted on, it would swallow the answer to this one. */

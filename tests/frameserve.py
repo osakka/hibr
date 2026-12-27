@@ -78,6 +78,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import select
 import socket
 import struct
@@ -310,6 +311,12 @@ def inputline(conn, held, routes, data, fds):
         else:
             MEMBERS.setdefault(conn, set()).add(iid)
             note(kind="member", id=iid, top=int(w[3]), x=int(w[4]), y=int(w[5]))
+    elif len(w) >= 2 and w[1] == "warp":
+        # Blit 0.3.156 (hibr #750): where a program left the pointer it held,
+        # in its picture's pixels. Never answered, in order or not.
+        ok = len(w) == 5 and all(re.fullmatch(r"\d+(\.\d+)?", x) for x in w[3:]) and iid in routes.get(conn, {})
+        note(kind="warp", id=iid, at=w[3:], ok=ok, conn=id(conn))
+        return
     elif len(w) >= 3 and w[1] == "view":
         # Blit 0.3.125 (Gitea #159): a picture's view, its rectangle and
         # shown size or "-"; refused for a picture in no route on this

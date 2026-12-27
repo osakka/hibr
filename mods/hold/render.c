@@ -757,6 +757,7 @@ int hd_modes(int tid, struct hd_cli *cn, str *out)
 			s_cat(out, "\033[?7701h");
 			cn->lockgen = g;
 			cn->plock = 1;
+			hd_lockhad = cn->fd;
 			lg(HIBR_LDBG, "hold: a display asked to hold the pointer");
 		} else if (!g && cn->plock) {
 			s_cat(out, "\033[?7701l");

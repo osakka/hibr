@@ -13,7 +13,7 @@
 
 strict
 
-app term "A shell in a window" 1.8.10
+app term "A shell in a window" 1.8.11
 # part: control-panel/terminal.hibr
 # modules: pty term
 
@@ -33,12 +33,13 @@ need terminal || { echo "term: no terminal module" >&2; exit 1; }
 # windows that cannot be in different directories.
 declare -gA TW
 command -v dt_keepstate > /dev/null && dt_keepstate term TW
-# A plain window runs hibr. Anything else a window runs comes in its own
+# A plain window runs hibr, the very one the desktop runs on, installed or not.
+# Anything else a window runs comes in its own
 # record (dt_newcmd: DT_OPENCMD, or dt_termrun), the one way a terminal is
 # given its command, which reaches whichever process draws it.
 
 # What a window opened on a file runs: hibr's own editor, handed the path.
-[ -n "${TW_EDIT[*]}" ] || TW_EDIT=(hibr -c 'mod load hvi && hvi "$1"' hvi)
+[ -n "${TW_EDIT[*]}" ] || TW_EDIT=("${HIBR:-hibr}" -c 'mod load hvi && hvi "$1"' hvi)
 
 # Named here only so `strict vars` and tests/strictvars.py can see it: every
 # use below is an assignment *prefix* on the one command that forks, which
@@ -267,7 +268,7 @@ fn tw_fit(int id, int h, int w) {
 				"${TW[$id]["file"]}" || return 1
 		else
 			TW[$id]["t"] := HIBR_PROCTITLE="$pt" HIBR_PROCNAME="$pn" term open -r "$h" \
-				-c "$w" hibr || return 1
+				-c "$w" "${HIBR:-hibr}" || return 1
 		fi
 		[ -n "$DT_CURSOR" ] && term cursor "${TW[$id]["t"]}" "$DT_CURSOR"
 		TW[$id]["h"]=$h

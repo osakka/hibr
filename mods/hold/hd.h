@@ -341,6 +341,8 @@ extern int hd_fdepth;
 extern int hd_scw, hd_sch;
 extern unsigned long hd_inseq;
 extern int hd_lockfd;
+/* The display that held the pointer last, whether it still does or not. */
+extern int hd_lockhad;
 extern vec *hd_rencls;
 int hd_locktgt(vec *cls, int tid);
 int hd_focusin(const char *p, size_t n);

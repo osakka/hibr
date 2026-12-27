@@ -105,7 +105,7 @@ open(os.path.join(D, "share", "applications", "hibr.natserve.desktop"), "w").wri
 t = Term(p, rows=26, cols=82, settle=1.0, cellw=8, cellh=16, caps=["kitty", "lock"],
          env={"HIBR_GFX": "kitty", "BLIT_FRAME_SOCKET": "@" + nm,
               "BLIT_FRAME_TOKEN": "tok", "XDG_RUNTIME_DIR": D,
-              "WAYLAND_DISPLAY": None, "DISPLAY": None, "BLIT_VERSION": "0.3.127",
+              "WAYLAND_DISPLAY": None, "DISPLAY": None, "BLIT_VERSION": "0.3.156",
               "DT_PROGAUTO": "1", "XDG_DATA_DIRS": os.path.join(D, "share"),
               "NTAUGHT": MARK + ".taught", "NTDROP": MARK + ".drop", "NTDRAG": MARK + ".drag",
                   "NTICON": MARK + ".icon"})
@@ -127,6 +127,13 @@ def comp(kind=None):
 
 def told(prefix):
     return [x["line"] for x in comp("line") if x["line"].startswith(prefix)]
+
+
+def sayit(*ls, lg=None):
+    lg = lg or complog
+    open(lg + ".say.new", "w").write("\n".join(ls) + "\n")
+    os.rename(lg + ".say.new", lg + ".say")
+    wait(lambda: not os.path.exists(lg + ".say"), 4)
 
 
 def blitkind(k, **kw):
@@ -413,10 +420,6 @@ t.keys([b"x"])
 wait(lambda: scr().find("Other") is None)
 # Steam and its games (hibr #750), by processes that are really there: one program
 # with a child, as Steam has a game, and one that is neither's.
-def sayit(*ls):
-    open(complog + ".say.new", "w").write("\n".join(ls) + "\n")
-    os.rename(complog + ".say.new", complog + ".say")
-    wait(lambda: not os.path.exists(complog + ".say"), 4)
 
 
 FAM = MARK + ".fam"
@@ -465,7 +468,6 @@ sayit("WINDOW lock 22 relative")
 t.collect(0.6)
 check("and not again once the person has taken it back, until they press in it",
       lo and len(told("WINDOW lock 22 on")) == n0, told("WINDOW lock 22"))
-sayit("WINDOW lock 22 off 40 50")
 open(MARK + ".min", "w").write("22\n")
 t.keys([b"x"])
 mi = wait(lambda: lastsize(22)[-1:] == ["minimized"])
@@ -525,8 +527,32 @@ check("a program asking to hold the pointer, just after a key in its window, "
       "is given the desktop's hold, confined as it asked, and told so",
       lk and wait(lambda: blitkind("hold", id=cid, mode="confine")) and
       (scr() and b"\x1b[?7701h" in t.out[c0:]), (told("WINDOW lock"), t.out[c0:][-200:]))
+# It lets go and says where its own cursor stands: the person's goes there.
+c0 = len(t.out)
+sayit("WINDOW lock 7 off 40.00 20.50")
+wp = wait(lambda: blitkind("warp") and (t.collect(0.1), b"\x1b[?7701l" in t.out[c0:])[1])
+check("letting go with the place it leaves the pointer at, that goes to Blit once, "
+      "under its picture's id, the lock given back too",
+      wp and [(x["id"], x["at"], x["ok"]) for x in blitkind("warp")] ==
+      [(cid, ["40.00", "20.50"], True)], (blitkind("warp"), t.out[c0:][-200:]))
+nl = len(told("WINDOW lock 7 on"))
+t.keys([b"x"])
+sayit("WINDOW lock 7 confine")
+wait(lambda: len(told("WINDOW lock 7 on")) > nl)
+sayit("WINDOW lock 7 off")
+t.collect(0.3)
+t.keys([b"x"])
+sayit("WINDOW lock 7 confine")
+wait(lambda: len(told("WINDOW lock 7 on")) > nl + 1)
+check("and with none, nothing", len(blitkind("warp")) == 1 and
+      len(told("WINDOW lock 7 on")) > nl + 1, (blitkind("warp"), told("WINDOW lock 7")))
+nlo = len(told("WINDOW lock 7 off"))
 t.keys([b"\x1b[21;5~"])
-lo = wait(lambda: told("WINDOW lock 7 off"))
+lo = wait(lambda: len(told("WINDOW lock 7 off")) > nlo)
+sayit("WINDOW lock 7 off 41 51")
+t.collect(0.4)
+check("nor has a program a say where the pointer goes once the person took it back",
+      len(blitkind("warp")) == 1, blitkind("warp"))
 check("and Release Pointer gives it back and tells the program", lo, told("WINDOW lock"))
 
 # Cycle, or teach (hibr-ime #1): the chords that act on a word go to Blit as
@@ -1257,9 +1283,9 @@ subprocess.run([sx.HIBR, "-c", load("hold") + 'hold new -d %s "$HIBR" %s' % (hn,
                capture_output=True, timeout=20)
 a0 = os.path.join(D, "att.hibr")
 open(a0, "w").write(load("hold") + "hold attach -m -n top %s 0 0\n" % hn)
-ht = Term(a0, rows=26, cols=82, settle=1.0, cellw=10, cellh=20, caps=["kitty"],
+ht = Term(a0, rows=26, cols=82, settle=1.0, cellw=10, cellh=20, caps=["kitty", "lock"],
           env=dict(henv, BLIT_FRAME_SOCKET="@" + nm2, BLIT_FRAME_TOKEN="tok2",
-                   BLIT_VERSION="0.3.127"))
+                   BLIT_VERSION="0.3.156"))
 
 
 def hscr():
@@ -1270,6 +1296,10 @@ def hscr():
 def hk(k, **kw):
     return [x for x in lines(blitlog2) if x["kind"] == k and
             all(x.get(a) == b for a, b in kw.items())]
+
+
+def told2():
+    return [x["line"] for x in comp_of(complog2, "line")]
 
 
 hw = wait(lambda: hscr().find("Stand-in"), 8)
@@ -1415,7 +1445,7 @@ a1 = os.path.join(D, "att2.hibr")
 open(a1, "w").write(load("hold") + "hold attach -m -n again %s 0 0\n" % hn)
 ht2 = Term(a1, rows=26, cols=82, settle=1.0, cellw=10, cellh=20, caps=["kitty"],
            env=dict(henv, BLIT_FRAME_SOCKET="@" + nm2, BLIT_FRAME_TOKEN="tok2",
-                    BLIT_VERSION="0.3.127"))
+                    BLIT_VERSION="0.3.156"))
 
 
 def hjoin():
@@ -1427,6 +1457,20 @@ rj = wait(lambda: [x["verb"] for x in hjoin()][-1:] == ["view"] and hjoin(), 10)
 check("a display coming to the session afresh, as a restarted Blit does, is "
       "told the window's view again, after its route", rj and rj[0]["verb"] == "sock",
       hjoin())
+# Two displays of one session: the place a program leaves the pointer at goes to
+# the one that held it, and nobody else's pointer moves (hibr #750).
+nlk = len([l for l in told2() if l.startswith("WINDOW lock 7 on")])
+ht.keys([b"x"])
+sayit("WINDOW lock 7 relative", lg=complog2)
+lk = wait(lambda: hscr() and len([l for l in told2() if l.startswith("WINDOW lock 7 on")]) > nlk, 6)
+sayit("WINDOW lock 7 off 30 20", lg=complog2)
+wait(lambda: hscr() and hk("warp"), 6)
+ht.collect(0.5)
+ht2.collect(0.5)
+check("held on two displays, the place goes to the one that held the pointer alone",
+      lk and len(hk("warp")) == 1 and hk("warp")[0]["ok"] and
+      hk("warp")[0]["at"] == ["30", "20"] and b"\x1b[?7701h" in ht.out and
+      b"\x1b[?7701h" not in ht2.out, (lk, hk("warp"), told2()[-4:]))
 ht2.close()
 # Held, a subsurface's view is hold's to draw, for each display by its own
 # Blit (Gitea #600): the desktop places it as it is shown and says its view
@@ -1715,4 +1759,4 @@ shutil.rmtree(D, True)
 for f in (p, p2, p3, p4):
     if os.path.exists(f):
         os.unlink(f)
-report(136)
+report(140)

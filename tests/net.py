@@ -385,7 +385,7 @@ try:
     # pkexec on a pty, and removed the same way. The rules folder is the
     # suite's own; the stand-in nmcli reads it as polkit would.
     RD = tempfile.mkdtemp(prefix="rules-", dir=D)
-    RF = os.path.join(RD, "50-hibr-networks-%s.rules" % os.environ.get("USER", ""))
+    RF = os.path.join(RD, "50-hibr-networks-%s.rules" % subprocess.check_output(["id", "-un"], text=True).strip())
     RL = "No Network Password"
     n = Net(OWNER, "s3cret pw")
     sc = srun(n, [], panel=True, env={"DT_NETRULEDIR": RD}, until=RL)

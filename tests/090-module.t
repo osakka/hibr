@@ -11,6 +11,17 @@ type upper
 # changing does not re-record this file.
 mod load ./build/mods/pty.so
 export HIBR_RC=/dev/null
+# The longest line of a text in characters, m, and how many start with a blank, cont:
+# counted here, since an awk may count bytes.
+widest() {
+	local l
+	m=0 cont=0
+	while IFS= read -r l; do
+		l=${l//$'\r'/}
+		[ "${#l}" -le "$m" ] || m=${#l}
+		case $l in " "*) cont=$((cont + 1)) ;; esac
+	done <<< "$1"
+}
 for c in 80 50 36; do
 	i := pty spawn -r 24 -c "$c" "$PWD/build/hibr" -c \
 		'mod load ./build/mods/console.so > /dev/null
@@ -19,9 +30,8 @@ for c in 80 50 36; do
 		 mod list'
 	o := pty drain $i 2000
 	pty close $i
-	printf '%s' "$o" | tr -d '\r' |
-		awk -v c="$c" 'length($0) > m { m = length($0) }
-			END { print c " columns: " (m > 0 && m < c ? "fits" : "TOO WIDE " m) }'
+	widest "$o"
+	[ "$m" -gt 0 ] && [ "$m" -lt "$c" ] && echo "$c columns: fits" || echo "$c columns: TOO WIDE $m"
 done
 # mod avail the same, on a terminal (Gitea #545): it printed two lines a
 # module -- the second its builtins, its own name again nine times in ten --
@@ -32,11 +42,10 @@ for c in 80 50 36; do
 		"$PWD/build/hibr" -c 'mod avail'
 	o := pty drain $i 3000
 	pty close $i
-	printf '%s' "$o" | tr -d '\r' |
-		awk -v c="$c" 'length($0) > m { m = length($0) }
-			/^ / { cont++ }
-			END { print "mod avail at " c " columns: " (m > 0 && m < c ? "fits" : "TOO WIDE " m) \
-				", " (cont ? cont " continued lines" : "one line a module") }'
+	widest "$o"
+	[ "$m" -gt 0 ] && [ "$m" -lt "$c" ] && l=fits || l="TOO WIDE $m"
+	[ "$cont" = 0 ] && l+=", one line a module" || l+=", $cont continued lines"
+	echo "mod avail at $c columns: $l"
 done
 
 mod drop sys

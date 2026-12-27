@@ -1552,7 +1552,7 @@ fn dt_natteachno(int box) {
 # person's in it -- a program cannot take the pointer on its own, and one
 # that asks with none is told off until the person clicks in its window.
 fn dt_natlockask(int id, how) {
-	local n=${NW[$id]["n"]}
+	local n=${NW[$id]["n"]} x y
 
 	if [ "$how" = off ]; then
 		NW[$id]["lockwant"]=
@@ -1565,8 +1565,20 @@ fn dt_natlockask(int id, how) {
 	fi
 	case $how in
 	relative | confine) ;;
-	# With the place the program wants the pointer at: only that it is over.
-	"off "*) dt_natlockask "$id" off; return 0 ;;
+	# With the place it wants the pointer left at, in its picture's pixels --
+	# a game's cursor, where the hand's is to go on from. Only when it was
+	# this window that held it and it is still in front: one that let go
+	# because the person took the pointer, or went elsewhere, has no say.
+	"off "*)
+		if [ "${DT_PTRLOCK-}" = "$id" ] && [ "$DT_FOCUS" = "$id" ]; then
+			dt_natlockask "$id" off
+			read -r _ x y <<< "$how"
+			frames input "$n" warp "$x" "$y" 2> /dev/null
+		else
+			dt_natlockask "$id" off
+		fi
+		return 0
+		;;
 	*) return 0 ;;
 	esac
 	NW[$id]["lockwant"]=$how

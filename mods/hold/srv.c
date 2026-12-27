@@ -105,6 +105,8 @@ void hd_cdrop(vec *cls, int fd)
 		if (cn->fd == fd) {
 			hd_slotkeep(cn);
 			hd_gone = 1;
+			if (hd_lockhad == fd)
+				hd_lockhad = -1;
 			hd_f3client(fd);
 			hd_ratemoved(0, cn->row, cn->col);
 			close(fd);
@@ -385,6 +387,7 @@ int hd_scw, hd_sch;
    using, which is the one asked to hold it. -1 for none yet. */
 unsigned long hd_inseq;
 int hd_lockfd = -1;
+int hd_lockhad = -1;
 
 /* Whether a client's read says its terminal has the person's focus: a
    button pressed in it, or a focus-in report (1004). Not any input: Blit

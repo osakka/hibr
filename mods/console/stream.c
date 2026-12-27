@@ -943,10 +943,47 @@ void cn_dinsync(sh *s, struct cn_dst *d)
 	cn_dvsync(s, d);
 }
 
+/* The end of a place at p: digits, and two decimals or so after a point, as
+   Blit's own INPUT ptr has them; 0 for anything else. */
+const char *cn_dxy(const char *p)
+{
+	size_t a = strspn(p, "0123456789"), b;
+
+	if (!a || a > 5)
+		return 0;
+	p += a;
+	if (*p != '.')
+		return p;
+	b = strspn(p + 1, "0123456789");
+	return b && b < 7 ? p + 1 + b : 0;
+}
+
+/* Say where a stream's program left the pointer, "X Y" in its picture's
+   pixels: only while Blit has its route, and nothing else than that. */
+int cn_dwarp(sh *s, cn_dst *d, const char *xy)
+{
+	const char *e = cn_dxy(xy);
+	str o;
+	int ok;
+
+	e = e && *e == ' ' ? cn_dxy(e + 1) : 0;
+	if (!e || *e || !d->cid || !d->sock || d->icid != d->cid)
+		return 0;
+	s_init(&o);
+	s_cat(&o, "INPUT warp ");
+	s_num(&o, (long)d->cid);
+	s_ch(&o, ' ');
+	s_cat(&o, xy);
+	ok = cn_dsay(s, o.p);
+	s_free(&o);
+	return ok;
+}
+
 /* A stream's input route: "sock" with the socket blit-compositor offers,
    which Blit writes the input to itself, "on"
    or "off" as its window gains and loses the keys, "hold" with confine or
-   relative for how a held pointer behaves (Blit 0.3.70), "view" with "SX
+   relative for how a held pointer behaves (Blit 0.3.70), "warp" with "X Y"
+   for where the pointer goes, said once and never kept, "view" with "SX
    SY SW SH DW DH" or "-" for its picture's view (Blit #159). 1 when kept;
    it reaches Blit as soon as a frame of the stream has. */
 int cn_dinput(sh *s, unsigned sid, const char *verb, const char *path)
@@ -969,6 +1006,8 @@ int cn_dinput(sh *s, unsigned sid, const char *verb, const char *path)
 		free(d->view);
 		d->view = strcmp(path, "-") ? xs(path) : 0;
 		cn_imgdmaview(sid);
+	} else if (!strcmp(verb, "warp") && path) {
+		return cn_dwarp(s, d, path);
 	} else if (!strcmp(verb, "hold") && path &&
 		   (!strcmp(path, "confine") || !strcmp(path, "relative"))) {
 		d->hold = !strcmp(path, "confine") ? 2 : 1;

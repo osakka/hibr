@@ -14,6 +14,8 @@
  *                              from the window's drawing: its picture here
  *   frames input N on|off      from the window: whether it has the keys
  *   frames input N hold confine|relative   how a held pointer behaves (Blit 0.3.70)
+ *   frames input N warp X Y    the pointer to X,Y of its picture's pixels, once,
+ *                              as its program left it (Blit 0.3.156)
  *   frames info N              what has passed, one line of key=value;
  *                              pid= the process connected, 0 for none;
  *                              width= height= the newest frame's pixels,
@@ -1984,6 +1986,14 @@ int m_frames(sh *s, int ac, char **av)
 			s_free(&o);
 			return fl_dpf->input(s, f->n, "hold", av[4]) ? HIBR_OK : HIBR_FAIL;
 		}
+		if (ac == 6 && !strcmp(av[3], "warp")) {
+			s_cat(&o, av[4]);
+			s_ch(&o, ' ');
+			s_cat(&o, av[5]);
+			i = (size_t)fl_dpf->input(s, f->n, "warp", o.p);
+			s_free(&o);
+			return i ? HIBR_OK : HIBR_FAIL;
+		}
 		if (ac == 7 && !strcmp(av[3], "member")) {
 			s_cat(&o, av[4]);
 			s_ch(&o, ' ');
@@ -1995,7 +2005,7 @@ int m_frames(sh *s, int ac, char **av)
 			return i ? HIBR_OK : HIBR_FAIL;
 		}
 		if (ac < 4 || (strcmp(av[3], "on") && strcmp(av[3], "off"))) {
-			lg(HIBR_LERR, "usage: frames input N on|off|hold confine|relative");
+			lg(HIBR_LERR, "usage: frames input N on|off|hold confine|relative|warp X Y");
 			s_free(&o);
 			return 2;
 		}

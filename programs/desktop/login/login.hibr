@@ -97,6 +97,9 @@ DT_DIM="${DT_DIM-#718096}"
 DT_BAD="${DT_BAD-#f56565}"
 DT_WELL="${DT_WELL-#2d3748}"
 
+# Who runs this, for lg_as: the system says where USER does not.
+[ -n "${USER-}" ] || export USER=$(id -un)
+
 LG_STATE=saver
 LG_USER=
 LG_PASS=

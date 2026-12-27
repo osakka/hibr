@@ -2,6 +2,11 @@
 
 ## 0.99.634
 
+**A game's cursor and the hand's are at one place** (with Blit 0.3.156). A game that
+held the mouse and shows its cursor again says where that is, and the pointer goes
+there; it stood where it had been taken, and every click landed beside what was
+pointed at. On several displays only the pointer of the one that held it moves.
+
 **A right-click in an app that is busy** opens its menu when the app comes to it, up
 to two seconds later, where it opened nothing after 150 ms. Whatever else is done
 meanwhile lets the menu go, and is done.
@@ -9,6 +14,9 @@ meanwhile lets the menu go, and is done.
 **`md html -s`**, for text a person typed that is to be sent or shown to others: HTML
 in it is written as the text it is, and a link or picture goes to `http:`, `https:` or
 `mailto:` alone, any other leaving its words.
+
+**Terminal runs the hibr the desktop runs on**, so a desktop started from a build with
+no hibr installed opens one, where the window closed at once.
 
 ## 0.99.633
 
