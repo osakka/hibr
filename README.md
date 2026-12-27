@@ -1,11 +1,12 @@
 # hibr — Highly Intuitive Bash-like Runtime
 
-**hibr** is a shell that finally behaves the way you already expect a shell
-to behave. Familiar bash syntax, its sharpest edges resolved instead of
-carried forward, in a binary half the size of bash's — about two-thirds of
-bash's memory, and about three times its speed on a tight loop, as
-[measured below](#measurements). Built with `tcc`, depending on nothing but
-libc and libdl.
+**hibr** is a shell with bash's syntax and fewer of its surprises. Some of
+the sharpest edges are gone, each one on purpose and [on
+record](docs/adr/README.md); it is not a drop-in replacement for bash. It
+comes in a binary half the size of bash's — about two-thirds of bash's
+memory, and about three times its speed on a tight loop, as [measured
+below](#measurements). Built with `tcc`, depending on nothing but libc and
+libdl.
 
 The name says what it is. **Highly**: two-thirds of bash's memory, tight
 loops about three times faster, in half its binary — the numbers below.
