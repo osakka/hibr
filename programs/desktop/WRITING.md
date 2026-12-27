@@ -1050,7 +1050,8 @@ STEPS
 ```
 
 `start` runs a helper and waits for the first line it prints, and `{chat}`
-stands for that line afterwards. Wait for the text that matters before
+stands for that line afterwards; it waits a minute at most, and names a helper
+that ended or said nothing. Wait for the text that matters before
 looking: a window is there before its app has drawn everything. The exit is 1
 when a step failed, each said with `FAILED:`. `desktop show --help` lists every
 step.

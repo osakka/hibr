@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.638
+
+**`desktop show`: `start` waits a minute for a helper's first line, and says why it gave up.**
+On a busy machine ten seconds were too few, and "said nothing" did not tell a helper that was
+slow from one that had ended. One that ends is known at once now, with its status.
+
 ## 0.99.637
 
 **The desktop is HUI, the Hybrid User Interface**: text and pictures in one, drawn with

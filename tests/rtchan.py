@@ -505,20 +505,28 @@ for k in (stuck, hung):
 # no schedstat it is the clock, as before.
 idle = [client("demo") for i in range(10)]
 t.collect(0.3)
-do('o=; for b in 1 2 3 4 5; do c0=; read -r c0 _ _ 2> /dev/null < /proc/$$/schedstat; '
-   't0=${EPOCHREALTIME/./}; for i in {1..200}; do dt_rttick; done; t1=${EPOCHREALTIME/./}; c1=; '
-   'read -r c1 _ _ 2> /dev/null < /proc/$$/schedstat; '
-   'if [ -n "$c0" ] && [ -n "$c1" ]; then u=$(( (c1 - c0) / 200000 )); else u=$(( (t1 - t0) / 200 )); fi; '
-   '[ -z "$o" ] || [ "$u" -lt "$o" ] && o=$u; done; echo "$o" > %s.idle' % SAID)
+# The bound is 100 us on a processor that runs a hundred empty commands in
+# IDLEREF us, and as much more on a slower one: beside each round the same
+# processor runs those, so a laptop's second thread is judged by its own speed
+# (over 100 us once in five, on Worca's machine) and a faster one no softer.
+do('rq_t() { c0=; read -r c0 _ _ 2> /dev/null < /proc/$$/schedstat; t0=${EPOCHREALTIME/./}; "$@"; '
+   't1=${EPOCHREALTIME/./}; c1=; read -r c1 _ _ 2> /dev/null < /proc/$$/schedstat; '
+   'if [ -n "$c0" ] && [ -n "$c1" ]; then ret $(( (c1 - c0) / 200 )); else ret $(( (t1 - t0) * 5 )); fi; }; '
+   'rq_p() { local i; for i in {1..200}; do dt_rttick; done; }; '
+   'rq_r() { local i j; for i in {1..200}; do for j in {1..100}; do :; done; done; }')
+do('o=; r=; for b in 1 2 3 4 5; do u := rq_t rq_p; v := rq_t rq_r; '
+   '[ -z "$o" ] || [ "$u" -lt "$o" ] && o=$u; [ -z "$r" ] || [ "$v" -lt "$r" ] && r=$v; done; '
+   'echo "$o $r" > %s.idle' % SAID)
 deadline = time.time() + 20
 while time.time() < deadline and not os.path.exists(SAID + ".idle"):
     t.collect(0.05)
-us = open(SAID + ".idle").read().strip() if os.path.exists(SAID + ".idle") else ""
-# The sanitizer build runs several times slower; the bound scales with it,
-# as every timing check in the tree does.
-PASSUS = 100 * (4 if os.environ.get("ASAN_OPTIONS") else 1)
-check("a pass with ten idle app connections costs under %d us" % PASSUS,
-      us.isdigit() and int(us) < PASSUS, us)
+got = open(SAID + ".idle").read().split() if os.path.exists(SAID + ".idle") else []
+us, ref = [int(x) / 1000.0 for x in got] if len(got) == 2 else (0, 0)
+IDLEREF = 60.0
+bound = 100 * max(1.0, ref / IDLEREF)
+print("a pass with ten idle connections: %.1f us; a hundred empty commands: %.1f us" % (us, ref))
+check("a pass with ten idle app connections costs under 100 us, as this processor goes",
+      0 < us < bound, (us, ref, bound))
 
 # The app's own loop: told to run its own function, it does, and tells the
 # desktop back; a flood of tells is run whole and in order; what it watches
@@ -639,7 +647,7 @@ af = waitfile(".askflood", 30)
 f1 = t.frames()
 print("ask round trip, a hundred in a row: %s us each, %s frames" % (af[0], f1 - f0 if f0 is not None and f1 is not None else "?"))
 # A round trip is the clock's, so the bound scales under the sanitizers as
-# PASSUS does: three sanitizer copies side by side read 15.3 ms (#651).
+# the pass above does: three sanitizer copies side by side read 15.3 ms (#651).
 ASKUS = 15000 * (4 if os.environ.get("ASAN_OPTIONS") else 1)
 check("a hundred asks in a row take under 15 ms each, never a held frame's wait",
       af[0].isdigit() and int(af[0]) < ASKUS,

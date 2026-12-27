@@ -1,0 +1,16 @@
+0
+== start late HIBR D/late.hibr
+late: here on 1234
+status 0
+== start half HIBR D/half.hibr
+half: no line end
+status 0
+== start dead HIBR D/dead.hibr
+FAILED: dead ended with status 3 and said nothing: no port left
+status 1
+== start mute HIBR D/mute.hibr
+FAILED: mute ended with status 0 and said nothing: nothing on its error output either
+status 1
+== start stuck HIBR D/stuck.hibr
+FAILED: stuck still runs after 1 s and has said nothing: loading
+status 1

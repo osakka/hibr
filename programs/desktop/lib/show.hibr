@@ -269,7 +269,7 @@ fn sh_setenv(name, value) {
 
 # A helper of the test's own, and the first line it prints.
 fn sh_start(name, ...cmd) {
-	local out l= i
+	local out l= end st= said
 	[ "${#cmd[@]}" -gt 0 ] || { sh_bad "start wants a name and a command"; return 0; }
 	sh_home
 	out=$H/helper-$name
@@ -277,13 +277,27 @@ fn sh_start(name, ...cmd) {
 	sh_env
 	env "${SW_E[@]}" "${cmd[@]}" > "$out" 2> "$out.err" < /dev/null &
 	SW_PIDS+=("$!")
-	for ((i = 0; i < 100; i++)); do
-		IFS= read -r l < "$out" && break
-		kill -0 "${SW_PIDS[-1]}" 2> /dev/null || break
+	# By the clock and not by rounds, and long: a machine doing much else at
+	# once is slow to start one, and one that has ended is known at once.
+	end=$((SECONDS + ${SW_STARTSECS:-60}))
+	while ! IFS= read -r l < "$out"; do
+		if [ -n "$st" ]; then break; fi
+		if ! kill -0 "${SW_PIDS[-1]}" 2> /dev/null; then
+			# Once more after its end: the line may have come with it.
+			st=0
+			wait "${SW_PIDS[-1]}" 2> /dev/null || st=$?
+			continue
+		fi
+		[ "$SECONDS" -lt "$end" ] || break
 		sleep 0.1
 	done
 	if [ -z "$l" ]; then
-		sh_bad "$name said nothing: $(head -c 400 "$out.err")"
+		said=$(head -c 400 "$out.err")
+		if [ -n "$st" ]; then
+			sh_bad "$name ended with status $st and said nothing: ${said:-nothing on its error output either}"
+		else
+			sh_bad "$name still runs after ${SW_STARTSECS:-60} s and has said nothing: ${said:-nothing on its error output either}"
+		fi
 		return 0
 	fi
 	SW_SAID["$name"]=$l
