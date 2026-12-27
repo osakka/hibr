@@ -1,11 +1,14 @@
 # Your first hour with the desktop
 
-hibr comes with a desktop that runs in a terminal: windows you drag with
-the mouse, a menu bar, a wallpaper, a Control Panel, screen savers, and
-applications that are each a hibr script you can read. This page walks
-through the first hour, in order, on the desktop exactly as the package
-installs it. Every picture is a real render of a real session
-(`tools/docshots.py` remakes them all), nothing drawn by hand.
+hibr comes with a desktop, **HUI**, the Hybrid User Interface. It is
+hybrid because it is text and pictures in one: it draws with what the
+terminal can do, pixels where there are any and characters where not,
+and so runs in any of them. It has windows you drag with the mouse, a
+menu bar, a wallpaper, a Control Panel, screen savers, and applications
+that are each a hibr script you can read. This page walks through the
+first hour, in order, on the desktop exactly as the package installs it.
+Every picture is a real render of a real session (`tools/docshots.py`
+remakes them all), nothing drawn by hand.
 
 If hibr is not installed yet, the [project README](../README.md#install)
 has a line for apt, Homebrew and a source build.

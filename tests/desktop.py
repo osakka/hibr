@@ -4683,11 +4683,11 @@ check("and it has no maximise button, being a fixed size",
 # the pane clipped.
 # The desktop is hui since 0.99.361 -- the hibr user interface, and a
 # hybrid one -- named with both meanings, then hibr's own two lines.
-dpos = sc.find("hui v")
+dpos = sc.find("HUI v")
 check("and shows hui's own version and what its name stands for, above "
       "hibr's",
       dpos is not None and
-      "hibr user interface, hybrid user interface" in sc.row(dpos[0] + 1) and
+      "Hybrid User Interface" in sc.row(dpos[0] + 1) and
       "Highly Intuitive Bash-like Runtime" in sc.row(dpos[0] + 2) and
       "hibr v" in sc.row(dpos[0] + 3) and
       "module ABI" in sc.row(dpos[0] + 3), sc)

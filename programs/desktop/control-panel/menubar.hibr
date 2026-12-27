@@ -15,7 +15,7 @@
 strict
 
 
-app barset "The Control Panel pane for the menu bar" 1.3.5
+app barset "The Control Panel pane for the menu bar" 1.3.6
 command -v cp_pane > /dev/null && cp_pane barset "Menu Bar" "@menu"
 
 # How much of a picture wallpaper shows through the menu bar, in tens.
@@ -47,10 +47,10 @@ fn cp_set_menumax(int? id = "", int value = 40) {
 }
 
 # Menu Mark's choices, as the row shows them and as DT_MENUMARK keeps them.
-# hui and its monogram are offered with the blit glyph set, the one that draws
+# HUI and its monogram are offered with the blit glyph set, the one that draws
 # them: chosen in Appearance > Glyphs, which is what says a Blit font is in use.
 CP_MARKV=(pen hui mark)
-CP_MARKL=("Pen" "hui" "hui Monogram")
+CP_MARKL=("Pen" "HUI" "HUI Monogram")
 
 # The mark the bar draws: the one kept, or the pen where the glyph set has
 # not got that one.

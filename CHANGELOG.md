@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.637
+
+**The desktop is HUI, the Hybrid User Interface**: text and pictures in one, drawn with
+what a terminal can do, and so in any of them. About, the Menu Mark's choices, the README
+and the desktop's own page say so.
+
 ## 0.99.636
 
 **An app that takes memory without end is what goes when there is none left**, and not

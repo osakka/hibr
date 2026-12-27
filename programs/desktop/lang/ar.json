@@ -1,6 +1,6 @@
 {
  "dir": "rtl",
- "version": "3.99.33",
+ "version": "3.99.34",
  "language": "ar",
  "name": "العربية",
  "plural": "ar",
@@ -1327,8 +1327,8 @@
   "Workspaces": "مساحات العمل",
   "Power on Menu Bar": "الطاقة في شريط القوائم",
   "Menu Mark": "علامة القائمة",
-  "hui v%s": "hui الإصدار %s",
-  "hibr user interface, hybrid user interface": "واجهة مستخدم hibr، واجهة مستخدم هجينة",
+  "HUI v%s": "HUI الإصدار %s",
+  "Hybrid User Interface": "واجهة مستخدم هجينة",
   "Next Prayer": "الصلاة التالية",
   "%s item remaining": {
    "zero": "لم يبق شيء",

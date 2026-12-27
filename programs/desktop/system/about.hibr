@@ -15,7 +15,7 @@ strict
 # CPU and memory, worked out the same way in every window that shows them.
 [ -n "${SY_LIBDONE-}" ] || . "$DT_HERE/lib/sysstat.hibr"
 
-app about "About this computer: the machine, and the desktop running on it" 1.5.3
+app about "About this computer: the machine, and the desktop running on it" 1.5.4
 # part: control-panel/abouthibr.hibr
 
 # 20 by 52, the same as about_size, which is what dt_launch actually asks
@@ -667,17 +667,17 @@ fn about_draw(int id, int h, int w, int row, int col) {
 	# with spaces in it shifts the text along and tools/strings.py stops
 	# seeing the string at all -- which silently dropped three of them
 	# from the catalogue.
-	# The desktop is hui -- the hibr user interface, and a hybrid one --
+	# The desktop is HUI, the Hybrid User Interface (the owner, 2026-12-27),
 	# and the shell under it is hibr, each with its version and the words
-	# its name stands for (the owner, 0.99.361).
+	# its name stands for.
 	console pen "$DT_INK" "$DT_FACE" bold
 	if [ -n "$DT_VER" ]; then
 		r=$((h - 5))
-		dt_tput "$id" "$r" 2 "hui v%s" "$DT_VER"
+		dt_tput "$id" "$r" 2 "HUI v%s" "$DT_VER"
 	fi
 	console pen "$DT_DIM" "$DT_FACE"
 	r=$((h - 4))
-	dt_tput "$id" "$r" 2 "hibr user interface, hybrid user interface"
+	dt_tput "$id" "$r" 2 "Hybrid User Interface"
 	r=$((h - 3))
 	dt_tput "$id" "$r" 2 "Highly Intuitive Bash-like Runtime"
 	console pen "$DT_INK" "$DT_FACE" bold
