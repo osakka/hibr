@@ -46,6 +46,27 @@ void tm_imgclear(tm_t *t)
 		tm_imgdrop(t, t->imgn - 1);
 }
 
+/* The screen was cleared, by a program drawing it afresh as much as by one
+   done with it. A picture by descriptor keeps its image and loses its place,
+   as d=i does it: taken for gone it was deleted on every display, and Blit
+   ends the input route of a deleted image for good, a game's mouse with it
+   (hibr #750). Its program deletes it when it is done; any other goes. */
+void tm_imgunplace(tm_t *t)
+{
+	int i = 0;
+
+	while (i < t->imgn) {
+		if (!tm_imgisplace(t->img[i].data.p, t->img[i].data.n)) {
+			tm_imgdrop(t, i);
+			continue;
+		}
+		t->img[i].rows = 0;
+		t->img[i].cols = 0;
+		t->imgen++;
+		i++;
+	}
+}
+
 /* Drop whatever covers this cell, because something has just been drawn
    through it -- unless the picture asked for the text to be over it.
  *
@@ -245,8 +266,12 @@ void tm_apcend(tm_t *t)
 	act = tm_imgkeyc(s, 'a');
 	if (act == 'd') {
 		d = tm_imgkeyc(s, 'd');
-		if (d == 'A' || d == 'a') {
+		if (d == 'A') {
 			tm_imgclear(t);
+			return;
+		}
+		if (d == 'a') {
+			tm_imgunplace(t);
 			return;
 		}
 		for (i = 0; i < t->imgn; i++) {

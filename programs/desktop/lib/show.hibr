@@ -88,6 +88,19 @@ fn sh_settle() {
 	done
 }
 
+# Read what has been drawn already, never waiting: what an app draws by
+# itself, a while after the last step, nobody else reads, and the step now
+# begun would look at the screen as it was before it.
+fn sh_catch() {
+	local g=- n i
+	for ((i = 0; i < 50; i++)); do
+		term poll "$T" 0 || return 0
+		n := term gen "$T"
+		[ "$n" != "$g" ] || return 0
+		g=$n
+	done
+}
+
 # Wait for the first thing drawn, forty seconds at most: a new home has nothing read before.
 fn sh_first() {
 	local i j r
@@ -334,6 +347,7 @@ fn sh_step(line) {
 	rest=${rest# }
 	read -ra a <<< "$rest"
 	echo "== $line"
+	[ -z "$T" ] || sh_catch
 	case $w in
 	install) [ -n "$rest" ] && sh_install "$rest" || sh_bad "install wants a file" ;;
 	start) sh_start "${a[@]}" ;;

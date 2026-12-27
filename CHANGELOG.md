@@ -11,12 +11,19 @@ tray icon brings it back. Whether a window may come forward is decided before it
 given the whole screen, where a game could take the screen and lose it again; its
 wish is kept until it is brought forward.
 
+**A program's window keeps its picture and its mouse** when the display changes
+size, or says again that it has one: the window could go blank until the program next
+drew something, and a game's mouse could stop for good.
+
 **Control Panel > Appearance > Always Show Search** shows the search bar of every
 window that can be searched all the time, where `/` opens it otherwise. One setting
 for all apps; off unless chosen.
 
 **Who one is comes from the system** where `USER` does not say, in a container or a
 service: the prompt's `\u` said "user" there, and never asks `USER` now, as in bash.
+
+**`desktop show`** reads what has been drawn before each step, so `screen` no longer
+shows the screen as it was one step earlier.
 
 ## 0.99.632
 

@@ -294,6 +294,7 @@ void tm_pass(tm_t *t, const char *raw, size_t n);
 void tm_bell(tm_t *t);
 void tm_imgdrop(tm_t *t, int i);
 void tm_imgclear(tm_t *t);
+void tm_imgunplace(tm_t *t);
 void tm_imghit(tm_t *t, int r, int c);
 void tm_imgkeep(tm_t *t, int r, int c, int rows, int cols, unsigned id, int under,
 		const char *p, size_t n);

@@ -330,7 +330,7 @@ int tm_size(tm_t *t, int rows, int cols)
 	   longer has. */
 	t->copbase = t->copseq;
 	if (t->imgn)
-		tm_imgclear(t);
+		tm_imgunplace(t);
 	mg = t->inalt ? t->alt : t->g;
 	if (!t->inalt) {
 		if (rows < t->rows && t->cr >= rows)
@@ -430,7 +430,7 @@ void tm_erase(tm_t *t, int r0, int c0, int r1, int c1)
 	   it. */
 	if (t->imgn) {
 		if (r0 <= 0 && c0 <= 0 && r1 >= t->rows - 1 && c1 >= t->cols - 1)
-			tm_imgclear(t);
+			tm_imgunplace(t);
 		else
 			tm_imgarea(t, r0, r0 == r1 ? c0 : 0, r1,
 				   r0 == r1 ? c1 : t->cols - 1);
@@ -455,7 +455,7 @@ void tm_scroll(tm_t *t, int n)
 	size_t w = (size_t)t->cols * sizeof *t->g;
 
 	if (t->imgn)
-		tm_imgclear(t);
+		tm_imgunplace(t);
 	if (!n || h < 1)
 		return;
 	if (n > h || -n > h)

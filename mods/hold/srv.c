@@ -115,8 +115,6 @@ void hd_cdrop(vec *cls, int fd)
 			free(cn->pbase);
 			free(cn->ppos);
 			free(cn->fsid);
-			free(cn->mid);
-			free(cn->mat);
 			free(cn->fsseq);
 			s_free(&cn->mbuf);
 			s_free(&cn->name);
@@ -665,8 +663,6 @@ void hd_cclear(vec *cls, const char *why, size_t n)
 		free(cn->pbase);
 		free(cn->ppos);
 		free(cn->fsid);
-		free(cn->mid);
-		free(cn->mat);
 		free(cn->fsseq);
 		s_free(&cn->mbuf);
 		s_free(&cn->name);
@@ -1920,8 +1916,6 @@ void hd_loop(sh *s, const char *path, int l, int m, int id, int tid,
 		free(cn->pbase);
 		free(cn->ppos);
 		free(cn->fsid);
-		free(cn->mid);
-		free(cn->mat);
 		free(cn->fsseq);
 		s_free(&cn->mbuf);
 		s_free(&cn->name);

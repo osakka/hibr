@@ -431,3 +431,12 @@ Here: kitty and sixel, the wallpaper, shadows, what a terminal can draw. Search 
 ---
 
 [← the subjects](README.md) · [← documentation index](../README.md)
+- **A cleared screen is not a finished picture.** A program drawing its screen
+  afresh clears it first, and the emulator took every picture for gone: hold
+  deleted them on each display (`d=I`), and Blit ends the input route of a
+  deleted image for good, so a game lost its mouse at the first size signal
+  (hibr #750). A picture by descriptor is kept without a place
+  (`tm_imgunplace`) until its program deletes it. And `console reassert` lets
+  go of every picture, so whoever calls it draws every window again, the size
+  changed or not (`dt_rescreen`): one whose program paints nothing new stayed
+  blank.

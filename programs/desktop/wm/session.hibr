@@ -278,6 +278,16 @@ DT_IMGEDIT=
 # or empty (Blit ADR 0202).
 DT_IMGFDNOW=
 
+# The screen set up again after a size signal. The console lets go of every
+# picture for it, so every window draws again, the size changed or not: one
+# whose program paints nothing new stayed without its picture (hibr #750).
+dt_rescreen() {
+	console reassert
+	DT_FORCEONCE=1
+	DT_FORCEBY=resize
+	dt_size
+}
+
 # Re-read the screen size after a resize, and this desktop's own primary
 # viewport from hold's own per-client data. Not held, or hold not loaded,
 # or nobody has attached yet (the moment right after `hold new -d` starts
@@ -714,8 +724,7 @@ dt_run() {
 			# the saver redraws from scratch every pass anyway, and
 			# dt_size is idempotent.
 			if console resizing; then
-				console reassert
-				dt_size
+				dt_rescreen
 			fi
 			k := dt_saverdraw
 			frames=$((frames + 1))
@@ -969,8 +978,7 @@ dt_run() {
 		if [ "$rsz" = 1 ]; then
 			now := dt_ms
 			if [ $((now - last)) -ge "$DT_RSTILL" ]; then
-				console reassert
-				dt_size
+				dt_rescreen
 				rsz=0
 				k=
 				if [ "${#pk[@]}" -gt 0 ]; then

@@ -13,3 +13,7 @@ FAILED: no step called nonsense; desktop show --help lists them
 == screen
 FAILED: nothing is running: begin with a run step
 exit 1
+go: done
+  1 one
+  2 two
+  3 

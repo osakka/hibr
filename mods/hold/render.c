@@ -296,37 +296,6 @@ void hd_unshow(struct hd_cli *cn, unsigned id, str *out, unsigned *nid,
 	(*nn)++;
 }
 
-/* Whether a picture has been missing from the session long enough to be gone
-   for good, HD_MISSMS; not missing any more, it is forgotten here. */
-int hd_missed(struct hd_cli *cn, unsigned id, int missing)
-{
-	long now = gx_now();
-	size_t i;
-
-	for (i = 0; i < cn->mn && cn->mid[i] != id; i++)
-		;
-	if (!missing) {
-		if (i < cn->mn) {
-			cn->mid[i] = cn->mid[cn->mn - 1];
-			cn->mat[i] = cn->mat[cn->mn - 1];
-			cn->mn--;
-		}
-		return 0;
-	}
-	if (i == cn->mn) {
-		cn->mid = xr(cn->mid, (cn->mn + 1) * sizeof *cn->mid);
-		cn->mat = xr(cn->mat, (cn->mn + 1) * sizeof *cn->mat);
-		cn->mid[cn->mn] = id;
-		cn->mat[cn->mn++] = now;
-	}
-	if (now - cn->mat[i] < HD_MISSMS)
-		return 0;
-	cn->mid[i] = cn->mid[cn->mn - 1];
-	cn->mat[i] = cn->mat[cn->mn - 1];
-	cn->mn--;
-	return 1;
-}
-
 /* A one-letter key of a kitty picture's first control string, into v: 1
    when it is there. */
 int hd_imgkey(const char *p, size_t n, char key, long *v)
@@ -1151,18 +1120,14 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 		unsigned *nid, *nhash, *nbase;
 		long *npos;
 		size_t *nlen, nn = 0, j, from, base;
-		int cap;
 		str pic, cut;
 
-		/* Room for the session's own and for every one missing from it
-		   that this display keeps a while yet. */
-		cap = (n > 0 ? n : 0) + (int)cn->pn + (int)cn->fsn;
-		nid = cap ? xm((size_t)cap * sizeof *nid) : 0;
-		nhash = cap ? xm((size_t)cap * sizeof *nhash) : 0;
-		nlen = cap ? xm((size_t)cap * sizeof *nlen) : 0;
-		nbase = cap ? xm((size_t)cap * sizeof *nbase) : 0;
-		npos = cap ? xm((size_t)cap * sizeof *npos) : 0;
-		for (k = 0; k < cap; k++)
+		nid = n > 0 ? xm((size_t)n * sizeof *nid) : 0;
+		nhash = n > 0 ? xm((size_t)n * sizeof *nhash) : 0;
+		nlen = n > 0 ? xm((size_t)n * sizeof *nlen) : 0;
+		nbase = n > 0 ? xm((size_t)n * sizeof *nbase) : 0;
+		npos = n > 0 ? xm((size_t)n * sizeof *npos) : 0;
+		for (k = 0; k < n; k++)
 			npos[k] = -1;
 		hd_frmsweep(tid);
 		hd_f3sweep(tid);
@@ -1438,20 +1403,8 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 					live = 1;
 					break;
 				}
-			/* Missing is not gone: a program drawing its screen
-			   afresh, after a change of size or asked again what the
-			   display draws, takes its pictures off and puts them back,
-			   and an image deleted in between is one Blit refuses for
-			   good, its window's mouse with it (hibr #750). */
-			if (live) {
-				hd_missed(cn, cn->pid[j], 0);
+			if (live)
 				continue;
-			}
-			if (!hd_missed(cn, cn->pid[j], 1)) {
-				hd_unshow(cn, cn->pid[j], out, nid, nhash, nlen,
-					  nbase, &nn, cap);
-				continue;
-			}
 			s_cat(out, "\033_Ga=d,d=I,q=2,i=");
 			s_num(out, (long)cn->pid[j]);
 			s_cat(out, "\033\\");
@@ -1473,7 +1426,7 @@ void hd_render(int tid, struct hd_cli *cn, str *out)
 					live = 1;
 					break;
 				}
-			if (live || !hd_missed(cn, cn->fsid[j], 1)) {
+			if (live) {
 				j++;
 				continue;
 			}

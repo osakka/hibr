@@ -485,6 +485,20 @@ wait(lambda: scr().find("Game") is None and scr().find("Alien") is None)
 wait(lambda: "activated" in lastsize(7))
 t.collect(0.6)
 subprocess.run(["kill", STEAM, GAME, ALIEN])
+# A size signal with the size as it was, which Blit sends a young session every two
+# seconds: the console forgets every picture, so every window is drawn again, one
+# whose program paints nothing new as well (hibr #750).
+c0 = len(t.out)
+os.killpg(os.tcgetpgrp(t.fd), signal.SIGWINCH)
+t.collect(2.0)
+seen = {}
+for m in re.findall(rb"\x1b_G([^;\x1b]*)", t.out[c0:]):
+    iid = re.search(rb"(?:^|,)i=(\d+)", m)
+    if iid and re.match(rb"a=[pd]", m):
+        seen.setdefault(iid.group(1), []).append(m[:3])
+check("after a size signal that changes nothing, a still program's picture is placed again",
+      any(b"a=p" in v for v in seen.values()) and
+      all(v[-1] == b"a=p" for v in seen.values()), seen)
 # A confirm box over a program window answers its keys itself: the window's
 # route goes off while it is up and comes back after (Blit's layer 2).
 # The stand-in's window is given the keys first: which window has them once
@@ -1331,6 +1345,20 @@ check("held, a minimised program window leaves the display and keeps its "
       gone and back and ids(gone) <= ids(back) and
       not [m for m in hapc(c0) if b"d=I" in m and ids([m]) <= ids(gone)],
       (gone, back, [m for m in hapc(c0) if b"d=I" in m]))
+# A display changing size clears the held screen and draws it afresh: the window's
+# picture may lose its place meanwhile and is never deleted, since Blit ends the
+# input route of a deleted image for good (hibr #750).
+c0 = len(ht.out)
+ht.resize(ht.rows - 1, ht.cols, 8, 16)
+ht.collect(1.5)
+ht.resize(ht.rows + 1, ht.cols, 8, 16)
+ht.collect(2.0)
+af = hapc(c0)
+main = ids(back[:1]) if back else set()
+mine = [m for m in af if b"i=" in m and ids([m]) <= main]
+check("held, a display changing size and back never deletes a window's picture, "
+      "and it is placed again", main and mine and mine[-1].startswith(b"a=p")
+      and not [m for m in mine if b"d=I" in m], (back[:1] if back else back, mine[-6:]))
 check("held, the keyboards reach the bar through hold (Gitea #529)",
       wait(lambda: hk("kbd", verb="list") and " US " in hscr().row(0), 6),
       (hscr().row(0), hk("kbd")))
@@ -1687,4 +1715,4 @@ shutil.rmtree(D, True)
 for f in (p, p2, p3, p4):
     if os.path.exists(f):
         os.unlink(f)
-report(134)
+report(136)

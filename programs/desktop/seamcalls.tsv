@@ -137,9 +137,9 @@ wm/restart.hibr	573	dt_restore	dt_appfn	${DT[$id]["open"]}	_open	none	-	tell
 wm/rtkinds.hibr	398	dt_rvrowsdrain	dt_appfn	"${pane}_rowtext"	_rowtext	none	-	tell
 wm/rtview.hibr	1684	dt_rvbarctx	dt_appfn	"${who}_context"	_context	none	-	push
 wm/saver.hibr	228	dt_saverawake	dt_appfn	"${ap}_awake"	_awake	status	tested	push
-wm/session.hibr	555	dt_answer	dt_appfn	"${ap}_idle"	_idle	none	-	tell
-wm/session.hibr	557	dt_answer	dt_appfn	"${ap}_dirty"	_dirty	status	tail	push
-wm/session.hibr	1042	dt_idlecall	dt_appfn	${DT[$id]["idle"]}	_idle	none	-	tell
+wm/session.hibr	565	dt_answer	dt_appfn	"${ap}_idle"	_idle	none	-	tell
+wm/session.hibr	567	dt_answer	dt_appfn	"${ap}_dirty"	_dirty	status	tail	push
+wm/session.hibr	1050	dt_idlecall	dt_appfn	${DT[$id]["idle"]}	_idle	none	-	tell
 wm/strip.hibr	134	cs_relist	dt_prefixfn	_shown	strip_shown	status	tested	push
 wm/strip.hibr	181	cs_modtoggle	dt_appfn	"$f"	strip:sfn	none	-	tell
 wm/strip.hibr	537	dt_stripdraw	dt_prefixfn	_draw	strip_draw	none	-	push

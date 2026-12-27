@@ -293,11 +293,6 @@ enum {
    a read, so a pass that took one read spent a loop -- a poll, every client
    asked -- on each 4 kB of a film's 6.4 MB frame. It reads what is queued,
    HD_RDCH at a time, up to HD_DRAIN before the clients are seen to again. */
-/* How long a picture missing from the session is kept on a display before it
-   is deleted there for good. */
-#ifndef HD_MISSMS
-#define HD_MISSMS 10000
-#endif
 #ifndef HD_RDCH
 #define HD_RDCH 65536
 #endif
@@ -506,10 +501,6 @@ struct hd_cli {
 	unsigned *fsid;
 	unsigned long long *fsseq;
 	size_t fsn;
-	/* Pictures missing from the session, and since when (hd_missed). */
-	unsigned *mid;
-	long *mat;
-	size_t mn;
 	unsigned long inseq;
 	/* What this client has been sent since it attached: bytes and frames,
 	   for `hold stats` -- the number a leaner renderer is judged by, per

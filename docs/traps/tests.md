@@ -1230,3 +1230,7 @@ Here: what makes a check worthless, slow or wrong now and then. Search for the w
 ---
 
 [← the subjects](README.md) · [← documentation index](../README.md)
+- **`desktop show` reads the screen before each step.** The marker answers for
+  what was typed, and what an app draws by itself later was read by nobody, so
+  `screen` showed the frame before it: it looked like a lost frame in one run
+  of eight, though the desktop had shown it (`sh_catch`).
