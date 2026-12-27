@@ -190,6 +190,7 @@ int m_web(sh *s, int ac, char **av)
 	size_t i;
 	int r;
 
+	wb_bury();
 	if (ac < 2) {
 		wb_usage();
 		return 2;
@@ -515,6 +516,7 @@ void wb_fini(sh *s)
 {
 	(void)s;
 	wb_stop();
+	wb_bury();
 	wb_dp = 0;
 }
 

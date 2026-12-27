@@ -157,9 +157,13 @@ void wb_tabclose(wb_tab *t)
 		jv_free(r);
 		s_free(&p);
 	}
-	for (i = 0; i < wb.tabs.n; i++)
-		if (wb.tabs.p[i] == t)
-			wb.tabs.p[i] = 0;
+	for (i = 0; i < wb.tabs.n && wb.tabs.p[i] != t; i++)
+		;
+	/* The browser did not answer that either, and was stopped with every
+	   tab, this one too. */
+	if (i == wb.tabs.n)
+		return;
+	wb.tabs.p[i] = 0;
 	wb_aclear(t);
 	wb_askclear(t);
 	wb_gridfree(t);
@@ -175,7 +179,21 @@ void wb_tabclose(wb_tab *t)
 	free(t->notejs);
 	s_free(&t->url);
 	s_free(&t->title);
-	free(t);
+	memset(t, 0, sizeof *t);
+	v_add(&wb_gone, t);
+}
+
+/* Tabs closed and empty, and not freed yet: a browser that stops answering
+   is stopped and its tabs closed from inside whatever was asked of one, up
+   to the command that asked, each of which still has the tab in hand. */
+vec wb_gone;
+
+/* Free them: at the start of a command, when nobody has. */
+void wb_bury(void)
+{
+	while (wb_gone.n)
+		free(wb_gone.p[--wb_gone.n]);
+	v_free(&wb_gone);
 }
 
 /* Go to an address: asked, and answered when it comes (wb_navdone). A

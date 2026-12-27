@@ -420,6 +420,20 @@ check("a browser that stops answering mid-navigation is stopped, and the "
       and "the browser is not answering; it is stopped" in out
       and "ended" in out, (ended, kids, out))
 
+# And while a page is being drawn without waiting: the render that finds the
+# browser silent the second time stops it, with its own tab still in hand -- which
+# had been freed under it, and was read and written after (0.99.634, by the
+# sanitizer build in a run on a busy machine).
+ended, kids, out = frozen(("o := web open %s; web wait $o 10000; web set $o render async;"
+                           " web size $o 20 60; web render $o" % A,
+                           "web size $o 22 60; n=0; while l := web tabs && [ -n \"$l\" ] && [ $n -lt 500 ]; do"
+                           " web render $o; n=$((n + 1)); sleep 0.05; done;"
+                           " web render $o; echo \"r $?\"; web title $o; echo \"t $?\""))
+check("one that stops answering while a page is drawn asynchronously is stopped too, and "
+      "its tab is only gone",
+      ended and len(kids) == 1 and "it is stopped" in out and "Sanitizer" not in out
+      and "ended" in out, (ended, kids, out[-1500:]))
+
 # --- the module's settings, each asked of a tab directly ---------------------
 
 out, err = hb("t := web open; web set $t ua hibr-test/1; web go $t %s;"
@@ -579,4 +593,4 @@ check("a page with no root element renders and zooms without a script error",
 SRV2.shutdown()
 SRV.shutdown()
 shutil.rmtree(D, True)
-report(29)
+report(30)

@@ -177,6 +177,8 @@ void jv_write(str *o, jv *v);
 
 int wb_start(void);
 void wb_stop(void);
+extern vec wb_gone;
+void wb_bury(void);
 void wb_useragent(void);
 int wb_alive(void);
 void wb_err(int lv, const char *f, ...);

@@ -11,6 +11,10 @@ pointed at. On several displays only the pointer of the one that held it moves.
 to two seconds later, where it opened nothing after 150 ms. Whatever else is done
 meanwhile lets the menu go, and is done.
 
+**A browser that stops answering** while a page is being drawn is stopped, and its tab
+closed, without the module going on to use what it had just freed: the desktop, or the
+app's process, could end with it.
+
 **A desktop left detached stays quiet.** With no display attached it draws nothing, but
 ten minutes on its screen saver began and drew for nobody, at up to a tenth of a core,
 until somebody came back. It waits for a display now; the lock comes at its time as before.
