@@ -34,9 +34,26 @@ struct ly {
 	str wt, ws, wl;
 	int wcol, space, blank, pre, hide;
 	int b, it, u, st, code, head, quote, link;
+	int pw, has;
+	size_t pn;
+	long own, *left;
 };
 
 enum { LY_IMAGES = 1, LY_ASCII = 2 };
+
+/* What one document's lines may come to, prefixes included, in characters:
+   a text of a stranger's that would come to more -- quotes hundreds deep,
+   a table in every cell -- ends there with a line that says so, since it is
+   laid out while a window is drawn. */
+#ifndef LY_MOST
+#define LY_MOST 8000000L
+#endif
+
+/* Whether that is used up. */
+int ly_over(ly *l)
+{
+	return *l->left <= 0;
+}
 
 void ly_node(ly *l, hl_n *n);
 int ly_skip(hl_n *e);
@@ -50,6 +67,8 @@ void ly_init(ly *l, int width, int flags)
 	l->flags = flags;
 	l->link = -1;
 	l->blank = 1;
+	l->own = LY_MOST;
+	l->left = &l->own;
 	s_init(&l->t);
 	s_init(&l->s);
 	s_init(&l->lk);
@@ -147,6 +166,7 @@ void ly_start(ly *l)
 	l->started = 1;
 	l->t.n = l->s.n = l->lk.n = 0;
 	l->col = 0;
+	l->has = 0;
 	for (i = 0; i < l->segs.n; i++) {
 		ly_seg *g = l->segs.p[i];
 
@@ -154,6 +174,7 @@ void ly_start(ly *l)
 			s_add(&l->t, g->mark.p, g->mark.n);
 			s_add(&l->s, g->marks.p, g->marks.n);
 			g->usemark = 0;
+			l->has = 1;
 		} else {
 			s_add(&l->t, g->t.p, g->t.n);
 			s_add(&l->s, g->s.p, g->s.n);
@@ -165,17 +186,15 @@ void ly_start(ly *l)
 
 		s_add(&l->lk, (char *)&z, sizeof z);
 	}
+	/* A mark is something on its line, a prefix is not. */
+	l->pn = l->has ? 0 : l->s.n;
+	*l->left -= (long)l->s.n + 16;
 }
 
 /* The column a line's own text starts at, after its prefixes. */
 int ly_pcol(ly *l)
 {
-	size_t i;
-	int w = 0;
-
-	for (i = 0; i < l->segs.n; i++)
-		w += ((ly_seg *)l->segs.p[i])->w;
-	return w;
+	return l->pw;
 }
 
 /* Finish the current line: kept with its links worked out from the link
@@ -243,7 +262,10 @@ void ly_endline(ly *l)
 	v_add(&l->lines, x);
 	l->started = 0;
 	l->space = 0;
-	l->blank = x->t.n == 0 || (size_t)ly_pcol(l) >= x->t.n ? l->blank + 1 : 0;
+	/* Blank is a line with nothing but its prefixes on it: told by what was
+	   put there, never by its length, since a quote's bar is one column and
+	   three bytes, and a line of bars alone was never blank. */
+	l->blank = l->s.n > l->pn ? 0 : l->blank + 1;
 }
 
 /* Append one character to the current line with a style and a link. */
@@ -255,6 +277,8 @@ void ly_put(ly *l, const char *p, int k, char sty, int link, int w)
 	s_add(&l->lk, (char *)&link, sizeof link);
 	l->col += w;
 	l->blank = 0;
+	l->has = 1;
+	--*l->left;
 }
 
 /* Put the word gathered so far on the line, breaking the line before it
@@ -311,7 +335,7 @@ void ly_text(ly *l, const char *p, size_t n)
 
 	if (l->hide)
 		return;
-	while (n) {
+	while (n && !ly_over(l)) {
 		k = hl_utf8(p, n, &c);
 		if (!k)
 			break;
@@ -351,23 +375,39 @@ void ly_text(ly *l, const char *p, size_t n)
 	}
 }
 
+/* Take the last line back. */
+void ly_drop(ly *l)
+{
+	ly_line *x = l->lines.p[--l->lines.n];
+
+	s_free(&x->t);
+	s_free(&x->s);
+	s_free(&x->a);
+	s_free(&x->img);
+	free(x);
+}
+
 /* Start a block: the line so far ended, and at least so many blank lines
    between it and what came before -- none at the very top. */
 void ly_block(ly *l, int margin)
 {
 	ly_word(l);
-	if (l->started && (l->col > ly_pcol(l) || l->t.n > (size_t)ly_pcol(l)))
+	if (l->started && l->has)
 		ly_endline(l);
 	else if (l->started)
 		l->started = 0;
-	while (l->blank < margin && l->lines.n) {
+	/* A list item's own first block stands beside its mark. */
+	if (l->segs.n && ((ly_seg *)l->segs.p[l->segs.n - 1])->usemark)
+		margin = 0;
+	for (margin -= l->blank; margin > 0 && l->lines.n; margin--) {
 		ly_start(l);
 		ly_endline(l);
 	}
 	l->space = 0;
 }
 
-/* Push a prefix segment for the lines of a block. */
+/* Push a prefix segment for the lines of a block; an empty one where the
+   prefixes would leave the text itself no room. */
 ly_seg *ly_push(ly *l, const char *t, char sty)
 {
 	ly_seg *g = xm(sizeof *g);
@@ -379,10 +419,13 @@ ly_seg *ly_push(ly *l, const char *t, char sty)
 	s_init(&g->s);
 	s_init(&g->mark);
 	s_init(&g->marks);
+	if (l->pw + ly_w(t, strlen(t)) > l->width - 4)
+		t = "";
 	s_cat(&g->t, t);
 	for (i = 0; t[i]; i += (size_t)hl_utf8(t + i, strlen(t + i), &c))
 		s_ch(&g->s, sty);
 	g->w = ly_w(t, strlen(t));
+	l->pw += g->w;
 	v_add(&l->segs, g);
 	return g;
 }
@@ -395,6 +438,7 @@ void ly_pop(ly *l)
 	if (!l->segs.n)
 		return;
 	g = l->segs.p[--l->segs.n];
+	l->pw -= g->w;
 	s_free(&g->t);
 	s_free(&g->s);
 	s_free(&g->mark);
@@ -441,7 +485,7 @@ void ly_kids(ly *l, hl_n *e)
 {
 	hl_n *k;
 
-	for (k = e->kid; k; k = k->nx)
+	for (k = e->kid; k && !ly_over(l); k = k->nx)
 		ly_node(l, k);
 }
 
@@ -515,19 +559,13 @@ void ly_cell(ly *outer, hl_n *c, int w, ly *l)
 {
 	ly_init(l, w, outer->flags & ~LY_IMAGES);
 	l->depth = outer->depth + 1;
+	l->left = outer->left;
 	if (hl_isel(c, "th"))
 		l->b = 1;
 	ly_kids(l, c);
 	ly_block(l, 0);
-	while (l->lines.n && !((ly_line *)l->lines.p[l->lines.n - 1])->t.n) {
-		ly_line *x = l->lines.p[--l->lines.n];
-
-		s_free(&x->t);
-		s_free(&x->s);
-		s_free(&x->a);
-		s_free(&x->img);
-		free(x);
-	}
+	while (l->lines.n && !((ly_line *)l->lines.p[l->lines.n - 1])->t.n)
+		ly_drop(l);
 }
 
 /* A data table as a grid: columns as wide as their content allows, cells
@@ -577,8 +615,9 @@ void ly_grid(ly *l, hl_n *t)
 	for (i = 0; i < ncol; i++) {
 		if (nat[i] < 1)
 			nat[i] = 1;
-		total += nat[i];
-		wid[i] = nat[i];
+		/* One wider than the whole room is brought down to it at least. */
+		wid[i] = avail > 3 && nat[i] > avail ? avail : nat[i];
+		total += wid[i];
 	}
 	while (total > avail && avail > ncol) {
 		j = 0;
@@ -904,11 +943,18 @@ void ly_node(ly *l, hl_n *n)
 		l->pre = spre;
 		ly_block(l, 1);
 	} else if (!strcmp(tag, "blockquote")) {
+		size_t top;
+
 		ly_block(l, 1);
+		top = l->lines.n;
 		ly_push(l, l->flags & LY_ASCII ? "| " : "\xe2\x94\x82 ", 'm');
 		l->quote = 1;
 		ly_kids(l, n);
 		ly_block(l, 0);
+		/* The space its last block left below itself is the quote's own to
+		   give, and outside its bar. */
+		for (; l->blank > 0 && l->lines.n > top; l->blank--)
+			ly_drop(l);
 		ly_pop(l);
 		ly_block(l, 1);
 	} else if (!strcmp(tag, "ul") || !strcmp(tag, "ol") || !strcmp(tag, "menu") ||
@@ -947,10 +993,12 @@ void ly_node(ly *l, hl_n *n)
 			g = ly_push(l, ind.p, 'p');
 			s_free(&ind);
 		}
-		s_cat(&g->mark, mk.p);
-		for (i = 0; i < mk.n; i += (size_t)hl_utf8(mk.p + i, mk.n - i, &uc))
-			s_ch(&g->marks, 'm');
-		g->usemark = 1;
+		if (g->w) {
+			s_cat(&g->mark, mk.p);
+			for (i = 0; i < mk.n; i += (size_t)hl_utf8(mk.p + i, mk.n - i, &uc))
+				s_ch(&g->marks, 'm');
+			g->usemark = 1;
+		}
 		s_free(&mk);
 		ly_kids(l, n);
 		ly_block(l, 0);
@@ -1032,16 +1080,15 @@ int hl_lines(sh *s, hl_n *root, int width, int flags)
 	ly_init(&l, width, flags);
 	ly_node(&l, root);
 	ly_block(&l, 0);
-	while (l.lines.n && !((ly_line *)l.lines.p[l.lines.n - 1])->t.n &&
-	       !((ly_line *)l.lines.p[l.lines.n - 1])->img.n) {
-		ly_line *x = l.lines.p[--l.lines.n];
-
-		s_free(&x->t);
-		s_free(&x->s);
-		s_free(&x->a);
-		s_free(&x->img);
-		free(x);
+	if (ly_over(&l)) {
+		lg(HIBR_LWRN, "html: a document of more than %ld characters laid out is cut there", LY_MOST);
+		l.own = 100;
+		ly_text(&l, l.flags & LY_ASCII ? "[...]" : "[\xe2\x80\xa6]", 5);
+		ly_block(&l, 0);
 	}
+	while (l.lines.n && !((ly_line *)l.lines.p[l.lines.n - 1])->t.n &&
+	       !((ly_line *)l.lines.p[l.lines.n - 1])->img.n)
+		ly_drop(&l);
 	s_init(&all);
 	s_init(&k);
 	for (i = 0; i < l.lines.n; i++) {

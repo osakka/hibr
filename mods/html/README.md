@@ -122,6 +122,11 @@ which is most HTML email, is read row by row instead. An image only one to
 three pixels wide or high is a tracking pixel and is left out, with or
 without `-i`; without `-i` a picture is its `alt` text.
 
+It always ends: a document that would come to more than eight million characters laid
+out, prefixes included, is cut there with a last line `[…]` and a word in the log, and
+quotes and lists nested deeper than the width has room for go no further in. So a
+stranger's text may be laid out while a window is drawn.
+
 ## Limits, so input cannot hurt
 
 The open-element stack is capped at `HL_DEPTH` (512): past it, an element

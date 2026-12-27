@@ -1,0 +1,25 @@
+0
+1296 laid out, 0 without their text
+[│ a] mmq
+
+[before] pppppp
+[] 
+[│ one] mmqqq
+[│] m
+[│ two] mmqqq
+[│] m
+[│ │ deeper] mmmmqqqqqq
+[] 
+[after] ppppp
+
+[| Head] mm2222
+[|] m
+[| - a] mmmmq
+[| - b] mmmmq
+[] 
+[z] p
+
+[only] pppp
+
+600 deep: 2000 lines, the last ends in word
+too much: […] 1

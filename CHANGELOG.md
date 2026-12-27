@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.99.635
+
+**A quote with a paragraph in it no longer stops Mail and Messenger for good.** Laying
+out such a message (`html lines`) never ended, so the window stayed empty with a
+processor busy, and again at every start: any quote made by markdown is one, and
+anybody could send it. It has been so since the module came, in 0.99.24. Every
+block element in every other is tried now, against a time limit. And a text that would
+come to more than eight million characters laid out ends there, with a line that says
+so, so that no message can take a window's time without end.
+
+**Quotes and lists read better**: the empty line after a quote is outside its bar, and a
+list item that holds a paragraph has its text beside its mark.
+
+**A process stuck with no window** is said once in the desktop's log however busy the
+machine is.
+
 ## 0.99.634
 
 **A game's cursor and the hand's are at one place** (with Blit 0.3.156). A game that
