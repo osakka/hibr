@@ -703,7 +703,10 @@ dt_run() {
 	dt_runatstart
 	# What it took to start is no callback's: the first drawing, before any
 	# wait has set the mark, was charged all of it, 790 ms for one of 55.
-	dt_passmark
+	# Only the processor's mark: the first pass, which puts the wallpaper
+	# up, is the start still and judged by nobody (DT_PASS0 is 0).
+	read -r DT_SCHON DT_SCHWAIT _ 2> /dev/null < "/proc/$$/schedstat" ||
+		{ DT_SCHON=0; DT_SCHWAIT=0; }
 	while [ "$DT_QUIT" = 0 ]; do
 		[ -n "$DT_PTRLOCK" ] && dt_ptrlockcheck
 		[ "${#DT_FULLS[@]}" = 0 ] || dt_fullcheck
