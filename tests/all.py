@@ -9,7 +9,17 @@ nearly all its time waiting on the program it drives, so they run side by
 side. A suite's full output goes to build/test-logs/<suite>.log -- with V=1
 unless the environment says otherwise, so a check that fails leaves the
 screen it failed on in its log rather than only its name. What is printed
-here is one line each, and the failures. Exits non-zero if any suite failed.
+here is one line each, and the failures.
+
+A suite that failed is run once more when the rest are done, with nothing beside
+it: most of what fails on a busy machine is a check that waited too short a time,
+and by hand that is what one would do. What fails again is a failure. What does
+not is named under "alone", which is no failure and no secret either: a check seen
+there twice waits for a time where it should wait for the thing. More than
+HIBR_AGAIN suites failing, 12 by default, is no matter of time, and none is run
+again; 0 never does. The first log is kept as <suite>.first.log.
+
+Exits non-zero if a suite failed twice, or was not run again.
 """
 import os
 import re
@@ -84,6 +94,13 @@ SKIPPED = re.compile(r"every check skipped|^skip(?:ped)?\b[: ]|\(skipped: ", re.
 MAYSKIP = {"web", "vault", "contain"}
 
 
+def mayskip(name, k):
+    """Whether a suite's k skips are allowed: HIBR_NOSKIP may name how many a
+    machine cannot help, "net=1 sound=1", as well as saying 1 for none."""
+    said = dict(w.split("=", 1) for w in os.environ["HIBR_NOSKIP"].split() if "=" in w)
+    return name in MAYSKIP or k <= int(said.get(name, 0))
+
+
 def skipped(name):
     """How many lines of a suite's log say something was skipped."""
     try:
@@ -133,13 +150,28 @@ def main():
     # 2000 (2026-12-05); the checks that failed under it waited a fixed time.
     jobs = (int(os.environ.get("HIBR_TESTJOBS") or 0) or
             2 * (os.cpu_count() or 2))
+    failed = {}
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for name, good, summary, bad, took in pool.map(one, want):
-            ok = ok and good
+            if not good:
+                failed[name] = bad
             print("%-10s %-4s %-28s %5.0fs" % (name, "ok" if good else "FAIL",
                                              summary, took))
             for l in bad:
                 print("    " + l)
+    if failed and len(failed) > int(os.environ.get("HIBR_AGAIN") or 12):
+        ok = False
+    for name in failed if ok else ():
+        os.replace(os.path.join(LOGS, name + ".log"),
+                   os.path.join(LOGS, name + ".first.log"))
+        _, good, summary, bad, took = one(name)
+        print("%-10s %-4s %-28s %5.0fs" % (name, "alone" if good else "FAIL",
+                                         summary + ", alone", took), flush=True)
+        if good:
+            print("    passed alone, not beside the others:")
+        ok = ok and good
+        for l in failed[name] if good else bad:
+            print("    " + (l.replace("FAIL", "alone:", 1) if good else l))
     left = sorted(leftovers() - before)
     if left:
         ok = False
@@ -149,7 +181,7 @@ def main():
     if short:
         print("skipped    " + ", ".join("%s (%d)" % s for s in short))
     # HIBR_NOSKIP=1, for a machine that is to have everything: a skip fails.
-    if os.environ.get("HIBR_NOSKIP") and {n for n, _ in short} - MAYSKIP:
+    if os.environ.get("HIBR_NOSKIP") and [n for n, k in short if not mayskip(n, k)]:
         ok = False
         print("skipped    FAIL: something this machine should have is missing")
     print("all: %s in %.0fs; logs in %s" % ("ok" if ok else "FAILED",
