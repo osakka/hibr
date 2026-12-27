@@ -213,10 +213,74 @@ def missing(font, ch, memo={}):
     return memo[key]
 
 
+# The box-drawing characters as the arms each has -- left, right, up, down; 1 a
+# light line, 2 a heavy one -- and the block elements as the part of the cell each
+# fills, in eighths: x, y, width, height. A terminal draws these itself, joined
+# from cell to cell, whatever its font has; from the font they came with a gap at
+# every row.
+BOX = {"─": "1100", "━": "2200", "│": "0011", "┃": "0022", "┌": "0101", "┐": "1001",
+       "└": "0110", "┘": "1010", "├": "0111", "┤": "1011", "┬": "1101", "┴": "1110",
+       "┼": "1111", "╴": "1000", "╶": "0100", "╵": "0010", "╷": "0001",
+       "┏": "0202", "┓": "2002", "┗": "0220", "┛": "2020", "┣": "0222", "┫": "2022",
+       "╭": "0101", "╮": "1001", "╰": "0110", "╯": "1010"}
+BLOCK = {"█": [(0, 0, 8, 8)], "▀": [(0, 0, 8, 4)], "▄": [(0, 4, 8, 4)], "▌": [(0, 0, 4, 8)],
+         "▐": [(4, 0, 4, 8)], "▔": [(0, 0, 8, 1)], "▕": [(7, 0, 1, 8)],
+         "▘": [(0, 0, 4, 4)], "▝": [(4, 0, 4, 4)], "▖": [(0, 4, 4, 4)], "▗": [(4, 4, 4, 4)],
+         "▚": [(0, 0, 4, 4), (4, 4, 4, 4)], "▞": [(4, 0, 4, 4), (0, 4, 4, 4)],
+         "▙": [(0, 0, 4, 8), (4, 4, 4, 4)], "▛": [(0, 0, 8, 4), (0, 4, 4, 4)],
+         "▜": [(0, 0, 8, 4), (4, 4, 4, 4)], "▟": [(4, 0, 4, 8), (0, 4, 4, 4)]}
+BLOCK.update({chr(0x2580 + k): [(0, 8 - k, 8, k)] for k in range(1, 8)})
+BLOCK.update({chr(0x2590 - k): [(0, 0, k, 8)] for k in range(1, 8)})
+SHADE = {"░": .25, "▒": .5, "▓": .75}
+
+
+def drawn(draw, ch, x, y, w, h, fg, bg):
+    """Draw a line or a block as the terminal does; whether ch is one."""
+    if ch in BLOCK:
+        for a, b, c, d in BLOCK[ch]:
+            draw.rectangle([x + a * w // 8, y + b * h // 8, x + (a + c) * w // 8 - 1,
+                            y + (b + d) * h // 8 - 1], fill=fg)
+        return True
+    if ch in SHADE and bg:
+        k = SHADE[ch]
+        draw.rectangle([x, y, x + w - 1, y + h - 1],
+                       fill=tuple(int(f * k + b * (1 - k)) for f, b in zip(fg, bg)))
+        return True
+    if ch == "◢":
+        draw.polygon([(x + w - 1, y), (x + w - 1, y + h - 1), (x, y + h - 1)], fill=fg)
+        return True
+    if ch not in BOX:
+        return False
+    t = max(1, round(w / 9))
+    cx, cy = x + (w - t) // 2, y + (h - t) // 2
+    le, ri, up, dn = (int(v) for v in BOX[ch])
+    if ch in "╭╮╰╯":
+        r = w // 2
+        ox = cx + r if ri else cx - r
+        oy = cy + r if dn else cy - r
+        start = {"╭": 180, "╮": 270, "╯": 0, "╰": 90}[ch]
+        draw.arc([ox - r, oy - r, ox + r + t - 1, oy + r + t - 1], start, start + 90, fill=fg, width=t)
+        if dn:
+            draw.rectangle([cx, cy + r, cx + t - 1, y + h - 1], fill=fg)
+        else:
+            draw.rectangle([cx, y, cx + t - 1, cy - r + t - 1], fill=fg)
+        return True
+    for on, box in ((le, (x, cy, cx + t - 1, cy + t - 1)), (ri, (cx, cy, x + w - 1, cy + t - 1)),
+                    (up, (cx, y, cx + t - 1, cy + t - 1)), (dn, (cx, cy, cx + t - 1, y + h - 1))):
+        if on:
+            g = (on - 1) * t
+            a, b, c, d = box
+            draw.rectangle([a, b - g // 2, c, d + (g + 1) // 2] if b == cy and d == cy + t - 1
+                           else [a - g // 2, b, c + (g + 1) // 2, d], fill=fg)
+    return True
+
+
 def render(cs, path):
-    font = ImageFont.truetype(FONT_PATH, 15)
-    bold_font = ImageFont.truetype(FONT_BOLD_PATH, 15)
-    falls = [ImageFont.truetype(p, 14) for p in FALLBACK_PATHS if os.path.exists(p)]
+    size = round(CELL_H * 15 / 18)
+    font = ImageFont.truetype(FONT_PATH, size)
+    bold_font = ImageFont.truetype(FONT_BOLD_PATH, size)
+    falls = [ImageFont.truetype(p, size - 1) for p in FALLBACK_PATHS if os.path.exists(p)]
+    lift = (CELL_H - sum(font.getmetrics())) // 2
     img = Image.new("RGB", (cs.cols * CELL_W, cs.rows * CELL_H), DEFAULT_BG)
     # Pictures first, in z order, and the text over them: a cell with no
     # background colour of its own is left alone below, so the picture shows
@@ -234,15 +298,17 @@ def render(cs, path):
             bg = cell.bg or DEFAULT_BG
             x0, y0 = c * CELL_W, r * CELL_H
             if cell.bg is not None:
-                draw.rectangle([x0, y0, x0 + CELL_W, y0 + CELL_H], fill=bg)
+                draw.rectangle([x0, y0, x0 + CELL_W - 1, y0 + CELL_H - 1], fill=bg)
             if cell.ch != " ":
                 fg = cell.fg or DEFAULT_FG
                 if cell.dim:
                     fg = tuple(max(0, int(v * 0.6)) for v in fg)
+                if drawn(draw, cell.ch, x0, y0, CELL_W, CELL_H, fg, bg):
+                    continue
                 f = bold_font if cell.bold else font
                 if ord(cell.ch) > 0x2000 and missing(f, cell.ch):
                     f = next((g for g in falls if not missing(g, cell.ch)), f)
-                draw.text((x0, y0 - 2), cell.ch, font=f, fill=fg)
+                draw.text((x0, y0 + lift), cell.ch, font=f, fill=fg)
     img.save(path)
 
 
@@ -312,6 +378,10 @@ def main():
                           "that says nothing here gets half blocks instead of "
                           "pixels, so a wallpaper needs this (try 9x18, which "
                           "is what this renderer draws)")
+    ap.add_argument("--px", default="",
+                     help="how large a cell is drawn here, WxH (default 9x18): "
+                          "how it looks and not what the session is told, which "
+                          "is --cell")
     ap.add_argument("--wait", type=float, default=0.6)
     ap.add_argument("--tick", default="60")
     ap.add_argument("--keys", action="append", default=[],
@@ -353,6 +423,9 @@ def main():
         open(path, "w").write(content)
         cleanup = True
 
+    global CELL_W, CELL_H
+    if args.px:
+        CELL_W, CELL_H = (int(v) for v in args.px.lower().split("x", 1))
     cw, ch = 0, 0
     if args.cell:
         cw, ch = (int(v) for v in args.cell.lower().split("x", 1))
