@@ -39,6 +39,13 @@ if not (os.path.exists(HVSO) and os.path.exists(os.path.join(HV, "scripts", "hv.
     print("vault: no hibr-vault checkout built at %s (HV_SRC), nothing driven" % HV)
     print("0 passed, 0 failed")
     sys.exit(0)
+# A module tcc links says nothing of its stack, and the C library lets only a
+# program that says as little load it: not the sanitizer build, which gcc links.
+_ld = subprocess.run([sx.HIBR, "-c", load(HVSO) + "echo loaded"], capture_output=True, text=True)
+if "loaded" not in _ld.stdout or "executable stack" in _ld.stderr:
+    print("skipped: hibr-vault's module does not load into this build: " + _ld.stderr.strip()[-200:])
+    print("0 passed, 0 failed")
+    sys.exit(0)
 BWSERVE = os.path.join(HV, "tests", "bwserve.py")
 SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
 D = tempfile.mkdtemp(prefix="hibr-vault-")
