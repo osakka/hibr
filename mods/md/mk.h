@@ -67,7 +67,11 @@ void mk_insafter(mk_n *at, mk_n *n);
 void mk_addb(mk_n *n, const char *p, size_t len, long at);
 mk_n *mk_parse(const char *src, size_t n, int gfm, vec *refs);
 void mk_inlines(mk_n *leaf, vec *refs, int gfm);
-void mk_html(mk_n *n, str *o, int gfm);
+/* How a document is written: with GitHub's extensions, and safe to show or
+   send whoever wrote it. */
+#define MK_GFM 1
+#define MK_SAFE 2
+void mk_html(mk_n *n, str *o, int fl);
 void mk_styles(mk_n *doc, const char *src, size_t n, char *sty);
 
 int mk_ispunct(unsigned c);

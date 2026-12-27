@@ -63,6 +63,20 @@ static void mk_plain(mk_n *n, str *o)
 	}
 }
 
+/* Whether an address is one a person is sent to: http, https or mailto, as
+   the very bytes it is written with, so that no other scheme however spelt
+   and no address with none is. */
+static int mk_urlok(const str *u)
+{
+	static const char *ok[] = { "http:", "https:", "mailto:", 0 };
+	int i;
+
+	for (i = 0; ok[i]; i++)
+		if (u->n > strlen(ok[i]) && !strncasecmp(u->p, ok[i], strlen(ok[i])))
+			return 1;
+	return 0;
+}
+
 /* Whether a paragraph sits in a tight list's item. */
 static int mk_tightp(mk_n *n)
 {
@@ -70,12 +84,12 @@ static int mk_tightp(mk_n *n)
 	       n->up->up->t == MK_LIST && n->up->up->tight;
 }
 
-static void mk_kids(mk_n *n, str *o, int gfm)
+static void mk_kids(mk_n *n, str *o, int fl)
 {
 	mk_n *k;
 
 	for (k = n->kid; k; k = k->nx)
-		mk_html(k, o, gfm);
+		mk_html(k, o, fl);
 }
 
 /* A table cell's opening tag, with its alignment. */
@@ -97,7 +111,7 @@ static void mk_cellopen(mk_n *c, str *o, int head)
 }
 
 /* A table: head row, then the body rows if there are any. */
-static void mk_table(mk_n *t, str *o, int gfm)
+static void mk_table(mk_n *t, str *o, int fl)
 {
 	mk_n *r, *c;
 	int body = 0;
@@ -114,7 +128,7 @@ static void mk_table(mk_n *t, str *o, int gfm)
 		s_cat(o, "<tr>\n");
 		for (c = r->kid; c; c = c->nx) {
 			mk_cellopen(c, o, r->head);
-			mk_kids(c, o, gfm);
+			mk_kids(c, o, fl);
 			s_cat(o, r->head ? "</th>\n" : "</td>\n");
 		}
 		s_cat(o, "</tr>\n");
@@ -126,20 +140,22 @@ static void mk_table(mk_n *t, str *o, int gfm)
 	s_cat(o, "</table>\n");
 }
 
-/* Render a node and everything under it as HTML, the way cmark-gfm does. */
-void mk_html(mk_n *n, str *o, int gfm)
+/* Render a node and everything under it as HTML, the way cmark-gfm does; with
+   MK_SAFE what was typed as HTML is written as the text it is, and a link or
+   picture to anywhere but the web or an address of mail as its words. */
+void mk_html(mk_n *n, str *o, int fl)
 {
 	char b[32];
 	size_t k;
 
 	switch (n->t) {
 	case MK_DOC:
-		mk_kids(n, o, gfm);
+		mk_kids(n, o, fl);
 		break;
 	case MK_QUOTE:
 		mk_cr(o);
 		s_cat(o, "<blockquote>\n");
-		mk_kids(n, o, gfm);
+		mk_kids(n, o, fl);
 		mk_cr(o);
 		s_cat(o, "</blockquote>\n");
 		break;
@@ -151,7 +167,7 @@ void mk_html(mk_n *n, str *o, int gfm)
 		} else {
 			s_cat(o, n->lt ? "<ol>\n" : "<ul>\n");
 		}
-		mk_kids(n, o, gfm);
+		mk_kids(n, o, fl);
 		s_cat(o, n->lt ? "</ol>\n" : "</ul>\n");
 		break;
 	case MK_ITEM:
@@ -160,24 +176,24 @@ void mk_html(mk_n *n, str *o, int gfm)
 		if (n->task >= 0)
 			s_cat(o, n->task ? "<input checked=\"\" disabled=\"\" type=\"checkbox\">"
 					 : "<input disabled=\"\" type=\"checkbox\">");
-		mk_kids(n, o, gfm);
+		mk_kids(n, o, fl);
 		s_cat(o, "</li>\n");
 		break;
 	case MK_PARA:
 		if (mk_tightp(n)) {
-			mk_kids(n, o, gfm);
+			mk_kids(n, o, fl);
 			break;
 		}
 		mk_cr(o);
 		s_cat(o, "<p>");
-		mk_kids(n, o, gfm);
+		mk_kids(n, o, fl);
 		s_cat(o, "</p>\n");
 		break;
 	case MK_HEAD:
 		mk_cr(o);
 		snprintf(b, sizeof b, "<h%d>", n->lvl);
 		s_cat(o, b);
-		mk_kids(n, o, gfm);
+		mk_kids(n, o, fl);
 		snprintf(b, sizeof b, "</h%d>\n", n->lvl);
 		s_cat(o, b);
 		break;
@@ -200,11 +216,20 @@ void mk_html(mk_n *n, str *o, int gfm)
 		break;
 	case MK_HTML:
 		mk_cr(o);
-		mk_raw(o, n->s.p, n->s.n, gfm);
+		if (fl & MK_SAFE) {
+			k = n->s.n;
+			while (k && n->s.p[k - 1] == '\n')
+				k--;
+			s_cat(o, "<p>");
+			mk_esc(o, n->s.p, k);
+			s_cat(o, "</p>\n");
+			break;
+		}
+		mk_raw(o, n->s.p, n->s.n, fl & MK_GFM);
 		mk_cr(o);
 		break;
 	case MK_TABLE:
-		mk_table(n, o, gfm);
+		mk_table(n, o, fl);
 		break;
 	case MK_TEXT:
 		mk_esc(o, n->s.p, n->s.n);
@@ -222,20 +247,24 @@ void mk_html(mk_n *n, str *o, int gfm)
 		break;
 	case MK_EMPH:
 		s_cat(o, "<em>");
-		mk_kids(n, o, gfm);
+		mk_kids(n, o, fl);
 		s_cat(o, "</em>");
 		break;
 	case MK_STRONG:
 		s_cat(o, "<strong>");
-		mk_kids(n, o, gfm);
+		mk_kids(n, o, fl);
 		s_cat(o, "</strong>");
 		break;
 	case MK_DEL:
 		s_cat(o, "<del>");
-		mk_kids(n, o, gfm);
+		mk_kids(n, o, fl);
 		s_cat(o, "</del>");
 		break;
 	case MK_LINK:
+		if ((fl & MK_SAFE) && !mk_urlok(&n->url)) {
+			mk_kids(n, o, fl);
+			break;
+		}
 		s_cat(o, "<a href=\"");
 		mk_eschref(o, n->url.p, n->url.n);
 		s_ch(o, '"');
@@ -245,10 +274,14 @@ void mk_html(mk_n *n, str *o, int gfm)
 			s_ch(o, '"');
 		}
 		s_ch(o, '>');
-		mk_kids(n, o, gfm);
+		mk_kids(n, o, fl);
 		s_cat(o, "</a>");
 		break;
 	case MK_IMG:
+		if ((fl & MK_SAFE) && !mk_urlok(&n->url)) {
+			mk_plain(n, o);
+			break;
+		}
 		s_cat(o, "<img src=\"");
 		mk_eschref(o, n->url.p, n->url.n);
 		s_cat(o, "\" alt=\"");
@@ -262,7 +295,10 @@ void mk_html(mk_n *n, str *o, int gfm)
 		s_cat(o, " />");
 		break;
 	case MK_RAW:
-		mk_raw(o, n->s.p, n->s.n, gfm);
+		if (fl & MK_SAFE)
+			mk_esc(o, n->s.p, n->s.n);
+		else
+			mk_raw(o, n->s.p, n->s.n, fl & MK_GFM);
 		break;
 	}
 }

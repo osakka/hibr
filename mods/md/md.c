@@ -74,7 +74,7 @@ static void md_emit(sh *s, const char *p, size_t n)
 }
 
 /* md html: a document as HTML, as cmark-gfm writes it. */
-static int md_html(sh *s, int ac, char **av, int i, int gfm)
+static int md_html(sh *s, int ac, char **av, int i, int gfm, int safe)
 {
 	str in, o, clean;
 	vec refs;
@@ -95,7 +95,7 @@ static int md_html(sh *s, int ac, char **av, int i, int gfm)
 			s_cat(&clean, "\xEF\xBF\xBD");
 	}
 	doc = mk_parse(clean.p ? clean.p : "", clean.n, gfm, &refs);
-	mk_html(doc, &o, gfm);
+	mk_html(doc, &o, (gfm ? MK_GFM : 0) | (safe ? MK_SAFE : 0));
 	md_emit(s, o.p ? o.p : "", o.n);
 	mk_free(doc);
 	md_refs(&refs);
@@ -163,18 +163,22 @@ static int md_lines(sh *s, int ac, char **av, int i, int gfm)
 /* md: markdown, parsed as CommonMark with GitHub's extensions. */
 int m_md(sh *s, int ac, char **av)
 {
-	int i = 2, gfm = 1;
+	int i = 2, gfm = 1, safe = 0;
 
 	if (ac < 2) {
-		lg(HIBR_LERR, "md: html|lines [-c] [-t text | file]");
+		lg(HIBR_LERR, "md: html [-c] [-s] [-t text | file], lines [-c] [-t text | file]");
 		return 2;
 	}
-	if (i < ac && !strcmp(av[i], "-c")) {
-		gfm = 0;
-		i++;
+	for (; i < ac; i++) {
+		if (!strcmp(av[i], "-c"))
+			gfm = 0;
+		else if (!strcmp(av[i], "-s") && !strcmp(av[1], "html"))
+			safe = 1;
+		else
+			break;
 	}
 	if (!strcmp(av[1], "html"))
-		return md_html(s, ac, av, i, gfm);
+		return md_html(s, ac, av, i, gfm, safe);
 	if (!strcmp(av[1], "lines"))
 		return md_lines(s, ac, av, i, gfm);
 	lg(HIBR_LERR, "md: no subcommand %s", av[1]);

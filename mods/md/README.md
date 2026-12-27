@@ -14,6 +14,7 @@ md html notes.md                # HTML, as cmark-gfm writes it
 md html -c notes.md             # plain CommonMark, no extensions
 md html -t "$text"              # the document given as an argument
 md html < notes.md              # or on standard input (also "-")
+md html -s -t "$text"           # safe to show or send, whoever wrote it
 h := md html -t '# hi'          # into the result slot, without the last newline
 st := md lines notes.md         # an array: one style string per line
 ```
@@ -37,10 +38,26 @@ delimiter-stack algorithm — so where the spec is silent it behaves as cmark
 and cmark-gfm do.
 
 What it does not do: footnotes, which are a later GitHub addition outside
-the GFM spec; smart punctuation; and the safe mode that cmark strips raw HTML
-and `javascript:` links in — the HTML here is what the document says, as the
-spec tests require. GitHub's tag filter is applied, so `<script>`, `<style>`,
+the GFM spec; and smart punctuation. Without `-s` the HTML is what the document
+says, raw HTML and `javascript:` links too, as the spec tests require. GitHub's tag filter is applied, so `<script>`, `<style>`,
 `<iframe>` and the rest of its list come out escaped.
+
+## Safe: `md html -s`
+
+For text a person typed, to be sent or shown to others:
+
+- HTML typed in it, in a line or as a block, is written as the text it is:
+  `<b>x</b>` becomes `&lt;b&gt;x&lt;/b&gt;`, a block of it a paragraph. (cmark's
+  `--safe` leaves it out; nothing typed is lost here.)
+- a link or picture is one only to `http:`, `https:` or `mailto:`. Any other
+  address, one with no scheme included, leaves its words: `[x](javascript:y)` is
+  `x`. The address is judged by the bytes that would be written, after entities
+  and backslashes are read, so no spelling of another scheme passes.
+
+What can come out is the elements markdown itself makes, with `href`, `src`,
+`alt`, `title`, `align`, `class="language-…"`, `start` and the task lists'
+`type`, `checked` and `disabled`. A picture on the web is still fetched by
+whoever shows it.
 
 ## Limits, so input cannot hurt
 

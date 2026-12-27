@@ -7,6 +7,10 @@ f=$(mktemp)
 printf '%s\n' 'Setext' '===' '' '> quote' > "$f"
 md html "$f"
 md lines "$f"
+# Safe: HTML typed is text, and only the web and mail are linked to.
+md html -s -t '<b>x</b> [y](javascript:z) ![p](data:q) [w](https://a.b) <m@a.b>'
+md html -s -t $'<div>\na & b\n</div>\n\nafter'
+md html -c -s -t '~~n~~ <i>'
 s := md lines -t $'- one\n  - **two**'
 echo "${#s[@]}: ${s[0]} ${s[1]}"
 h := md html -t '`code`'
