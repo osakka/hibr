@@ -1,6 +1,6 @@
 # Every file of v0.99.633's C, its SHA-256: tools/lastrelease.hibr
 Makefile	3aaff06a7c705e64f87d33f9d5691698b4f6f0f3a99a3df425cb23d1d01c3707
-include/hibr.h	b2aebfa9a93368e606ddafba57341d0c75a1e5cd115201cd64b36786e572194d
+include/hibr.h	b1067958d45222a4948aa6e7d5bbdf6ab45fb9888fb8fd679f2459fe7c657d31
 include/pri.h	376dfadf902cdc04e86bc2539699f3f9e6e47d477699de7ad48fbb23d5c546df
 include/re.h	75886208787b412772b21faa2e96d48be27562c21187c08ed2feb805a8e3f75f
 mods/archive/archive.c	9711721cec30dbdc186246ff89a5f7f54f71670404db74f0abc3868cce4b9ac1

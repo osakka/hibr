@@ -1,0 +1,24 @@
+#!/bin/sh
+# tests/box -- hibr's tests as a sealed machine runs them: one command, exit 0 or 1.
+#
+# It wants the files of a version and no history, no network, two processors, 4 GB
+# of memory, 2 GB of /tmp and what ~/hibr-worca/box.md lists. First every suite;
+# then, where C has changed since the last release, the memory check of what it
+# reaches, less the desktop's and the apps' large suites, which it names and which
+# the check before a release runs.
+#
+# A suite that fails beside the others is run again alone by tests/all.py itself, and
+# a skip fails, but for what no sealed machine has: hibr's catalogue checkout, an
+# amixer that hangs, a cable.
+#
+# HIBR_TESTJOBS is how many suites run at once: two a processor, and nproc may say
+# the machine's where the box has fewer, so 4 unless said.
+cd "$(dirname "$0")/.." || exit 1
+export HIBR_NOSKIP="apps_more=1 sound=1 net=1" HIBR_TESTJOBS="${HIBR_TESTJOBS:-4}"
+make > build.log 2>&1 || { tail -30 build.log; echo "box: it does not build"; exit 1; }
+rm -f build.log
+st=0
+python3 tests/all.py || st=1
+python3 tests/asan.py --change || st=1
+[ "$st" = 0 ] && echo "box: passed" || echo "box: FAILED"
+exit "$st"

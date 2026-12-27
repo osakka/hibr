@@ -51,7 +51,8 @@ fn write_last() {
 	echo "# Every file of $V's C, its SHA-256: tools/lastrelease.hibr" > "$LAST/sources.tsv"
 	while IFS= read -r f; do
 		case $f in *.c | *.h | Makefile) ;; *) continue ;; esac
-		git show "$V:$f" > "$t"
+		# But for the version's own number, which every version changes.
+		git show "$V:$f" | grep -v '^#define HIBR_VER ' > "$t"
 		s := bytes sha256 -f "$t"
 		printf '%s\t%s\n' "$f" "$s" >> "$LAST/sources.tsv"
 	done < <(git ls-tree -r --name-only "$V" src include mods Makefile)

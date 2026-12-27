@@ -3,6 +3,7 @@
 
     python3 tests/asan.py [suite...]     # default: all of them
     python3 tests/asan.py --quick [--since REF]
+    python3 tests/asan.py --change
 
 --quick is the gate a release that changes C waits for, a few minutes
 rather than twenty: tests/run.sh and self.hibr, which are the whole core;
@@ -14,6 +15,12 @@ scripts, which reach C only through the core run.sh already covers. The
 full run stays, after every release and nightly, and a report from it is a
 ticket at once: a memory bug only a pty suite reaches, in C a release did not
 touch, surfaces a day late rather than never.
+
+--change is for a change not yet a release, where the machine is shared: nothing
+at all while no C differs from the last release's, and else --quick without the
+desktop's and the apps' own large suites, which are named as left; half an hour
+on two processors where --quick is an hour and forty minutes. A release waits
+for --quick, so what this lets through is found before anybody has it.
 
 `make asan` builds build/asan/hibr and build/asan/mods with AddressSanitizer
 and UBSan. This runs tests/all.py with HIBR pointing at that shell and
@@ -85,12 +92,13 @@ def changedc():
             now |= {os.path.relpath(os.path.join(d, f), ROOT) for f in fs if f.endswith((".c", ".h"))}
     out = set(was) - now
     for f in now:
-        if hashlib.sha256(open(os.path.join(ROOT, f), "rb").read()).hexdigest() != was.get(f):
+        b = b"".join(l for l in open(os.path.join(ROOT, f), "rb") if not l.startswith(b"#define HIBR_VER "))
+        if hashlib.sha256(b).hexdigest() != was.get(f):
             out.add(f)
     return sorted(out)
 
 
-def quick(since):
+def quick(since, small=False):
     """The quick gate's suites: QUICK and whatever a changed module reaches."""
     sys.path.insert(0, HERE)
     import affected
@@ -108,7 +116,11 @@ def quick(since):
             if p.split("/")[1].split(".")[0] not in DISPLAY:
                 got = set(got) - set(affected.DESKTOP)
             pick |= got
-    print("asan --quick since %s: %s" % (since or "the last release", " ".join(
+    left = [s for s in SUITES if s in pick and s.startswith(("desktop_", "apps_"))] if small else []
+    pick -= set(left)
+    if left:
+        print("asan: left for the release's own check: " + " ".join(left))
+    print("asan --%s since %s: %s" % ("change" if small else "quick", since or "the last release", " ".join(
         s for s in SUITES if s in pick)), flush=True)
     got = [s for s in SUITES if s in pick]
     # A quick set is only quick while it is small, and it is large exactly
@@ -168,13 +180,17 @@ def extra(env):
 
 def main():
     args = sys.argv[1:]
-    fast = "--quick" in args
+    small = "--change" in args
+    fast = small or "--quick" in args
+    if small and not changedc():
+        print("asan: no C has changed since the last release; nothing to check")
+        return 0
     since = None
     if "--since" in args:
         i = args.index("--since")
         since = args[i + 1]
         del args[i:i + 2]
-    args = [a for a in args if a != "--quick"]
+    args = [a for a in args if a not in ("--quick", "--change")]
     subprocess.run(["make", "-s", "-j%d" % (os.cpu_count() or 1), "asan"],
                    cwd=ROOT, check=True)
     wrapper()
@@ -191,7 +207,7 @@ def main():
         with ThreadPoolExecutor(max_workers=2) as pool:
             more = pool.submit(extra, env)
             st = subprocess.run([sys.executable, os.path.join(HERE, "all.py")]
-                                + (args or quick(since)), cwd=ROOT,
+                                + (args or quick(since, small)), cwd=ROOT,
                                 env=env).returncode
             st = st or (0 if more.result() else 1)
     else:
