@@ -2,7 +2,8 @@
 
 ## 0.99.633
 
-**Steam and games** (with Blit 0.3.154). A game the program in front has started
+**Steam and games** (with Blit 0.3.155; 0.3.154 does all but one part: a game may lose
+the mouse after another program's window was used). A game the program in front has started
 comes forward, however long it takes and whatever it is called, while the person is
 at that program; anything else still opens behind. Coming back to a game, it has the
 mouse at once, with no click first; taken back with Release Pointer, it stays taken
