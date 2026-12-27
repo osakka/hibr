@@ -1,0 +1,12 @@
+0
+== env BASE
+== run DIR/session.hibr 14 60
+== row this app
+this app: 500
+== start desk hibr DIR/desk.hibr
+desk: the desktop: 0
+== run term 20 90
+== type echo "in Terminal: $(( $(cat /proc/$$/oom_score_adj) - BASE ))"
+== key enter
+== wait in Terminal: 0
+== end

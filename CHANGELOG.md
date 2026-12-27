@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.99.636
+
+**An app that takes memory without end is what goes when there is none left**, and not
+the desktop, another program or the machine beside it: every app's process puts itself
+forward as the first to be ended. Nothing changes while there is memory. What 0.99.635
+cured, a message that took it all, is the reason; the next one will have another cause.
+
 ## 0.99.635
 
 **A message with a quote in it no longer stops Mail and Messenger for good. Update if

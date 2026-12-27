@@ -166,6 +166,22 @@ DT_RTZFILE=
 # Set once this process has kept a window's state for a fresh one (a
 # Restart Desktop): it holds still until its socket ends (dt_rtfreeze).
 DT_RTFROZEN=
+# This process put forward as the one to end when the machine runs out of
+# memory: the kernel picks by size otherwise, which may be the desktop or
+# somebody's virtual machine, where an app is one window that opens again. A
+# message laid out without end took 12 GB, and the machine with it (hibr #752).
+# Only ever raised, which needs no right; the desktop, hold and what runs in a
+# Terminal are not its children and stay as they are.
+DT_RTGOFIRST=500
+dt_rtgofirst() {
+	local n=
+
+	{ read -r n < "/proc/$$/oom_score_adj"; } 2> /dev/null
+	[ -n "$n" ] && [ "$n" -lt "$DT_RTGOFIRST" ] || return 0
+	{ echo "$DT_RTGOFIRST" > "/proc/$$/oom_score_adj"; } 2> /dev/null
+	return 0
+}
+
 # When the zygote forked this process, in microseconds, so how long it took
 # to be ready is said once (the app read, and a window taken up).
 DT_RTFORKT=
@@ -2264,6 +2280,7 @@ fn dt_rtzygote(int zfd) {
 				if [ "$pid" = 0 ]; then
 					console unwatch "$zfd" 2> /dev/null
 					title -s "app:$app" "hibr app $app"
+					dt_rtgofirst
 					if [ "${#run[@]}" -gt 0 ]; then
 						DT_RTTOKEN=$tok exec "$HIBR" "${run[@]}"
 						exit 127
