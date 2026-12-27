@@ -122,14 +122,17 @@ fn dt_rvlate(int id, int now) {
 
 # A window's oldest input past its time was answered: the next oldest
 # still unanswered past its time is the one it waits on now, and with none
-# the window is no longer marked, drawn whole with its own title.
+# the window is no longer marked, drawn whole with its own title. Asks are
+# kept in the order they were made, so the first one found is the oldest: an
+# app that answers a long queue at once has this asked after every answer.
 fn dt_rvrelate(int id) {
 	local s m= k i fl
 
 	for s in "${!DT_RVASK[@]}"; do
 		read -r k i _ _ _ _ fl <<< "${DT_RVASK["$s"]}"
 		[ "$i" = "$id" ] && [ "$k" != close ] && [ "$fl" != - ] || continue
-		[ -n "$m" ] && [ "$m" -lt "$s" ] || m=$s
+		m=$s
+		break
 	done
 	if [ -n "$m" ]; then
 		DT_RVLATE[$id]=$m

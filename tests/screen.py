@@ -1038,6 +1038,12 @@ class Term:
             # client with printf and passed (tests/rtchan.py, 0.99.553).
             signal.signal(signal.SIGPIPE, signal.SIG_DFL)
             signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
+            # The same for what whoever started the suite ignores: a machine
+            # that runs a command in the background of a script hands it INT
+            # and QUIT ignored, nohup HUP, and a shell can then trap none of
+            # them, where one on a real terminal can (Worca's box, 2026-12-27).
+            for s in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT):
+                signal.signal(s, signal.SIG_DFL)
             # A shell this suite happens to run from can itself be a hold
             # client -- inside a held desktop, in CI under one, anywhere --
             # and HIBR_HOLD is a real environment variable, inherited like

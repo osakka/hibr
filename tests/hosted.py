@@ -501,6 +501,25 @@ check("a held key the app answers in time is taken though the desktop was busy p
       os.path.exists(SAID + ".took2") and "did not answer key escape" not in lg
       and "key escape declined" not in lg and not os.path.exists(BUSYF),
       (os.path.exists(BUSYF), lg[-600:]))
+# A busy app that answers a long queue of input at once has the oldest one
+# still waiting asked for after each answer. Every waiting one was read each
+# time, so the work grew with the square of the queue: 335 ms in one pass on
+# a slow machine (Worca's, 2026-12-27). Few and many now cost about the same.
+do(t, "rq() { local n=$1 i a; local -A DT_RVASK=(); for ((i = 1; i <= n; i++)); do "
+      'DT_RVASK[$i]="key 77 0 0 0 0 xh"; done; a=${EPOCHREALTIME/./}; '
+      "for ((i = 0; i < 50; i++)); do dt_rvrelate 77; done; RQT=$((${EPOCHREALTIME/./} - a)); "
+      "RQL=${DT_RVLATE[77]-}; unset DT_RVLATE[77]; }")
+rq = []
+for n in (2, 400):
+    v = []
+    for _ in range(3):
+        do(t, "rq %d" % n)
+        v.append(int(result(t, 'echo "$RQT"') or 0))
+    rq.append(min(v))
+    old = result(t, 'echo "$RQL"')
+print("the oldest waiting input, 50 times, us: %d of 2, %d of 400" % tuple(rq))
+check("the oldest input still waiting is found as fast among 400 as among 2",
+      0 < rq[0] and rq[1] < 12 * rq[0] and old == "1", (rq, old))
 t.close()
 for f in (TAKER, BUSYF, t.cmdmark, SAID + ".took2", SAID + ".pend", scratch("hosted-takesess.hibr")):
     if os.path.exists(f):
@@ -886,4 +905,4 @@ check("an app's own key changed in Shortcuts while its window is open is the new
       is not None and ak3.find("pings=2 key=alt-j") is not None, (ak1, ak2, ak3))
 akt.close()
 os.unlink(AKF)
-report(37)
+report(38)

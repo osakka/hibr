@@ -23,6 +23,7 @@ Exits non-zero if a suite failed twice, or was not run again.
 """
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -136,6 +137,11 @@ def leftovers():
 
 
 def main():
+    # Ignored by whoever started this, they are ignored in every test below,
+    # and a shell cannot trap what it was started with ignored.
+    for s in (signal.SIGINT, signal.SIGQUIT):
+        if signal.getsignal(s) == signal.SIG_IGN:
+            signal.signal(s, signal.SIG_DFL)
     want = sys.argv[1:] or SUITES
     os.makedirs(LOGS, exist_ok=True)
     t = time.time()
