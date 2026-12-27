@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.99.634
+
+**A right-click in an app that is busy** opens its menu when the app comes to it, up
+to two seconds later, where it opened nothing after 150 ms. Whatever else is done
+meanwhile lets the menu go, and is done.
+
+**`md html -s`**, for text a person typed that is to be sent or shown to others: HTML
+in it is written as the text it is, and a link or picture goes to `http:`, `https:` or
+`mailto:` alone, any other leaving its words.
+
 ## 0.99.633
 
 **Steam and games** (with Blit 0.3.155; 0.3.154 does all but one part: a game may lose
