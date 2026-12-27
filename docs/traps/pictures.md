@@ -427,10 +427,6 @@ Here: kitty and sixel, the wallpaper, shadows, what a terminal can draw. Search 
   fourth answer to "does a cell written inside it mean it has gone", in
   the console **and** in the emulator; `tests/holdpix.py` is where both
   are seen.
-
----
-
-[← the subjects](README.md) · [← documentation index](../README.md)
 - **A cleared screen is not a finished picture.** A program drawing its screen
   afresh clears it first, and the emulator took every picture for gone: hold
   deleted them on each display (`d=I`), and Blit ends the input route of a
@@ -440,3 +436,7 @@ Here: kitty and sixel, the wallpaper, shadows, what a terminal can draw. Search 
   go of every picture, so whoever calls it draws every window again, the size
   changed or not (`dt_rescreen`): one whose program paints nothing new stayed
   blank.
+
+---
+
+[← the subjects](README.md) · [← documentation index](../README.md)
