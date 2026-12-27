@@ -493,6 +493,7 @@ def verkey(v):
 
 
 _FIRST = {}
+SHIPPED = None
 
 
 def firstship(name, nv):
@@ -521,14 +522,26 @@ def firstship(name, nv):
     return got
 
 
+def settled(name, was):
+    """Whether a row's since is past asking git: as old as the contract, or
+    what the last release shipped, which was held to it then. Asking again
+    of each was a search of the whole history a row, 100 s a run."""
+    global SHIPPED
+    if SHIPPED is None:
+        SHIPPED = lasttable()
+    return was == "-" or (name in SHIPPED and SHIPPED[name][2] == was)
+
+
 def since(name, old, nv):
     """A row's since: the one it was given, unless git says its function
     shipped earlier than that -- a stamp is a fact, and a later one than the
-    truth is a floor no installable needs."""
+    truth is a floor no installable needs. One the last release shipped was
+    held to that then, and stands; and a tree with no history says nothing
+    against a new one."""
     if name not in old:
         return firstship(name, nv) if old else "-"
     was = old[name][2]
-    if was == "-":
+    if settled(name, was):
         return was
     first = firstship(name, nv)
     if first == "-" or (first != nv and verkey(first) < verkey(was)):
@@ -652,24 +665,27 @@ def callneeds(path, call, since, args):
     return top
 
 
+LAST = os.path.join(ROOT, "packaging", "last")
+
+
 def lasttag():
-    """The tag the contract is held to: APPCALLS_AGAINST, or the last one."""
-    import subprocess
-    return os.environ.get("APPCALLS_AGAINST") or subprocess.run(
-        ["git", "describe", "--tags", "--abbrev=0"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    """The release the contract is held to: the last one, whose table is in
+    the tree (tools/lastrelease.hibr), since a tree may come with no history."""
+    return open(os.path.join(LAST, "release")).read().strip()
+
+
+def lasttable():
+    """The app interface that release shipped, by function."""
+    return readtable(open(os.path.join(LAST, "interface.tsv")).read())
 
 
 def argsfield(name, sig, nv):
     """A row's args field as --write writes it: what the table already
     records, and each optional parameter added since the last tag, at the
     release it first ships in."""
-    import subprocess
     global REFTABLE
     if REFTABLE is None:
-        ref = lasttag()
-        got = subprocess.run(["git", "show", "%s:programs/desktop/interface.tsv" % ref], cwd=ROOT,
-                             capture_output=True, text=True) if ref else None
-        REFTABLE = readtable(got.stdout) if got and not got.returncode else {}
+        REFTABLE = lasttable()
         REFTABLE["\0args"] = {r[1]: (r[9] if len(r) > 9 else "-") for r in tablerows()} \
             if os.path.exists(OUT) else {}
     have = dict(argsat(REFTABLE["\0args"].get(name)))
@@ -698,18 +714,13 @@ def readtable(text):
 
 
 def contract(ref):
-    """Every row of the table at ref still a platform function with the same
+    """Every row of the table at ref, the last release, still a platform function with the same
     signature: a row removed or changed is a breaking change to every app
     that calls it, which no suite here may run (ADR 0050)."""
-    import subprocess
-    got = subprocess.run(["git", "show", "%s:programs/desktop/interface.tsv" % ref], cwd=ROOT,
-                         capture_output=True, text=True)
-    if got.returncode:
-        return None
     sig, fails = sigs(), []
     args = {r[1]: (r[9] if len(r) > 9 else "-") for r in tablerows()}
     changed = set()
-    for n, (c, sg, since) in readtable(got.stdout).items():
+    for n, (c, sg, since) in lasttable().items():
         if n not in sig:
             if n in BREAKS and BREAKS[n][0] == ref:
                 changed.add(n)
@@ -1084,14 +1095,10 @@ def main():
             print("FAIL %s (%s) is called by an installable and has no row in interface.tsv: "
                   "run tools/appcalls.py --write (ADR 0050)" % (n, where[n]))
         fails = len(undecided) + len(bad) + len(norow)
-        ref = lasttag()
-        broken = contract(ref) if ref else None
-        if broken is None:
-            print("note: no calls table at %s yet, so no contract to hold it to" % (ref or "a tag"))
-        else:
-            for b in broken:
-                print("FAIL %s: a breaking change to the app interface (ADR 0050)" % b)
-            fails += len(broken)
+        broken = contract(lasttag())
+        for b in broken:
+            print("FAIL %s: a breaking change to the app interface (ADR 0050)" % b)
+        fails += len(broken)
         for f, ln, n, fn in doubled(ROOT, [x for x in installables() if x.startswith(ROOT + os.sep)]):
             print("FAIL %s:%d calls %s right after dt_set %s, which the desktop runs itself (dt_onset): "
                   "drop the call" % (os.path.relpath(f, ROOT), ln, fn, n))
@@ -1138,7 +1145,7 @@ def main():
         nv = nextver()
         for n in sorted(tab):
             was = tab[n][2]
-            if was == "-":
+            if settled(n, was):
                 continue
             first = firstship(n, nv)
             if first == "-" or (first != nv and verkey(first) < verkey(was)):

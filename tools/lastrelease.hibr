@@ -1,0 +1,75 @@
+#!/usr/bin/env hibr
+# lastrelease -- packaging/last/, what the tests hold this tree against: the last
+# release's name, every catalogue entry's version and bytes in it, and the app
+# interface it shipped. Files in the tree, since a tree may come without its
+# history: Worca's box gets the files of a version and no .git.
+#
+#   tools/lastrelease.hibr --write     write it, from that release's tag: as a
+#                                      version is begun, with its heading in
+#                                      CHANGELOG.md
+#   tools/lastrelease.hibr --check     it is of the release before this one, and
+#                                      every entry changed since has a version of
+#                                      its own; asks no git
+strict
+set -u
+cd "${BASH_SOURCE%/*}/.." || exit 2
+need bytes || exit 2
+declare -ga HEADS=()
+declare -g LAST=packaging/last V="" l=""
+while IFS= read -r l; do [[ $l != "## "* ]] || HEADS+=("v${l#"## "}"); done < CHANGELOG.md
+V=${HEADS[1]}
+
+# The version an entry's file says it is, on standard input; empty for a part,
+# which goes with the app that names it.
+fn entry_version() {
+	local l
+	while IFS= read -r l; do
+		if [[ $l =~ ^app\ [^\ ]+\ \".*\"\ ([0-9.]+) ]] || [[ $l =~ ^\ *\"version\":\ *\"([0-9.]+)\" ]]; then
+			ret "${M[1]}"
+			return 0
+		fi
+	done
+	ret ""
+}
+
+fn write_last() {
+	local t f place v s n=0
+	git rev-parse -q --verify "$V^{commit}" > /dev/null || { echo "lastrelease: no tag $V here" >&2; return 1; }
+	t=$(mktemp)
+	mkdir -p "$LAST"
+	git show "$V:programs/desktop/interface.tsv" > "$LAST/interface.tsv" || return 1
+	echo "# Every catalogue entry's file in $V, its version, its SHA-256: tools/lastrelease.hibr" > "$LAST/versions.tsv"
+	while IFS=$'\t' read -r f place; do
+		[ -n "$f" ] && [[ $f != "#"* ]] || continue
+		git show "$V:$f" > "$t" 2> /dev/null || continue
+		v := entry_version < "$t"
+		s := bytes sha256 -f "$t"
+		printf '%s\t%s\t%s\n' "$f" "${v:--}" "$s" >> "$LAST/versions.tsv"
+		n=$((n + 1))
+	done < packaging/catalogue
+	echo "$V" > "$LAST/release"
+	rm -f "$t"
+	echo "packaging/last: $V, $n entries"
+}
+
+fn check_last() {
+	local f v s now bad=0
+	[ "$(< "$LAST/release")" = "$V" ] || {
+		echo "packaging/last is of $(< "$LAST/release"), and the release before this version is $V: run tools/lastrelease.hibr --write"
+		return 1
+	}
+	while IFS=$'\t' read -r f v s; do
+		[[ $f != "#"* ]] && [ "$v" != - ] && [ -f "$f" ] || continue
+		now := bytes sha256 -f "$f"
+		[ "$now" != "$s" ] || continue
+		now := entry_version < "$f"
+		[ "$now" != "$v" ] || { echo "$f changed since $V and is still $now"; bad=1; }
+	done < "$LAST/versions.tsv"
+	return "$bad"
+}
+
+case ${1-} in
+--write) write_last ;;
+--check) check_last ;;
+*) echo "usage: tools/lastrelease.hibr --write | --check" >&2; exit 2 ;;
+esac
