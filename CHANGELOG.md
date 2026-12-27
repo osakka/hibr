@@ -27,6 +27,10 @@ show` has a step `ended APP` that waits for it.
 in it is written as the text it is, and a link or picture goes to `http:`, `https:` or
 `mailto:` alone, any other leaving its words.
 
+**`tests/box`** is hibr's whole test run as one command for a sealed machine: it wants
+the files of a version and no history, runs again alone what failed beside the others,
+and ends with 0 or 1.
+
 **Terminal runs the hibr the desktop runs on**, so a desktop started from a build with
 no hibr installed opens one, where the window closed at once.
 
