@@ -151,6 +151,18 @@ check("octal escapes, \\V, \\D{format} and \\A in a prompt",
 last, t = shell(r"PS1='\#> '" + "\n", ["true\n", "true\n", "x"])
 check("\\# counts the commands this shell has run", plain(last)[0] == "3> x", repr(last))
 
+# The ! of ${!a[@]}, ${!name} and [!a-c] is theirs and no history word (hibr
+# #753): each refused the line it was in, "event not found", as no script does.
+sx.expect(r"!zzqq: event not found")
+last, t = shell('PS1="> "\n', ["declare -A m; m[a]=1; m[b]=2\n", 'echo "keys ${!m[@]}"\n',
+                                "x=y; y=deep; echo ${!x}-${!x}\n",
+                                "case q in [!a-c]) echo none of a to c ;; esac\n",
+                                "echo again\n", "!echo\n", "!zzqq\n", "x"])
+seen = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\r", "", t.raw.decode("utf-8", "replace"))
+check("a ! that belongs to an expansion or a pattern is left alone at the prompt",
+      "keys a b" in seen and "deep-deep" in seen and "none of a to c" in seen.replace("echo none of a to c", ""), seen[-900:])
+check("and a history word is still one", seen.count("again") >= 4 and "!zzqq: event not found" in seen, seen[-900:])
+
 # Completion quotes what it completes (Gitea #350): a name with a space is
 # escaped, or finished inside the quote the word opened, and a word already
 # quoted or escaped is understood before it is completed.
@@ -348,4 +360,4 @@ t = session('PS1="> "\n', ["sleep 30 &\n", 0.3, "wait; echo after=$?\n", 0.5, "\
 check("^C ends an interactive wait and gives up the line",
       "after=1" not in t and "ok=130" in t, repr(t[-300:]))
 
-report(65)
+report(67)

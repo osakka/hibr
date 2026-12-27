@@ -580,6 +580,7 @@ int t_cmp(long x, const char *op, long y);
 int cx_files(const char *a, const char *op, const char *b);
 
 int b_match(sh *s, int ac, char **av);
+int hx_other(const char *line, const char *p);
 char *hx_expand(sh *s, const char *line, int *changed, int *bad);
 void pt_init(int ac, char **av);
 void pt_claim(void);

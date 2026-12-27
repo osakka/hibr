@@ -6,6 +6,9 @@
 what a terminal can do, and so in any of them. About, the Menu Mark's choices, the README
 and the desktop's own page say so.
 
+**At the prompt, `"${!a[@]}"`, `${!name}` and `[!a-z]` are what they are in a script.** Each
+was taken for a history word, "event not found", and the line refused.
+
 ## 0.99.636
 
 **An app that takes memory without end is what goes when there is none left**, and not

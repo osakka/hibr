@@ -1516,6 +1516,18 @@ char *ed_line(sh *s, const char *ps)
 	return ed_ret(&e, r);
 }
 
+/* Whether the ! at p, in a line, is another construct's and no history word:
+   $!, the ${!name} and ${!a[@]} of an expansion, the [!a-z] of a pattern --
+   each only when it is closed further on, as bash has it. */
+int hx_other(const char *line, const char *p)
+{
+	if (p > line && p[-1] == '$')
+		return 1;
+	if (p > line + 1 && p[-1] == '{' && p[-2] == '$')
+		return strchr(p, '}') != 0;
+	return p > line && p[-1] == '[' && strchr(p, ']') != 0;
+}
+
 /* Expand !!, !$, !n, !-n and !prefix against the history list. */
 char *hx_expand(sh *s, const char *line, int *changed, int *bad)
 {
@@ -1539,7 +1551,7 @@ char *hx_expand(sh *s, const char *line, int *changed, int *bad)
 		else if (*p == '"' && !sq)
 			dq = !dq;
 		if (*p != '!' || sq || !p[1] || strchr(" \t\n=(\"", p[1]) ||
-		    (p > line && p[-1] == '$')) {
+		    hx_other(line, p)) {
 			s_ch(&o, *p++);
 			continue;
 		}
