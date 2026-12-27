@@ -35,6 +35,7 @@ sanitizer build too, rather than the installed one handed sanitizer modules
 it cannot load.
 """
 import glob
+import hashlib
 import os
 import shutil
 import subprocess
@@ -55,17 +56,38 @@ QUICKMANY = 12
 
 
 def wrapper():
-    """Write the setarch wrapper, as build/asan/bin/hibr, first on PATH."""
+    """Write the setarch wrapper, as build/asan/bin/hibr, first on PATH. Where
+    setarch may not -- a container's seccomp profile refuses it -- the build is
+    run as it is, which a newer libasan bears."""
+    fixed = "%s %s -R" % (shutil.which("setarch"), os.uname().machine)
+    if subprocess.run(fixed.split() + ["true"], capture_output=True).returncode:
+        fixed = ""
+        print("asan: no setarch -R here; address randomisation stays on")
     os.makedirs(BIN, exist_ok=True)
     if os.path.lexists(WRAP):
         os.unlink(WRAP)
-    open(WRAP, "w").write('#!/bin/sh\nexec %s %s -R %s "$@"\n'
-                          % (shutil.which("setarch"), os.uname().machine,
-                             os.path.join(ADIR, "hibr")))
+    open(WRAP, "w").write('#!/bin/sh\nexec %s %s "$@"\n'
+                          % (fixed, os.path.join(ADIR, "hibr")))
     os.chmod(WRAP, 0o755)
 
 
 DISPLAY = ("console", "term", "pty", "hold")
+
+
+def changedc():
+    """The C files that are not the last release's, by their bytes: what
+    packaging/last says those were, so a tree with no history knows too."""
+    was = dict(l.split("\t") for l in open(os.path.join(ROOT, "packaging", "last", "sources.tsv"))
+               .read().splitlines() if l and l[0] != "#")
+    now = {"Makefile"}
+    for top in ("src", "include", "mods"):
+        for d, _, fs in os.walk(os.path.join(ROOT, top)):
+            now |= {os.path.relpath(os.path.join(d, f), ROOT) for f in fs if f.endswith((".c", ".h"))}
+    out = set(was) - now
+    for f in now:
+        if hashlib.sha256(open(os.path.join(ROOT, f), "rb").read()).hexdigest() != was.get(f):
+            out.add(f)
+    return sorted(out)
 
 
 def quick(since):
@@ -73,14 +95,10 @@ def quick(since):
     sys.path.insert(0, HERE)
     import affected
     from all import SUITES
-    if not since:
-        since = subprocess.run(["git", "describe", "--tags", "--abbrev=0"],
-                               cwd=ROOT, capture_output=True, text=True,
-                               check=True).stdout.strip()
     req, prov = affected.graph()
     where = affected.reach(req, prov)
     pick = set(QUICK)
-    for p in affected.changed(since):
+    for p in affected.changed(since) if since else changedc():
         if p.startswith("mods/"):
             got = affected.suites_for(os.path.normpath(p), req, prov, where)[0]
             # The desktop's pty suites run under the sanitizer only for a
@@ -90,7 +108,7 @@ def quick(since):
             if p.split("/")[1].split(".")[0] not in DISPLAY:
                 got = set(got) - set(affected.DESKTOP)
             pick |= got
-    print("asan --quick since %s: %s" % (since, " ".join(
+    print("asan --quick since %s: %s" % (since or "the last release", " ".join(
         s for s in SUITES if s in pick)), flush=True)
     got = [s for s in SUITES if s in pick]
     # A quick set is only quick while it is small, and it is large exactly

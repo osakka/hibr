@@ -1,7 +1,8 @@
 #!/usr/bin/env hibr
 # lastrelease -- packaging/last/, what the tests hold this tree against: the last
-# release's name, every catalogue entry's version and bytes in it, and the app
-# interface it shipped. Files in the tree, since a tree may come without its
+# release's name, every catalogue entry's version and bytes in it, the app
+# interface it shipped, and the bytes of its C, by which tests/asan.py --quick
+# knows what changed. Files in the tree, since a tree may come without its
 # history: Worca's box gets the files of a version and no .git.
 #
 #   tools/lastrelease.hibr --write     write it, from that release's tag: as a
@@ -47,6 +48,13 @@ fn write_last() {
 		printf '%s\t%s\t%s\n' "$f" "${v:--}" "$s" >> "$LAST/versions.tsv"
 		n=$((n + 1))
 	done < packaging/catalogue
+	echo "# Every file of $V's C, its SHA-256: tools/lastrelease.hibr" > "$LAST/sources.tsv"
+	while IFS= read -r f; do
+		case $f in *.c | *.h | Makefile) ;; *) continue ;; esac
+		git show "$V:$f" > "$t"
+		s := bytes sha256 -f "$t"
+		printf '%s\t%s\n' "$f" "$s" >> "$LAST/sources.tsv"
+	done < <(git ls-tree -r --name-only "$V" src include mods Makefile)
 	echo "$V" > "$LAST/release"
 	rm -f "$t"
 	echo "packaging/last: $V, $n entries"
