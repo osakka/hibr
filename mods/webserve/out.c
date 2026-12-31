@@ -79,6 +79,8 @@ int ws_send(int status, const char *type, const char *body, size_t n,
 		return -1;
 	}
 	ws_sent = 1;
+	if (!ws_shut && !ws_ktake())
+		ws_shut = 1;
 	s_init(&o);
 	s_fmt(&o, "HTTP/1.1 %d %s\r\n", status, ws_why(status));
 	if (type && *type)
@@ -86,8 +88,11 @@ int ws_send(int status, const char *type, const char *body, size_t n,
 	s_fmt(&o, "Content-Length: %lu\r\n", (unsigned long)n);
 	if (!ws_hashdr(extra, "cache-control"))
 		s_cat(&o, "Cache-Control: no-store\r\n");
-	s_cat(&o, "Connection: close\r\n"
-		  "X-Content-Type-Options: nosniff\r\n"
+	if (ws_shut)
+		s_cat(&o, "Connection: close\r\n");
+	else
+		s_fmt(&o, "Connection: keep-alive\r\nKeep-Alive: timeout=%ld\r\n", ws_lim[WS_LKEEP]);
+	s_cat(&o, "X-Content-Type-Options: nosniff\r\n"
 		  "X-Frame-Options: DENY\r\n"
 		  "Referrer-Policy: same-origin\r\n"
 		  "Content-Security-Policy: frame-ancestors 'none'\r\n");
@@ -97,7 +102,9 @@ int ws_send(int status, const char *type, const char *body, size_t n,
 	if (n && !ws_head)
 		s_add(&o, body, n);
 	fflush(stdout);
-	r = hibr_wrall(1, o.p, o.n) < 0 ? -1 : 0;
+	r = hibr_wrall(ws_out, o.p, o.n) < 0 ? -1 : 0;
+	if (r)
+		ws_shut = 1;
 	s_free(&o);
 	return r;
 }

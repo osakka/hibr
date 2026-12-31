@@ -317,7 +317,7 @@ int ws_sput(const char *p, size_t n)
 	long left;
 
 	while (n) {
-		w = send(1, p, n, MSG_NOSIGNAL | MSG_DONTWAIT);
+		w = send(ws_out, p, n, MSG_NOSIGNAL | MSG_DONTWAIT);
 		if (w > 0) {
 			p += w;
 			n -= (size_t)w;
@@ -326,7 +326,7 @@ int ws_sput(const char *p, size_t n)
 		if (w < 0 && errno == EINTR)
 			continue;
 		if (w < 0 && errno == ENOTSOCK) {
-			if (hibr_wrall(1, p, n) < 0)
+			if (hibr_wrall(ws_out, p, n) < 0)
 				return -1;
 			return 0;
 		}
@@ -337,7 +337,7 @@ int ws_sput(const char *p, size_t n)
 			lg(HIBR_LWRN, "webserve: a stream's reader took more than %ld ms, dropped", ws_lim[WS_LSLOW]);
 			return -1;
 		}
-		pf.fd = 1;
+		pf.fd = ws_out;
 		pf.events = POLLOUT;
 		poll(&pf, 1, (int)left);
 	}
@@ -632,6 +632,7 @@ int ws_shead(const char *extra, int reset)
 
 	fflush(stdout);
 	ws_sent = 1;
+	ws_shut = 1;
 	s_init(&hd);
 	s_cat(&hd, "HTTP/1.1 200 OK\r\n"
 		   "Content-Type: text/event-stream; charset=utf-8\r\n"
@@ -648,7 +649,7 @@ int ws_shead(const char *extra, int reset)
 			s_cat(&hd, "event: reset\ndata: \n\n");
 	}
 #ifdef SO_NOSIGPIPE
-	setsockopt(1, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+	setsockopt(ws_out, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
 #endif
 	gone = ws_sput(hd.p, hd.n) < 0 || ws_head;
 	s_free(&hd);
@@ -865,7 +866,7 @@ int ws_swait(int ac, char **av)
 			left = ws_olast + beat - now;
 		if (left > 1000)
 			left = 1000;
-		pf[0].fd = 0;
+		pf[0].fd = ws_in;
 		pf[0].events = POLLIN;
 		pf[1].fd = fd;
 		pf[1].events = POLLIN;
@@ -874,7 +875,7 @@ int ws_swait(int ac, char **av)
 		if (pr < 0 && errno != EINTR)
 			break;
 		if (pr > 0 && (pf[0].revents & (POLLIN | POLLHUP | POLLERR))) {
-			got = recv(0, b, sizeof b, MSG_DONTWAIT);
+			got = recv(ws_in, b, sizeof b, MSG_DONTWAIT);
 			if (got == 0 || (got < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
 				lg(HIBR_LDBG, "webserve: a fed stream's reader went away");
 				ws_ogone = 1;
@@ -939,7 +940,7 @@ int ws_stream(sh *s, int ac, char **av)
 	while (!gone) {
 		if (ws_follow(&w) < 0)
 			break;
-		pf[0].fd = 0;
+		pf[0].fd = ws_in;
 		pf[0].events = POLLIN;
 		pf[1].fd = nfy;
 		pf[1].events = POLLIN;
@@ -947,7 +948,7 @@ int ws_stream(sh *s, int ac, char **av)
 		if (pr < 0 && errno != EINTR)
 			break;
 		if (pr > 0 && (pf[0].revents & (POLLIN | POLLHUP | POLLERR))) {
-			got = recv(0, b, sizeof b, MSG_DONTWAIT);
+			got = recv(ws_in, b, sizeof b, MSG_DONTWAIT);
 			if (got == 0 || (got < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
 				lg(HIBR_LDBG, "webserve: a stream's reader went away");
 				break;

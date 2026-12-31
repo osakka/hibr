@@ -31,7 +31,12 @@
 #define WS_LSLOW 12
 #define WS_LBEAT 13
 #define WS_LEVLOG 14
-#define WS_NLIM 15
+#define WS_LKEEP 15	/* how long a kept connection waits, s; 0 keeps none */
+#define WS_LKEPT 16	/* how many connections are kept at once */
+#define WS_LKEEPN 17	/* requests on one of them, keep's second number */
+#define WS_NLIM 18
+#define WS_KEPT 24
+#define WS_KEEPN 100
 #define WS_STREAMS 200
 #define WS_SESSSTREAMS 8
 #define WS_SLOW 5000
@@ -68,6 +73,8 @@ struct ws_req {
 	str bd;	/* the body, in a buffer of its own: raw is never grown once
 		   the head is taken apart, since every field points into it */
 	long end;	/* the deadline, in ms of CLOCK_MONOTONIC */
+	int minor;	/* HTTP/1.1, or 0 for 1.0 */
+	size_t left;	/* bytes that came past the end of the request */
 };
 
 typedef struct ws_sess ws_sess;
@@ -99,6 +106,16 @@ int ws_rtake(const char *user, const char *remote, long *retry);
 void ws_rgive(const char *user, const char *remote, int how);
 extern int ws_sent, ws_head;
 
+/* keep.c: the connection's descriptors, and whether it closes after this answer */
+extern int ws_in, ws_out, ws_shut;
+int ws_ksetup(void);
+void ws_kend(void);
+int ws_kbegin(void);
+void ws_kdone(void);
+int ws_ktake(void);
+int ws_kwait(void);
+int ws_kreq(ws_req *q);
+
 /* req.c */
 long ws_ms(void);
 int ws_read(ws_req *q, int fd);
@@ -107,6 +124,7 @@ long ws_cline(ws_req *q, str *in, size_t *pos, int fd, int *st);
 int ws_more(ws_req *q, str *b, int fd);
 void ws_reqfree(ws_req *q);
 const char *ws_hdr(ws_req *q, const char *name);
+int ws_hdrn(ws_req *q, const char *name);
 void ws_pctdec(const char *p, size_t n, int plus, str *o);
 int ws_cookie(ws_req *q, const char *name, str *o);
 void ws_fields(sh *s, const char *p, size_t n, const char *key);

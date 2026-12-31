@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.99.639
+
+**`webserve` can keep a connection open for more than one request**: `webserve limit keep
+SECONDS [COUNT]`, off unless asked for, and `webserve limit kept N` for how many at once. A
+request on one costs no TLS handshake, no process and no new database login: 0.2 ms where one
+on a connection of its own took 4. What is cleared between two and what is not is in
+`mods/webserve/README.md`, Kept connections.
+
+**A request with two `Content-Length` headers, or two `Transfer-Encoding`, is refused** with a
+400. The first was taken, where a proxy before it may have taken the other.
+
 ## 0.99.638
 
 **`desktop show`: `start` waits a minute for a helper's first line, and says why it gave up.**

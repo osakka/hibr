@@ -17,12 +17,13 @@ char *ws_sdir, *ws_lgpath, *ws_lgnext, *ws_lopath,
 	*ws_lgtmpl;
 long ws_lim[WS_NLIM] = { WS_HEADMAX, WS_HEADN, WS_BODYMAX, WS_SECS, WS_IDLE,
 			 WS_LIFE, WS_SESSN, WS_LOGINS, WS_LOGINSECS, WS_LOGINADDRS,
-			 WS_STREAMS, WS_SESSSTREAMS, WS_SLOW, WS_BEAT, WS_EVLOG };
+			 WS_STREAMS, WS_SESSSTREAMS, WS_SLOW, WS_BEAT, WS_EVLOG,
+			 0, WS_KEPT, WS_KEEPN };
 
 static const char *ws_limnm[] = { "head", "headers", "body", "secs", "idle",
 				  "life", "sessions", "logins", "loginsecs",
 				  "loginaddrs", "streams", "sessionstreams", "slow",
-				  "beat", "eventlog", 0 };
+				  "beat", "eventlog", "keep", "kept", 0 };
 
 /* The login page when the script names none: a form, its token, and what went wrong. */
 static const char ws_lgdef[] =
@@ -509,8 +510,8 @@ void ws_fill(sh *s, ws_req *q)
 	}
 }
 
-/* webserve serve: read one request on standard input and answer it, through a route or the module's own pages. */
-int ws_serve(sh *s)
+/* Read one request and answer it, through a route or the module's own pages: 0 when none came. */
+int ws_serve1(sh *s)
 {
 	ws_req q;
 	ws_sess e;
@@ -523,16 +524,19 @@ int ws_serve(sh *s)
 	char *k;
 
 	ws_sent = 0;
-	st = ws_read(&q, 0);
+	ws_head = 0;
+	st = ws_read(&q, ws_in);
 	if (st < 0) {
 		ws_reqfree(&q);
-		return HIBR_OK;
+		return 0;
 	}
+	if (st || !ws_kreq(&q))
+		ws_shut = 1;
 	if (st) {
 		lg(HIBR_LINF, "webserve: a request refused, %d %s", st, ws_why(st));
 		ws_fail(s, st, ws_why(st), 0);
 		ws_reqfree(&q);
-		return HIBR_OK;
+		return 1;
 	}
 	ws_head = !strcmp(q.meth, "HEAD");
 	ws_fill(s, &q);
@@ -540,7 +544,7 @@ int ws_serve(sh *s)
 	    (fold = ws_stfind(q.path, &pl))) {
 		ws_static(fold->dir, q.path + pl + 1);
 		ws_reqfree(&q);
-		return HIBR_OK;
+		return 1;
 	}
 	memset(&e, 0, sizeof e);
 	s_init(&tok);
@@ -628,6 +632,7 @@ int ws_serve(sh *s)
 	if (!ws_sent) {
 		lg(HIBR_LERR, "webserve: %s answered nothing for %s %s", r->fn,
 		   q.meth, q.path);
+		ws_shut = 1;
 		ws_fail(s, 500, "the page answered nothing", 0);
 	}
 done:
@@ -639,6 +644,30 @@ done:
 	v_free(&pv);
 	ws_sfree(&e);
 	ws_reqfree(&q);
+	return 1;
+}
+
+/* webserve serve: answer the request on standard input, and those that follow it on a connection that is kept. WS is taken away after each, so a request that cannot be read is not answered as the one before it was. */
+int ws_serve(sh *s)
+{
+	long n;
+
+	if (!ws_kbegin()) {
+		ws_shut = 1;
+		ws_serve1(s);
+		return HIBR_OK;
+	}
+	for (n = 1;; n++) {
+		ws_shut = n >= ws_lim[WS_LKEEPN];
+		if (!ws_serve1(s) || ws_shut || s->quit)
+			break;
+		fflush(stdout);
+		hibr_run(s, "unset WS");
+		if (!ws_kwait())
+			break;
+	}
+	lg(HIBR_LDBG, "webserve: a connection ends after %ld request(s)", n);
+	ws_kdone();
 	return HIBR_OK;
 }
 
@@ -826,17 +855,27 @@ int ws_limit(int ac, char **av)
 {
 	int i;
 	char *e;
-	long v;
+	long v, n = 0;
 
-	if (ac != 4) {
-		lg(HIBR_LERR, "usage: webserve limit head|headers|body|secs|idle|life|sessions|logins|loginsecs|loginaddrs|streams|sessionstreams|slow|beat|eventlog VALUE");
+	if (ac == 5 && !strcmp(av[2], "keep")) {
+		n = strtol(av[4], &e, 10);
+		if (*e || n < 1) {
+			lg(HIBR_LERR, "webserve limit: %s is not a positive number", av[4]);
+			return 2;
+		}
+	} else if (ac != 4) {
+		lg(HIBR_LERR, "usage: webserve limit head|headers|body|secs|idle|life|sessions|logins|loginsecs|loginaddrs|streams|sessionstreams|slow|beat|eventlog|kept VALUE, or keep SECONDS [COUNT]");
 		return 2;
 	}
 	v = strtol(av[3], &e, 10);
-	if (*e || v < 1) {
+	if (!av[3][0] || *e || v < (strcmp(av[2], "keep") ? 1 : 0)) {
 		lg(HIBR_LERR, "webserve limit: %s is not a positive number", av[3]);
 		return 2;
 	}
+	if (!strcmp(av[2], "keep") && v && ws_ksetup() != HIBR_OK)
+		return HIBR_FAIL;
+	if (n)
+		ws_lim[WS_LKEEPN] = n;
 	for (i = 0; ws_limnm[i]; i++)
 		if (!strcmp(ws_limnm[i], av[2])) {
 			ws_lim[i] = v;
@@ -1126,6 +1165,7 @@ void ws_fini(sh *s)
 	ws_keep(&ws_lfilter, 0);
 	ws_keep(&ws_lsvc, 0);
 	ws_svcforget();
+	ws_kend();
 }
 
 const hibr_bi ws_bis[] = {

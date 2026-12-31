@@ -1127,9 +1127,110 @@ try:
     check("past the body limit a chunked body is 413, and another coding 501",
           st[0] == 413 and st2[0] == 501, (st[0], st2[0]))
 
+    # A connection kept for the requests after the first (webserve limit keep):
+    # what the function set stays, WS and the login do not, and nothing a
+    # function prints or reads touches the next request.
+    class Kept:
+        def __init__(self, port):
+            self.s = socket.create_connection(("127.0.0.1", port), 5)
+            self.s.settimeout(5)
+            self.b = b""
+
+        def req(self, line, *hs, body=b""):
+            self.send(line, *hs, body=body)
+            return self.answer(line.startswith("HEAD"))
+
+        def send(self, line, *hs, body=b""):
+            self.s.sendall("\r\n".join((line + " HTTP/1.1", "Host: t") + hs + ("", "")).encode() + body)
+
+        def answer(self, head=False):
+            """The next answer by its own length: (status, Connection, body), or None at the end."""
+            try:
+                while b"\r\n\r\n" not in self.b:
+                    d = self.s.recv(65536)
+                    if not d:
+                        return None
+                    self.b += d
+                h, _, self.b = self.b.partition(b"\r\n\r\n")
+                h = h.decode()
+                n = 0 if head else int(re.search(r"Content-Length: (\d+)", h).group(1))
+                while len(self.b) < n:
+                    self.b += self.s.recv(65536)
+            except (OSError, AttributeError) as e:
+                return ("broken: %r" % e, "", "")
+            bd, self.b = self.b[:n], self.b[n:]
+            return int(h.split()[1]), re.search(r"Connection: (\S+)", h).group(1), bd.decode()
+
+    KEPT = r'''
+webserve limit keep 2 6
+webserve limit kept 2
+N=0
+kn() { N=$((N + 1)); webserve reply 200 "$N ${WS["query"]["q"]-none} ${WS["form"]["f"]-none}"; }
+kstray() { echo "HTTP/1.1 200 OK"; cat; /bin/echo stray; webserve reply 200 clean; }
+kquit() { exit 3; }
+webserve on GET /n kn -o
+webserve on POST /n kn -o
+webserve on GET /stray kstray -o
+webserve on GET /quit kquit -o
+'''
+    KP = freeport()
+    start(KP, "kept", RATE=KEPT)
+    k = Kept(KP)
+    got = [k.req("GET /n?q=a"), k.req("POST /n", "Content-Type: application/x-www-form-urlencoded",
+                                      "Content-Length: 3", body=b"f=b"), k.req("GET /n")]
+    check("a kept connection answers one request after another in one process, each with its own words",
+          got == [(200, "keep-alive", "1 a none"), (200, "keep-alive", "2 none b"),
+                  (200, "keep-alive", "3 none none")], got)
+    got = [k.req("GET /stray"), k.req("HEAD /n", ), k.req("GET /n"), k.answer()]
+    check("what a function prints or reads touches no answer after it, and past its count it closes",
+          got == [(200, "keep-alive", "clean"), (200, "keep-alive", ""), (200, "close", "5 none none"), None], got)
+    kc = Client(KP)
+    kc.login("al", "pw1")
+    ck = "Cookie: ws_sid=" + kc.jar.get("ws_sid", "")
+    k = Kept(KP)
+    got = [k.req("GET /api/me", ck), k.req("GET /api/me")]
+    check("the login is asked for each time, not kept from the request before",
+          got[0][0] == 200 and '"al"' in got[0][2] and got[1][0] == 401, got)
+    k.s.close()
+    time.sleep(0.2)
+    ends = {}
+    for nm, line, hs, bd in (("asked to close", "GET /n", ("connection: Keep-Alive, Close",), b""),
+                             ("a second request at once", "GET /n", (), b"GET /n HTTP/1.1\r\nHost: t\r\n\r\n"),
+                             ("two lengths", "POST /n", ("Content-Length: 0", "Content-Length: 30"), b""),
+                             ("a request refused", "GET /n", ("bad header",), b""),
+                             ("a function that ends the shell", "GET /quit", (), b"")):
+        k = Kept(KP)
+        a = k.req(line, *hs, body=bd)
+        ends[nm] = (a and a[:2], k.answer())
+        k.s.close()
+    check("and it closes after a close, a request sent too soon, a doubtful length, a refusal, an exit",
+          [ends[x] for x in ends] == [((200, "close"), None)] * 2 + [((400, "close"), None)] * 2 +
+          [((500, "close"), None)], ends)
+    s10 = raw(KP, b"GET /n HTTP/1.0\r\n\r\n")
+    check("HTTP/1.0 is answered and closed", hdr(s10[1], "connection") == ["close"], s10)
+    ks = [Kept(KP) for _ in range(3)]
+    got = [x.req("GET /n")[1] for x in ks]
+    t0 = time.time()
+    ks[0].s.settimeout(8)
+    last = ks[0].answer()
+    took = time.time() - t0
+    check("no more are kept than kept says, and one nobody uses ends after keep seconds",
+          got == ["keep-alive", "keep-alive", "close"] and last is None and 1.0 < took < 6, (got, last, took))
+    k = Kept(KP)
+    first = k.req("GET /n")
+    srv = [p for p in PROCS if getattr(p, "tight", "") == "kept"][-1]
+    srv.kill()
+    srv.wait()
+    t0 = time.time()
+    last = k.answer()
+    check("a kept connection ends with its server, not when its time is up",
+          first[1] == "keep-alive" and last is None and time.time() - t0 < 1.5, (first, last, time.time() - t0))
+    kv = hb("webserve limit keep 0; echo $?; webserve limit keep x 2> /dev/null; echo $?; webserve limit keep 5 0 2> /dev/null; echo $?; webserve limit kept 0 2> /dev/null; echo $?")
+    check("keep takes seconds and a count, 0 keeps none", kv[1].split() == ["0", "2", "2", "2"], kv)
+
 finally:
     for p in PROCS:
         p.kill()
         p.wait()
 
-report(114)
+report(122)

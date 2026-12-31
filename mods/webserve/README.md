@@ -196,6 +196,8 @@ session was ended cannot bring it back.
 | `logins` | 10 | failed logins for one name within `loginsecs`, then 429 |
 | `loginaddrs` | 50 | failed logins from one address within `loginsecs`, then 429 |
 | `loginsecs` | 900 | the window both counts are kept for |
+| `keep` | 0 | seconds a connection waits for its next request; 0 closes after each -- see Kept connections |
+| `kept` | 24 | connections kept at once; past it one closes after its answer |
 
 **Logins are limited** (Gitea #694), on by default. Each attempt is
 counted against its name and its address *before* the directory is asked,
@@ -226,6 +228,36 @@ reaches the route as it was sent (before 0.99.607 a body longer than the
 first read moved the head out from under the route, which then answered
 404 or 405). Any transfer coding but chunked is 501; every answer closes
 its connection.
+
+## Kept connections
+
+`webserve limit keep SECONDS [COUNT]`, before `listen -f`, lets a connection
+serve COUNT requests (100 unless said), one after the other, waiting up to
+SECONDS for each next one. A request on a connection already open costs
+neither a TLS handshake nor a process, nor what the first one opened: 0.2 ms
+where a connection of its own took 4.
+
+**One process answers them all**, the child `listen -f` forked for the
+connection:
+
+- **Cleared between two requests:** `WS`, the answer's status and headers, and
+  the login, which is checked afresh each time.
+- **Not cleared: whatever your functions set or open.** That is what keeps a
+  database connection, and it means a global left by one request is seen by the
+  next, which may be somebody else's where a proxy stands before the server.
+  Declare what belongs to one request `local`, and end a transaction before
+  answering.
+- **Standard input and output are not the connection's.** What a function
+  prints goes to standard error, and it has nothing to read, so neither can
+  reach the next request or answer.
+
+It closes after an answer all the same when the client asks for it or speaks
+HTTP/1.0, when a request was refused or another was sent before the answer to
+this one, after an event stream, and when a function ended the shell or
+answered nothing. With `kept` connections open already, the next closes after
+its answer. A browser opens up to six at once, each a process and with TLS two,
+so count `kept` in browsers. When the server ends, the connections it kept end
+with it, each after the answer it is writing.
 
 ## Static files
 
@@ -360,7 +392,7 @@ is not counted: its lock went with it.
 
 ## Not here
 
-Keep-alive, multipart file uploads, bearer
+HTTP/2, multipart file uploads, bearer
 tokens and PAM. A route marked `-o` can check a bearer token itself, from
 `WS["header"]["authorization"]`: it needs no login, and the form's token is
 asked for only when a session's cookie came with the request. Two things a script must know it is not given:

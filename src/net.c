@@ -872,6 +872,7 @@ void tls_srelay(int plain, int sock, const char *cert, const char *key,
 	struct timeval tv;
 	const char *why = 0;
 	void *ctx, *ssl;
+	int one = 1;
 
 	relay_detach(plain, sock);
 	ctx = tls_certctx(1, cert, key, &why);
@@ -883,6 +884,9 @@ void tls_srelay(int plain, int sock, const char *cert, const char *key,
 		lg(HIBR_LERR, "tls server: %s: cannot be read as certificates", ca);
 		_exit(1);
 	}
+	/* What is written goes at once: on a connection used again the next
+	   record would wait up to 40 ms for the last one's acknowledgement. */
+	setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
 	ssl = tls.new(ctx);
 	if (ca)
 		tls.set_verify(ssl, TLS_VERIFY_MUST, 0);

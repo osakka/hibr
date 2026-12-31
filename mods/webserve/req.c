@@ -118,6 +118,7 @@ int ws_read(ws_req *q, int fd)
 	sp = strchr(q->target, ' ');
 	if (!sp || strncmp(sp + 1, "HTTP/1.", 7))
 		return 400;
+	q->minor = sp[8] && sp[8] != '0';
 	*sp = 0;
 	if (!ws_methok(q->meth) || q->target[0] != '/')
 		return 400;
@@ -163,6 +164,10 @@ int ws_read(ws_req *q, int fd)
 	   growing raw would move every field above out from under it. */
 	s_init(&q->bd);
 	s_add(&q->bd, q->raw.p + he, q->raw.n - he);
+	/* Two lengths, or two encodings, are two ideas of where this request
+	   ends (RFC 9112 6.3); a proxy before us may have the other one. */
+	if (ws_hdrn(q, "content-length") > 1 || ws_hdrn(q, "transfer-encoding") > 1)
+		return 400;
 	te = ws_hdr(q, "transfer-encoding");
 	if (te) {
 		if (strcasecmp(te, "chunked"))
@@ -195,6 +200,7 @@ int ws_read(ws_req *q, int fd)
 		if (r == 0)
 			return 400;
 	}
+	q->left = q->bd.n - (size_t)blen;
 	if (q->bd.p) {
 		q->bd.n = (size_t)blen;
 		q->bd.p[q->bd.n] = 0;
@@ -296,6 +302,7 @@ int ws_chunked(ws_req *q, int fd)
 		}
 		pos++;
 	}
+	q->left = in.n > pos ? in.n - pos : 0;
 	s_free(&in);
 	q->bd = out;
 	return st;
@@ -310,6 +317,17 @@ void ws_reqfree(ws_req *q)
 	s_free(&q->bd);
 	v_free(&q->hn);
 	v_free(&q->hv);
+}
+
+/* How many times a header came. */
+int ws_hdrn(ws_req *q, const char *name)
+{
+	size_t i;
+	int n = 0;
+
+	for (i = 0; i < q->hn.n; i++)
+		n += !strcmp(q->hn.p[i], name);
+	return n;
 }
 
 /* The value of a header by its lower-case name, the first if it came twice, or 0. */
