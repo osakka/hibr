@@ -1,0 +1,33 @@
+#!/bin/sh
+# tests/box-root -- tests/box where a machine starts its test as root, as a fresh
+# container does: hibr's tests are an ordinary user's, and some are about what one
+# may not do.
+#
+# It gives this tree and a home in /tmp to that user, so it is for a copy made to be
+# tested, never for a tree somebody works in. What tests/box says goes to a file; the
+# end of it is printed, and what each failed suite says. The exit is tests/box's.
+# HIBR_BOXUSER is who runs it, daemon unless said; HIBR_TESTJOBS is tests/box's.
+cd "$(dirname "$0")/.." || exit 1
+u=${HIBR_BOXUSER:-daemon}
+[ "$(id -u)" = 0 ] || { echo "box-root: not root; tests/box is the command"; exit 1; }
+g=$(id -g "$u") || exit 1
+[ -e /dev/fd ] || ln -s /proc/self/fd /dev/fd
+[ -e /dev/stdin ] || ln -s /proc/self/fd/0 /dev/stdin
+[ -e /dev/stdout ] || ln -s /proc/self/fd/1 /dev/stdout
+[ -e /dev/stderr ] || ln -s /proc/self/fd/2 /dev/stderr
+h=$(mktemp -d /tmp/box.XXXXXX) || exit 1
+mkdir "$h/home" && chown -R "$u:$g" . "$h" || exit 1
+su "$u" -s /bin/sh -c 'HOME=$1/home TMPDIR=/tmp; export HOME TMPDIR; sh tests/box > "$1/out" 2>&1' box "$h"
+rc=$?
+tail -n 90 "$h/out"
+if [ "$rc" != 0 ]; then
+	for d in build/test-logs build/asan-logs; do
+		for f in "$d"/*.exit; do
+			[ -e "$f" ] && [ "$(cat "$f")" != 0 ] || continue
+			echo "== ${f%.exit}"
+			grep -E 'FAIL|rror:' "${f%.exit}.log" | head -n 8 | cut -c1-240
+		done
+	done
+fi
+rm -rf "$h"
+exit "$rc"
