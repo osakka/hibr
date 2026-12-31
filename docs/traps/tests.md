@@ -1239,3 +1239,14 @@ Here: what makes a check worthless, slow or wrong now and then. Search for the w
 ---
 
 [← the subjects](README.md) · [← documentation index](../README.md)
+- **A machine may start the suites with INT, QUIT or HUP ignored** (a command
+  in a script's background, `nohup`), and a shell cannot trap what it was
+  started with ignored. `tests/all.py` and `tests/screen.py` put them back.
+- **A processor quota stops a container with no trace in schedstat**: time
+  neither run nor waited. A stall judged by the clock is then the machine's.
+  Give a test box processors of its own, not a quota.
+- **Two threads of one core count as running at half the speed**, so a bound
+  in processor time needs the processor's own speed beside it, as
+  `tests/rtchan.py`'s idle pass has.
+- **A pattern that begins with a repeat (`[^\n]*word`) is quadratic on output
+  with no line end**: a full screen's is hundreds of kilobytes of it.

@@ -295,3 +295,8 @@ the one place that says no; a new way of sending text on asks it, or `cn_plain`.
 ---
 
 [← the subjects](README.md) · [← documentation index](../README.md)
+- **A signal handler installed without `SA_RESTART` loses text on its way
+  out.** A change of size cut short whatever `write` it met, stdio threw the
+  buffer away and said "Interrupted system call" (0.99.637). `select` and
+  `poll` end on a signal whatever the flag says, so a wait for keys still
+  wakes with it set.

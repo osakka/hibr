@@ -1224,3 +1224,9 @@ Here: windows, menus, panes, widgets, settings, drawing only what changed. Searc
 ---
 
 [← the subjects](README.md) · [← documentation index](../README.md)
+- **The mark a stall is measured from must be set before the first drawing**
+  (`dt_run`, wm/session.hibr), or that one is charged with the whole start;
+  and `DT_PASS0` must not be, or the start itself is judged (0.99.637).
+- **What is asked after every answer must not walk every question.** A busy
+  app's queue was read whole for each answer to find the oldest: 8 ms an
+  answer with 400 waiting (`dt_rvrelate`, 0.99.637).

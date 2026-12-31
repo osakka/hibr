@@ -120,3 +120,6 @@ Here: loading, interfaces, names, what a module must not do. Search for the word
 ---
 
 [← the subjects](README.md) · [← documentation index](../README.md)
+- **A connection used again must not be a function's standard input or
+  output** (webserve's `keep.c`): one stray `echo` or `cat` would write into
+  the next answer or read the next request.
