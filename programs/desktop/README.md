@@ -344,6 +344,9 @@ desktop ends; and Blit gives it back when the session loses its focus.
 A window is given the pointer only within two seconds of a key or a click,
 so a window restored at login, a timer or a job cannot take it by itself;
 a refusal is a `pointer lock: refused ...` line in the desktop's log. A
+program's window you have pressed or typed in is given it again when you
+come back to it, for as long as it is open, unless you took it back with
+Release Pointer: then a click in it gives it. A
 report that arrives after the lock has gone is dropped, never typed into
 the window that has focus (0.99.416).
 

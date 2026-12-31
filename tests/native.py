@@ -92,6 +92,10 @@ open(p, "w").write(
     "tst_icon() { [ -f \"$NTICON\" ] || return 0; rm -f \"$NTICON\"; local p; p := console pane list; "
     "echo \"[$DT_NATICON] $p\" > \"$NTICON.got\"; }\n"
     "dt_ticker tst_icon\n"
+    "tst_go() { [ -f \"$NTGO\" ] || return 0; local a w; read -r a w < \"$NTGO\"; rm -f \"$NTGO\"; "
+    "case $a in own) TST_OWN := dt_new Own 6 24 3 3 ;; end) dt_closereq \"$TST_OWN\" ;; ws) dt_wsgo \"$w\" ;; "
+    "to) for a in \"${!NWN[@]}\"; do [ \"${NW[${NWN[$a]}][\"bid\"]}\" != \"$w\" ] || dt_raise \"${NWN[$a]}\"; done ;; esac; dt_want 30; }\n"
+    "dt_ticker tst_go\n"
     "dt_open\n"
     "sh -c 'printf %%s \"${WAYLAND_DISPLAY-unset} ${DISPLAY-unset}\"' > %s\ndt_run\ndt_close\n"
     % (load("console"), tree("programs/desktop/desktop.hibr"), wrap, MARK, MARK,
@@ -108,7 +112,7 @@ t = Term(p, rows=26, cols=82, settle=1.0, cellw=8, cellh=16, caps=["kitty", "loc
               "WAYLAND_DISPLAY": None, "DISPLAY": None, "BLIT_VERSION": "0.3.156",
               "DT_PROGAUTO": "1", "XDG_DATA_DIRS": os.path.join(D, "share"),
               "NTAUGHT": MARK + ".taught", "NTDROP": MARK + ".drop", "NTDRAG": MARK + ".drag",
-                  "NTICON": MARK + ".icon"})
+                  "NTICON": MARK + ".icon", "NTGO": MARK + ".go"})
 
 
 def scr():
@@ -460,8 +464,57 @@ sayit("WINDOW cursor 22 none", "WINDOW lock 22 relative")
 lk = wait(lambda: told("WINDOW lock 22 on"))
 check("which is given the pointer it asks for with no press in it", lk,
       (told("WINDOW lock 22"), scr()))
+
+
+def goto(*steps):
+    """Take the desktop somewhere with no key and no click: one that came would
+    be the gesture these checks are about."""
+    for s in steps:
+        open(MARK + ".go.w", "w").write(s + "\n")
+        os.rename(MARK + ".go.w", MARK + ".go")
+        wait(lambda: not os.path.exists(MARK + ".go"), 6)
+        t.collect(0.5)
+
+
+def lockafter(w):
+    """Whether window w is given the pointer it asks for, two seconds and more
+    after the last key; given back after, as a game does when it is left."""
+    time.sleep(2.4)
+    n = len(told("WINDOW lock %d on" % w))
+    sayit("WINDOW cursor %d none" % w, "WINDOW lock %d relative" % w)
+    got = bool(wait(lambda: len(told("WINDOW lock %d on" % w)) > n, 1.5))
+    sayit("WINDOW lock %d off" % w)
+    t.collect(0.4)
+    return got
+
+
+# Left for one of the desktop's own windows, or for another workspace, and come
+# back to: a game that takes its time to hide its pointer again was refused it,
+# each second anew, till a key or a click (the owner's machine, 2026-12-27).
+sayit("WINDOW lock 22 off")
+t.keys([b"x"])
+t.collect(0.4)
+goto("own")
+away = "activated" not in lastsize(22)
+goto("to 22")
+one = lockafter(22)
+check("come back to from one of the desktop's own windows, a game is given the pointer again",
+      away and "activated" in lastsize(22) and one, (away, one, lastsize(22), told("WINDOW lock 22")))
+goto("end", "ws 2")
+away = scr().find("Game") is None
+goto("ws 1", "to 22")
+back = scr().find("Game") is not None
+two = lockafter(22)
+check("and from another workspace", away and back and two, (away, back, two, lastsize(22), told("WINDOW lock 22")))
+goto("to 21")
+no = lockafter(21)
+check("a window in front that nobody has pressed or typed in is not given it",
+      "activated" in lastsize(21) and not no, (no, lastsize(21), told("WINDOW lock 21")))
+goto("to 22")
+sayit("WINDOW cursor 22 none", "WINDOW lock 22 relative")
+wait(lambda: told("WINDOW lock 22")[-1:] == ["WINDOW lock 22 on"])
 t.keys([b"\x1b[21;5~"])
-lo = wait(lambda: told("WINDOW lock 22 off"))
+lo = wait(lambda: told("WINDOW lock 22")[-1:] == ["WINDOW lock 22 off"])
 time.sleep(2.4)
 n0 = len(told("WINDOW lock 22 on"))
 sayit("WINDOW lock 22 relative")
@@ -1759,4 +1812,4 @@ shutil.rmtree(D, True)
 for f in (p, p2, p3, p4):
     if os.path.exists(f):
         os.unlink(f)
-report(140)
+report(143)

@@ -697,10 +697,14 @@ fn dt_natat(f) {
 	DT_NATAT=$f
 }
 
-# The person pressed or typed in window id: its family is the one in use.
-fn dt_natuse(int id) {
+# The person pressed or typed in window id: its family is the one in use, till
+# they go elsewhere, and the window one they have used, till it closes.
+fn dt_natuse(int id, how = "") {
 	local f=${NW[$id]["fam"]-}
 
+	# Not by a key it caught as it opened, while it had the focus for a moment
+	# until it is decided whether it may (askfocus): that was typed elsewhere.
+	[ -z "${NW[$id]["n"]-}" ] || [ "$how${NW[$id]["askfocus"]:+-}" = key- ] || NW[$id]["used"]=1
 	[ -z "$f" ] || { dt_natat "$f"; DT_NATUSED["$f"]=1; }
 	return 0
 }
@@ -1604,10 +1608,13 @@ fn dt_natlock(int id) {
 	[ -n "$how" ] && [ "${DT_PTRLOCK-}" != "$id" ] || return 1
 	frames input "$n" hold "$how" 2> /dev/null
 	# Coming back to a game is no press in it, and it asks only once: a
-	# window in front that hides its pointer, of a program the person has
-	# used, is given it without one (hibr #750), unless they took it back.
-	local DT_PTRGEST=$DT_PTRGEST f=${NW[$id]["fam"]-}
-	[ "${NW[$id]["cursor"]-}" != none ] || [ -z "$f" ] || [ -z "${DT_NATUSED["$f"]-}" ] ||
+	# window in front that hides its pointer, one the person has used or of a
+	# program they are using, is given it without one (hibr #750), unless they
+	# took it back. The window's own word lasts while they are elsewhere: a
+	# game that took its time to ask again was refused it till a click.
+	local DT_PTRGEST=$DT_PTRGEST f=${NW[$id]["fam"]-} u=${NW[$id]["used"]-}
+	[ -z "$f" ] || u+=${DT_NATUSED["$f"]-}
+	[ "${NW[$id]["cursor"]-}" != none ] || [ -z "$u" ] ||
 		[ -n "${NW[$id]["released"]-}" ] || [ "$MB_OPEN" != -1 ] ||
 		[ -n "$DT_POP$DT_CONFIRM$DT_SAVING$DT_LOCKED" ] ||
 		DT_PTRGEST := dt_ms
@@ -2078,7 +2085,7 @@ fn native_appname(id = "") {
 # the chords and function keys it holds, the rule a Terminal window keeps
 # (dt_keyassigned).
 fn native_key(int id, key) {
-	dt_natuse "$id"
+	dt_natuse "$id" key
 	dt_has dt_keyassigned && dt_keyassigned "$key" && return 1
 	return 0
 }

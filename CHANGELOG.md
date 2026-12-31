@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.99.640
+
+**A game gets the mouse back when you come back to it.** Left for a window of the desktop's or
+another workspace, a game that took more than two seconds to hide its pointer again was refused
+it, each time it asked, until a key or a click. A window now remembers that you have used it,
+till it closes; a program you have not touched still cannot take the pointer.
+
 ## 0.99.639
 
 **`webserve` can keep a connection open for more than one request**: `webserve limit keep
