@@ -121,12 +121,14 @@ check("and wave says its level, both sides, and its shape",
 # does -- is told when its track has ended: only `media frame` noticed the
 # end before, so an audio app never advanced (huiamp, 2026-11-17).
 ff("-f", "lavfi", "-i", "sine=frequency=440:duration=1:sample_rate=48000", "-ac", "2", "k1.wav")
-out, err = hb("p := media open k1.wav; n=0; while [ $n -lt 40 ]; do i := media info $p; "
-              '[ "${i["ended"]}" = 1 ] && break; sleep 0.1; n=$((n + 1)); done; '
-              'echo "${i["ended"]} $n"; media close $p', wav=W)
+# The time is the clock's, not the number of times it asked: asking takes as
+# long as the machine makes it.
+out, err = hb("a=$EPOCHREALTIME; a0=${a/./}; p := media open k1.wav; n=0; while [ $n -lt %d ]; do i := media info $p; "
+              '[ "${i["ended"]}" = 1 ] && break; sleep 0.1; n=$((n + 1)); done; b=$EPOCHREALTIME; '
+              'echo "${i["ended"]} $(((${b/./} - a0) / 100000))"; media close $p' % (40 * slow.by(4)), wav=W)
 ew = out.split()
 check("a sound-only track that is only asked `info` says it has ended, at its end",
-      len(ew) == 2 and ew[0] == "1" and 8 <= int(ew[1]) <= 25, (out, err))
+      len(ew) == 2 and ew[0] == "1" and 8 <= int(ew[1]) <= 25 * slow.by(4), (out, err))
 out, err = hb("p := media open t.webm; i := media info $p; "
               'echo "${i["video"]} ${i["audio"]}"; sleep 0.6; media frame $p; echo $?')
 check("WebM with VP9 and Opus plays too", out == "vp9 opus\n0\n", out + err)

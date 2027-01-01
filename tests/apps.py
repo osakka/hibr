@@ -65,6 +65,23 @@ class Wait:
         self.cond, self.tries = cond, tries
 
 
+class Started:
+    """In a feed: the keys after it wait until the desktop has finished
+    starting for the nth time, as its log says: after a restart the same words
+    stand on the screen as before it."""
+
+    def __init__(self, times):
+        self.times = times
+
+
+def starts(t):
+    """How many times this session's desktop has finished starting."""
+    try:
+        return open(t.log, "rb").read().count(b" desktop: started in ")
+    except OSError:
+        return 0
+
+
 def drive(t, feed):
     """Send a feed, waiting at each Wait in it."""
     part = []
@@ -73,6 +90,10 @@ def drive(t, feed):
             t.keys(part)
             part = []
             t.until(k.cond, k.tries)
+        elif isinstance(k, Started):
+            t.keys(part)
+            part = []
+            t.until(lambda s: starts(t) >= k.times, 100)
         else:
             part.append(k)
     t.keys(part)
@@ -4472,11 +4493,12 @@ open(os.path.join(HW, "note.txt"), "w").write("hello\n")
 MARK = os.path.join(HW, "opened")
 HWPRE = "FB_DIR=%s\ndt_handler txt touch %s\n" % (HW, MARK)
 
-sc = run("files", FW, [press(3, 10, 2)], pre=HWPRE)
+sc = run("files", FW, [press(3, 10, 2)], pre=HWPRE, until="Open With")
 check("a registered handler adds Open With to the menu",
       sc.find("Open With") == (4, 12), sc)
 
-sc = run("files", FW, [press(3, 10, 2), press(4, 12)], pre=HWPRE)
+sc = run("files", FW, [press(3, 10, 2), Wait("Open With"), press(4, 12)],
+         pre=HWPRE, until="touch (default)")
 check("and lists it by its own program name, the default for its type",
       sc.find("touch (default)") is not None, sc)
 
@@ -4484,13 +4506,15 @@ check("and lists it by its own program name, the default for its type",
 # eye -- a hardcoded one is exactly what let the submenu-position bug
 # below go unnoticed: it happened to match the (buggy) implementation.
 pos = sc.find("touch (default)")
-sc = run("files", FW, [press(3, 10, 2), press(4, 12), press(*pos)],
-         pre=HWPRE)
+sc = run("files", FW, [press(3, 10, 2), Wait("Open With"), press(4, 12),
+                       Wait("touch (default)"), press(*pos) if pos else b""],
+         pre=HWPRE, until=lambda s: os.path.exists(MARK))
 check("choosing it runs that handler on the entry", os.path.exists(MARK), sc)
 if os.path.exists(MARK):
     os.unlink(MARK)
 
-sc = run("files", FW, [press(3, 10), press(3, 10)], pre=HWPRE)
+sc = run("files", FW, [press(3, 10) + press(3, 10)], pre=HWPRE,
+         until=lambda s: os.path.exists(MARK))
 check("a plain double-click still opens it through its own registered "
       "handler", os.path.exists(MARK), sc)
 shutil.rmtree(HW, True)
@@ -6213,7 +6237,14 @@ check("unsaved text in Write comes back after a restart",
 # Restart Desktop: the desktop execs the hibr installed now in the same
 # process, and every window comes back -- a terminal's program still
 # running with its screen, an app's state from the maps it keeps.
-RESTART = [b"\x1b[21~", 0.3, b"r", 2.5 * slow.by(3)]
+RESTART = [b"\x1b[21~", Wait("Restart Desktop"), b"r", Started(2), 1.5 * slow.by(3)]
+
+
+def said(word):
+    """Wait for a shell's answer: the word at the start of a row, a number after."""
+    return Wait(lambda s: any(re.search(r"│%s \d+" % word, s.row(r)) for r in range(s.rows)))
+
+
 sc = run("term", "14 52 2 4", feed=[1.5 * slow.by(2)] + typed("X=42; seq 1 30; echo was $$")
          + RESTART + typed("echo X is $X now $$") + [0.6], end=None,
          wait=2.0)
@@ -6230,9 +6261,10 @@ check("the window is where it was, once -- not opened again beside it",
 IN2 = [press(16, 55), release(16, 55), 0.3]
 IN1 = [press(5, 20), release(5, 20), 0.3]
 sc = run("term", "9 34 2 4", also=[("Terminal", "10 36 12 40", "term")],
-         feed=[1.5 * slow.by(2)] + IN1 + typed("echo one $$") + IN2 + typed("echo two $$")
-         + RESTART + IN1 + typed("echo ONE $$") + IN2 + typed("echo TWO $$")
-         + [0.6], end=None, wait=2.0)
+         feed=[1.5 * slow.by(2)] + IN1 + typed("echo one $$") + [said("one")]
+         + IN2 + typed("echo two $$") + [said("two")]
+         + RESTART + IN1 + typed("echo ONE $$") + [said("ONE")]
+         + IN2 + typed("echo TWO $$") + [said("TWO")], end=None, wait=2.0)
 txt = "\n".join(sc.row(r) for r in range(24))
 pids = dict((k, re.search(r"│%s (\d+)" % k, txt))
             for k in ("one", "two", "ONE", "TWO"))
@@ -6926,8 +6958,9 @@ if shutil.which("ffmpeg"):
             if os.path.exists(f) else []
 
     sc = run("camera", "22 64 2 2", pre=campre, env=camenv2, tries=80,
-             feed=[b"\x1b[21~", 0.3, b"\x1b[C", b"\x1b[C", b"\x1b[C", 0.3,
-                   lambda s: press(*s.find("640x480")) if s.find("640x480") else b"", 2.5],
+             feed=[b"\x1b[21~", 0.3, b"\x1b[C", b"\x1b[C", b"\x1b[C", Wait("640x480"),
+                   lambda s: press(*s.find("640x480")) if s.find("640x480") else b"",
+                   Wait(lambda s: len(camargs()) > 1), 2.5],
              ready=lambda s: any("▀" * 20 in s.row(r) for r in range(3, 20)))
     ca = camargs()
     check("a size chosen on the Camera menu reaches the camera, which was let go of first",

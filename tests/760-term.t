@@ -197,20 +197,27 @@ term key $t space; term key $t 4; term key $t 2; term key $t enter
 # Row 3 holding the next prompt is the settled state -- row 2 holding the
 # answer is one frame before it, and waiting for that read "in> echo 42 /
 # 42 / <blank>", which is the same off-by-one-frame in the other direction.
-i=0
-while [ $i -lt 60 ]; do
+# The rows are counted from the one the command is typed on: above it stands
+# the prompt this machine happens to have, which a long computer name makes two
+# rows of, and a recorded test must not depend on whose machine it ran on.
+i=0 top=-1
+while [ $i -lt 300 ]; do
   term poll $t 100
-  r := term row $t 3
-  case $r in *in*) break ;; esac
+  for j in 0 1 2 3 4; do
+    r := term row $t $j
+    [[ $r == 'in> echo'* ]] && { top=$j; break; }
+  done
+  if [ $top -ge 0 ]; then
+    r := term row $t $((top + 2))
+    case $r in *in*) break ;; esac
+  fi
   i=$((i + 1))
 done
-# from row 1: row 0 still holds the prompt this machine happens to have,
-# and a recorded test must not depend on whose machine it ran on.
-i=1
-while [ $i -lt 4 ]; do
-  r := term row $t $i
-  printf '%d|%s\n' $i "$r"
+i=0
+while [ $i -lt 3 ]; do
+  r := term row $t $((top + i))
   i=$((i + 1))
+  printf '%d|%s\n' $i "$r"
 done
 term close $t
 
