@@ -163,6 +163,12 @@ publishes it to the apt, dnf and pacman repositories, the Homebrew formula
 and hibr's catalogue; and says so once it is public. A build or a check that
 fails publishes nothing and says why.
 
+After every tag the next version is begun at once, in a commit of its own:
+`HIBR_VER`, an empty heading for it in `CHANGELOG.md`, and
+`tools/lastrelease.hibr --write`, which notes what the release before it had.
+Until that is done every change under way fails `tests/932-catalogue-versions.t`,
+and a memory check takes the last release's C for changed.
+
 `packaging/deb/build-deb.sh` runs `make install` with `PREFIX=/usr` into a
 staging directory and packs it with `dpkg-deb`, depending on the newest glibc
 symbol version the binary and its modules actually use.
