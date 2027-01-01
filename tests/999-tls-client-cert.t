@@ -96,5 +96,7 @@ echo "--- one that cannot be used"
 ( listen -n 2 -s server.pem server.key "$port" who ) 2> /dev/null &
 srv=$!
 sleepms 500
+# The refusal is met while sending or while receiving, whichever is first: the
+# send's own message is left out, and what is asked is that nothing came back.
 HIBR_TLS_CERT=good.pem HIBR_TLS_KEY=bad.key HIBR_TLS_CAFILE=ca.pem "$HIBR" -c '
-	exec 3<>/dev/tls/localhost/'"$port"'; send -r 3 x; recv 3 b || echo refused' 2>&1 | sed 's/: error:.*//; s/match.*:.*/match/'
+	exec 3<>/dev/tls/localhost/'"$port"'; send -r 3 x; recv 3 b || echo refused' 2>&1 | sed '/^hibr: send: /d; s/: error:.*//; s/match.*:.*/match/'

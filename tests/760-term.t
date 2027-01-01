@@ -22,9 +22,11 @@ export HIBR_RC=/dev/null
 # about thirty under a gate running twenty sanitizer suites side by side, so
 # the scrollback check below read `l 18` where it wanted `l 25` and failed a
 # release gate (Gitea #179). `term gen` is the question to ask instead -- how
-# many times this terminal has been fed -- and two quiet windows rather than
+# many times this terminal has been fed -- and five quiet windows rather than
 # one, since a child descheduled under load can take longer than a single
-# 100 ms wait to say anything. Bounded, so a program that never stops talking
+# 100 ms wait to say anything. Silence before the first word is not the end of
+# it but a program still starting, which a busy machine takes its time over:
+# that is waited out while the program lives. Bounded, so a program that never stops talking
 # ends the loop rather than the suite.
 pump() {
   local t=$1 g= p= quiet=0 i=0
@@ -32,9 +34,11 @@ pump() {
   while [ $i -lt 80 ]; do
     term poll "$t" 100
     g := term gen "$t"
-    if [ "$g" = "$p" ]; then
+    if [ "$g" = 0 ] && term alive "$t"; then
+      :
+    elif [ "$g" = "$p" ]; then
       quiet=$((quiet + 1))
-      [ $quiet -ge 2 ] && return 0
+      [ $quiet -ge 5 ] && return 0
     else
       quiet=0
     fi
@@ -74,27 +78,27 @@ echo "--- DECSCUSR sets the cursor's shape, block by default"
 t := term open -r 4 -c 20 /bin/sh -c \
   'printf a; read x; printf "\033[4 q"; read x; printf "\033[5 q"; \
    read x; printf "\033[q"; read x; printf "\033[ q"; read x'
-i=0; while [ $i -lt 4 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 c := term cursor $t
 echo "default: $c"
 term write $t '
 '
-i=0; while [ $i -lt 4 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 c := term cursor $t
 echo "steady underline: $c"
 term write $t '
 '
-i=0; while [ $i -lt 4 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 c := term cursor $t
 echo "blinking bar: $c"
 term write $t '
 '
-i=0; while [ $i -lt 4 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 c := term cursor $t
 echo "a bare CSI q with no space is not DECSCUSR, and changes nothing: $c"
 term write $t '
 '
-i=0; while [ $i -lt 4 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 c := term cursor $t
 echo "CSI SP q with no digit still resets to: $c"
 term cursor $t underline
@@ -273,7 +277,7 @@ term close $t
 
 echo "--- a deleted line is not history"
 t := term open -r 4 -c 20 /bin/sh -c 'printf "a\nb\nc\033[H\033[M"'
-i=0; while [ $i -lt 4 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 sb := term scroll $t
 echo "stored: $sb"
 show $t 2
@@ -281,7 +285,7 @@ term close $t
 
 echo "--- shrinking keeps the cursor's line, growing brings lines back"
 t := term open -r 6 -c 20 /bin/sh -c 'printf "1\n2\n3\n4\n5\nhere"; sleep 5'
-i=0; while [ $i -lt 4 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 term size $t 3 20
 sb := term scroll $t
 echo "shrunk, stored: $sb"
@@ -294,19 +298,19 @@ term close $t
 
 echo "--- the mouse reaches a program that asks for it"
 t := term open -r 4 -c 70 /bin/sh -c 'stty raw -echo; printf "ready\r\n"; head -c 1 > /dev/null; printf "\033[?1002h\033[?1006h"; head -c 38 | cat -v'
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 m := term mouse $t
 echo "before it asks: $m"
 term mouse $t press left 0 0 && echo "sent anyway" || echo "not sent"
 term write $t g
-i=0; while [ $i -lt 4 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 m := term mouse $t
 echo "after it asks: $m"
 term mouse $t press left 2 4
 term mouse $t drag left 3 5
 term mouse $t release left 3 5
 term mouse $t wheelup 0 0
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 show $t 2
 term close $t
 
@@ -317,11 +321,11 @@ echo "--- in pixels for a program that turned on 1016"
 # terminal said a cell is -- 8 by 16 here, as nothing has said. A hover is a
 # motion with no button, 35, where it used to go out as a left drag, 32.
 t := term open -r 4 -c 70 /bin/sh -c 'stty raw -echo; printf "\033[?1016\$p"; head -c 11 | cat -v; printf "\r\n\033[?1003h\033[?1016h"; head -c 34 | cat -v'
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 term mouse $t press left 2 4 37 41
 term mouse $t release left 2 4
 term mouse $t drag none 1 1
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 show $t 2
 term close $t
 
@@ -329,29 +333,29 @@ echo "--- a mouse's extra buttons reach a program as xterm numbers them"
 # Back and forward are 128 and 129 on the wire; a name no program knows is
 # sent as nothing -- it went out as a left press (Gitea #540).
 t := term open -r 4 -c 70 /bin/sh -c 'stty raw -echo; printf "\033[?1000h\033[?1006h"; head -c 22 | cat -v'
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 term mouse $t press bogus 1 2 && echo "sent" || echo "an unknown button sends nothing"
 term mouse $t press button8 1 2
 term mouse $t release button9 1 2
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 show $t 2
 term close $t
 
 echo "--- in the old encoding, and only what was asked for"
 t := term open -r 4 -c 40 /bin/sh -c 'stty raw -echo; printf "\033[?1000h"; head -c 12 | cat -v'
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 term mouse $t drag left 1 1 && echo "drag sent" || echo "no drag in click mode"
 term mouse $t press left 0 0
 term mouse $t release left 0 0
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 show $t 1
 term close $t
 
 echo "--- a paste is bracketed when the program asks"
 t := term open -r 4 -c 40 /bin/sh -c 'stty raw -echo; printf "\033[?2004h"; head -c 14 | cat -v'
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 term key $t "paste hi"
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+pump $t
 show $t 1
 term close $t
 

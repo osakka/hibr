@@ -8514,9 +8514,9 @@ def heldrun(feed, env):
     return shots
 
 
-# Seconds till the saver, and enough to see it: on a slow box two were over before
-# the first key came, and it was the saver that took it.
-SVS = 2 * slow.by(3)
+# Seconds till the saver, and enough to see it: two were over before the first key
+# came on a slow box, and on a busy machine too, and it was the saver that took it.
+SVS = 6
 SVW = SVS + 1.5 * slow.by(2)
 s = heldrun([b"h", SVW, b"f", SVW], {"DT_SAVERSECS": str(SVS)})
 check("a window keeping the screen awake keeps the saver away past its idle time",
