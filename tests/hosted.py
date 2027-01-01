@@ -19,12 +19,13 @@ draw. The desktop never defines any of their functions.
 import os, re, sys, time, statistics
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, load, tree, scratch, expect
 
 MOD = tree("build/mods/console.so")
 # The sanitizer build runs several times slower, so a wait for a process to
 # end widens with it, as the other suites' do.
-SLOW = 4 if "ASAN_OPTIONS" in os.environ else 1
+SLOW = slow.by(4)
 RTENDSECS = 5
 WM = tree("programs/desktop/desktop.hibr")
 CLOCK = tree("programs/desktop/apps/Accessories/clock.hibr")

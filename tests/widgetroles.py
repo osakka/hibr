@@ -20,6 +20,7 @@ import json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, load, tree, scratch, press, release
 
 if len(sys.argv) > 1:
@@ -73,7 +74,7 @@ def run(env=None, pre="", act=None, cols=COLS, at="2 2"):
     e.update(env or {})
     t = Term(path, env=e, rows=ROWS, cols=cols, settle=0.5)
     if not t.idle:
-        t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
+        t.idle = t.until_idle(8 * slow.by(4))
     if act:
         act(t)
     t.quit(b"qy", 1.2)

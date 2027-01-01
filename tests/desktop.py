@@ -12,6 +12,7 @@ import json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import (Term, check, report, press, release, drag, wheel, load,
                     tree, expect, scratch)
 
@@ -146,7 +147,7 @@ def run(session, feed=(), wait=1.2, env=None, pre="", cell=(0, 0), caps=None,
     # 0.9 s Term waits, and keys sent before its first frame are lost: the
     # check then reads a blank screen (twice, in two full runs). Wait for it.
     if not t.idle:
-        t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
+        t.idle = t.until_idle(8 * slow.by(4))
     t.keys(feed)
     if until is not None:
         t.until(until, 60)
@@ -168,7 +169,7 @@ def runlive(session, feed=(), env=None, pre="", caps=None):
     t = Term(path, env=dict({"DT_TICK": "60"}, **(env or {})), rows=ROWS,
              cols=COLS, settle=0.5, caps=caps)
     if not t.idle:
-        t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
+        t.idle = t.until_idle(8 * slow.by(4))
     t.keys(feed)
     sc = t.screen()
     t.quit(b"\x1b\x1bqy", 1.2)
@@ -4888,7 +4889,7 @@ open(abp, "w").write(
 abt = Term(abp, env={"DT_TICK": "60", "DT_BARTIME": "hibr",
                      "AB_SLOWMS": "600000"}, rows=ROWS, cols=COLS, settle=0.6)
 if not abt.idle:
-    abt.idle = abt.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
+    abt.idle = abt.until_idle(8 * slow.by(4))
 abt.keys([0.3])
 left0 = int(open(abmark).read().split()[0])
 open(abdo, "w").write("S\n")
@@ -5853,7 +5854,7 @@ subprocess.run([screen.HIBR, "-c", HOLDC + "hold new -d vt %s %s --session vt"
 # once; what is waited for is the bar and the icons on the primary, within
 # the 6.5 s the fixed pauses here gave it -- four times that under the
 # sanitizer build, whose held desktop drew past them.
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 vt = Term("-c", HOLDC + "hold attach -n lower vt 10 0", env=HENV, settle=0.1)
 vsc = vt.until(lambda s: s.find("File") is not None and s.find("Home") is not None
                and s.find("Trash") is not None, tries=int(65 * SLOW))
@@ -6362,7 +6363,7 @@ def jenv(prog):
 
 
 t1 = Term(SESSION, env=jenv("dpa"), cols=80, settle=2.0)
-sc = t1.until("Home", tries=int(40 * (4 if os.environ.get("ASAN_OPTIONS") else 1)))
+sc = t1.until("Home", tries=int(40 * slow.by(4)))
 check("a plain desktop starts, ready to be joined",
       sc.find("Home") is not None, sc)
 
@@ -6414,7 +6415,7 @@ for _ in range(20):
 # A window's own titlebar context menu gets a "Move to" submenu (Slice C):
 # open Files from the desktop's own Home icon, right-click its titlebar,
 # and hand it to the joined display by name.
-sc = t1.until("Home", tries=int(40 * (4 if os.environ.get("ASAN_OPTIONS") else 1)))
+sc = t1.until("Home", tries=int(40 * slow.by(4)))
 hp = sc.find("Home")
 if hp is not None:
     t1.send(press(hp[0], hp[1]))
@@ -7270,10 +7271,10 @@ def barrun(env, want, after=(), pre="", session="", then=None):
              settle=0.5)
     # Bounded well past what a loaded gate takes: it is waited for, and
     # a pass ends the wait at once.
-    sc = t.until(want, 150 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
+    sc = t.until(want, 150 * slow.by(4))
     if after:
         t.keys(after)
-        sc = t.until(then, 100 * (4 if os.environ.get("ASAN_OPTIONS") else 1)) \
+        sc = t.until(then, 100 * slow.by(4)) \
             if then else t.screen()
         sc = sc or t.screen()
     t.quit(b"qy", 1.0)
@@ -8293,7 +8294,7 @@ unstandby()
 
 # --- the screen saver --------------------------------------------------------
 
-SANSLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SANSLOW = slow.by(4)
 #
 # After the idle time a saver takes the screen; a key ends it and goes
 # nowhere else -- here q, the suite's quit key, which must not quit. The
@@ -8478,7 +8479,7 @@ def heldrun(feed, env):
     # Up before the first key, as run waits: under a gate's load the h was
     # sent to a desktop not yet reading, lost, and the saver rightly came.
     if not t.idle:
-        t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
+        t.idle = t.until_idle(8 * slow.by(4))
     shots = []
     for f in feed:
         if isinstance(f, float):

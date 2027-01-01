@@ -37,6 +37,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, load
 
 if len(sys.argv) > 1:
@@ -46,7 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FRAMESRV = os.path.join(HERE, "frameserve.py")
 DATA = os.path.join(D, "data")
 GLD = os.path.join(DATA, "hibr", "glyphs")
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 KEY = b"frameserve-glyph-key"
 
 

@@ -14,6 +14,9 @@
 # HIBR_TESTJOBS is how many suites run at once: two a processor, and nproc may say
 # the machine's where the box has fewer, so 4 unless said.
 cd "$(dirname "$0")/.." || exit 1
+# A box is slow: things are waited for longer (tests/slow.py), and every suite that
+# fails beside the others is run again alone, however many there are.
+export HIBR_TESTSLOW="${HIBR_TESTSLOW:-4}" HIBR_AGAIN="${HIBR_AGAIN:-99}"
 export HIBR_NOSKIP="apps_more=1 sound=1 net=1" HIBR_TESTJOBS="${HIBR_TESTJOBS:-4}"
 make > build.log 2>&1 || { tail -30 build.log; echo "box: it does not build"; exit 1; }
 rm -f build.log

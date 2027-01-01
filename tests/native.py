@@ -16,12 +16,13 @@ import base64, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, load, tree, press, release, drag
 from screen import drag as mousedrag
 
 D = tempfile.mkdtemp(prefix="hibr-native-")
 HERE = os.path.dirname(os.path.abspath(__file__))
-SLOW = 4 if "ASAN_OPTIONS" in os.environ else 1
+SLOW = slow.by(4)
 
 
 def lines(lg):

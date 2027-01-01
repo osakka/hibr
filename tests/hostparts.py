@@ -25,9 +25,10 @@ them, a checkbox's state, a stepped value, the count an action leaves.
 import os, shutil, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, load, tree, scratch, expect
 
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 MOD = tree("build/mods/console.so")
 WM = tree("programs/desktop/desktop.hibr")
 PANEL = tree("programs/desktop/system/panel.hibr")

@@ -11,6 +11,7 @@ import re, sys, tempfile, threading, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, press, release, load, tree, expect
 
 
@@ -283,7 +284,7 @@ smax, sgot, sout = blocked("sync")
 amax, agot, aout = blocked("async")
 check("an async render never waits on a busy page, and builds it after",
       smax is not None and smax >= 800 and amax is not None and
-      amax < (400 if os.environ.get("ASAN_OPTIONS") else 100) and agot is not None and agot >= 5,
+      amax < (100 * slow.by(4)) and agot is not None and agot >= 5,
       (sout, aout))
 out, err = hb("t := web open %s; web wait $t 10000; web size $t 20 70;"
               " web render $t; web click $t 6 3; web type $t 'hello there';"

@@ -29,6 +29,7 @@ the desktop registers it (dt_app) and never sources it.
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, load, tree, scratch, expect
 
 MOD = tree("build/mods/console.so")
@@ -44,7 +45,7 @@ SAID = scratch("hostfield-said")
 # at least, since a spin is named only when one look to the next held the
 # mark on the processor.
 HOLD = int(os.environ["DT_HOLDMS"])
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 STALL = max(100, HOLD * 4 // 30)
 GUARD = 4 * SLOW
 RES = max(2, -(-2 * HOLD // 1000))

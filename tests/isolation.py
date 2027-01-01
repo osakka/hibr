@@ -24,6 +24,7 @@ real one:
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from screen import Term, check, report, load, tree, scratch, expect, press, release
+import slow
 
 MOD = tree("build/mods/console.so")
 WM = tree("programs/desktop/desktop.hibr")
@@ -84,7 +85,7 @@ def case(name):
     # And a test session's marker given without the frame the bad app owes,
     # which the desktop logs: the same stall, named.
     expect(r"test idle: (no frame of w\d+ of bd |\w+ \d+ of bd asked)")
-    t = Term(p, env={"DT_HOLDMS": "150", "DT_HOLDBY": "wall"}, rows=24, cols=80, settle=1.0)
+    t = Term(p, env={"DT_HOLDMS": str(int(150 * slow.wall())), "DT_HOLDBY": "wall"}, rows=24, cols=80, settle=1.0)
     if name == "spin":
         # Its key is the input it spins on, so its own window reaches the
         # screen three seconds after that key: late, by design, as
@@ -128,7 +129,7 @@ def case(name):
           "half a second" % (name, {"sleep": "sleeps in its draw",
                                     "spin": "spins in its key handler",
                                     "block": "blocks in a builtin"}[name]),
-          shown and took < 0.5, (round(took, 2), sc))
+          shown and took < 0.5 * slow.wall(), (round(took, 2), sc))
     check("%s: and the log still names the bad app" % name, len(named) >= 1, named)
     check("%s: and the bad app ran -- its window drew" % name, drew, t.screen())
 

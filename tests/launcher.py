@@ -11,6 +11,7 @@ import json, os, shutil, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, press, release, load, tree, scratch
 
 if len(sys.argv) > 1:
@@ -19,7 +20,7 @@ WM = tree("programs/desktop/desktop.hibr")
 SYSD, CPD = tree("programs/desktop/system"), tree("programs/desktop/control-panel")
 APPS = tree("programs/desktop/apps/Accessories")
 ROWS, COLS = 34, 100
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 SSP = b"\x1b[57444;9u\x1b[27;9u\x1b[27;9:3u\x1b[57444;1:3u"
 ESC, CR, DOWN = b"\x1b", b"\r", b"\x1b[B"
 

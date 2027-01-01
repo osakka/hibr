@@ -12,11 +12,12 @@ import json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, load, tree
 
 if len(sys.argv) > 1:
     sx.HIBR = os.path.abspath(sys.argv[1])
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 CMD = tree("programs/contacts.hibr")
 D = tempfile.mkdtemp(prefix="hibr-contactscmd-")
 ROOT = os.path.join(D, "dav")

@@ -19,6 +19,7 @@ import base64, os, re, shutil, subprocess, sys, tempfile, time, urllib.request, 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, load, tree, press, release
 
 try:
@@ -47,7 +48,7 @@ if "loaded" not in _ld.stdout or "executable stack" in _ld.stderr:
     print("0 passed, 0 failed")
     sys.exit(0)
 BWSERVE = os.path.join(HV, "tests", "bwserve.py")
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 D = tempfile.mkdtemp(prefix="hibr-vault-")
 
 

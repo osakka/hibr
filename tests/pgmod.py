@@ -9,13 +9,14 @@ import glob, os, shutil, signal, socket, subprocess, sys, tempfile, threading, t
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import check, report, tree
 
 if len(sys.argv) > 1:
     sx.HIBR = os.path.abspath(sys.argv[1])
 
 MODS = os.environ.get("HIBR_TESTMODS") or tree("build/mods")
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 D = tempfile.mkdtemp(prefix="hibr-pg-")
 BINS = sorted(glob.glob("/usr/lib/postgresql/*/bin"), key=lambda p: int(p.split("/")[4].split(".")[0]))
 BIN = os.environ.get("PG_BINDIR") or (BINS[-1] if BINS else os.path.dirname(shutil.which("initdb") or ""))

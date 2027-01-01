@@ -13,6 +13,7 @@ import os, re, signal, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, Screen, check, report, tree, expect
 
 if len(sys.argv) > 1:
@@ -1210,7 +1211,7 @@ def fkkey(t):
     read nothing. Then both are waited for, not the clock -- each for
     as long as the sanitizer build may take, since nothing here is spent
     unless something has gone wrong."""
-    slow = 4 if os.environ.get("ASAN_OPTIONS") else 1
+    slow = slow.by(4)
     deadline = time.time() + 10 * slow
     while time.time() < deadline and not os.path.exists(FK + ".go"):
         t.collect(0.05)

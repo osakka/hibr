@@ -14,12 +14,13 @@ import atexit, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import check, report, tree
 
 if len(sys.argv) > 1:
     sx.HIBR = os.path.abspath(sys.argv[1])
 
-SLOW = 4.0 if os.environ.get("ASAN_OPTIONS") else 1.0
+SLOW = slow.by(4.0)
 D = tempfile.mkdtemp(prefix="hibr-tray-")
 BUS = os.path.join(D, "bus")
 ITEM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "trayitem.py")

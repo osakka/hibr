@@ -11,6 +11,7 @@ name; and the words cross whole, blanks, percents and empty ones included.
 import os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, load, tree, scratch, expect
 
 # A note sent the way the contract says dt_notep crosses -- told, or asked
@@ -648,7 +649,7 @@ f1 = t.frames()
 print("ask round trip, a hundred in a row: %s us each, %s frames" % (af[0], f1 - f0 if f0 is not None and f1 is not None else "?"))
 # A round trip is the clock's, so the bound scales under the sanitizers as
 # the pass above does: three sanitizer copies side by side read 15.3 ms (#651).
-ASKUS = 15000 * (4 if os.environ.get("ASAN_OPTIONS") else 1)
+ASKUS = 15000 * slow.by(4)
 check("a hundred asks in a row take under 15 ms each, never a held frame's wait",
       af[0].isdigit() and int(af[0]) < ASKUS,
       (af, "frames drawn %s" % (f1 - f0 if f0 is not None and f1 is not None else "?"),

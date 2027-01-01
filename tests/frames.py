@@ -11,11 +11,12 @@ import re, json, os, shutil, socket, struct, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, load
 
 D = tempfile.mkdtemp(prefix="hibr-frames-")
 FRAMESRV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frameserve.py")
-SLOW = 4 if "ASAN_OPTIONS" in os.environ else 1
+SLOW = slow.by(4)
 
 
 def blit(tag, mode="v3", *more):

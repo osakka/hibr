@@ -13,6 +13,7 @@ import json, os, re, shutil, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, press, release, drag, wheel, load, tree, expect
 
 if len(sys.argv) > 1:
@@ -1036,7 +1037,7 @@ DROPSAW = {}
 def dropwalk(t):
     """Drive every row of DROPS in the session, into DROPSAW: what the row
     read after a choice, and after the way back."""
-    slow = 4 if os.environ.get("ASAN_OPTIONS") else 1
+    slow = slow.by(4)
 
     def shown(text, like=None, unlike=None, secs=3):
         """The row's value, once it is like, or anything but unlike."""

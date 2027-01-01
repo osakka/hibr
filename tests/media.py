@@ -11,6 +11,7 @@ import math, os, shutil, struct, subprocess, sys, tempfile, wave
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, tree
 
 if len(sys.argv) > 1:
@@ -19,7 +20,7 @@ if len(sys.argv) > 1:
 D = tempfile.mkdtemp(prefix="hibr-media-")
 # Under the sanitizers decoding is several times slower: timing windows
 # widen by this much, and nothing else changes.
-SLOW = 4.0 if os.environ.get("ASAN_OPTIONS") else 1.0
+SLOW = slow.by(4.0)
 
 
 def ff(*args):

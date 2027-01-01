@@ -15,6 +15,7 @@ import math, os, re, shutil, struct, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, tree, load, press, release, drag, wheel
 
 if len(sys.argv) > 1:
@@ -41,7 +42,7 @@ D = tempfile.mkdtemp(prefix="hibr-snd-")
 SENV = dict(os.environ, XDG_RUNTIME_DIR=RT, LC_ALL="C")
 SENV.pop("PULSE_SERVER", None)
 procs = []
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 SLOWMIX = 5
 
 

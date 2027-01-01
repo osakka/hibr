@@ -35,10 +35,11 @@ functions.
 import os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, load, tree, scratch, expect
 
 # Every wait is longer under the sanitizers, whose build is several times slower.
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 
 MOD = tree("build/mods/console.so")
 WM = tree("programs/desktop/desktop.hibr")

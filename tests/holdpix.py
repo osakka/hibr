@@ -37,6 +37,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, load
 
 if len(sys.argv) > 1:
@@ -49,7 +50,7 @@ CELL = (8, 16)
 # held program has to stay alive several times longer, or it closes its own
 # console while the checks are still watching and the screen model is reset
 # by the repaint that follows.
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 
 
 def png(name, w, h, f):

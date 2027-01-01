@@ -12,6 +12,7 @@ waited for by the clock, so a loaded gate neither trips nor hides it.
 import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, load, tree, scratch, expect
 
 MOD = tree("build/mods/console.so")
@@ -219,7 +220,7 @@ p2 = scratch("inputlat-echo.hibr")
 EAPP = scratch("inputlat-echo-app.hibr")
 open(EAPP, "w").write(ECSRC)
 open(p2, "w").write(ECHO % (load(MOD), WM, EAPP))
-t = Term(p2, rows=24, cols=90, settle=0.6, env={"DT_HOLDBY": "wall", "DT_HOLDMS": "150"})
+t = Term(p2, rows=24, cols=90, settle=0.6, env={"DT_HOLDBY": "wall", "DT_HOLDMS": str(int(150 * slow.wall()))})
 t.until("echo app", tries=60, step=0.1)
 t.send(b"e", settle=0.3, collect=0.3)
 sc = t.until("echoed", tries=40, step=0.1)

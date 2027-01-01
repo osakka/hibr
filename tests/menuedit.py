@@ -14,10 +14,11 @@ import json, os, shutil, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, load, tree
 
 D = tempfile.mkdtemp(prefix="hibr-menuedit-")
-SLOW = 4 if "ASAN_OPTIONS" in os.environ else 1
+SLOW = slow.by(4)
 SYS = os.path.join(D, "sys")
 DATA = os.path.join(D, "data")
 OUT = os.path.join(D, "out")

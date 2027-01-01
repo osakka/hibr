@@ -11,12 +11,13 @@ import base64, os, re, sys, subprocess, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, load, tree, press, release
 import mailserve as ms
 
 if len(sys.argv) > 1:
     sx.HIBR = os.path.abspath(sys.argv[1])
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 D = tempfile.mkdtemp(prefix="hibr-mailapp-")
 if os.environ.get("V"):
     print("in", D)

@@ -13,6 +13,7 @@ import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, press, release, drag, load, tree, scratch
 
 if len(sys.argv) > 1:
@@ -41,7 +42,7 @@ def run(feed, pre):
                           % (load(MOD), WM, pre, ONE))
     t = Term(path, rows=ROWS, cols=COLS, settle=0.5)
     if not t.idle:
-        t.idle = t.until_idle(8 * (4 if os.environ.get("ASAN_OPTIONS") else 1))
+        t.idle = t.until_idle(8 * slow.by(4))
     t.keys(feed)
     t.quit(b"qy", 1.2)
     os.unlink(path)

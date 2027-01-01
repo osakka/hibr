@@ -22,10 +22,11 @@ import json, os, shutil, signal, subprocess, sys, tempfile, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, load, tree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SLOW = 4 if "ASAN_OPTIONS" in os.environ else 1
+SLOW = slow.by(4)
 D = tempfile.mkdtemp(prefix="hibr-awake-")
 IDLE = 2
 

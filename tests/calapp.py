@@ -15,12 +15,13 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen as sx
+import slow
 from screen import Term, check, report, load, tree, press, release
 import mailserve as ms
 
 if len(sys.argv) > 1:
     sx.HIBR = os.path.abspath(sys.argv[1])
-SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+SLOW = slow.by(4)
 TZ = "Europe/London"
 Z = ZoneInfo(TZ)
 D = tempfile.mkdtemp(prefix="hibr-calendar-")

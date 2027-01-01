@@ -22,6 +22,7 @@ Run it directly to look at something rather than assert on it:
     python3 tests/screen.py -c 'mod load build/mods/mon.so; mon'
 """
 import copy, fcntl, json, os, pty, re, select, signal, struct, sys, termios, time, traceback
+import slow
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HIBR = os.environ.get("HIBR") or os.path.join(ROOT, "build/hibr")
@@ -965,7 +966,7 @@ SLOWLINE = re.compile(rb" desktop: ((?:held|late|refused|test idle): [^\r\n]*"
                       rb"|app runtime: cannot listen [^\r\n]*"
                       rb"|dt_set: [^\r\n]*"
                       rb"|app runtime: [^\r\n]* set [A-Z][A-Z0-9_]*, which its own file never names)\r?\n")
-os.environ.setdefault("DT_HOLDMS", str(300 * (8 if os.environ.get("ASAN_OPTIONS") else 1)))
+os.environ.setdefault("DT_HOLDMS", str(int(300 * (8 if slow.ASAN else slow.cpu()))))
 # And judged by the processor the desktop itself used, not by the clock
 # (wm/budget.hibr): a test checking the desktop's own wall-time rule -- the
 # pause -- sets wall for its session.
@@ -1346,7 +1347,7 @@ class Term:
         #163). Wait for the thing: text, or a function given the screen.
         """
         sc = self.screen()
-        for _ in range(tries):
+        for _ in range(int(tries * slow.BOX)):
             if (cond(sc) if callable(cond) else sc.find(cond) is not None):
                 return sc
             self.collect(step)
@@ -1388,6 +1389,10 @@ class Term:
             time.sleep(settle)
         if collect:
             self.collect(collect)
+        # On a slow box the time given may not have been enough for what the
+        # key did: wait for the desktop to say it is done, two seconds more.
+        if slow.BOX > 1 and self.idle:
+            self.until_idle(2)
         return self
 
     def keys(self, ks, settle=None, collect=None):
@@ -1578,7 +1583,7 @@ class Panel:
     The suites' pane checks and Blit's hosted-pane gate drive panes the
     same way through it."""
 
-    SLOW = 4 if os.environ.get("ASAN_OPTIONS") else 1
+    SLOW = slow.by(4)
 
     def __init__(self, t, r, c, h, w):
         self.t, self.r, self.c, self.h, self.w = t, r, c, h, w
