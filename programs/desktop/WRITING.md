@@ -38,17 +38,28 @@ full table of what each callback is handed -- is
 
 ## Writing a session
 
-A session sources the window manager, defines or loads some apps, opens
-windows and runs the loop:
+The smallest app is a file with one line that says what it is and a function that
+draws it. Put in `~/.config/hibr/apps/hello.hibr`, it is on the hibr menu under
+Applications the next time the desktop looks (Restart Desktop, or at its start):
+
+<!-- not run: needs a terminal: it opens the desktop -->
+```sh
+#!/usr/bin/env hibr
+command -v dt_app > /dev/null && dt_app hello "Hello" 8 34
+
+fn hello_draw(int id, int h, int w, int row, int col) {
+	console put -p "w$id" 1 2 "Hello from a window."
+}
+```
+
+A session of your own sources the window manager, loads the app's file, opens its
+window and runs the loop. An app whose file nothing has loaded gets no window:
 
 <!-- not run: needs a terminal: it opens the desktop -->
 ```sh
 #!/usr/bin/env hibr
 . "${0%/*}/desktop.hibr"
-
-fn hello_draw(id, h, w, row, col) {
-	console put -p "w$id" 1 2 "Hello from a window."
-}
+dt_regload ~/.config/hibr/apps/hello.hibr
 
 dt_open || exit 1
 dt_new "Hello" 8 34 5 10 hello

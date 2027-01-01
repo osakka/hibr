@@ -54,6 +54,7 @@ import argparse
 import base64
 import io
 import os
+import re
 import sys
 import time
 import zlib
@@ -98,6 +99,58 @@ def xterm256(n):
         return levels[r], levels[g], levels[b]
     v = 8 + (n - 232) * 10
     return v, v, v
+
+
+# The Linux console's own sixteen, which its driver sets and not xterm's.
+VGA16 = [
+    (0, 0, 0), (170, 0, 0), (0, 170, 0), (170, 85, 0),
+    (0, 0, 170), (170, 0, 170), (0, 170, 170), (170, 170, 170),
+    (85, 85, 85), (255, 85, 85), (85, 255, 85), (255, 255, 85),
+    (85, 85, 255), (255, 85, 255), (85, 255, 255), (255, 255, 255),
+]
+
+
+def sixel(data):
+    """A sixel picture's bytes as the picture they paint: colour registers in
+    RGB percent, repeats, carriage return and new line, six rows to a band.
+    Cells nothing was painted on are left as holes."""
+    pal, cur, x, y, w = {}, 0, 0, 0, 0
+    rows = []
+    for m in re.finditer(r'(["#!])([0-9;]*)([?-~]?)|([$-])|([?-~])', data):
+        kind, arg, after, move, one = m.groups()
+        if move == "$":
+            x = 0
+            continue
+        if move:
+            x, y = 0, y + 6
+            continue
+        n, ch = 1, one
+        if kind:
+            v = [int(k or 0) for k in arg.split(";")]
+            if kind == '"':
+                w = v[2] if len(v) > 3 else 0
+            elif kind == "#":
+                cur = v[0]
+                if len(v) == 5 and v[1] == 2:
+                    pal[cur] = bytes(round(k * 255 / 100) for k in v[2:5]) + b"\xff"
+            else:
+                n = v[0]
+            ch = after
+        if not ch:
+            continue
+        bits = ord(ch) - 63
+        for b in range(6):
+            if bits >> b & 1:
+                while len(rows) <= y + b:
+                    rows.append(bytearray(4 * w))
+                row = rows[y + b]
+                if len(row) < 4 * (x + n):
+                    row.extend(bytes(4 * (x + n) - len(row)))
+                row[4 * x:4 * (x + n)] = pal.get(cur, b"\0\0\0\xff") * n
+        x += n
+    w = max([1] + [len(r) // 4 for r in rows])
+    return Image.frombytes("RGBA", (w, max(1, len(rows))),
+                           b"".join(bytes(r.ljust(4 * w, b"\0")) for r in rows) or b"\0\0\0\0")
 
 
 class Cell:
@@ -169,6 +222,13 @@ class ColourScreen(Screen):
             i += k
         return out
 
+    def feed(self, text):
+        """The bytes of each sixel kept beside what the model keeps of it, where
+        it stood: the model counts them and no more."""
+        self.sixels = getattr(self, "sixels", []) + re.findall(
+            r"\x1bP[\d;]*q([^\x1b\x9c]*)(?:\x1b\\|\x9c)", text)
+        return super().feed(text)
+
     def pictures(self):
         """Each kept transmission as (row, col, image, z, cells): decoded,
         inflated if it was compressed, and with the cell rectangle its own
@@ -199,6 +259,9 @@ class ColourScreen(Screen):
             if not w or not h or len(raw) < w * h * 3:
                 continue
             out.append((r, c, Image.frombytes("RGB", (w, h), raw[:w * h * 3]), z, cells))
+        if self.sixels and not self.kplace and self.images:
+            for (r, c, _), data in zip(self.images, self.sixels[-len(self.images):]):
+                out.append((r, c, sixel(data), 0, None))
         return out
 
 
@@ -290,7 +353,7 @@ def render(cs, path):
             want = (cells[0] * CELL_W, cells[1] * CELL_H)
             if pic.size != want:
                 pic = pic.resize(want, Image.LANCZOS)
-        img.paste(pic, (c * CELL_W, r * CELL_H))
+        img.paste(pic, (c * CELL_W, r * CELL_H), pic if pic.mode == "RGBA" else None)
     draw = ImageDraw.Draw(img)
     for r in range(cs.rows):
         for c in range(cs.cols):
@@ -400,6 +463,12 @@ def main():
                           "a settle timeout and the desktop idles first")
     ap.add_argument("--untilmax", type=float, default=20.0,
                      help="how long --until may wait (default 20s)")
+    ap.add_argument("--then", default="",
+                     help="after the keys, wait for this text on the screen")
+    ap.add_argument("--gfx", default="kitty", choices=("kitty", "sixel"),
+                     help="with --cell, which of the two a terminal speaks")
+    ap.add_argument("--vga", action="store_true",
+                     help="the first sixteen colours are the Linux console's own")
     ap.add_argument("--env", action="append", default=[],
                      help="NAME=VALUE for the session, repeatable -- a data "
                           "folder with apps placed in it, or a catalogue to "
@@ -434,7 +503,9 @@ def main():
         k, _, v = kv.partition("=")
         env[k] = v
     if cw and ch:
-        env["HIBR_GFX"] = "kitty"
+        env["HIBR_GFX"] = args.gfx
+    if args.vga:
+        XTERM16[:] = VGA16
     t = Term(path, env=env, rows=args.rows, cols=args.cols,
               settle=args.wait, cellw=cw, cellh=ch)
     # --until waits for the thing, because --wait cannot.
@@ -464,6 +535,17 @@ def main():
     # still loading lands on nothing, or on the wrong row once it loads.
     for k in args.keys:
         t.send(encode_key(k), settle=0.3)
+    # And what the last of them brings, as --until for what was there before.
+    end = time.time() + args.untilmax
+    def words():
+        """The screen's text, its pictures left out: reading those is slow."""
+        raw = re.sub(rb"\x1bP[\d;]*q[^\x1b]*\x1b\\", b"", t.raw)
+        return Screen(args.rows, args.cols).feed(raw.decode("utf-8", errors="replace")).text()
+    while args.then and time.time() < end:
+        seen = words()
+        if args.then in seen and "(not responding)" not in seen:
+            break
+        t.collect(0.5)
     cs = ColourScreen(args.rows, args.cols)
     cs.feed(t.raw.decode("utf-8", errors="replace"))
     t.quit(b"qy", 1.0)

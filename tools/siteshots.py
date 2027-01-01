@@ -67,7 +67,20 @@ for scheme, when in (("midnight", "night"), ("paper", "day")):
                     "hibr": os.path.join(ROOT, "build", "hibr"),
                     "apps": "%(apps)s", "sys": "%(sys)s", "cp": "%(cp)s", "cs": "%(cs)s"},
             ["--modules", "console,pty,term,img", "--rows", "48", "--cols", "160",
-             "--until", "~ $", "--env", "FB_DEFAULTVIEW=details"] + (["--cell", PX] if kind == "pixels" else []) + keys(TYPED))
+             "--until", "~ $", "--then", "got 'six'", "--env", "FB_DEFAULTVIEW=details"] + (["--cell", PX] if kind == "pixels" else []) + keys(TYPED))
+
+# The same session again on the four kinds of terminal there are: what each says of
+# itself is all that differs. ascii is the set a person picks on the Linux console,
+# whose font has little else; nothing else is set by hand.
+LEVELS = {
+    "console": ["--vga", "--env", "TERM=linux", "--env", "COLORTERM=", "--env", "DT_GLYPHSET=ascii"],
+    "256": ["--env", "TERM=xterm-256color", "--env", "COLORTERM="],
+    "sixel": ["--cell", PX, "--gfx", "sixel"],
+    "kitty": ["--cell", PX],
+}
+for level, flags in LEVELS.items():
+    session, base = SHOTS["hybrid-midnight-cells"]
+    SHOTS["level-" + level] = (session, base + flags)
 
 
 # "The Catalogue with Mail chosen": the real one, served on this machine.
@@ -144,7 +157,7 @@ def held(out, scheme, when):
         until(t, "~ $")
         return t
 
-    def shot(t, n):
+    def shot(t, n, name=""):
         cs = ColourScreen(48, 160)
         raw = t.raw
         # Outside the alternate screen a terminal shows what was drawn outside it,
@@ -160,8 +173,9 @@ def held(out, scheme, when):
             # And a shell feeds lines, which HUI never does and the model leaves out.
             raw = raw.replace(b"\n", b"\x1b[1B")
         cs.feed(raw.decode("utf-8", errors="replace"))
-        screenshot.render(cs, os.path.join(out, "held-%s-%d.png" % (scheme, n)))
-        print("  held-%s-%d" % (scheme, n))
+        name = name or "held-%s-%d" % (scheme, n)
+        screenshot.render(cs, os.path.join(out, name + ".png"))
+        print("  " + name)
 
     run = lambda *a: subprocess.run([os.path.join(d, "bin", "desktop")] + list(a),
                                     env={k: v for k, v in dict(os.environ, **env).items() if v is not None},
@@ -179,6 +193,18 @@ def held(out, scheme, when):
     t.send(b"a := area 6 7; echo \"the answer is $a\"\r", settle=0.5)
     t.collect(1.0)
     shot(t, 1)
+    if scheme == "midnight":
+        # Another terminal on the same session at the same moment, over the same
+        # part of it: 256 colours and no pictures. Both are photographed.
+        two = Term("-c", "need hold; hold attach -m -n second desktop 0 0", rows=48, cols=160, settle=2.0,
+                   env=dict(env, HIBR_GFX=None, TERM="xterm-256color", COLORTERM=None))
+        until(two, "Trash")
+        for x in (two, t):
+            x.collect(2.0)
+        shot(t, 0, "both-pictures")
+        shot(two, 0, "both-256")
+        two.close()
+        t.collect(1.0)
     t.send(b"\x1c", settle=1.0)
     t.collect(1.5)
     t.send(b"json parse w < <(desktop ctl windows)\r", settle=1.0)
