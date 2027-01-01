@@ -515,9 +515,13 @@ try:
                               env=SENV)
         r2 = subprocess.Popen(["parecord", "-d", o + ".monitor", "--file-format=wav", other],
                               env=SENV)
-        time.sleep(0.4)
-        subprocess.run([sx.HIBR, "-c", "mod load %s; p := media open %s; sleep 2; media close $p"
-                        % (tree("build/mods/media.so"), tone)],
+        # Not before both are recording: they write silence till there is a sound.
+        end = time.time() + 5 * slow.by(4)
+        while time.time() < end and not all(os.path.exists(f) and os.path.getsize(f) > 4096
+                                            for f in (rec, other)):
+            time.sleep(0.05)
+        subprocess.run([sx.HIBR, "-c", "mod load %s; p := media open %s; sleep %d; media close $p"
+                        % (tree("build/mods/media.so"), tone, 2 * slow.by(2))],
                        env=dict(SENV, HIBR_MODPATH=tree("build/mods")),
                        capture_output=True, timeout=30)
         time.sleep(0.3)
@@ -532,7 +536,10 @@ try:
             if len(raw) < 4:
                 return -200
             xs = struct.unpack("<%dh" % (len(raw) // 2), raw[:len(raw) // 2 * 2])
-            rms = math.sqrt(sum(x * x for x in xs) / len(xs))
+            # The loudest half second: there is silence before the tone.
+            n = 48000
+            rms = max(math.sqrt(sum(x * x for x in xs[i:i + n]) / len(xs[i:i + n]))
+                      for i in range(0, len(xs), n))
             return 20 * math.log10(rms / 32768) if rms > 0 else -200
         lv[sink] = (level(rec), level(other))
     check("hibr's own sound goes to the output in use, and only to it",

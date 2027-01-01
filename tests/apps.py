@@ -1399,10 +1399,11 @@ cr = pn.row("Currency")
 check("Panel reads a row's value after its label, though the label holds the value's first word",
       cr is not None and cr[2].split()[:1] == ["C"] and
       pn.valcol(cr[0], cr[1], cr[2]) > pn.labelcol(cr[1], cr[0]) + len(cr[1]), pn)
+t.calm(2 * slow.by(4))
 ok = pn.choose("Currency", "Lang33 (Land33)")
 check("and walks a list longer than the screen to the value, which it chooses",
-      ok and pn.wait(lambda: "Lang33" in (pn.val("Currency") or ""), 5) and
-      "LC_MONETARY=xb_XH.UTF-8" in open(locf).read(), pn)
+      ok and pn.wait(lambda: "Lang33" in (pn.val("Currency") or "") and
+                     "LC_MONETARY=xb_XH.UTF-8" in open(locf).read(), 5), pn)
 # A short list is drawn inline, under its row with no box, its ticks in the
 # value's own column and its text two after: read from the list, as the
 # boxed one is, never assumed.

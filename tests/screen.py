@@ -1150,6 +1150,20 @@ class Term:
                                    at[-1].lineno if at else "?"))
             else:
                 self.collect(0.05)
+        # A held desktop says nothing of when it is done: on a slow box its
+        # first screen is waited for until nothing more comes.
+        if slow.BOX > 1 and settle >= 0.5 and not self.idle:
+            self.calm(8)
+
+    def calm(self, most=3.0, quiet=0.4):
+        """Collect until nothing has come for a moment, at most so long."""
+        end = time.time() + most
+        while time.time() < end:
+            n = len(self.out)
+            self.collect(quiet)
+            if len(self.out) == n and n:
+                break
+        return self
 
     def resize(self, rows, cols, cellw=0, cellh=0):
         """Set the pty's size, and with cellw/cellh the pixel size a cell
@@ -1395,6 +1409,8 @@ class Term:
         # or asks again until it has its answer.
         if slow.BOX > 1 and self.idle and settle + collect > 0.2:
             self.until_idle(2)
+        elif slow.BOX > 1 and settle + collect > 0.2:
+            self.calm()
         return self
 
     def keys(self, ks, settle=None, collect=None):

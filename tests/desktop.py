@@ -151,6 +151,8 @@ def run(session, feed=(), wait=1.2, env=None, pre="", cell=(0, 0), caps=None,
     t.keys(feed)
     if until is not None:
         t.until(until, 60)
+    elif slow.BOX > 1:
+        t.calm()
     t.quit(b"qy", wait)
     os.unlink(path)
     sc = t.screen()
@@ -650,6 +652,7 @@ ORUNSETTLED = []
 
 
 def orsettled(t, quiet=0.35, limit=4.0):
+    quiet, limit = quiet * slow.by(2), limit * slow.by(4)
     was, spent = t.frames(), 0.0
     while spent < limit:
         t.collect(quiet)
@@ -5931,7 +5934,7 @@ time.sleep(1.0)
 wup = Term("-c", HOLDC + "hold attach -m -n upper wp 0 0", env=WENV,
            cellw=8, cellh=16, settle=3.0)
 time.sleep(2.5)
-nlo, nup = len(wlo.screen().images), len(wup.screen().images)
+nlo, nup = (len(x.until(lambda s: s.images, tries=10).images) for x in (wlo, wup))
 check("a wallpaper reaches both panes of a stacked union, one picture "
       "per display rather than one across it that neither contains",
       nlo > 0 and nup > 0, ("lower=%d upper=%d" % (nlo, nup),))
@@ -6418,9 +6421,9 @@ for _ in range(20):
 sc = t1.until("Home", tries=int(40 * slow.by(4)))
 hp = sc.find("Home")
 if hp is not None:
-    t1.send(press(hp[0], hp[1]))
-    t1.send(press(hp[0], hp[1]))
-sc = t1.screen()
+    # In one go: two sent apart are two clicks where the harness is patient.
+    t1.send(press(hp[0], hp[1]) + press(hp[0], hp[1]))
+sc = t1.until("┤ Files [~] ├", tries=30)
 tb = sc.find("┤ Files [~] ├")
 check("double-clicking home opens Files, with a titlebar to right-click",
       tb is not None, sc)
@@ -6976,14 +6979,18 @@ check("a supervised held desktop launched as Blit launches it has its control so
 rc, j = bctl("displays")
 check("and session.hibr ctl displays names both displays",
       rc == 0 and sorted(d["name"] for d in j.get("displays", [])) == ["display-1", "display-2"], j)
-sc = b1.screen()
-hp = sc.find("Home")
-if hp:
-    b1.send(press(hp[0], hp[1]))
-    b1.send(press(hp[0], hp[1]))
-b1.collect(1.0)
-rc, j = bctl("windows")
-bw = [w for w in j.get("windows", []) if w["title"].startswith("Files")]
+hp = b1.until("Home").find("Home")
+bw = []
+# Up to three times on a slow box: two presses a desktop takes more than DT_DBLMS
+# between are two clicks, and a person tries again.
+for _ in range(slow.by(3)):
+    if hp and not bw:
+        b1.send(press(hp[0], hp[1]) + press(hp[0], hp[1]))
+    deadline = time.time() + 2 * slow.by(3)
+    while not bw and time.time() < deadline:
+        b1.collect(0.3)
+        rc, j = bctl("windows")
+        bw = [w for w in j.get("windows", []) if w["title"].startswith("Files")]
 check("a window opened there is listed", rc == 0 and len(bw) == 1, j)
 bid = str(bw[0]["id"]) if bw else "0"
 rc, j = bctl("move", bid, "display-2")
@@ -8493,15 +8500,19 @@ def heldrun(feed, env):
     return shots
 
 
-s = heldrun([b"h", 3.5, b"f", 3.5], {"DT_SAVERSECS": "2"})
+# Seconds till the saver, and enough to see it: on a slow box two were over before
+# the first key came, and it was the saver that took it.
+SVS = 2 * slow.by(3)
+SVW = SVS + 1.5 * slow.by(2)
+s = heldrun([b"h", SVW, b"f", SVW], {"DT_SAVERSECS": str(SVS)})
 check("a window keeping the screen awake keeps the saver away past its idle time",
       s[1].find("Held") is not None and "█" not in s[1].text(), s[1])
 check("and once it stops, the saver comes after the idle time as usual",
       s[3].find("Held") is None and "█" in s[3].text(), s[3])
-s = heldrun([b"h", b"c", 3.5], {"DT_SAVERSECS": "2"})
+s = heldrun([b"h", b"c", SVW], {"DT_SAVERSECS": str(SVS)})
 check("a window that closes while keeping it awake lets the saver come anyway",
       "█" in s[2].text(), s[2])
-s = heldrun([b"h", 4.5, b"x"], dict(LOCKENV, DT_SAVERSECS="2", DT_LOCKSECS="1"))
+s = heldrun([b"h", SVW + 1, b"x"], dict(LOCKENV, DT_SAVERSECS=str(SVS), DT_LOCKSECS="1"))
 check("and while it keeps it awake, the lock does not come either",
       s[2].find("Enter your password") is None and s[2].find("Held")
       is not None, s[2])
