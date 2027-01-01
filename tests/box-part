@@ -1,0 +1,11 @@
+#!/bin/sh
+# tests/box-part -- tests/box-root for a change still being worked on: the suites
+# the changed files can reach and no others, by tests/choose. WORCA_CHANGED names a
+# file with their paths, one a line. Everything runs where that is unset, missing or
+# empty, and where the choosing fails; and everything runs, by tests/box-root, before
+# a change goes onto main.
+cd "$(dirname "$0")/.." || exit 1
+mkdir -p build || exit 1
+rm -f build/changed
+[ -n "${WORCA_CHANGED-}" ] && [ -s "$WORCA_CHANGED" ] && cat "$WORCA_CHANGED" > build/changed
+exec sh tests/box-root

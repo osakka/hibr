@@ -21,7 +21,23 @@ export HIBR_NOSKIP="apps_more=1 sound=1 net=1" HIBR_TESTJOBS="${HIBR_TESTJOBS:-4
 make > build.log 2>&1 || { tail -30 build.log; echo "box: it does not build"; exit 1; }
 rm -f build.log
 st=0
-python3 tests/all.py || st=1
+# build/changed is tests/box-part's: the paths a change is made of. What tests/choose
+# finds for them runs; nothing found, a file the change took away, or a failure, is everything.
+part=
+if [ -s build/changed ]; then
+	gone=$(while IFS= read -r f; do [ -z "$f" ] || [ -e "$f" ] || echo "$f"; done < build/changed)
+	if [ -n "$gone" ]; then
+		echo "box: everything, since the change takes files away: $(echo $gone | cut -c1-200)"
+	elif l=$(tr '\n' '\0' < build/changed | xargs -0 build/hibr tests/choose) && [ -n "$l" ]; then
+		echo "$l" | grep -q '\.t$' && part=run.sh
+		part="$part $(echo "$l" | grep -v '\.t$' | sed 's|^tests/||; s|\.py$||' | tr '\n' ' ')"
+		echo "box: a part, $(echo $part | wc -w) suites: $part"
+	else
+		echo "box: everything, since tests/choose found no suites for the change"
+	fi
+fi
+rm -f build/changed
+python3 tests/all.py $part || st=1
 python3 tests/asan.py --change || st=1
 [ "$st" = 0 ] && echo "box: passed" || echo "box: FAILED"
 exit "$st"
