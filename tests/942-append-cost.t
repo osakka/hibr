@@ -2,7 +2,9 @@
 # pieces take about four times as long, where each walked the whole list or
 # copied the whole text twice and took sixteen to forty times (Gitea #735). A text's
 # length is still counted, which shows in a long one, so it is given more.
-us() { local t=${EPOCHREALTIME/./}; "$@"; U=$((${EPOCHREALTIME/./} - t)); }
+# In processor time where the kernel tells it, so a busy machine changes nothing.
+clock() { T=; read -r T _ 2> /dev/null < /proc/self/schedstat; [ -n "$T" ] && T=$((T / 1000)) || T=${EPOCHREALTIME/./}; }
+us() { local t; clock; t=$T; "$@"; clock; U=$((T - t)); }
 app() { A=(); for ((i = 0; i < $1; i++)); do A+=("line $i"); done; }
 psh() { A=(); for ((i = 0; i < $1; i++)); do arr push A "line $i"; done; }
 txt() { s=; for ((i = 0; i < $1; i++)); do s+="a line of some forty characters number $i"; done; }
