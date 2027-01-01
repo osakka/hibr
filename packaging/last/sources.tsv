@@ -1,4 +1,4 @@
-# Every file of v0.99.639's C, its SHA-256: tools/lastrelease.hibr
+# Every file of v0.99.640's C, its SHA-256: tools/lastrelease.hibr
 Makefile	3aaff06a7c705e64f87d33f9d5691698b4f6f0f3a99a3df425cb23d1d01c3707
 include/hibr.h	b1067958d45222a4948aa6e7d5bbdf6ab45fb9888fb8fd679f2459fe7c657d31
 include/pri.h	9d36a197a504d8492a106cc22b01df63a0a99be920e8e674f0285d43feb77f2c

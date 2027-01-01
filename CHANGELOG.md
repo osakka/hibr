@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.99.641
+
+**Adding to a list or to a text costs the same however long it is** (#735). `a+=(x)` and `arr
+push` walked the whole list to find the next place, and `s+=x` copied the whole text twice.
+A list of 40,000 lines takes 0.09 seconds where it took 37, and a text of 10,000 pieces 0.05
+where it took about 4; bash takes 0.16 and 0.08.
+
 ## 0.99.640
 
 **A game gets the mouse back when you come back to it.** Left for a window of the desktop's or
