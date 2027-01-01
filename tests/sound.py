@@ -505,6 +505,20 @@ try:
                 b"data" + struct.pack("<I", n * 2) +
                 b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / 48000)))
                          for i in range(n)))
+    def level(path):
+        try:
+            raw = open(path, "rb").read()[44:]
+        except OSError:
+            return -200
+        if len(raw) < 4:
+            return -200
+        xs = struct.unpack("<%dh" % (len(raw) // 2), raw[:len(raw) // 2 * 2])
+        # The loudest half second: there is silence before the tone.
+        n = 48000
+        rms = max(math.sqrt(sum(x * x for x in xs[i:i + n]) / len(xs[i:i + n]))
+                  for i in range(0, len(xs), n))
+        return 20 * math.log10(rms / 32768) if rms > 0 else -200
+
     lv = {}
     for sink in ("spk", "hp"):
         pa("set-default-sink", sink)
@@ -524,23 +538,15 @@ try:
                         % (tree("build/mods/media.so"), tone, 2 * slow.by(2))],
                        env=dict(SENV, HIBR_MODPATH=tree("build/mods")),
                        capture_output=True, timeout=30)
+        # A recorder writes what it heard late, later still on a busy machine:
+        # stopped at once, its file held only the tone's first moments.
+        end = time.time() + 10 * slow.by(4)
+        while time.time() < end and level(rec) <= -40:
+            time.sleep(0.1)
         time.sleep(0.3)
         r1.terminate(); r2.terminate()
         r1.wait(5); r2.wait(5)
 
-        def level(path):
-            try:
-                raw = open(path, "rb").read()[44:]
-            except OSError:
-                return -200
-            if len(raw) < 4:
-                return -200
-            xs = struct.unpack("<%dh" % (len(raw) // 2), raw[:len(raw) // 2 * 2])
-            # The loudest half second: there is silence before the tone.
-            n = 48000
-            rms = max(math.sqrt(sum(x * x for x in xs[i:i + n]) / len(xs[i:i + n]))
-                      for i in range(0, len(xs), n))
-            return 20 * math.log10(rms / 32768) if rms > 0 else -200
         lv[sink] = (level(rec), level(other))
     check("hibr's own sound goes to the output in use, and only to it",
           all(a > -40 and b < -60 for a, b in lv.values()), lv)
