@@ -6783,21 +6783,25 @@ sc = t1.screen()
 # much of its name as fits -- a 40-column terminal's may read only its
 # first letters -- so it is found as the label that starts its name
 # without being another's.
-lbl6 = None
-jrow = sc.find_from(joined, canvas0)
-if third and jrow:
-    line = sc.row(jrow[0])
-    for m in re.finditer(r"│([^│┌┐└┘ ]+)", line):
-        txt = m.group(1)
-        if third.startswith(txt) and txt not in (primary, joined):
-            lbl6 = (jrow[0], m.start(1))
+def thirdlabel(s):
+    """Where the third display's rectangle names itself, or None."""
+    jrow = s.find_from(joined, canvas0)
+    if third and jrow:
+        for m in re.finditer(r"│([^│┌┐└┘ ]+)", s.row(jrow[0])):
+            txt = m.group(1)
+            if third.startswith(txt) and txt not in (primary, joined):
+                return jrow[0], m.start(1)
+    return None
+
+
+sc = t1.until(lambda s: thirdlabel(s) is not None)
+lbl6 = thirdlabel(sc)
 if lbl6:
     t1.send(press(lbl6[0], lbl6[1], 2))
-    sc = t1.screen()
-    det = sc.find("Detach")
+    det = t1.until("Detach").find("Detach")
     if det:
         t1.send(press(det[0], det[1]))
-t3.collect(1.0)
+t3.until(lambda s: b"[desktop: switched off" in t3.out)
 r7 = subprocess.run([screen.HIBR, "-c", HOLDC + "hold clients desktop"],
                     env=dict(os.environ, **JENV), capture_output=True,
                     text=True)
