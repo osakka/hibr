@@ -31,6 +31,10 @@ import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
 from screen import Term, check, report, load, tree, scratch, expect
+import slow
+
+# The slow copy outlasts what this suite does meanwhile, on a slow box as well.
+os.environ["HESPIN"] = str(3 * slow.by(4))
 
 MOD = tree("build/mods/console.so")
 WM = tree("programs/desktop/desktop.hibr")
@@ -72,7 +76,7 @@ fn edwin_copy(int id) {
 	paths) DT_CLIPKIND=paths; ret $'/tmp/one\n/tmp/two' ;;
 	secret) DT_CLIPKIND=secret; ret "s3cret-word" ;;
 	slow)
-		e=$((SECONDS + 3))
+		e=$((SECONDS + ${HESPIN:-3}))
 		while [ "$SECONDS" -lt "$e" ]; do :; done
 		ret "late text"
 		;;
@@ -341,7 +345,7 @@ t.send(b"\x1bc", settle=0.2, collect=0.2)
 time.sleep(0.5)
 do(t, "dt_clipset newer copy text")
 check("a copy answered after the clipboard changed leaves the newer one the clipboard",
-      waitfor(t, '[ "${DT_CH[$((DT_CHNEXT - 1))]["text"]-}" = "late text" ]', 8) and
+      waitfor(t, '[ "${DT_CH[$((DT_CHNEXT - 1))]["text"]-}" = "late text" ]', 8 * slow.by(4)) and
       result(t, 'echo "$DT_CLIP"') == "newer",
       (result(t, 'echo "$DT_CLIP"'), log(t)[-500:]))
 check("and is kept in its history, said in the log", "came back after the clipboard changed" in log(t),

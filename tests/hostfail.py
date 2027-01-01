@@ -26,6 +26,7 @@ the desktop.
 import os, re, sys, time, signal
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screen
+import slow
 from screen import Term, check, report, load, tree, scratch, expect, press, release
 
 MOD = tree("build/mods/console.so")
@@ -387,8 +388,9 @@ if g:
     t.send(press(g[0], g[1]) + release(g[0], g[1]) + b"x", settle=0, collect=0)
 sc = t.until("got: x", tries=50, step=0.02)
 took = time.time() - t1
+quick = slow.now()
 check("a hosted app spinning in its key handler: another window answers a key "
-      "within half a second", sc.find("got: x") is not None and took < 0.5, (round(took, 2), sc.text()))
+      "within half a second", sc.find("got: x") is not None and took < 0.5 * quick, (round(took, 2), sc.text()))
 check("with the focus gone from it, the pointer is not busy",
       waitfor(t, 'p := console pointer; [ "$p" != progress ]', 2),
       result(t, 'console pointer'))

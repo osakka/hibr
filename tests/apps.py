@@ -6212,8 +6212,8 @@ check("unsaved text in Write comes back after a restart",
 # Restart Desktop: the desktop execs the hibr installed now in the same
 # process, and every window comes back -- a terminal's program still
 # running with its screen, an app's state from the maps it keeps.
-RESTART = [b"\x1b[21~", 0.3, b"r", 2.5]
-sc = run("term", "14 52 2 4", feed=[1.5] + typed("X=42; seq 1 30; echo was $$")
+RESTART = [b"\x1b[21~", 0.3, b"r", 2.5 * slow.by(3)]
+sc = run("term", "14 52 2 4", feed=[1.5 * slow.by(2)] + typed("X=42; seq 1 30; echo was $$")
          + RESTART + typed("echo X is $X now $$") + [0.6], end=None,
          wait=2.0)
 txt = "\n".join(sc.row(r) for r in range(24))
@@ -6229,7 +6229,7 @@ check("the window is where it was, once -- not opened again beside it",
 IN2 = [press(16, 55), release(16, 55), 0.3]
 IN1 = [press(5, 20), release(5, 20), 0.3]
 sc = run("term", "9 34 2 4", also=[("Terminal", "10 36 12 40", "term")],
-         feed=[1.5] + IN1 + typed("echo one $$") + IN2 + typed("echo two $$")
+         feed=[1.5 * slow.by(2)] + IN1 + typed("echo one $$") + IN2 + typed("echo two $$")
          + RESTART + IN1 + typed("echo ONE $$") + IN2 + typed("echo TWO $$")
          + [0.6], end=None, wait=2.0)
 txt = "\n".join(sc.row(r) for r in range(24))

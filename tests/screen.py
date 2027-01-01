@@ -1391,7 +1391,9 @@ class Term:
             self.collect(collect)
         # On a slow box the time given may not have been enough for what the
         # key did: wait for the desktop to say it is done, two seconds more.
-        if slow.BOX > 1 and self.idle:
+        # Not where next to none was given: what follows is timed from the key,
+        # or asks again until it has its answer.
+        if slow.BOX > 1 and self.idle and settle + collect > 0.2:
             self.until_idle(2)
         return self
 
