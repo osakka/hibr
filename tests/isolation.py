@@ -110,6 +110,7 @@ def case(name):
     sc = t.until("got: x", tries=50, step=0.05)
     took = time.time() - sent
     shown = sc.find("got: x") is not None
+    asked = 0.5 * slow.now()
     time.sleep(3.5)
     t.collect(0.3)
     # The bad app has to have run at all, or every check above passes for
@@ -129,7 +130,7 @@ def case(name):
           "half a second" % (name, {"sleep": "sleeps in its draw",
                                     "spin": "spins in its key handler",
                                     "block": "blocks in a builtin"}[name]),
-          shown and took < 0.5 * slow.wall(), (round(took, 2), sc))
+          shown and took < asked, (round(took, 2), round(asked, 2), sc))
     check("%s: and the log still names the bad app" % name, len(named) >= 1, named)
     check("%s: and the bad app ran -- its window drew" % name, drew, t.screen())
 

@@ -1020,7 +1020,7 @@ class Term:
         self.exited = False
         self.idle = False
         self.sent = 0
-        self.mark = 0
+        self.idleat = 0
         self.pid, self.fd = pty.fork()
         # A desktop sends its own stderr to desktop.log in its state folder
         # while it runs, so an error there never reaches the terminal:
@@ -1321,11 +1321,11 @@ class Term:
         """Whether the desktop has said it is idle with everything sent so
         far read -- the frame after the last key is on screen."""
         m = None
-        for m in IDLE.finditer(self.out, self.mark):
+        for m in IDLE.finditer(self.out, self.idleat):
             pass
         if m is None:
             return False
-        self.mark = m.start()
+        self.idleat = m.start()
         return int(m.group(1)) >= self.sent
 
     def frames(self):

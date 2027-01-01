@@ -1037,11 +1037,11 @@ DROPSAW = {}
 def dropwalk(t):
     """Drive every row of DROPS in the session, into DROPSAW: what the row
     read after a choice, and after the way back."""
-    slow = slow.by(4)
+    slw = slow.by(4)
 
     def shown(text, like=None, unlike=None, secs=3):
         """The row's value, once it is like, or anything but unlike."""
-        end = time.time() + secs * slow
+        end = time.time() + secs * slw
         while True:
             row = brow(t.screen(), text).split("\u2502")[0].rstrip(" \u2588\u25be")
             now = row.strip()[len(text):].strip()

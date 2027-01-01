@@ -317,8 +317,11 @@ try:
     stop, sent, inwin = threading.Event(), [], []
 
     def writer():
-        i = 0
-        while not stop.is_set():
+        # Till the sync has let go of what it took, and a few more: one every
+        # 10 ms for as long as it then took to send them outran a busy machine.
+        i = late = 0
+        while not stop.is_set() and late < 20:
+            late += os.path.exists(held + ".out")
             u = "q599-%d" % i
             f = os.path.join(QD, u + ".vcf")
             open(f, "w", newline="").write("BEGIN:VCARD\r\nVERSION:3.0\r\nUID:%s\r\nFN:Queued %d\r\n"

@@ -1211,12 +1211,12 @@ def fkkey(t):
     read nothing. Then both are waited for, not the clock -- each for
     as long as the sanitizer build may take, since nothing here is spent
     unless something has gone wrong."""
-    slow = slow.by(4)
-    deadline = time.time() + 10 * slow
+    slw = slow.by(4)
+    deadline = time.time() + 10 * slw
     while time.time() < deadline and not os.path.exists(FK + ".go"):
         t.collect(0.05)
     t.send(b"x", settle=0.1, collect=0.1)
-    deadline = time.time() + 10 * slow
+    deadline = time.time() + 10 * slw
     while time.time() < deadline and not (fkread(".c") and fkread(".p")):
         t.collect(0.05)
 

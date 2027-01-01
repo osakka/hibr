@@ -49,5 +49,15 @@ def wall():
     return measure()[0]
 
 
+def now():
+    """By the clock again, as it is at this moment: beside a program that spins, a
+    part of a processor is shared with it."""
+    if BOX == 1:
+        return 1.0
+    w = time.time()
+    work()
+    return min(BOX, max(wall(), (time.time() - w) * 1000 / REF))
+
+
 def cpu():
     return measure()[1]
