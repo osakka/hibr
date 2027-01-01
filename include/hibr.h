@@ -264,7 +264,7 @@ struct node { node *l, *r, *x; word *w, *aw, *bw; redir *rd; char *s, *tx, *rt; 
    chain's own first entry, so mp_find can use it with no caller knowing.
    A slot holding MP_GONE held an entry that has since been removed. */
 typedef struct mix mix;
-struct mix { size_t cap, n, dead; ent *t[]; };
+struct mix { size_t cap, n, dead; long next; int odd; ent *t[]; };
 #ifndef MP_GONE
 #define MP_GONE ((ent *)-1)
 #endif

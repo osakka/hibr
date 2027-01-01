@@ -2029,6 +2029,11 @@ int ex_asg(sh *s, char *kv, const char *mask, int ex_flag)
 			*q = '=';
 			return rc;
 		}
+		if (!ex_flag && v_append(s, kv, val)) {
+			*plus = '+';
+			*q = '=';
+			return HIBR_OK;
+		}
 		s_init(&cat);
 		asg_cat(s, v_findr(s, &tn), hibr_get(s, kv), q + 1, &cat);
 		val = cat.p ? cat.p : "";

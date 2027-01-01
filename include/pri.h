@@ -120,6 +120,8 @@ void mp_free(ent *m);
 int mp_del(ent **head, unsigned *n, const char *k);
 ent *mp_tail(ent *h);
 mix *mp_ixnew(size_t n);
+long mp_num(const char *k, int *odd);
+int v_append(sh *s, const char *k, const char *add);
 void mp_ixput(mix *x, ent *e);
 void mp_ixbuild(ent *h, size_t n);
 ent *mp_ixfind(mix *x, const char *k);

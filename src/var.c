@@ -387,6 +387,25 @@ int v_assign(sh *s, const char *k, const char *v, int ex, int keep)
 	return v_named(s, k);
 }
 
+/* Append to a plain scalar where it stands: 1 when done, 0 for one an assignment has more to do for (readonly, typed, watched, a reference, an array, a name the shell computes), which goes the usual way. That way copied the whole text twice for every piece, and past 128 kB had its memory from the system afresh each time. */
+int v_append(sh *s, const char *k, const char *add)
+{
+	size_t n, m;
+	var *e;
+
+	if (!strcmp(k, "RANDOM") || !strcmp(k, "SECONDS") || !strncmp(k, "EPOCH", 5) ||
+	    !strncmp(k, "FUNC", 4) || !strncmp(k, "HIBR_", 5) || (s->sopt & O_ALLEXP) || !s->tab)
+		return 0;
+	e = v_find(s, k);
+	if (!e || !e->v || e->ro || e->at || e->ty || e->am || e->map || e->ex)
+		return 0;
+	n = strlen(e->v);
+	m = strlen(add);
+	e->v = xr(e->v, n + m + 1);
+	memcpy(e->v + n, add, m + 1);
+	return v_named(s, k) == HIBR_OK;
+}
+
 /* Remove a variable. */
 void v_del(sh *s, const char *k)
 {
@@ -586,7 +605,32 @@ mix *mp_ixnew(size_t n)
 	x = xm(sizeof *x + cap * sizeof(ent *));
 	memset(x, 0, sizeof *x + cap * sizeof(ent *));
 	x->cap = cap;
+	x->next = -1;
 	return x;
+}
+
+/* The number a key made of digits alone is, or -1 for any other and for one too long to be certain of; *odd is set for one written with a leading zero, since 010 and 10 are two keys and one number. */
+long mp_num(const char *k, int *odd)
+{
+	const char *p = k;
+	long v = 0;
+
+	while (*p == '0' && p[1] >= '0' && p[1] <= '9')
+		p++;
+	if (p != k)
+		*odd = 1;
+	if (!*p)
+		return -1;
+	for (k = p; *p; p++) {
+		if (*p < '0' || *p > '9')
+			return -1;
+		if (p - k >= 18) {
+			*odd = 1;
+			return -1;
+		}
+		v = v * 10 + (*p - '0');
+	}
+	return v;
 }
 
 /* Put an entry in an index that has room for it. */
@@ -704,10 +748,17 @@ ent *mp_add(ent **m, unsigned *n, const char *k)
 	(*n)++;
 	h = *m;
 	if (h->ix) {
+		long nx = h->ix->next, v;
+		int odd = h->ix->odd;
+
 		if ((h->ix->n + h->ix->dead) * 4 >= h->ix->cap * 3)
 			mp_ixbuild(h, *n);
 		else
 			mp_ixput(h->ix, e);
+		/* The next index of an append, kept as v_nextk once found it. */
+		v = mp_num(k, &odd);
+		h->ix->odd = odd;
+		h->ix->next = nx < 0 || (v < 0 && odd) ? -1 : v >= nx ? v + 1 : nx;
 	} else if (*n >= HIBR_MPHASH) {
 		mp_ixbuild(h, *n);
 	}
@@ -729,6 +780,15 @@ int mp_del(ent **head, unsigned *n, const char *k)
 		for (prev = h; prev->nx != e; prev = prev->nx)
 			;
 	mp_ixdel(h, e);
+	if (h->ix && h->ix->next >= 0) {
+		int odd = h->ix->odd;
+		long v = mp_num(k, &odd);
+
+		/* The highest went: the one before it in the list is the
+		   highest now if it is the number below, as in any stack. */
+		if (v == h->ix->next - 1)
+			h->ix->next = prev && !odd && mp_num(prev->k, &odd) == v - 1 ? v : -1;
+	}
 	if (prev)
 		prev->nx = e->nx;
 	else
@@ -995,6 +1055,10 @@ long v_nextk(ent *m)
 	ent *e;
 	const char *k, *best = 0;
 	size_t n, bn = 0;
+	long r;
+
+	if (m && m->ix && m->ix->next >= 0)
+		return m->ix->next;
 
 	for (e = m; e; e = e->nx) {
 		k = e->k;
@@ -1009,7 +1073,16 @@ long v_nextk(ent *m)
 			bn = n;
 		}
 	}
-	return best ? strtol(best, 0, 10) + 1 : 0;
+	r = best ? strtol(best, 0, 10) + 1 : 0;
+	if (m && m->ix) {
+		int odd = 0;
+
+		for (e = m; e; e = e->nx)
+			mp_num(e->k, &odd);
+		m->ix->odd = odd;
+		m->ix->next = bn < 18 ? r : -1;
+	}
+	return r;
 }
 
 /* The index an append to an array takes: one past its highest numeric key, a scalar becoming element 0 first, as a+=(x) does. */
