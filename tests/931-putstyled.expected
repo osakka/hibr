@@ -1,4 +1,5 @@
 0
+== env DT_DISKS 0
 == install DIR/styler.hibr
 installed apps/styler.hibr
 == run styler 20 70
@@ -52,7 +53,7 @@ Hi 🎂 bold it x=1 link old
 60	#63b3ed	#101820	-	│
 61	#0c1c29	#070f17	d	·
 62	#16324a	#0d1b2a	-	·
-63	#63b3ed	#0d1b2a	b	▥
+63	#cbd5e0	#0d1b2a	b	▽
 64	#16324a	#0d1b2a	-	 ······
 == row no letters
 no letters at all

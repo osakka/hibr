@@ -168,10 +168,23 @@ echo "--- a hibr inside, editing its own line"
 cd /
 t := term open -r 8 -c 40 $H
 cd "$OLDPWD"
-i=0; while [ $i -lt 8 ]; do term poll $t 100; i=$((i+1)); done
+# Nothing is typed before its prompt is there, or the terminal echoes it a line
+# further up than the shell draws it.
+shows() {
+  local i=0 j r
+  while [ $i -lt 150 ]; do
+    for j in 0 1 2 3; do
+      r := term row "$1" $j
+      [[ $r == $2 ]] && return 0
+    done
+    term poll "$1" 100
+    i=$((i + 1))
+  done
+}
+shows $t '?*'
 term write $t 'PS1="in> "
 '
-i=0; while [ $i -lt 6 ]; do term poll $t 100; i=$((i+1)); done
+shows $t 'in> *'
 term key $t e; term key $t c; term key $t h; term key $t o
 term key $t space; term key $t 4; term key $t 2; term key $t enter
 # Poll until the inner shell has caught up rather than a fixed number of

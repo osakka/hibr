@@ -1,5 +1,6 @@
 # dt_putstyled: a line as html lines lays it out, drawn on its ground, each run in
-# its pen and in its column, also after a glyph two columns wide.
+# its pen and in its column, also after a glyph two columns wide. The rows reach the
+# desktop's icons, so this machine's disks are left out of them.
 d=${TMPDIR:-/tmp}/hibr-931-$$
 mkdir -p "$d"
 cat > "$d/styler.hibr" <<'E'
@@ -25,6 +26,7 @@ declare -gA STYL
 command -v dt_app > /dev/null && dt_app styler "Styler" 9 60 once
 E
 "$HIBR" tests/show <<E | sed "s,$d,DIR,"
+env DT_DISKS 0
 install $d/styler.hibr
 run styler 20 70
 row Hi

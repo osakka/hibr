@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.99.642
+
 ## 0.99.641
 
 **Adding to a list or to a text costs the same however long it is** (#735). `a+=(x)` and `arr
