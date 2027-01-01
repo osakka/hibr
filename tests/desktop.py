@@ -5854,13 +5854,14 @@ subprocess.run([screen.HIBR, "-c", HOLDC + "hold new -d vt %s %s --session vt"
                env=dict(os.environ, **HENV), capture_output=True)
 # The primary occupies union rows 10 onward: a stacked lower pane. `hold
 # new -d` returns once its session listens, so the attach can follow at
-# once; what is waited for is the bar and the icons on the primary, within
-# the 6.5 s the fixed pauses here gave it -- four times that under the
-# sanitizer build, whose held desktop drew past them.
+# once; what is waited for is the bar and the icons on the primary. This is
+# the first start from a fresh copy, the slowest there is: on a busy machine
+# its screen was blank for 11 to 22 s and then drew, six times of six, so it
+# has 40 s -- four times that under the sanitizer build.
 SLOW = slow.by(4)
 vt = Term("-c", HOLDC + "hold attach -n lower vt 10 0", env=HENV, settle=0.1)
 vsc = vt.until(lambda s: s.find("File") is not None and s.find("Home") is not None
-               and s.find("Trash") is not None, tries=int(65 * SLOW))
+               and s.find("Trash") is not None, tries=int(400 * SLOW))
 check("a primary at a non-zero row puts the bar on the primary, not at "
       "the top of the union where a joined display is",
       vsc.find("File") is not None and vsc.find("File")[0] == 0, vsc)
@@ -8317,6 +8318,8 @@ def saverrun(feed, env):
     for f in feed:
         if isinstance(f, float):
             t.collect(f)
+        elif callable(f):
+            f(t)
         else:
             t.send(f)
             t.collect(0.8)
@@ -8451,7 +8454,14 @@ check("a sign-in at the login screen unlocks the desktop it resumes, with no "
       back.find("Enter your password") is None, (r.stdout, r.stderr, back))
 shutil.rmtree(SID, True)
 
-s, ex = saverrun([3.5, b"x", b"\x15right horse\r"],
+
+def saverlocked(t):
+    """Wait for the saver to be seen, then well past the second it may run."""
+    t.until(lambda s: "\u2588" in s.text(), tries=200)
+    t.collect(3.0 * slow.BOX)
+
+
+s, ex = saverrun([saverlocked, b"x", b"\x15right horse\r"],
                  dict(LOCKENV, DT_SAVERSECS="2", DT_LOCKSECS="1"))
 check("Lock After locks a saver that has run that long: a key asks for the "
       "password rather than ending it",
