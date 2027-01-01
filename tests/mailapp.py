@@ -15,6 +15,10 @@ import slow
 from screen import Term, check, report, load, tree, press, release
 import mailserve as ms
 
+# The messages are of October 2026; Mail writes a day of another year with its year.
+OCT = "Oct " if time.strftime("%Y") == "2026" else "/10/26"
+OCT2 = "Oct 2" if OCT == "Oct " else "2/10/26"
+
 if len(sys.argv) > 1:
     sx.HIBR = os.path.abspath(sys.argv[1])
 SLOW = slow.by(4)
@@ -176,7 +180,7 @@ sc = waitfor(t, "Re: Lunch on Friday?")
 check("r answers the newest message someone else sent, not the account's own reply",
       sc.find("To:      Zoë Ünal <zoe@example.org>") and sc.find("Subject: Re: Lunch on Friday?"), sc)
 check("its text quoted below, blank lines and all",
-      sc.find("On Oct 2, Zoë Ünal wrote:") and sc.find("> Hi Pat,")
+      sc.find("On %s, Zoë Ünal wrote:" % OCT2) and sc.find("> Hi Pat,")
       and sc.row(sc.find("> Hi Pat,")[0] + 1)[sc.find("> Hi Pat,")[1]:].strip("│ ·") == ">"
       and sc.find("> Are you free for lunch")[0] == sc.find("> Hi Pat,")[0] + 2, sc)
 t.keys([b"Lovely.", b"\x1b", b"\r"])
@@ -375,12 +379,12 @@ inbox = sc.find("Inbox")
 row = [sc.row(r) for r in range(30) if "Lunch on Friday?" in sc.row(r)]
 check("mirrored, the sidebar is at the right and a row's date at its left",
       inbox is not None and inbox[1] > 80 and row and
-      row[0].index("Oct") < row[0].index("Lunch") < row[0].index("Zo"), sc)
+      row[0].index(OCT) < row[0].index("Lunch") < row[0].index("Zo"), sc)
 click(t, sc, "Lunch on Friday?")
 sc = waitfor(t, "Back")
 frm = sc.find("<zoe@example.org> Zo")
 check("an open conversation puts its sender at the right, the date at the left",
-      frm is not None and frm[1] > 50 and sc.row(frm[0]).index("Oct") < frm[1], sc)
+      frm is not None and frm[1] > 50 and sc.row(frm[0]).index(OCT) < frm[1], sc)
 click(t, sc, "Back")
 sc = look(t)
 check("and Back is where it is drawn", sc.find("Back") is None and

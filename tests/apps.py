@@ -5996,10 +5996,10 @@ os.remove(SHEET)
 sc = shrun([b"\x1b[21~"] + [b"\x1b[C"] * 5 + [b"t", 0.4] +
            [b"\x1b[B", b"\r"],
            pre='DT_HERE=%s' % tree("programs/desktop"),
-           until=lambda s: "Sheet [Tour]" in s.text() and "2026" in s.text())
+           until=lambda s: "Sheet [Tour]" in s.text() and time.strftime("%Y") in s.text())
 check("Help > Open the Tour opens a sheet of worked examples, worked out",
       "Sheet [Tour]" in sc.text() and "42" in sc.text() and
-      "2026" in sc.text(), sc)
+      time.strftime("%Y") in sc.text(), sc)
 tourcsv = open(tree("programs/desktop/examples") + "/tour.csv").read()
 check("and the example it ships has a cell the sandbox refuses, so the "
       "refusal can be seen rather than only described",

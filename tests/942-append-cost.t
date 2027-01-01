@@ -10,6 +10,8 @@ psh() { A=(); for ((i = 0; i < $1; i++)); do arr push A "line $i"; done; }
 txt() { s=; for ((i = 0; i < $1; i++)); do s+="a line of some forty characters number $i"; done; }
 for f in "app 9" "psh 9" "txt 20"; do
   m=${f#* }; f=${f% *}
+  # The sanitizer's memory moves a text every time it grows.
+  [ -z "$ASAN_OPTIONS" ] || [ "$f" != txt ] || m=80
   n=3000; a=; b=
   for k in 1 2 3; do
     us "$f" "$n"; [ -n "$a" ] && [ "$a" -le "$U" ] || a=$U
