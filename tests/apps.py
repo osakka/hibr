@@ -6240,9 +6240,21 @@ check("unsaved text in Write comes back after a restart",
 RESTART = [b"\x1b[21~", Wait("Restart Desktop"), b"r", Started(2), 1.5 * slow.by(3)]
 
 
+SAID = {}
+
+
 def said(word):
-    """Wait for a shell's answer: the word at the start of a row, a number after."""
-    return Wait(lambda s: any(re.search(r"│%s \d+" % word, s.row(r)) for r in range(s.rows)))
+    """Wait for a shell's answer, the word at the start of a row and a number after,
+    and keep the number: a long prompt scrolls it out of a small window before the
+    end, as the box's own, of a long computer name, did every time."""
+    def seen(s):
+        for r in range(s.rows):
+            m = re.search(r"│%s (\d+)" % word, s.row(r))
+            if m:
+                SAID[word] = m.group(1)
+                return True
+        return False
+    return Wait(seen)
 
 
 sc = run("term", "14 52 2 4", feed=[1.5 * slow.by(2)] + typed("X=42; seq 1 30; echo was $$")
@@ -6265,14 +6277,10 @@ sc = run("term", "9 34 2 4", also=[("Terminal", "10 36 12 40", "term")],
          + IN2 + typed("echo two $$") + [said("two")]
          + RESTART + IN1 + typed("echo ONE $$") + [said("ONE")]
          + IN2 + typed("echo TWO $$") + [said("TWO")], end=None, wait=2.0)
-txt = "\n".join(sc.row(r) for r in range(24))
-pids = dict((k, re.search(r"│%s (\d+)" % k, txt))
-            for k in ("one", "two", "ONE", "TWO"))
 check("two terminals each keep their own shell across a restart",
-      all(pids.values()) and
-      pids["one"].group(1) == pids["ONE"].group(1) and
-      pids["two"].group(1) == pids["TWO"].group(1) and
-      pids["one"].group(1) != pids["two"].group(1), sc)
+      sorted(SAID) == ["ONE", "TWO", "one", "two"] and
+      SAID["one"] == SAID["ONE"] and SAID["two"] == SAID["TWO"] and
+      SAID["one"] != SAID["two"], (SAID, sc))
 RSD = stdir()
 sc = run("stickies", "12 40 3 6", feed=[c.encode() for c in "kept text"]
          + RESTART + [c.encode() for c in " more"], env=stenv(RSD), end=None)

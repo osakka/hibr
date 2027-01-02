@@ -25,7 +25,9 @@ if [ "$rc" != 0 ]; then
 		for f in "$d"/*.exit; do
 			[ -e "$f" ] && [ "$(cat "$f")" != 0 ] || continue
 			echo "== ${f%.exit}"
-			grep -E 'FAIL|rror:' "${f%.exit}.log" | head -n 8 | cut -c1-240
+			# With what stood on the screen below it: the name alone says
+			# what failed, and not why.
+			grep -E -A 26 'FAIL|rror:' "${f%.exit}.log" | head -n 90 | cut -c1-240
 		done
 	done
 fi

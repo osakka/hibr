@@ -29,19 +29,9 @@ if len(sys.argv) > 1:
 MOD = tree("build/mods/console.so")
 WM = tree("programs/desktop/desktop.hibr")
 ROWS, COLS = 24, 80
-# Nor the machine's own disks: every desktop draws an icon for each mounted
-# filesystem it finds in /proc/mounts, and that list is not this suite's to
-# hold still. A container started anywhere on the box bind-mounts its
-# storage folder, which /proc/mounts lists as one more ext4 disk, so a
-# desktop started during it draws an `overlay` icon where the trash was --
-# which is what made the drag oracle, comparing two sessions, differ at
-# every step in gates (Gitea #608, #589, #515): the cells #608 kept are
-# exactly that icon, and the other failures fell in hours the host's
-# container storage was mounting and unmounting. One disk, the root, as
-# this box has, is what every session here sees now; the icon checks give
-# their own.
-os.environ["DT_MOUNTS"] = scratch("mounts.txt")
-open(os.environ["DT_MOUNTS"], "w").write("/dev/sda1 / ext4 rw 0 0\n")
+# Keep the disk icons still across sessions for the drag checks (#608).
+# Use one whole root disk unless an icon check supplies its own mountinfo.
+os.environ["DT_MOUNTS"] = tree("tests/mountinfo")
 
 
 FIXN = [0]
@@ -3445,8 +3435,13 @@ def desk():
         os.makedirs(sub)
     open(os.path.join(src, "moveme.txt"), "w").write("x\n")
     mounts = os.path.join(d, "mounts")
-    open(mounts, "w").write("/dev/sda1 %s ext4 rw 0 0\n"
-                            "/dev/sdb1 %s btrfs rw 0 0\n" % (backup, usb))
+    # Put the bind first so keeping the first mount per device would fail.
+    # Only the whole disk at backup should represent /dev/sda1 (#619).
+    open(mounts, "w").write(
+        "40 1 8:1 /storage %s/overlay rw,relatime - ext4 /dev/sda1 rw\n"
+        "41 1 8:1 / %s rw,relatime shared:2 - ext4 /dev/sda1 rw\n"
+        "42 1 8:17 / %s rw - btrfs /dev/sdb1 rw\n"
+        % (d, backup, usb))
     env = {"HOME": home, "DT_MOUNTS": mounts,
            "XDG_CONFIG_HOME": os.path.join(d, "conf")}
     pre = APPS + "DT_TRASH=%s\n" % os.path.join(d, "trash")
@@ -3458,8 +3453,22 @@ sc, raw = run("", env=env, pre=pre)
 check("home, the disks and the trash are the desktop's icons",
       sc.find("Home") == (3, 71) and sc.find("backup") == (6, 70) and
       sc.find("usb") == (9, 71) and sc.find("Trash") == (12, 70), sc)
+check("a bind mount of a folder of a disk is no disk",
+      sc.find("overlay") is None, sc)
+# A btrfs subvolume mounted whole has its own name as root, the one in its
+# subvol= super-option, and is a disk (Fedora's / is one); a folder inside
+# it has a longer root and is not.
+open(os.path.join(d, "btrfs"), "w").write(
+    "50 1 0:40 /root %s/sysroot rw - btrfs /dev/sdc1 rw,subvolid=257,subvol=/root\n"
+    "51 1 0:40 /root/storage %s/overlay2 rw - btrfs /dev/sdc1 "
+    "rw,subvolid=257,subvol=/root\n" % (d, d))
+sc, raw = run("", env=dict(env, DT_MOUNTS=os.path.join(d, "btrfs")), pre=pre)
+check("a btrfs subvolume mounted whole is a disk",
+      sc.find("sysroot") is not None, sc)
+check("and a folder inside that subvolume is no disk",
+      sc.find("overlay2") is None, sc)
 
-# A Mac has no /proc/mounts; its volumes are directories in /Volumes, the
+# A Mac has no /proc/self/mountinfo; its volumes are directories in /Volumes, the
 # boot disk a link to /. Faked the same way: DT_MOUNTS somewhere unreadable,
 # DT_VOLUMES a directory of our own.
 vols = os.path.join(d, "Volumes")
@@ -11348,6 +11357,6 @@ check("and what it cost: the processor a busy ticker took, and that ticker named
 check("and when it stops asking, nothing more is sent",
       hudoff >= 2 and len(hst) == hudoff, (hudoff, hst))
 
-report(1179)
+report(1182)
 # reads: programs/desktop/apps/Internet/mail.hibr programs/desktop/apps/Accessories/stickies.hibr programs/desktop/themes programs/desktop/lang programs/desktop/colours programs/desktop/control-panel programs/desktop/control-strip programs/desktop/savers programs/desktop/apps/Accessories/camera.hibr tests/locfake
 # reads: programs/desktop/examples tools/tccld tests/imestand.c tests/frameserve.py

@@ -180,22 +180,29 @@ check("drawing needs a display, and close all closes every player",
 
 
 def view(args, feed=(), rows=14, cols=48, cell=None, env=None):
-    t = Term(tree("examples/play.hibr"), *args, rows=rows, cols=cols, settle=1.2,
+    """Play a film and answer the screen after each step: a key, or None for none,
+    and what its last row says once it has been taken. Waited for and never timed:
+    a film plays on while the suite waits, so a key after a fixed pause, or after
+    waiting for the screen to go quiet, met one that had ended on a slow box."""
+    t = Term(tree("examples/play.hibr"), *args, rows=rows, cols=cols, settle=0,
              cellw=cell[0] if cell else 0, cellh=cell[1] if cell else 0,
              env=dict({"HIBR_MEDIA_AUDIO": "none",
                        "HIBR_MODPATH": tree("build/mods")}, **(env or {})))
     shots = []
-    for k in feed:
+    for k, says in feed:
         if k:
-            t.send(k)
-        t.collect(0.7)
+            t.send(k, settle=0)
+        t.until(lambda s: says in s.row(rows - 1), tries=100)
+        # A paused film's picture is whole once its row is; one playing is on its way.
+        if says != "playing":
+            t.collect(0.5)
         shots.append(t.screen())
     t.quit(b"q", 1.0)
     return shots
 
 
 os.chdir(D)
-s = view(["-p", "t.mp4"], [None, b"m", b"m"])
+s = view(["-p", "t.mp4"], [(None, "paused"), (b"m", "ascii"), (b"m", "mono")])
 st = [s[0].style(r, c) for r, c in ((4, 9), (4, 23), (4, 37))]
 check("the picture is drawn as half blocks in the clip's own colours, kept "
       "to its shape", s[0].find("▀") is not None and
@@ -207,7 +214,7 @@ check("ascii draws it as characters by brightness, in colour",
 check("mono draws the same characters without colour",
       any(ch in s[2].text() for ch in "#%@*") and s[2].style(4, 23)["fg"] is None and
       "mono" in s[2].row(13), s[2])
-s = view(["t.mp4"], [None, b" ", b"\x1b[C"])
+s = view(["t.mp4"], [(None, "playing"), (b" ", "paused"), (b"\x1b[C", "0:03 / 0:03")])
 check("space pauses, and right seeks five seconds on -- to the end, still paused",
       "paused" in s[1].row(13) and "paused" in s[2].row(13) and
       s[2].row(13).startswith(" 0:03 / 0:03"), s[2])
@@ -218,7 +225,7 @@ check("space pauses, and right seeks five seconds on -- to the end, still paused
 # and the branch is "no palette chosen and not under the text", which is a
 # film and nothing else. Mode `sixel` is the picture path whichever protocol
 # is in force; the cell size is what makes pictures possible at all.
-s = view(["-m", "sixel", "-p", "t.mp4"], [None], cell=(8, 16),
+s = view(["-m", "sixel", "-p", "t.mp4"], [(None, "paused")], cell=(8, 16),
          env={"HIBR_GFX": "kitty"})
 p = [a for a in s[0].apc if "a=T" in a]
 check("a film's frame goes out as a picture, uncompressed, where a still "

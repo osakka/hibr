@@ -1410,7 +1410,7 @@ fn dt_rtmsg(int c, line) {
 		dt_rvtook "$c" "${a[1]-}" "${a[2]-}" "${a[3]-}" "${a[4]-}" "${a[5]-}"
 		;;
 	shown)
-		[ "${#DT_RVOWES[@]}" = 0 ] || dt_rvshown "$c" "${a[@]:1}"
+		[ "${#DT_RVOWES[@]}${#DT_RVSLATE[@]}" = 00 ] || dt_rvshown "$c" "${a[@]:1}"
 		dt_inshown "$c" "${a[@]:1}"
 		;;
 	menus | context)

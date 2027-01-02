@@ -967,6 +967,9 @@ SLOWLINE = re.compile(rb" desktop: ((?:held|late|refused|test idle): [^\r\n]*"
                       rb"|dt_set: [^\r\n]*"
                       rb"|app runtime: [^\r\n]* set [A-Z][A-Z0-9_]*, which its own file never names)\r?\n")
 os.environ.setdefault("DT_HOLDMS", str(int(300 * (8 if slow.ASAN else slow.cpu()))))
+# How long an input taken may be in being shown before the line above counts it:
+# by the clock, so by how much slower this box is by the clock.
+os.environ.setdefault("DT_RVSHOWNMS", str(int(1000 * (4 if slow.ASAN else slow.wall()))))
 # And judged by the processor the desktop itself used, not by the clock
 # (wm/budget.hibr): a test checking the desktop's own wall-time rule -- the
 # pause -- sets wall for its session.

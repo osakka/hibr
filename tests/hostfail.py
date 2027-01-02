@@ -140,6 +140,7 @@ expect(r"held: input:hanger")
 expect(r"test idle: \w+ \d+ of hanger asked of an app's process has no answer")
 # As is an answer whose drawing waits behind the next hang.
 expect(r"test idle: the key to window \d+ of hanger was not said shown")
+expect(r"test idle: that input was said shown after all, \d+ ms after it was taken: the key to window \d+ of hanger")
 # And the person's input to the hung window reaches the screen late, which
 # the desktop names (wm/latency.hibr): the hanger's, and nothing else late.
 expect(r"^late: hanger's window reached the screen \d+ ms after the person's input")

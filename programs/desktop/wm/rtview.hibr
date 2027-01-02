@@ -962,7 +962,10 @@ fn dt_rvowe(n) {
 # shown; and an app whose question is handed on to another app waits on that
 # one, for as long as it takes, so its owes end there. A question answered at
 # once ends nothing: an app asks some while it draws.
-DT_RVSHOWNMS=1000
+DT_RVSHOWNMS="${DT_RVSHOWNMS-1000}"
+# An input given up on, until its process says it shown after all: late is told
+# from never, which are two faults and looked the same.
+declare -gA DT_RVSLATE
 fn dt_rvaskedby(int c) {
 	local n s
 
@@ -994,6 +997,10 @@ fn dt_rvshown(int c, ...seqs) {
 	local s fd=${DT_RTCELLS["$c"]-}
 
 	for s in "${seqs[@]}"; do
+		if [ -n "${DT_RVSLATE["$s"]+x}" ]; then
+			dt_log "test idle: that input was said shown after all, $((${EPOCHREALTIME/./} / 1000 - ${DT_RVSLATE["$s"]%% *})) ms after it was taken: ${DT_RVSLATE["$s"]#* }"
+			unset DT_RVSLATE["$s"]
+		fi
 		[ -n "${DT_RVOWES["$s"]+x}" ] || continue
 		unset DT_RVOWES["$s"]
 		[ -z "$fd" ] || { dt_rvtake "$fd"; fd=; }
@@ -1100,6 +1107,7 @@ dt_rvsettled() {
 		fi
 		if [ "$now" -ge "$end" ]; then
 			unset DT_RVOWES["$n"]
+			DT_RVSLATE["$n"]="$((end - ms)) the $kind to window $id of ${DT[$id]["app"]-?}"
 			dt_rvonce "settle:shown:$n" "test idle: the $kind to window $id of ${DT[$id]["app"]-?} was not said shown in $ms ms; the marker given all the same"
 			continue
 		fi

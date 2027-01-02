@@ -108,21 +108,22 @@ dt_deskscan() {
 
 # Real, mounted disks: a filesystem backed by an actual block device, so
 # tmpfs, proc, cgroups and the dozen other things a modern kernel mounts
-# never turn up as one.  DT_MOUNTS is /proc/mounts, overridable so a test can
+# never turn up as one, nor does a bind mount of a folder of a disk.
+# DT_MOUNTS is /proc/self/mountinfo, overridable so a test can
 # hand this a file of its own rather than reporting on whatever is real.
 # Reading it is one open and a loop of reads, never a fork.
-DT_MOUNTS="${DT_MOUNTS-/proc/mounts}"
+DT_MOUNTS="${DT_MOUNTS-/proc/self/mountinfo}"
 DT_DISKFS="${DT_DISKFS-ext2 ext3 ext4 xfs btrfs vfat exfat ntfs ntfs3 \
 iso9660 udf zfs hfsplus apfs}"
 
-# A Mac has no /proc/mounts: every mounted volume is a directory in
+# A Mac has no /proc/self/mountinfo: every mounted volume is a directory in
 # /Volumes instead -- disks, disk images and network shares alike -- and the
 # boot disk is there too, as a link to /. DT_VOLUMES is that directory,
 # overridable for a test the same way DT_MOUNTS is.
 DT_VOLUMES="${DT_VOLUMES-/Volumes}"
 
 dt_diskscan() {
-	local dev mnt fs rest lbl v g
+	local id par mm root opts dev mnt fs sup rest lbl v g
 
 	if [ ! -r "$DT_MOUNTS" ]; then
 		[ -d "$DT_VOLUMES" ] || return 0
@@ -136,7 +137,24 @@ dt_diskscan() {
 		done
 		return 0
 	fi
-	while IFS=' ' read -r dev mnt fs rest; do
+	# A line of mountinfo: ID PARENT MAJ:MIN ROOT MOUNTPOINT OPTIONS, then
+	# optional fields, then " - " and FSTYPE SOURCE SUPEROPTIONS.  ROOT is the
+	# part of the filesystem that is mounted: / for a disk mounted whole, a
+	# folder for a bind mount of one (a container's storage, say), which is
+	# no disk and gets no icon.  A btrfs subvolume mounted whole has its own
+	# name as root, the very one in its subvol= super-option, and is a disk
+	# too (Fedora's / is one); a folder inside it has a longer root.
+	while IFS=' ' read -r id par mm root mnt opts rest; do
+		rest=" $rest"
+		rest=${rest#* - }
+		fs=${rest%% *}
+		dev=${rest#* }
+		sup=${dev#* }
+		dev=${dev%% *}
+		if [ "$root" != / ]; then
+			[ "$fs" = btrfs ] || continue
+			case ",$sup," in *",subvol=$root,"*) ;; *) continue ;; esac
+		fi
 		case $dev in /dev/*) ;; *) continue ;; esac
 		case " $DT_DISKFS " in *" $fs "*) ;; *) continue ;; esac
 		mnt=${mnt//\\040/ }

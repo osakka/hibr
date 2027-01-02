@@ -690,9 +690,10 @@ so is named for the machine that session came from; give it `--name`.
 ## Icons on the desktop
 
 A clean desktop, down from the top right: **Home**, the mounted **disks** if
-`DT_DISKS` wants them (real block devices only -- `/proc/mounts` filtered by
-filesystem and by a `/dev/` device, so tmpfs, proc, cgroups and the dozen
-other things a kernel mounts never show up as one), and the **trash**, drawn
+`DT_DISKS` wants them (real block devices only -- `/proc/self/mountinfo` filtered by
+filesystem, by a `/dev/` device and by a root of `/`, so tmpfs, proc, cgroups
+and the dozen other things a kernel mounts never show up as one, nor does a
+bind mount of a folder of a disk, a container's storage for one), and the **trash**, drawn
 full when it is not empty. Apps stay in the hibr menu, not here, and nothing
 in `~/Desktop` gets an icon just for being there -- the desktop is not a
 second copy of a folder. A **double click** opens one: Home and a disk in

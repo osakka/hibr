@@ -2,6 +2,11 @@
 
 ## 0.99.642
 
+**A container's storage folder no longer appears as a disk on the desktop** (#619).
+The desktop checks the mount root in `/proc/self/mountinfo`. Only a whole filesystem
+(root `/`) gets a disk icon, and so does a btrfs subvolume mounted whole (its root is its
+`subvol=`, as on Fedora's `/`); a folder inside one does not.
+
 ## 0.99.641
 
 **Adding to a list or to a text costs the same however long it is** (#735). `a+=(x)` and `arr

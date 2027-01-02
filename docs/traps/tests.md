@@ -501,7 +501,9 @@ Here: what makes a check worthless, slow or wrong now and then. Search for the w
   every step whenever podman ran (#608). `tests/desktop.py` pins
   `DT_MOUNTS`, and `tests/screen.py` pins `DT_BLITCAT` (a missing file, so
   every session draws from the generated table, not the installed Blit's
-  catalogue, which lagged 0.3.131 on this box). The product side is #619.
+  catalogue, which lagged 0.3.131 on this box). The product side, #619: the
+  desktop now reads `/proc/self/mountinfo` and draws only a disk mounted
+  whole (root `/`), so a bind mount no longer shows as one.
 - Tests with a `.expected` file are **recorded** (first line exit status, then
   stdout+stderr) because the behaviour is deliberately ours. Everything else is
   **compared against bash** on stdout and exit status.
